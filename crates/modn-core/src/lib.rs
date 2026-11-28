@@ -38,6 +38,8 @@ pub mod inventory;
 pub mod launch;
 /// Resolve every manager-owned location once per command.
 pub mod manager_roots;
+/// The read-only installation plan document and its review identity.
+pub mod plan_document;
 pub mod planning;
 /// Named per-game profiles and their package priority order.
 pub mod profiles;
