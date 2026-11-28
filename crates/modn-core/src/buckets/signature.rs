@@ -342,6 +342,32 @@ pub fn verify_catalog(
     })
 }
 
+/// Verify a minisign signature of `bytes` by `key`, such as the exact bytes
+/// of a published pack lockfile.
+///
+/// # Errors
+///
+/// Refuses a malformed signature, a signature by another key and a
+/// signature that does not cover `bytes`.
+pub fn verify_signed_bytes(
+    key: &CatalogPublicKey,
+    bytes: &[u8],
+    signature_text: &str,
+) -> Result<CatalogKeyId> {
+    let signature = parse_signature(signature_text)?;
+    if signature.key_id != key.key_id {
+        bail!(
+            "signature key {} does not match public key {}",
+            signature.key_id,
+            key.key_id
+        );
+    }
+    key.verification_key
+        .verify(bytes, &signature.signature, false)
+        .map_err(|error| anyhow!("signature verification failed: {error}"))?;
+    Ok(key.key_id)
+}
+
 /// Read `catalog.sig` from a catalog directory and verify it.
 pub fn verify_catalog_directory(root: &Path, key: &CatalogPublicKey) -> Result<VerifiedCatalog> {
     let path = root.join("catalog.sig");

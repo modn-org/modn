@@ -96,7 +96,7 @@ fn prepare_nxm(command: &mut Command) -> Result<()> {
             command: collections::CollectionCommand::Install { args, .. },
         }
         | Command::Pack {
-            command: pack::PackCommand::Import { args },
+            command: pack::PackCommand::Import { args, .. },
         } => args.nxm_links = nxm::parse_all(&args.nxm, now)?,
         Command::Update(args) if args.target.is_some() => {
             args.nxm_links = nxm::parse_all(&args.nxm, now)?;

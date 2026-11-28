@@ -1,14 +1,17 @@
 //! `modn pack`: export the catalog packages of an installation as a pack
 //! lockfile, and import a pack lockfile as one stack.
 
+mod github;
 mod import;
+pub(crate) mod publish;
+mod remote;
 
 use crate::commands::InstallArgs;
 use crate::progress::Progress;
 use crate::state_access::{InstallationAccess, ManagerState};
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
-use modn_core::buckets::{Pack, PackPackage};
+use modn_core::buckets::{Pack, PackPackage, PackageSource};
 use modn_core::manager_roots::ManagerRoots;
 use serde_json::json;
 use std::path::PathBuf;
@@ -25,10 +28,16 @@ pub(super) enum PackCommand {
     },
     /// Install the packages of a pack lockfile in one transaction.
     Import {
-        /// The pack lockfile, given as the target.
+        /// The pack lockfile, or `github:<owner>/<repo>@<tag>`, given as the
+        /// target.
         #[command(flatten)]
         args: InstallArgs,
+        /// Import a `github:` pack that carries no signature.
+        #[arg(long)]
+        allow_unsigned: bool,
     },
+    /// Sign a pack of this installation and publish it as a GitHub release.
+    Publish(publish::PublishArgs),
 }
 
 pub(super) fn run(
@@ -40,8 +49,60 @@ pub(super) fn run(
 ) -> Result<()> {
     match command {
         PackCommand::Export { path, output } => export(path, output, roots, requested, json),
-        PackCommand::Import { args } => import::run(args, roots, requested, json, progress),
+        PackCommand::Import {
+            args,
+            allow_unsigned,
+        } => import::run(args, allow_unsigned, roots, requested, json, progress),
+        PackCommand::Publish(args) => publish::run(&args, roots, requested, json),
     }
+}
+
+/// The catalog packages of one installation, as pack entries.
+struct Installed {
+    game: String,
+    /// Each pack entry with the source that its install recorded.
+    entries: Vec<(PackPackage, Option<PackageSource>)>,
+    /// The managed packages without a catalog release.
+    left_out: Vec<String>,
+}
+
+fn installed(
+    path: Option<PathBuf>,
+    roots: &ManagerRoots,
+    requested: Option<&str>,
+) -> Result<Installed> {
+    let selected = ManagerState::load(roots)?
+        .for_installation(roots, path, requested)?
+        .open(InstallationAccess::Preview)?;
+    let Some(store) = selected.store else {
+        bail!("no managed packages: this installation has no manager state");
+    };
+    let mut entries = Vec::new();
+    let mut left_out = Vec::new();
+    for package in store.installed(&selected.root)? {
+        match (&package.catalog, &package.version) {
+            (Some(catalog), Some(version)) if catalog.game_id == selected.game_id => {
+                entries.push((
+                    PackPackage::new(
+                        catalog.bucket.clone(),
+                        catalog.mod_id.clone(),
+                        version.clone(),
+                        package.archive_blake3.clone(),
+                    ),
+                    package.source.clone(),
+                ));
+            }
+            _ => left_out.push(package.id.clone()),
+        }
+    }
+    if entries.is_empty() {
+        bail!("no catalog packages to export from this installation");
+    }
+    Ok(Installed {
+        game: selected.game_id,
+        entries,
+        left_out,
+    })
 }
 
 fn export(
@@ -51,31 +112,13 @@ fn export(
     requested: Option<&str>,
     json: bool,
 ) -> Result<()> {
-    let selected = ManagerState::load(roots)?
-        .for_installation(roots, path, requested)?
-        .open(InstallationAccess::Preview)?;
-    let Some(store) = selected.store else {
-        bail!("no managed packages: this installation has no manager state");
-    };
-    let mut packages = Vec::new();
-    let mut left_out = Vec::new();
-    for package in store.installed(&selected.root)? {
-        match (&package.catalog, &package.version) {
-            (Some(catalog), Some(version)) if catalog.game_id == selected.game_id => {
-                packages.push(PackPackage::new(
-                    catalog.bucket.clone(),
-                    catalog.mod_id.clone(),
-                    version.clone(),
-                    package.archive_blake3.clone(),
-                ));
-            }
-            _ => left_out.push(package.id.clone()),
-        }
-    }
-    if packages.is_empty() {
-        bail!("no catalog packages to export from this installation");
-    }
-    let pack = Pack::new(selected.game_id, packages)?;
+    let Installed {
+        game,
+        entries,
+        left_out,
+    } = installed(path, roots, requested)?;
+    let packages = entries.into_iter().map(|(entry, _)| entry).collect();
+    let pack = Pack::new(game, packages)?;
     let text = pack.to_json()?;
     match &output {
         Some(file) => std::fs::write(file, &text)
