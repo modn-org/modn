@@ -13,9 +13,15 @@ use modn_core::manager_roots::ManagerRoots;
 use std::io::Read;
 use std::path::Path;
 
+/// The trust choices of one import.
+pub(super) struct Trust {
+    pub(super) allow_unsigned: bool,
+    pub(super) trust_modules: bool,
+}
+
 pub(super) fn run(
     mut args: InstallArgs,
-    allow_unsigned: bool,
+    trust: Trust,
     roots: &ManagerRoots,
     requested: Option<&str>,
     json: bool,
@@ -32,7 +38,7 @@ pub(super) fn run(
         Some((repository, tag)) => Some(super::remote::fetch(
             repository,
             tag,
-            allow_unsigned,
+            trust.allow_unsigned,
             roots,
         )?),
         None => None,
@@ -51,6 +57,13 @@ pub(super) fn run(
     if let Some(game) = requested.filter(|game| *game != pack.game) {
         bail!("the pack is for game {}, not {game}", pack.game);
     }
+    let module = super::module::check(
+        &pack,
+        &args.target,
+        fetched.as_ref().and_then(|fetched| fetched.module.as_ref()),
+        trust.trust_modules,
+        roots,
+    )?;
     let catalog = BucketStore::new(roots).snapshot(Some(&pack.game))?;
     let releases = pack
         .packages
@@ -84,14 +97,26 @@ pub(super) fn run(
     };
     check_pins(&catalog.install_order_with(companions, selected)?, &absent)?;
     args.companions = companions.to_vec();
-    crate::catalog_install::install_resolved(
+    let imported = match &module {
+        Some(accepted) if args.dry_run => {
+            super::module::note_dry_run(accepted);
+            None
+        }
+        Some(accepted) => super::module::import(accepted, roots)?,
+        None => None,
+    };
+    let installed = crate::catalog_install::install_resolved(
         selected.clone(),
         &catalog,
         &args,
         roots,
         json,
         progress,
-    )
+    );
+    if let (Err(_), Some(imported)) = (&installed, &imported) {
+        super::module::roll_back(imported, roots);
+    }
+    installed
 }
 
 fn read_bounded(file: &Path) -> Result<Vec<u8>> {

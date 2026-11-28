@@ -1,5 +1,6 @@
 pub(super) mod activation;
 pub(super) mod admission;
+mod export;
 pub(super) mod layout;
 mod pin;
 pub(super) mod repair;
@@ -7,6 +8,7 @@ pub(super) mod repair;
 mod tests;
 
 use self::admission::{admit, Admission, Candidate, RegistryState};
+pub use self::export::ReleaseFiles;
 use self::layout::RetainedRelease;
 pub use self::pin::ModulePin;
 pub use self::repair::{ActivationRepair, RegistryOpen};

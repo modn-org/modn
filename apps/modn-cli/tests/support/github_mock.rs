@@ -1,3 +1,7 @@
+#![allow(
+    dead_code,
+    reason = "each integration-test crate uses a different subset of this fixture"
+)]
 //! A mocked GitHub releases API for pack publish and import tests.
 
 use serde_json::json;
