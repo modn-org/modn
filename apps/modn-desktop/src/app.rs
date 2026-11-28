@@ -5,6 +5,7 @@ mod state;
 mod theme_assets;
 mod theme_diagnostics;
 mod theme_protocol;
+mod window;
 
 use crate::backend::{Backend, has_default_theme_flag};
 use state::AppState;
@@ -48,6 +49,7 @@ pub(crate) fn run() {
             commands::themes::import_theme,
         ])
         .setup(move |app| {
+            window::create(app)?;
             if let Some(message) = startup_error.as_deref() {
                 app.dialog()
                     .message(format!("Cannot start Modn Desktop: {message}"))

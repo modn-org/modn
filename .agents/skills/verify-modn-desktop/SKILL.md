@@ -65,6 +65,14 @@ Each result carries the same `evidence` paths as a list.
   They never move the pointer, type, or change the focus or the foreground, so
   another app can cover the Modn window or hold the foreground while a journey
   runs.
+- Journeys run without visible windows. `App.launch` sets
+  `MODN_VERIFY_OFFSCREEN=1` and a `SW_SHOWNOACTIVATE` start-up request. A
+  `verification` build then opens its main window without activation and
+  without a taskbar button, and moves it to (-32000, -32000). tao drops an
+  initial position outside every monitor, so the move happens just after the
+  window is created. A release build ignores the variable. UI Automation
+  patterns work on the off-screen window; all 13 journeys passed this way on
+  2026-11-28. Native message dialogs were not checked for placement.
 - `uv` and Python 3 on `PATH`. `uv` fetches `uiautomation`, `blake3` and
   `pyyaml` when the interpreter lacks them.
 - 7-Zip (`7z`) on `PATH` or in `%ProgramFiles%\7-Zip` for the `catalog`

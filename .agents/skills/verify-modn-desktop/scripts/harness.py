@@ -120,6 +120,18 @@ def wait_toasts_gone(session, names, context, timeout=15):
     )
 
 
+OFFSCREEN = "MODN_VERIFY_OFFSCREEN"
+SW_SHOWNOACTIVATE = 4
+
+
+def no_activate_startupinfo():
+    """Asks Windows to show the first app window without activating it."""
+    info = subprocess.STARTUPINFO()
+    info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    info.wShowWindow = SW_SHOWNOACTIVATE
+    return info
+
+
 class App:
     """One launched `modn-desktop.exe`, addressed only by its process id."""
 
@@ -131,9 +143,19 @@ class App:
         self.session = None
         self.stderr = None
 
-    def launch(self, timeout=40):
+    def launch_environment(self):
+        """The app environment: fixture paths plus the off-screen request.
+
+        `MODN_VERIFY_OFFSCREEN=1` makes a verification build open its window
+        off-screen, inactive and without a taskbar button.
+        """
         env = self.fixture.environment()
         env.update(self.extra_env)
+        env[OFFSCREEN] = "1"
+        return env
+
+    def launch(self, timeout=40):
+        env = self.launch_environment()
         self.stderr = open(self.fixture.evidence / "app-stderr.txt", "w", encoding="utf-8")
         args = [
             str(BINARIES.app),
@@ -147,6 +169,7 @@ class App:
         self.process = subprocess.Popen(
             args, env=env, stdout=self.stderr, stderr=self.stderr,
             creationflags=subprocess.CREATE_NO_WINDOW,
+            startupinfo=no_activate_startupinfo(),
         )
         self.stderr.close()
         (self.fixture.evidence / "launch.json").write_text(
