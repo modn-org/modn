@@ -27,6 +27,7 @@ test-instruction-budget = []
 test-known-source-redirect = []
 test-main-bucket-releases = []
 test-main-key = []
+test-pack-github = []
 
 [dependencies]
 anyhow = "1"

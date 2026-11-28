@@ -15,6 +15,7 @@ use std::path::Path;
 
 pub(super) fn run(
     mut args: InstallArgs,
+    allow_unsigned: bool,
     roots: &ManagerRoots,
     requested: Option<&str>,
     json: bool,
@@ -27,9 +28,26 @@ pub(super) fn run(
     if args.review.is_some() {
         bail!("--review applies only to standalone archives, not packs");
     }
-    let file = Path::new(&args.target);
-    let pack = Pack::parse(&read_bounded(file)?)
-        .with_context(|| format!("read the pack lockfile {}", file.display()))?;
+    let fetched = match super::remote::reference(&args.target) {
+        Some((repository, tag)) => Some(super::remote::fetch(
+            repository,
+            tag,
+            allow_unsigned,
+            roots,
+        )?),
+        None => None,
+    };
+    let pack = match &fetched {
+        Some(fetched) => {
+            args.file.extend(fetched.archives.iter().cloned());
+            Pack::parse(&fetched.bytes)?
+        }
+        None => {
+            let file = Path::new(&args.target);
+            Pack::parse(&read_bounded(file)?)
+                .with_context(|| format!("read the pack lockfile {}", file.display()))?
+        }
+    };
     if let Some(game) = requested.filter(|game| *game != pack.game) {
         bail!("the pack is for game {}, not {game}", pack.game);
     }

@@ -798,6 +798,42 @@ Modn treats a pack as untrusted input:
   match the pack pin.
 - It refuses `ALREADY_INSTALLED` when every package is installed.
 
+### Publish a pack on GitHub
+
+```text
+GITHUB_TOKEN=... modn --game test-game pack publish --github owner/repo --tag v1 --key ./keys/author.key
+modn pack import github:owner/repo@v1 --yes
+```
+
+`modn pack publish` signs a pack of the selected installation with a minisign
+key from `modn catalog keygen`. It creates the GitHub release `--tag` in
+`--github` and uploads `pack.json`, `pack.json.minisig`, `pack.pub` and the
+archives. `--password-env` names the variable that holds the password of an
+encrypted key. The token comes from `GITHUB_TOKEN` and must be able to create
+releases.
+
+By default the release uploads the archive of every package. Modn takes each
+archive from a `--file` that matches its BLAKE3 pin, or from the download
+cache. `--reference-origins` uploads only the packages that have no download
+source; the others keep their bucket source. The pack records the origin of
+each uploaded archive: the catalog package, its download URL and its authors.
+
+You are responsible for the right to redistribute what you upload. Modn does
+not check licences. Before the first upload to a repository, Modn asks you to
+confirm that right and records your answer. Without a terminal, pass `--yes`.
+Under `--json` publish prints `{"reference", "signer", "packages", "uploaded",
+"left_out"}`.
+
+`modn pack import github:<owner>/<repo>@<tag>` reads the public release
+without a token. It verifies the signature of `pack.json` with `pack.pub` and
+then applies trust on first use: the first import from a repository records
+its signer in the profile file `pack-trust.json`. A later import from that
+repository refuses a different signer. A bad signature or a changed signer is
+refused with `PACK_SIGNATURE_INVALID` before Modn reads the pack. An unsigned
+release is refused with `PACK_SIGNATURE_INVALID` unless you pass
+`--allow-unsigned`. The uploaded archives install through the same pins and
+transaction as a local pack.
+
 Current limits: a pack names packages of one bucket, and it carries no config
 files or game modules.
 
@@ -901,6 +937,7 @@ otherwise the command's default code is used. No command reports a generic
 | `PACKAGE_NEEDED` | Another installed package needs the selected package. |
 | `PACKAGE_NOT_FOUND` | No managed package matches the selector. |
 | `PACKAGE_PINNED` | The managed package is pinned. |
+| `PACK_SIGNATURE_INVALID` | A published pack is unsigned, badly signed or signed by a new key. |
 | `PENDING_TRANSACTION` | An interrupted transaction must be recovered first. |
 | `PLAN_BLOCKED` | The installation plan has blockers. |
 | `PLAN_STALE` | The plan changed since it was made; run the command again. |

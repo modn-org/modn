@@ -105,6 +105,9 @@ pub enum ErrorCode {
     PackageNotFound,
     /// The managed package is pinned.
     PackagePinned,
+    /// A published pack is unsigned, its signature is invalid, or its signer
+    /// differs from the first signer of its repository.
+    PackSignatureInvalid,
     /// An interrupted transaction must be recovered first.
     PendingTransaction,
     /// The installation plan has blockers.
@@ -222,6 +225,7 @@ impl ErrorCode {
         Self::PackageNeeded,
         Self::PackageNotFound,
         Self::PackagePinned,
+        Self::PackSignatureInvalid,
         Self::PendingTransaction,
         Self::PlanBlocked,
         Self::PlanStale,
@@ -306,6 +310,7 @@ impl ErrorCode {
             Self::PackageNeeded => "PACKAGE_NEEDED",
             Self::PackageNotFound => "PACKAGE_NOT_FOUND",
             Self::PackagePinned => "PACKAGE_PINNED",
+            Self::PackSignatureInvalid => "PACK_SIGNATURE_INVALID",
             Self::PendingTransaction => "PENDING_TRANSACTION",
             Self::PlanBlocked => "PLAN_BLOCKED",
             Self::PlanStale => "PLAN_STALE",

@@ -5,7 +5,7 @@ use std::path::Path;
 
 const MAX_PUBLIC_KEY_BYTES: u64 = 4 * 1024;
 
-pub(super) fn fingerprint(public: &PublicKey) -> Result<String> {
+pub(crate) fn fingerprint(public: &PublicKey) -> Result<String> {
     let bytes: [u8; 8] = public
         .keynum()
         .get(..8)
@@ -22,7 +22,7 @@ pub(super) fn encoded_secret(pair: &KeyPair) -> Result<String> {
         .into_string())
 }
 
-pub(super) fn encoded_public(public: &PublicKey) -> Result<String> {
+pub(crate) fn encoded_public(public: &PublicKey) -> Result<String> {
     Ok(public
         .to_box()
         .map_err(|error| anyhow!("cannot encode the public key: {error}"))?
@@ -71,7 +71,7 @@ pub(super) fn read_password(variable: &str) -> Result<String> {
     }
 }
 
-pub(super) fn decrypt_secret(text: &str, password_env: Option<&str>) -> Result<SecretKey> {
+pub(crate) fn decrypt_secret(text: &str, password_env: Option<&str>) -> Result<SecretKey> {
     let box_text = secret_key_body(text)?;
     let boxed = SecretKeyBox::from_string(text)
         .map_err(|error| anyhow!("malformed secret key: {error}"))?;
