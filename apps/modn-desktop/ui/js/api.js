@@ -183,6 +183,24 @@ export async function installMod({
   });
 }
 
+/**
+ * Pin or unpin one managed package.
+ * @param {{gameId: string, path: string, packageId: string, pinned: boolean}} args
+ * @returns {Promise<{package: string, pinned: boolean, changed: boolean}>}
+ */
+export async function setPin({ gameId, path, packageId, pinned }) {
+  return invoke('set_pin', { gameId, path, packageId, pinned });
+}
+
+/**
+ * Recover the interrupted transactions of the manager state.
+ * @param {{gameId: string}} args
+ * @returns {Promise<{recovered: number}>}
+ */
+export async function recover({ gameId }) {
+  return invoke('recover', { gameId });
+}
+
 export async function planInstall({ gameId, path, modId }) {
   return invoke('plan_install', { gameId, path, modId });
 }

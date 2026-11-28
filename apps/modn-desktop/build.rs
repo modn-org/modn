@@ -12,6 +12,8 @@ const COMMANDS: &[&str] = &[
     "install_mod",
     "plan_install",
     "load_media",
+    "set_pin",
+    "recover",
     "update",
     "history",
     "undo",

@@ -2,6 +2,7 @@ import { installMod, planInstall, undo, uninstall, update } from '../api.js';
 import { createOperationButton } from '../op-button.js';
 import { showToast } from '../toast.js';
 import { element, detailsHref, initials } from './dom.js';
+import { createPinButton } from './pin.js';
 
 /**
  * Shared Undo plumbing: the undo command every operation button uses.
@@ -62,10 +63,15 @@ function runningEntries(operations, subject, offered) {
  *   onChanged: () => void|Promise<void>,
  *   operations: Map<string, {button: ReturnType<typeof createOperationButton>, askHost: HTMLElement}>,
  *   undoHost?: HTMLElement|null,
+ *   onPending?: () => void,
  * }} options
  * @returns {HTMLLIElement}
  */
-export function createTile(model, ctx, { onChanged, operations, undoHost = null }) {
+export function createTile(
+  model,
+  ctx,
+  { onChanged, operations, undoHost = null, onPending = null },
+) {
   const hooks = undoHooks(ctx.gameId);
   const installed = model.installedPackage;
   const tile = element('li', 'modn-card modn-tile');
@@ -93,6 +99,9 @@ export function createTile(model, ctx, { onChanged, operations, undoHost = null 
   }
   if (installed) {
     tags.append(element('span', 'modn-tag', model.hasUpdate ? 'Update available' : 'Installed'));
+    if (installed.pinned === true) {
+      tags.append(element('span', 'modn-tag', 'Pinned'));
+    }
   }
   if (tags.childElementCount > 0) {
     body.append(tags);
@@ -113,6 +122,11 @@ export function createTile(model, ctx, { onChanged, operations, undoHost = null 
     onSettled: onChanged,
     runUndo: hooks.runUndo,
     launchUndo: undoToast,
+    onBlocked: (_reason, code) => {
+      if (code === 'PENDING_TRANSACTION' && onPending) {
+        onPending();
+      }
+    },
   };
   const buttons = [];
   const subject = operationSubject(model);
@@ -196,6 +210,9 @@ export function createTile(model, ctx, { onChanged, operations, undoHost = null 
   for (const entry of buttons) {
     actions.append(entry.button.element);
     body.append(entry.askHost);
+  }
+  if (installed) {
+    actions.append(createPinButton(installed, model.name, ctx, onChanged));
   }
 
   tile.append(art, body);

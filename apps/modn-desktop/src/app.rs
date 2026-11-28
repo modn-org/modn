@@ -33,6 +33,8 @@ pub(crate) fn run() {
             commands::operations::install_mod,
             commands::library::plan_install,
             commands::library::load_media,
+            commands::packages::set_pin,
+            commands::packages::recover,
             commands::operations::update,
             commands::history::history,
             commands::history::undo,
