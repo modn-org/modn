@@ -13,8 +13,7 @@ use crate::commands::CacheCommand;
 use crate::nxm::NxmLink;
 use crate::progress::Progress;
 use anyhow::{bail, Result};
-pub(crate) use http::fetch;
-use http::HttpTransport;
+pub(crate) use http::{fetch, HttpTransport};
 use modn_core::acquisition::SourceTransport;
 use modn_core::acquisition::{
     recorded_release, source_cache_url, ArchiveCache, CacheUse, FetchError, GitAcquired,

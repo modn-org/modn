@@ -22,8 +22,8 @@ folder bucket needs no signature. See
 [Signing a catalog](../docs/buckets.md#signing-a-catalog).
 Each package manifest declares `schema_version` (integer 2), `id`, `game`,
 `name`, `version` and `sources`, and optional `redistributable`,
-`upstream_sha256`, `dependencies`, `homepage`, `executables` and
-`native_injector`.
+`upstream_sha256`, `dependencies`, `homepage`, `executables`,
+`native_injector`, `summary`, `description`, `authors`, `tags` and `media`.
 `sources` is an ordered, non-empty list of artifact sources. Modn tries each
 fetchable source in order and uses the first one whose bytes match the BLAKE3
 pin. It moves on after a timeout, a network or HTTP failure, or a digest
@@ -40,6 +40,20 @@ states that the author allows anyone to redistribute the archive.
 `upstream_sha256`, when known, is provenance only; Modn validates its shape,
 stores it and never verifies an archive against it.
 A record with `sha256` or a singular `source` is refused as an unknown field.
+Optional presentation metadata describes a release for a catalog browser.
+It never changes what Modn installs.
+
+- `summary` is one line of at most 200 characters.
+- `description` is plain text of at most 8 KiB. It may hold line breaks and tabs.
+- `authors` lists up to 16 unique names of at most 64 characters each.
+- `tags` lists up to 16 unique lowercase ids of at most 32 characters each.
+- `media` lists up to 16 images. Each entry has `url` (HTTPS), `blake3` (64
+  lowercase hex characters) and `size` (bytes). One file is at most 8 MiB, and
+  the files of one release total at most 32 MiB. Two entries must not share a pin.
+
+Modn refuses a record whose metadata breaks a limit. Reading or installing a
+catalog never fetches media. `modn media` downloads it on request and verifies it
+into the cache.
 `executables` lists up to 16 exact game-relative `.exe` paths inside a `tools`
 directory that the archive installs. It is a declaration shown at the install
 prompt, never an approval.

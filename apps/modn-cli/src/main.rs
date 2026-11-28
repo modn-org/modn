@@ -20,6 +20,7 @@ mod inventory;
 mod main_key;
 mod main_release;
 mod managed;
+mod media;
 mod module_releases;
 mod modules;
 mod nexus_auth;
@@ -109,6 +110,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Asset { command } => assets::run(&command, json),
         Command::Bucket { command } => buckets::run(command, roots, json, requested),
         Command::Cache { command } => download::run(command, roots, json),
+        Command::Media { target, index } => media::run(&target, index, roots, requested, json),
         Command::Module { command } => modules::run(command, roots, json),
         Command::Auth { command } => nexus_auth::run(&command, json),
         Command::Search { query } => buckets::search(query.as_deref(), roots, json, requested),
@@ -160,6 +162,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Pin(_) | Command::Unpin(_) => ErrorCode::PinFailed,
         Command::Search { .. } => ErrorCode::SearchFailed,
         Command::Cache { .. } => ErrorCode::CacheFailed,
+        Command::Media { .. } => ErrorCode::DownloadFailed,
         Command::Bucket { .. } => ErrorCode::BucketFailed,
         Command::Catalog { .. } => ErrorCode::BucketFailed,
         Command::Profile { .. } => ErrorCode::ProfileFailed,

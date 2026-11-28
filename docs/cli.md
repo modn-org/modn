@@ -45,6 +45,8 @@ modn theme resolve --game cyberpunk-2077
 
 modn search cet
 modn search --game cyberpunk-2077
+modn media cet --json
+modn media cet --index 0
 modn install cet --file "/path/to/CET.zip" --dry-run
 modn install redscript --file "/path/to/redscript.zip"
 modn install cyberpunk-2077/cet --file "/path/to/CET.zip" --yes
@@ -725,6 +727,22 @@ The link expires quickly and may remain in shell history.
 Modn does not register as the `nxm://` handler.
 See [sources.md](sources.md) for transport and secrecy guarantees.
 
+## Catalog media
+
+`modn media <mod>` downloads the images that a package manifest pins in `media`.
+`--index <n>` downloads only the entry at position `n`, counted from 0.
+Modn checks each file against its declared size and BLAKE3 pin.
+Modn accepts only PNG, JPEG, WebP and GIF images, read from the file signature.
+A verified file is stored at `<cache>/media/<blake3>`.
+A later call returns the cached file without a download.
+Modn never fetches media while it reads, refreshes or installs a catalog.
+
+The JSON output lists each file with `index`, `url`, `blake3`, `size`, `type` (the MIME type) and `path`.
+A source failure is `DOWNLOAD_FAILED`.
+A wrong size or an unsupported format is `MEDIA_INVALID`.
+A pin mismatch is `DIGEST_MISMATCH`.
+After a refusal, no unverified bytes stay in the cache.
+
 ## Diagnostics log
 
 Each failed command appends one line to `log.txt` in the manager profile: the
@@ -798,6 +816,7 @@ otherwise the command's default code is used. No command reports a generic
 | `LAUNCH_START_FAILED` | The game process or store URI cannot be started. |
 | `LAUNCH_TARGET_UNAVAILABLE` | The game module declares no launch target for this installation. |
 | `LAUNCH_TARGET_UNSAFE` | A launch target is missing, is not a file, or resolves outside the game. |
+| `MEDIA_INVALID` | A media file has the wrong size or is not a PNG, JPEG, WebP or GIF image. |
 | `MOD_NOT_FOUND` | No catalog mod matches the target. |
 | `MODULE_LAUNCH_TARGET_INVALID` | A module declares an invalid launch target. |
 | `MODULE_STORE_ID_INVALID` | A module declares a store identity that is not valid. |

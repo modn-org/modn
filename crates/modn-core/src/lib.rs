@@ -40,6 +40,8 @@ pub mod inventory;
 pub mod launch;
 /// Resolve every manager-owned location once per command.
 pub mod manager_roots;
+/// Pinned catalog media, downloaded on request into the cache.
+pub mod media;
 /// The read-only installation plan document and its review identity.
 pub mod plan_document;
 pub mod planning;

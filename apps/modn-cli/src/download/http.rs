@@ -54,7 +54,7 @@ pub(super) fn fetch_measured(url: &str) -> anyhow::Result<(Box<dyn Read>, Option
     Ok((body.reader, body.total))
 }
 
-pub(super) struct HttpTransport;
+pub(crate) struct HttpTransport;
 
 impl SourceTransport for HttpTransport {
     fn open(&self, url: &str, policy: &SourcePolicy) -> Result<SourceBody, FetchError> {
