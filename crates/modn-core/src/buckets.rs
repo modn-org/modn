@@ -12,6 +12,7 @@ mod sequence;
 mod signature;
 mod snapshot;
 mod store;
+mod suggestion;
 mod test_hooks;
 mod trust;
 mod trust_decision;
@@ -46,6 +47,9 @@ pub use signature::{
 };
 pub use snapshot::BucketSnapshot;
 pub use store::{validate_bucket_metadata, BucketInfo, BucketPackage, BucketStore};
+pub use suggestion::{
+    AnsweredSuggestion, SuggestionAnswer, SuggestionAnswers, SUGGESTION_ANSWERS_FILE,
+};
 pub use test_hooks::main_release_list_override;
 pub use trust::{
     local_bucket_module_refusal, ModuleSourceTrust, ModuleTrustAck, ModuleTrustState,
