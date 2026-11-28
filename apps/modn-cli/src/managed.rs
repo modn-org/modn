@@ -232,6 +232,7 @@ pub(super) fn pin(
     roots: &ManagerRoots,
     requested: Option<&str>,
     pinned: bool,
+    json: bool,
 ) -> Result<()> {
     let selected = ManagerState::load(roots)?
         .for_installation(roots, args.path.clone(), requested)?
@@ -239,6 +240,13 @@ pub(super) fn pin(
     let mut store = selected.store.expect("write access opens manager state");
     let game = selected.root;
     let (id, changed) = store.set_package_pin(&game, &args.package, pinned)?;
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({"package": id, "pinned": pinned, "changed": changed})
+        );
+        return Ok(());
+    }
     let status = if pinned { "pinned" } else { "unpinned" };
     let unchanged = if changed { "" } else { " (unchanged)" };
     println!("{id}: {status}{unchanged}");

@@ -26,7 +26,7 @@ The webview runs under a strict content security policy. It allows only
 `http://modn-theme.localhost` and `http://modn-media.localhost`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
 frame and form sources are `'none'`.
 
-The main window capability grants `core:default` and the app's own 27 commands.
+The main window capability grants `core:default` and the app's own 29 commands.
 `build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
 and the command tests compare those lists. The app loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
@@ -112,6 +112,14 @@ appears when the game has several installations.
 native archive picker and installs the chosen ZIP or 7z file. **Recent** lists
 the operations of the game, newest first, each with **Undo**. A tile offers
 **Install**, **Update** or **Uninstall** for the state it shows.
+
+An installed tile also offers **Pin** or **Unpin**, which run `modn pin` and
+`modn unpin`. A pinned package shows a `Pinned` tag, and an update skips it.
+A pin changes manager state only, so it asks for no confirmation.
+
+When a write or the Library load fails with `PENDING_TRANSACTION`, the Library
+shows **Recover**. One click runs `modn recover --yes`, which can roll back
+interrupted game changes. Then it reloads the Library.
 
 ### Mod details
 
