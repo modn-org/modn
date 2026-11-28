@@ -52,6 +52,7 @@ modn install main/cyberpunk-2077/cet --file "/path/to/CET.zip" --yes
 modn install main/cyberpunk-2077/example --nxm "nxm://cyberpunk2077/mods/6945/files/123456?key=...&expires=..."
 modn install "./unlisted-mod.zip" --dry-run
 modn install "./unlisted-mod.zip" --yes
+modn install "./unlisted-mod.zip" --yes --review <review_identity>
 modn install <mod> --allow-native-injector --yes
 modn update cet --dry-run
 modn update cet --yes

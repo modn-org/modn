@@ -5,11 +5,13 @@ use crate::progress::Progress;
 use crate::state_access::{InstallationAccess, ManagerState};
 use anyhow::{bail, Context, Result};
 use modn_core::buckets::PackageSource;
+use modn_core::error::{coded, ErrorCode};
 use modn_core::history::{HistoryContext, StandalonePackage};
 use modn_core::manager_roots::ManagerRoots;
+use modn_core::plan_document::{PlanDocument, ReviewIdentity};
 use modn_core::planning::{
     preview_install_zip_with_appdata_permissions, preview_install_zip_with_claims,
-    preview_install_zip_with_permissions,
+    preview_install_zip_with_permissions, InstallPlan,
 };
 use std::path::{Path, PathBuf};
 
@@ -38,6 +40,9 @@ pub(super) fn run(
         bail!("--download only prepares a --dry-run; an install downloads what it needs");
     }
     if !is_standalone_archive(args) {
+        if args.review.is_some() {
+            bail!("--review applies only to standalone archives, not cataloged mods");
+        }
         return catalog_install::run(args, roots, requested, json, progress);
     }
     if !args.file.is_empty() {
@@ -102,24 +107,30 @@ fn install_archive(
         }
     };
     if args.dry_run {
+        let document = PlanDocument::new(report)?;
         if json {
-            println!("{}", serde_json::to_string_pretty(&report)?);
+            println!("{}", serde_json::to_string_pretty(&document)?);
         } else {
+            let report = document.plan();
             println!("Dry run: {} (metadata only)", report.status);
+            println!("review identity: {}", document.review_identity());
             for entry in &report.overrides {
                 println!(
                     "replaces {} at {}",
                     entry.replaced_package, entry.destination
                 );
             }
-            for file in report.operations {
+            for file in &report.operations {
                 println!("{} => {}", file.source, file.destination);
             }
-            for issue in report.blockers {
+            for issue in &report.blockers {
                 println!("BLOCKER {}: {}", issue.code, issue.message);
             }
         }
         return Ok(());
+    }
+    if let Some(review) = &args.review {
+        ensure_reviewed(review, &report)?;
     }
     let (package, operation_id) = {
         let filename = archive
@@ -160,6 +171,20 @@ fn install_archive(
             package.id,
             package.files.len()
         );
+    }
+    Ok(())
+}
+
+/// Refuse the install when the fresh plan no longer has the reviewed identity.
+fn ensure_reviewed(review: &str, report: &InstallPlan) -> Result<()> {
+    let reviewed: ReviewIdentity = review
+        .parse()
+        .map_err(|message: String| coded(ErrorCode::PlanStale, message))?;
+    if ReviewIdentity::of(report)? != reviewed {
+        return Err(coded(
+            ErrorCode::PlanStale,
+            "the installation plan changed since review; run --dry-run again",
+        ));
     }
     Ok(())
 }
