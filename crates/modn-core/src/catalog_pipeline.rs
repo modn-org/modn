@@ -63,7 +63,7 @@ use order::OrderedRelease;
 /// [`CatalogPlan::refusals`] in the order today's install command checks them;
 /// `Err` means a real error such as broken state or an unreadable file.
 pub fn plan_install(input: &InstallInput<'_>) -> Result<CatalogPlan> {
-    let order = order::resolve(input.catalog, input.selected)?;
+    let order = order::resolve(input.catalog, input.companions, input.selected)?;
     let archives = archives::resolve(&order, input.supplied, input.cache, input.cache_use)?;
     let dependencies =
         dependencies::resolve(&order, &archives, input.store, input.target.installation)?;

@@ -328,6 +328,10 @@ pub(super) struct InstallArgs {
     pub(super) review: Option<String>,
     #[arg(skip)]
     pub(super) nxm_links: Vec<NxmLink>,
+    /// Releases that install before the target in the same stack: the other
+    /// missing mods of a collection.
+    #[arg(skip)]
+    pub(super) companions: Vec<modn_core::buckets::BucketPackage>,
 }
 
 /// Options for reversing one committed operation.

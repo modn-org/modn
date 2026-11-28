@@ -168,6 +168,20 @@ impl BucketSnapshot {
         dependencies::install_order(selected, &self.current)
     }
 
+    /// The install order of `selected` after `companions`; see
+    /// [`dependencies::install_order_with`].
+    ///
+    /// # Errors
+    ///
+    /// Returns the refusal of the combined order.
+    pub fn install_order_with(
+        &self,
+        companions: &[BucketPackage],
+        selected: &BucketPackage,
+    ) -> Result<Vec<BucketPackage>> {
+        dependencies::install_order_with(companions, selected, &self.current)
+    }
+
     /// Construct pinned dependency and conflict evidence from this snapshot.
     /// Historical selected releases use current dependency releases, like plain installs.
     pub fn release(&self, selected: &BucketPackage) -> Result<CatalogRelease> {

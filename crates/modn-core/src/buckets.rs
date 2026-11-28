@@ -25,7 +25,7 @@ pub use checkver::Checkver;
 pub use collection::{
     BucketCollection, Collection, COLLECTION_MOD_LIMIT, COLLECTION_SCHEMA_VERSION,
 };
-pub use dependencies::install_order;
+pub use dependencies::{install_order, install_order_with};
 pub use git::{CatalogSigner, GitCatalogRevision, GitCatalogSource, GitCatalogSync};
 pub use known::{KnownBucket, KnownBuckets, KnownSourceKind};
 pub use manifest::{

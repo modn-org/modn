@@ -17,7 +17,7 @@ fn resolve(
     fixture.add(&manifest);
     let snapshot = fixture.snapshot();
     let selected = fixtures::package(&snapshot, &manifest.id);
-    let order = order::resolve(&snapshot, &selected).expect("order");
+    let order = order::resolve(&snapshot, &[], &selected).expect("order");
     let cache = fixture.cache();
     archives::resolve(&order, supplied, &cache, cache_use)
 }
@@ -25,7 +25,7 @@ fn resolve(
 fn resolved_order(fixture: &Fixture, selected_id: &str) -> (Vec<OrderedRelease>, ResolvedArchives) {
     let snapshot = fixture.snapshot();
     let selected = fixtures::package(&snapshot, selected_id);
-    let order = order::resolve(&snapshot, &selected).expect("order");
+    let order = order::resolve(&snapshot, &[], &selected).expect("order");
     let cache = fixture.cache();
     let resolved = archives::resolve(&order, &[], &cache, CacheUse::Reuse).expect("archives");
     (order, resolved)
@@ -129,7 +129,7 @@ fn a_verified_cache_entry_serves_the_release() {
     fixture.add(&manifest);
     let snapshot = fixture.snapshot();
     let selected = fixtures::package(&snapshot, "top");
-    let order = order::resolve(&snapshot, &selected).expect("order");
+    let order = order::resolve(&snapshot, &[], &selected).expect("order");
     let cache = fixture.cache();
     let key = CacheKey::new(GAME, "top", "1.0", "https://example.test/top.zip", &pin);
     let cached_path = cache.path(&key);
@@ -161,7 +161,7 @@ fn a_cache_entry_with_the_wrong_digest_does_not_serve_the_release() {
     fixture.add(&manifest);
     let snapshot = fixture.snapshot();
     let selected = fixtures::package(&snapshot, "top");
-    let order = order::resolve(&snapshot, &selected).expect("order");
+    let order = order::resolve(&snapshot, &[], &selected).expect("order");
     let cache = fixture.cache();
     let key = CacheKey::new(GAME, "top", "1.0", "https://example.test/top.zip", &pin);
     let cached_path = cache.path(&key);
