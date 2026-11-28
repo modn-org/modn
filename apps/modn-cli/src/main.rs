@@ -28,6 +28,7 @@ mod nexus_auth;
 #[cfg(test)]
 mod nexus_fixture_tests;
 mod nxm;
+mod pack;
 mod play;
 mod profile;
 mod progress;
@@ -93,6 +94,9 @@ fn prepare_nxm(command: &mut Command) -> Result<()> {
         Command::Install(args)
         | Command::Collection {
             command: collections::CollectionCommand::Install { args, .. },
+        }
+        | Command::Pack {
+            command: pack::PackCommand::Import { args },
         } => args.nxm_links = nxm::parse_all(&args.nxm, now)?,
         Command::Update(args) if args.target.is_some() => {
             args.nxm_links = nxm::parse_all(&args.nxm, now)?;
@@ -118,6 +122,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Collection { command } => {
             collections::run(command, roots, requested, json, progress)
         }
+        Command::Pack { command } => pack::run(command, roots, requested, json, progress),
         Command::Module { command } => modules::run(command, roots, json),
         Command::Auth { command } => nexus_auth::run(&command, json),
         Command::Search { query } => buckets::search(query.as_deref(), roots, json, requested),
@@ -171,6 +176,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Cache { .. } => ErrorCode::CacheFailed,
         Command::Media { .. } => ErrorCode::DownloadFailed,
         Command::Collection { .. } => ErrorCode::BucketFailed,
+        Command::Pack { .. } => ErrorCode::InstallFailed,
         Command::Bucket { .. } => ErrorCode::BucketFailed,
         Command::Catalog { .. } => ErrorCode::BucketFailed,
         Command::Profile { .. } => ErrorCode::ProfileFailed,

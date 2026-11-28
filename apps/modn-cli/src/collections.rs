@@ -4,6 +4,8 @@
 mod install;
 mod suggest;
 
+pub(crate) use install::installed_members;
+
 use crate::commands::InstallArgs;
 use crate::progress::Progress;
 use anyhow::Result;

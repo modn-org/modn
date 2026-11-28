@@ -48,6 +48,8 @@ modn search --game cyberpunk-2077
 modn media cet --json
 modn collection list --game balatro
 modn collection show main/balatro/essentials --json
+modn --game balatro pack export --output setup.pack.json
+modn pack import setup.pack.json --dry-run
 modn media cet --index 0
 modn install cet --file "/path/to/CET.zip" --dry-run
 modn install redscript --file "/path/to/redscript.zip"
@@ -763,6 +765,41 @@ already holds a managed package, or when Modn remembers an answer for the game.
 `declined`; it fails with `COLLECTION_NOT_FOUND` for a collection that Modn
 does not suggest. The answers live in `collection-answers.json` in the manager
 profile.
+
+## Packs
+
+A pack lockfile records the catalog packages of one installation. Each entry
+has the bucket, mod ID, exact version and archive BLAKE3 pin.
+
+```text
+modn --game test-game pack export --output setup.pack.json
+modn pack import setup.pack.json --file ./base.zip --file ./loader.zip --yes
+```
+
+`modn pack export` writes the pack to `--output`, or to standard output.
+Under `--json` it prints `{"pack", "output", "left_out"}`.
+`left_out` names the managed packages without a catalog release, such as a
+standalone archive. The pack does not include them.
+
+`modn pack import <file>` takes the install options of `modn install`. Without
+`--yes` it shows the plan and asks before it changes files; `--dry-run` only
+shows the plan. The import installs every package that is not installed yet as
+one stack: one transaction, newest-first rollback and one undo. A failed
+import leaves the previous state. Each archive comes from the sources of its
+bucket release, and a Nexus source uses your own Nexus access.
+
+Modn treats a pack as untrusted input:
+
+- It reads at most 1 MiB and refuses an unknown field or schema version.
+- It refuses a mod that no bucket publishes at the pinned version, with
+  `MOD_NOT_FOUND`.
+- It refuses a pin that differs from the bucket's pin, with
+  `DIGEST_MISMATCH`. For a release without a bucket pin, the archive must
+  match the pack pin.
+- It refuses `ALREADY_INSTALLED` when every package is installed.
+
+Current limits: a pack names packages of one bucket, and it carries no config
+files or game modules.
 
 ## Catalog media
 
