@@ -227,6 +227,18 @@ _Avoid_: Module manifest, mod archive
 A specific version of a mod identified in a bucket.
 _Avoid_: Game module, downloaded archive
 
+**Collection**:
+A curated list of mods that a bucket publishes at
+`collections/<game-id>/<collection-id>.json`. It names mods of its own bucket
+and game and has no pins: each mod resolves to its current release. Only a
+`main` collection can be suggested on a game's first install.
+_Avoid_: Pack, modpack, bundle, lockfile
+
+**Pack**:
+A user's lockfile of installed packages, each with its bucket, version and
+BLAKE3 pin, and the user's config files. A pack reproduces one setup exactly.
+_Avoid_: Collection, curated list, bundle
+
 **Archive**:
 The original ZIP or 7z file containing content offered for installation.
 _Avoid_: Installed mod, package manifest

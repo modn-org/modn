@@ -704,6 +704,15 @@ A manifest without `checkver` is valid and behaves exactly as before. The
 block records metadata only: it does not change the selected source, the
 archive pin or any user command.
 
+## Collections in buckets
+
+Any bucket may publish collections at
+`collections/<game-id>/<collection-id>.json`. The fields and limits are in
+[the bucket contract](../buckets/README.md#collections). `modn collection list`
+lists them, and `modn collection show <collection>` shows the current release
+of each mod. Only a `main` collection with `suggest_on_first_install` is a
+suggestion; Modn ignores the flag in every other bucket.
+
 ## Themes in buckets
 
 Any bucket kind may ship themes. A bucket holds themes at this path, relative to

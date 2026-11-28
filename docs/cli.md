@@ -46,6 +46,8 @@ modn theme resolve --game cyberpunk-2077
 modn search cet
 modn search --game cyberpunk-2077
 modn media cet --json
+modn collection list --game balatro
+modn collection show main/balatro/essentials --json
 modn media cet --index 0
 modn install cet --file "/path/to/CET.zip" --dry-run
 modn install redscript --file "/path/to/redscript.zip"
@@ -727,6 +729,19 @@ The link expires quickly and may remain in shell history.
 Modn does not register as the `nxm://` handler.
 See [sources.md](sources.md) for transport and secrecy guarantees.
 
+## Collections
+
+`modn collection list` lists the collections of every bucket. `--game` limits
+the list to one game. Each JSON entry has `bucket`, `game`, `id`, `name`,
+`summary`, `mods` and `suggested`. `suggested` is true only for a `main`
+collection that sets `suggest_on_first_install`.
+
+`modn collection show <collection>` accepts `collection`, `game/collection` or
+`bucket/game/collection`. Its JSON lists the current release of each mod under
+`mods` (`id`, `name`, `version`, `native_injector`) and the IDs that the bucket
+does not publish under `missing`. An unknown collection is
+`COLLECTION_NOT_FOUND`, and a name that matches several is `AMBIGUOUS_TARGET`.
+
 ## Catalog media
 
 `modn media <mod>` downloads the images that a package manifest pins in `media`.
@@ -792,6 +807,7 @@ otherwise the command's default code is used. No command reports a generic
 | `CANCELLED` | The operation was cancelled before its commit point by a `cancel` line or an interrupt. |
 | `CATALOG_ROLLBACK` | A signed catalog, relocation or key statement goes back to an older or dropped sequence number. |
 | `CATALOG_SEQUENCE_CONFLICT` | A signed catalog reuses an accepted sequence number with a different digest. |
+| `COLLECTION_NOT_FOUND` | No catalog collection matches the target. |
 | `CONFLICT` | A declared or ownership conflict blocks the operation. |
 | `DEPENDENCY_MISSING` | A dependency is not installed or not intact. |
 | `DETECT_FOLDER_UNCONFIRMED` | The game module did not confirm a folder that matched its store identity. |

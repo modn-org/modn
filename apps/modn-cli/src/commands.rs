@@ -1,3 +1,4 @@
+use crate::collections::CollectionCommand;
 use crate::conflicts::ConflictsArgs;
 use crate::nxm::NxmLink;
 use crate::profile::ProfileCommand;
@@ -59,6 +60,11 @@ pub(super) enum Command {
         /// Fetch only the media entry at this zero-based index.
         #[arg(long)]
         index: Option<usize>,
+    },
+    /// List and show the curated mod collections of the buckets.
+    Collection {
+        #[command(subcommand)]
+        command: CollectionCommand,
     },
     /// Show or remove verified archives in the download cache.
     Cache {

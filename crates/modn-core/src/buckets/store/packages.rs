@@ -1,4 +1,5 @@
 use super::{bounded_json, MODULE_MANIFEST, MODULE_SCRIPT};
+use crate::buckets::collection::{read_collections, Collection};
 use crate::buckets::manifest::{valid_id, PackageManifest};
 use crate::buckets::trust::ModuleTrustState;
 use anyhow::{bail, Context, Result};
@@ -11,6 +12,7 @@ const MAX_PACKAGES: usize = 1024;
 pub(super) struct Releases {
     pub(super) current: Vec<PackageManifest>,
     pub(super) other: Vec<PackageManifest>,
+    pub(super) collections: Vec<Collection>,
 }
 
 fn real_directory(path: &Path, root: &Path) -> Result<()> {
@@ -184,5 +186,7 @@ fn read_releases(root: &Path, canonical: &Path) -> Result<Releases> {
 pub(super) fn read_packages(root: &Path, trust: ModuleTrustState) -> Result<Releases> {
     let canonical = root.canonicalize()?;
     validate_games(root, &canonical, trust)?;
-    read_releases(root, &canonical)
+    let mut releases = read_releases(root, &canonical)?;
+    releases.collections = read_collections(root)?;
+    Ok(releases)
 }

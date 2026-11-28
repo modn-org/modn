@@ -35,6 +35,8 @@ pub enum ErrorCode {
     CatalogRollback,
     /// A signed catalog reuses an accepted sequence number with a different digest.
     CatalogSequenceConflict,
+    /// No catalog collection matches the target.
+    CollectionNotFound,
     /// A declared or ownership conflict blocks the operation.
     Conflict,
     /// A dependency is not installed or not intact.
@@ -185,6 +187,7 @@ impl ErrorCode {
         Self::Cancelled,
         Self::CatalogRollback,
         Self::CatalogSequenceConflict,
+        Self::CollectionNotFound,
         Self::Conflict,
         Self::DependencyMissing,
         Self::DetectFolderUnconfirmed,
@@ -268,6 +271,7 @@ impl ErrorCode {
             Self::Cancelled => "CANCELLED",
             Self::CatalogRollback => "CATALOG_ROLLBACK",
             Self::CatalogSequenceConflict => "CATALOG_SEQUENCE_CONFLICT",
+            Self::CollectionNotFound => "COLLECTION_NOT_FOUND",
             Self::Conflict => "CONFLICT",
             Self::DependencyMissing => "DEPENDENCY_MISSING",
             Self::DetectFolderUnconfirmed => "DETECT_FOLDER_UNCONFIRMED",
