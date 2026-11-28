@@ -277,6 +277,17 @@ def checks():
     )
 
     results.update(selftest_themes.checks())
+    fixture = fixtures.Fixture()
+    try:
+        bucket = fixture.main_bucket()
+        results["main_bucket_lives_in_the_state_profile"] = (
+            bucket == fixture.state / "buckets" / "main"
+            and (bucket / "bucket.json").is_file()
+            and not (fixture.data / "modn" / "buckets").exists()
+        )
+    finally:
+        fixture.remove()
+
     return results
 
 

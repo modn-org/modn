@@ -109,9 +109,11 @@ temporary directory. Its evidence lives in a separate
 
 Inside the fixture:
 
-- `state/` is the `--state-dir` profile.
-- `data/` is `LOCALAPPDATA` and the `--data-dir`; it receives the generated
-  bucket contract v2 `main` bucket when a journey needs it.
+- `state/` is the `--state-dir` profile. A real-CLI journey must write the
+  generated bucket contract v2 `main` bucket to `state/buckets/main`
+  (`Fixture.main_bucket`). The CLI loads the official copy from the selected
+  profile, and `game add` and `doctor` fail without it.
+- `data/` is `LOCALAPPDATA` and the `--data-dir`.
 - `appdata/` is `MODN_APPDATA`, the content root for installed mods.
 - `steam/` is a fake Steam library with one manifest for the journeys that
   detect a store installation.
