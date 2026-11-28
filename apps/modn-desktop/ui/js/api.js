@@ -188,6 +188,16 @@ export async function planInstall({ gameId, path, modId }) {
 }
 
 /**
+ * Download the pinned images of a cataloged mod into the cache.
+ * @param {{gameId: string, modId: string}} args
+ * @returns {Promise<{index: number, src: string, type: string}[]>} verified
+ *   files, each served from the `modn-media` protocol.
+ */
+export async function loadMedia({ gameId, modId }) {
+  return invoke('load_media', { gameId, modId });
+}
+
+/**
  * Update one owned package.
  * @param {{gameId: string, path: string, packageId: string,
  *   allowNativeInjector: boolean, allowExecutables: string[], runId: string}} args

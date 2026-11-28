@@ -339,8 +339,11 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-details__back` | Details | `css/details.css` | `js/details.js` | Back to library button |
 | `.modn-details__description` | Details | `css/details.css` | `js/details.js` | Mod description text |
 | `.modn-details__footer` | Details | `css/details.css` | `js/details.js` | Details footer block |
+| `.modn-details__gallery` | Details | `css/details.css` | `js/details/media.js` | Mod image row |
 | `.modn-details__header` | Details | `css/details.css` | `js/details.js` | Details header block |
 | `.modn-details__heading` | Details | `css/details.css` | `js/details/history.js` | Section heading text |
+| `.modn-details__image` | Details | `css/details.css` | `js/details/media.js` | One mod image |
+| `.modn-details__media` | Details | `css/details.css` | `js/details/media.js` | Mod media section |
 | `.modn-details__meta` | Details | `css/details.css` | `js/details.js` | Mod metadata line |
 | `.modn-details__state` | Details | `css/details.css` | `js/details.js` | Details state badge |
 | `.modn-details__title` | Details | `css/details.css` | `js/details.js` | Mod title heading |

@@ -150,6 +150,15 @@ pub(super) fn plan_install(game: &Game, mod_id: &str) -> Vec<OsString> {
     with_path(args, &game.path)
 }
 
+pub(super) fn media(game_id: &str, mod_id: &str) -> Result<Vec<OsString>, CommandError> {
+    Ok(vec![
+        "--game".into(),
+        checked_id(game_id)?.into(),
+        "media".into(),
+        checked_id(mod_id)?.into(),
+    ])
+}
+
 pub(super) fn uninstall(game: &Game, package_id: &str) -> Vec<OsString> {
     let mut args = selected(game);
     args.push("uninstall".into());

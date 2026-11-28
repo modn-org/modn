@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::error::CommandError;
+use super::media::MediaFiles;
 
 pub(crate) struct AppState {
     backend: Option<Backend>,
@@ -13,6 +14,7 @@ pub(crate) struct AppState {
     theme_ticket: AtomicU64,
     pub(crate) busy: Arc<Busy>,
     pub(crate) runs: Arc<Runs>,
+    pub(crate) media: MediaFiles,
 }
 
 impl AppState {
@@ -24,6 +26,7 @@ impl AppState {
             theme_ticket: AtomicU64::new(0),
             busy: Arc::new(Busy::default()),
             runs: Arc::new(Runs::default()),
+            media: MediaFiles::default(),
         }
     }
 
