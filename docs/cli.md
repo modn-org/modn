@@ -750,6 +750,19 @@ already installed is skipped. When every mod is installed, the command fails
 with `ALREADY_INSTALLED`. When the bucket does not publish a mod of the
 collection, the command fails with `MOD_NOT_FOUND` and changes nothing. Each
 `--file` archive must match a release that the stack installs.
+`--skip <mod>` leaves one collection mod out; repeat it for more mods. A
+`--skip` that names no mod of the collection fails with `MOD_NOT_FOUND`.
+
+`modn --game <game> collection suggest` prints `{"suggestion": ...}` under
+`--json`. The value is the `main` collection that sets
+`suggest_on_first_install` for the game, with an `installed` flag on each mod.
+The value is `null` when no such collection exists, when the installation
+already holds a managed package, or when Modn remembers an answer for the game.
+`modn collection install` of a suggested collection remembers the answer
+`installed`. `modn collection decline <collection>` remembers the answer
+`declined`; it fails with `COLLECTION_NOT_FOUND` for a collection that Modn
+does not suggest. The answers live in `collection-answers.json` in the manager
+profile.
 
 ## Catalog media
 
