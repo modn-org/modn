@@ -11,6 +11,7 @@ import {
   stateLabel,
   versionOf,
 } from './details/model.js';
+import { createMediaSection, creditsOf } from './details/media.js';
 import { createPlanSection } from './details/plan.js';
 
 function libraryHref(ctx) {
@@ -115,7 +116,9 @@ export async function render(root, ctx) {
   description.dataset.testid = 'details-description';
   const state = element('p', 'modn-details__state');
   state.dataset.testid = 'details-state';
-  titles.append(title, meta, description, state);
+  const credits = element('p', 'modn-muted modn-details__credits');
+  credits.dataset.testid = 'details-credits';
+  titles.append(title, meta, description, credits, state);
   const actions = element('div', 'modn-actions modn-details__actions');
   const askHost = element('div', 'modn-details__ask');
   header.append(titles, actions);
@@ -124,6 +127,7 @@ export async function render(root, ctx) {
   status.dataset.testid = 'details-status';
   status.setAttribute('role', 'status');
 
+  const media = createMediaSection(ctx);
   const plan = createPlanSection(ctx);
   const historySection = createHistorySection(ctx, { reload });
   const footer = element('footer', 'modn-details__footer');
@@ -143,7 +147,16 @@ export async function render(root, ctx) {
   });
   footer.append(copy, openLog);
 
-  view.append(back, header, status, askHost, plan, historySection.element, footer);
+  view.append(
+    back,
+    header,
+    status,
+    askHost,
+    media.element,
+    plan,
+    historySection.element,
+    footer,
+  );
   root.append(view);
 
   let operation = null;
@@ -219,6 +232,8 @@ export async function render(root, ctx) {
           model.entry && typeof model.entry.name === 'string' ? model.entry.name : ctx.modId;
         meta.textContent = [versionOf(model), bucketOf(model)].filter(Boolean).join(' · ');
         description.textContent = describeMod(model.entry);
+        credits.textContent = creditsOf(model.entry);
+        media.show(model.entry);
         state.textContent = stateLabel(model);
         renderAction(model);
         status.textContent = '';

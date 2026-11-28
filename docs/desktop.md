@@ -22,11 +22,11 @@ and exits 1. Linux builds compile no webview library.
 ## Security
 
 The webview runs under a strict content security policy. It allows only
-`'self'` for scripts, styles and fonts. It allows images from `'self'` and
-`data:`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
+`'self'` for scripts, styles and fonts. It allows images from `'self'`, `data:`,
+`http://modn-theme.localhost` and `http://modn-media.localhost`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
 frame and form sources are `'none'`.
 
-The main window capability grants `core:default` and the app's own 20 commands.
+The main window capability grants `core:default` and the app's own 27 commands.
 `build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
 and the command tests compare those lists. The app loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
@@ -116,7 +116,15 @@ the operations of the game, newest first, each with **Undo**. A tile offers
 ### Mod details
 
 Mod details shows one mod of one installation. The header shows the name, the
-version and bucket, the description and the state.
+version and bucket, the description, the authors and tags, and the state.
+
+When the catalog entry pins images in `media`, the view shows **Show images**.
+Modn downloads no image before that click. The click runs `modn media` through
+the backend, which downloads and verifies each file into the cache. The webview
+then reads each file from the `modn-media` protocol. The protocol serves only
+the files that the CLI returned. It checks the size, the BLAKE3 pin and the
+image signature again before it serves a file, and it answers 404 otherwise.
+The webview never requests a media URL.
 
 The main action is the one that fits the state: **Install**, **Update** or
 **Uninstall**. Without an installation, or without a bucket entry for an

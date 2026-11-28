@@ -1,6 +1,7 @@
 mod blocking;
 mod commands;
 mod error;
+mod media;
 mod state;
 mod theme_assets;
 mod theme_diagnostics;
@@ -18,7 +19,7 @@ pub(crate) fn run() {
         Ok(backend) => (Some(backend), None),
         Err(error) => (None, Some(format!("{error:#}"))),
     };
-    let result = theme_protocol::register(tauri::Builder::default())
+    let result = media::register(theme_protocol::register(tauri::Builder::default()))
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new(backend, default_theme))
         .invoke_handler(tauri::generate_handler![
@@ -31,6 +32,7 @@ pub(crate) fn run() {
             commands::operations::uninstall,
             commands::operations::install_mod,
             commands::library::plan_install,
+            commands::library::load_media,
             commands::operations::update,
             commands::history::history,
             commands::history::undo,

@@ -267,6 +267,12 @@
           "markdownDescription": "Enables the list_themes command without any pre-configured scope."
         },
         {
+          "description": "Enables the load_media command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-load-media",
+          "markdownDescription": "Enables the load_media command without any pre-configured scope."
+        },
+        {
           "description": "Enables the open_log_folder command without any pre-configured scope.",
           "type": "string",
           "const": "allow-open-log-folder",
@@ -421,6 +427,12 @@
           "type": "string",
           "const": "deny-list-themes",
           "markdownDescription": "Denies the list_themes command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the load_media command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-load-media",
+          "markdownDescription": "Denies the load_media command without any pre-configured scope."
         },
         {
           "description": "Denies the open_log_folder command without any pre-configured scope.",

@@ -31,6 +31,7 @@
 
 .modn-details__description {
   max-width: calc(var(--modn-space-4xl) * 16);
+  white-space: pre-line;
 }
 
 .modn-details__state {
@@ -133,4 +134,23 @@
   display: flex;
   justify-content: flex-start;
 }
+
+  .modn-details__media {
+    display: grid;
+    gap: var(--modn-space-s);
+    justify-items: start;
+  }
+
+  .modn-details__gallery {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--modn-space-s);
+  }
+
+  .modn-details__image {
+    max-width: 100%;
+    max-height: calc(var(--modn-space-4xl) * 6);
+    border-radius: var(--modn-radius-s);
+    object-fit: contain;
+  }
 }

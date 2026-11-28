@@ -48,6 +48,21 @@ pub(crate) async fn plan_install(
     run_blocking(&busy, move || backend.call(&args)).await
 }
 
+/// Download the pinned media of a cataloged mod and expose the verified
+/// files to the webview through the `modn-media` protocol.
+#[tauri::command]
+pub(crate) async fn load_media(
+    state: tauri::State<'_, AppState>,
+    game_id: String,
+    mod_id: String,
+) -> Result<Value, CommandError> {
+    let args = args::media(&game_id, &mod_id)?;
+    let backend = state.backend()?;
+    let busy = Arc::clone(&state.busy);
+    let answer = run_blocking(&busy, move || backend.call(&args)).await?;
+    state.media.accept(&answer)
+}
+
 #[tauri::command]
 pub(crate) async fn diagnostics(state: tauri::State<'_, AppState>) -> Result<String, CommandError> {
     doctor_report(&state).await
