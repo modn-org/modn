@@ -1,3 +1,4 @@
+pub(crate) mod collections;
 pub(crate) mod games;
 pub(crate) mod history;
 pub(crate) mod library;
@@ -33,6 +34,9 @@ pub(crate) const COMMANDS: &[&str] = &[
     "load_media",
     "set_pin",
     "recover",
+    "collection_suggestion",
+    "decline_collection",
+    "install_collection",
     "update",
     "history",
     "undo",

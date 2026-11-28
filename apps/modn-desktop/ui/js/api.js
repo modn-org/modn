@@ -201,6 +201,51 @@ export async function recover({ gameId }) {
   return invoke('recover', { gameId });
 }
 
+/**
+ * The collection that Modn suggests for a game's first install.
+ * @param {{gameId: string, path: string}} args
+ * @returns {Promise<{suggestion: Object|null}>}
+ */
+export async function collectionSuggestion({ gameId, path }) {
+  return invoke('collection_suggestion', { gameId, path });
+}
+
+/**
+ * Remember that the user declined a suggested collection.
+ * @param {{gameId: string, bucket: string, collection: string}} args
+ */
+export async function declineCollection({ gameId, bucket, collection }) {
+  return invoke('decline_collection', { gameId, bucket, collection });
+}
+
+/**
+ * Install the chosen mods of a collection as one stack.
+ * @param {{gameId: string, path: string, bucket: string, collection: string,
+ *   skip: string[], allowNativeInjector: boolean, allowExecutables: string[],
+ *   runId: string}} args
+ */
+export async function installCollection({
+  gameId,
+  path,
+  bucket,
+  collection,
+  skip = [],
+  allowNativeInjector,
+  allowExecutables = [],
+  runId,
+}) {
+  return invoke('install_collection', {
+    gameId,
+    path,
+    bucket,
+    collection,
+    skip,
+    allowNativeInjector,
+    allowExecutables,
+    runId,
+  });
+}
+
 export async function planInstall({ gameId, path, modId }) {
   return invoke('plan_install', { gameId, path, modId });
 }

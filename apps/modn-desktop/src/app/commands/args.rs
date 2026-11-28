@@ -182,6 +182,62 @@ pub(super) fn recover(game_id: &str) -> Result<Vec<OsString>, CommandError> {
     ])
 }
 
+fn collection_reference(
+    game_id: &str,
+    bucket: &str,
+    collection: &str,
+) -> Result<String, CommandError> {
+    Ok(format!(
+        "{}/{}/{}",
+        checked_id(bucket)?,
+        checked_id(game_id)?,
+        checked_id(collection)?
+    ))
+}
+
+pub(super) fn collection_suggest(game: &Game) -> Result<Vec<OsString>, CommandError> {
+    let args = vec![
+        "--game".into(),
+        checked_id(&game.game_id)?.into(),
+        "collection".into(),
+        "suggest".into(),
+    ];
+    Ok(with_path(args, &game.path))
+}
+
+pub(super) fn collection_decline(
+    game_id: &str,
+    bucket: &str,
+    collection: &str,
+) -> Result<Vec<OsString>, CommandError> {
+    Ok(vec![
+        "collection".into(),
+        "decline".into(),
+        collection_reference(game_id, bucket, collection)?.into(),
+    ])
+}
+
+pub(super) fn collection_install(
+    game: &Game,
+    bucket: &str,
+    collection: &str,
+    skip: &[String],
+    allow_native_injector: bool,
+    executables: &[String],
+) -> Result<Vec<OsString>, CommandError> {
+    let mut args = selected(game);
+    args.push("collection".into());
+    args.push("install".into());
+    args.push(collection_reference(&game.game_id, bucket, collection)?.into());
+    args.push("--yes".into());
+    let mut args = with_native_injector(with_path(args, &game.path), allow_native_injector);
+    for id in skip {
+        args.push("--skip".into());
+        args.push(checked_id(id)?.into());
+    }
+    with_executables(args, executables)
+}
+
 pub(super) fn uninstall(game: &Game, package_id: &str) -> Vec<OsString> {
     let mut args = selected(game);
     args.push("uninstall".into());
