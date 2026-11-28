@@ -1,10 +1,16 @@
 //! `modn collection`: list and show the curated mod lists of the buckets.
 
+use crate::commands::InstallArgs;
+use crate::progress::Progress;
+use crate::selection::selected_installation;
+use crate::state_access::ManagerState;
 use anyhow::Result;
 use clap::Subcommand;
-use modn_core::buckets::{BucketCollection, BucketSnapshot, BucketStore};
+use modn_core::acquisition::ReleaseDigest;
+use modn_core::buckets::{BucketCollection, BucketPackage, BucketSnapshot, BucketStore};
 use modn_core::error::{coded, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
+use modn_core::transactions::{CatalogDependency, DependencyState};
 use serde_json::{json, Value};
 
 #[derive(Subcommand)]
@@ -16,16 +22,20 @@ pub(super) enum CollectionCommand {
         /// Collection, game/collection or bucket/game/collection.
         target: String,
     },
+    /// Install the missing mods of a collection in one transaction.
+    Install(InstallArgs),
 }
 
 pub(super) fn run(
-    command: &CollectionCommand,
+    command: CollectionCommand,
     roots: &ManagerRoots,
     game: Option<&str>,
     json: bool,
+    progress: &Progress,
 ) -> Result<()> {
     let catalog = BucketStore::new(roots).snapshot(game)?;
     match command {
+        CollectionCommand::Install(args) => return install(args, &catalog, roots, json, progress),
         CollectionCommand::List => {
             let list: Vec<Value> = catalog.collections().iter().map(summary).collect();
             if json {
@@ -44,7 +54,7 @@ pub(super) fn run(
             }
         }
         CollectionCommand::Show { target } => {
-            let item = resolve(&catalog, target)?;
+            let item = resolve(&catalog, &target)?;
             let value = details(&catalog, item);
             if json {
                 println!("{}", serde_json::to_string_pretty(&value)?);
@@ -67,6 +77,123 @@ pub(super) fn run(
         }
     }
     Ok(())
+}
+
+/// Install the missing mods of one collection as one stack: one
+/// transaction, newest-first rollback and one undo.
+fn install(
+    mut args: InstallArgs,
+    catalog: &BucketSnapshot,
+    roots: &ManagerRoots,
+    json: bool,
+    progress: &Progress,
+) -> Result<()> {
+    progress.begin()?;
+    if args.download && !args.dry_run {
+        anyhow::bail!("--download only prepares a --dry-run; an install downloads what it needs");
+    }
+    if args.review.is_some() {
+        anyhow::bail!("--review applies only to standalone archives, not collections");
+    }
+    let item = resolve(catalog, &args.target)?;
+    let (members, missing) = catalog.collection_members(item);
+    if !missing.is_empty() {
+        return Err(coded(
+            ErrorCode::ModNotFound,
+            format!(
+                "collection {}/{}/{} names mods that its bucket does not publish: {}",
+                item.bucket,
+                item.collection.game,
+                item.collection.id,
+                missing.join(", ")
+            ),
+        ));
+    }
+    let absent = absent_members(&members, &item.collection.game, &args, roots)?;
+    let Some(selected) = last_root(&absent, catalog)? else {
+        return Err(coded(
+            ErrorCode::AlreadyInstalled,
+            format!(
+                "every mod of collection {}/{}/{} is already installed",
+                item.bucket, item.collection.game, item.collection.id
+            ),
+        ));
+    };
+    args.companions = absent
+        .iter()
+        .filter(|package| package.package.id != selected.package.id)
+        .map(|package| (*package).clone())
+        .collect();
+    crate::catalog_install::install_resolved(
+        selected.clone(),
+        catalog,
+        &args,
+        roots,
+        json,
+        progress,
+    )
+}
+
+/// The collection members that the selected installation does not hold.
+fn absent_members<'a>(
+    members: &[&'a BucketPackage],
+    game: &str,
+    args: &InstallArgs,
+    roots: &ManagerRoots,
+) -> Result<Vec<&'a BucketPackage>> {
+    let state = ManagerState::load_deferred(roots)?;
+    let Some(store) = state.existing() else {
+        return Ok(members.to_vec());
+    };
+    let Ok((_, installation)) =
+        selected_installation(roots, Some(store), args.path.clone(), Some(game))
+    else {
+        return Ok(members.to_vec());
+    };
+    let required = members
+        .iter()
+        .map(|package| {
+            Ok(CatalogDependency::with_digest(
+                package.reference(),
+                ReleaseDigest::from_pin(package.package.pin())?,
+            ))
+        })
+        .collect::<Result<Vec<_>>>()?;
+    let states = store.dependency_states(&installation, &required)?;
+    Ok(members
+        .iter()
+        .zip(states)
+        .filter(|(_, state)| !matches!(state, DependencyState::Ready { .. }))
+        .map(|(package, _)| *package)
+        .collect())
+}
+
+/// The last member that no other member needs, so the stack can install it
+/// last; `None` when no member is left.
+fn last_root<'a>(
+    members: &[&'a BucketPackage],
+    catalog: &BucketSnapshot,
+) -> Result<Option<&'a BucketPackage>> {
+    for candidate in members.iter().rev() {
+        let mut needed = false;
+        for other in members {
+            if other.package.id == candidate.package.id {
+                continue;
+            }
+            let order = catalog.install_order(other)?;
+            if order
+                .iter()
+                .any(|package| package.package.id == candidate.package.id)
+            {
+                needed = true;
+                break;
+            }
+        }
+        if !needed {
+            return Ok(Some(candidate));
+        }
+    }
+    Ok(members.last().copied())
 }
 
 /// The collection that `target` names, refused when none or several match.

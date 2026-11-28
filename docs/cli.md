@@ -742,6 +742,15 @@ collection that sets `suggest_on_first_install`.
 does not publish under `missing`. An unknown collection is
 `COLLECTION_NOT_FOUND`, and a name that matches several is `AMBIGUOUS_TARGET`.
 
+`modn collection install <collection>` installs the collection mods that the
+selected installation does not hold, with their dependencies, as one stack. The
+stack is one transaction and one history operation, so one `modn undo` removes
+it. It takes the flags of `modn install`, except `--review`. A mod that is
+already installed is skipped. When every mod is installed, the command fails
+with `ALREADY_INSTALLED`. When the bucket does not publish a mod of the
+collection, the command fails with `MOD_NOT_FOUND` and changes nothing. Each
+`--file` archive must match a release that the stack installs.
+
 ## Catalog media
 
 `modn media <mod>` downloads the images that a package manifest pins in `media`.

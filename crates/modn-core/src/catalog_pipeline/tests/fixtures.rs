@@ -187,6 +187,7 @@ pub(super) fn plan_for(
         cache: &cache,
         cache_use: crate::acquisition::CacheUse::Reuse,
         consent: ConsentInputs { flags },
+        companions: &[],
     };
     plan_install(&input).expect("plan")
 }

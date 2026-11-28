@@ -90,7 +90,10 @@ fn prepare_nxm(command: &mut Command) -> Result<()> {
         .context("system clock is before the Unix epoch")?
         .as_secs();
     match command {
-        Command::Install(args) => args.nxm_links = nxm::parse_all(&args.nxm, now)?,
+        Command::Install(args)
+        | Command::Collection {
+            command: collections::CollectionCommand::Install(args),
+        } => args.nxm_links = nxm::parse_all(&args.nxm, now)?,
         Command::Update(args) if args.target.is_some() => {
             args.nxm_links = nxm::parse_all(&args.nxm, now)?;
         }
@@ -112,7 +115,9 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Bucket { command } => buckets::run(command, roots, json, requested),
         Command::Cache { command } => download::run(command, roots, json),
         Command::Media { target, index } => media::run(&target, index, roots, requested, json),
-        Command::Collection { command } => collections::run(&command, roots, requested, json),
+        Command::Collection { command } => {
+            collections::run(command, roots, requested, json, progress)
+        }
         Command::Module { command } => modules::run(command, roots, json),
         Command::Auth { command } => nexus_auth::run(&command, json),
         Command::Search { query } => buckets::search(query.as_deref(), roots, json, requested),

@@ -20,9 +20,10 @@ pub(super) struct OrderedRelease {
 /// a partial order.
 pub(super) fn resolve(
     catalog: &BucketSnapshot,
+    companions: &[BucketPackage],
     selected: &BucketPackage,
 ) -> Result<Vec<OrderedRelease>> {
-    let ordered = catalog.install_order(selected)?;
+    let ordered = catalog.install_order_with(companions, selected)?;
     ordered
         .into_iter()
         .map(|package| {

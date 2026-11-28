@@ -29,6 +29,9 @@ pub struct InstallInput<'a> {
     pub cache_use: CacheUse,
     /// The command-line grants, as data.
     pub consent: ConsentInputs,
+    /// Releases of the same bucket and game that install before `selected`
+    /// in the same stack, such as the other mods of a collection.
+    pub companions: &'a [BucketPackage],
 }
 
 impl<'a> InstallInput<'a> {
@@ -59,7 +62,15 @@ impl<'a> InstallInput<'a> {
             cache,
             cache_use,
             consent,
+            companions: &[],
         }
+    }
+
+    /// The same input with `companions` installed before `selected`.
+    #[must_use]
+    pub fn with_companions(mut self, companions: &'a [BucketPackage]) -> Self {
+        self.companions = companions;
+        self
     }
 }
 

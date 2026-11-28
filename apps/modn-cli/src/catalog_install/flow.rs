@@ -44,7 +44,7 @@ pub(super) fn install_mod(
     let reference_key = reference_of(&selected);
     let reference = reference_key.to_string();
     let interactive = !args.yes && !args.dry_run && !progress.enabled();
-    let mut order = catalog.install_order(&selected)?;
+    let mut order = catalog.install_order_with(&args.companions, &selected)?;
     order.pop();
     catalog_approval::check_native_approvals(&selected, &order, args, roots)?;
     let flags = install_consent::flags(args.allow_native_injector, &args.allow_executable);
@@ -73,6 +73,7 @@ pub(super) fn install_mod(
                 &cache,
                 cache_use,
                 &flags,
+                &args.companions,
             )?;
             (game_id, installation, plan)
         }
@@ -87,6 +88,7 @@ pub(super) fn install_mod(
                 &cache,
                 cache_use,
                 &flags,
+                &args.companions,
             )?;
             plan_data::archive_refusals(&probe, &reference_key, &reference, args.dry_run)?;
             refuse_unpromptable(interactive, json)?;
@@ -123,6 +125,7 @@ pub(super) fn install_mod(
                 // report reads them back even after `--no-cache`.
                 CacheUse::Reuse,
                 &flags,
+                &args.companions,
             )?;
             acquired.apply_to(&mut plan);
             attempts = acquired.attempts;
@@ -259,6 +262,7 @@ pub(super) fn acquire_and_replan(
         // reads them back even after `--no-cache`.
         CacheUse::Reuse,
         flags,
+        &args.companions,
     )?;
     acquired.apply_to(plan);
     Ok(acquired.attempts)

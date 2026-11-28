@@ -111,3 +111,16 @@ pub(super) fn run(
     let package = resolve(&args.target, &catalog, json)?;
     flow::install_mod(package, &catalog, args, roots, json, progress)
 }
+
+/// Install a release that the caller already resolved, with any
+/// `args.companions` in the same stack.
+pub(super) fn install_resolved(
+    selected: BucketPackage,
+    catalog: &BucketSnapshot,
+    args: &InstallArgs,
+    roots: &ManagerRoots,
+    json: bool,
+    progress: &Progress,
+) -> Result<()> {
+    flow::install_mod(selected, catalog, args, roots, json, progress)
+}
