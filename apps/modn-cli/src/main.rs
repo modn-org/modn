@@ -4,6 +4,7 @@ mod buckets;
 mod catalog;
 mod catalog_approval;
 mod catalog_install;
+mod collections;
 mod commands;
 mod conflicts;
 mod dependency_plan;
@@ -111,6 +112,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Bucket { command } => buckets::run(command, roots, json, requested),
         Command::Cache { command } => download::run(command, roots, json),
         Command::Media { target, index } => media::run(&target, index, roots, requested, json),
+        Command::Collection { command } => collections::run(&command, roots, requested, json),
         Command::Module { command } => modules::run(command, roots, json),
         Command::Auth { command } => nexus_auth::run(&command, json),
         Command::Search { query } => buckets::search(query.as_deref(), roots, json, requested),
@@ -163,6 +165,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Search { .. } => ErrorCode::SearchFailed,
         Command::Cache { .. } => ErrorCode::CacheFailed,
         Command::Media { .. } => ErrorCode::DownloadFailed,
+        Command::Collection { .. } => ErrorCode::BucketFailed,
         Command::Bucket { .. } => ErrorCode::BucketFailed,
         Command::Catalog { .. } => ErrorCode::BucketFailed,
         Command::Profile { .. } => ErrorCode::ProfileFailed,

@@ -1,4 +1,4 @@
-use super::{dependencies, BucketPackage};
+use super::{dependencies, BucketCollection, BucketPackage};
 use crate::acquisition::ReleaseDigest;
 use crate::transactions::{CatalogConflict, CatalogDependency, CatalogReference, CatalogRelease};
 use anyhow::{bail, Context, Result};
@@ -8,6 +8,7 @@ use anyhow::{bail, Context, Result};
 pub struct BucketSnapshot {
     current: Vec<BucketPackage>,
     other: Vec<BucketPackage>,
+    collections: Vec<BucketCollection>,
 }
 
 impl BucketPackage {
@@ -34,7 +35,87 @@ impl BucketSnapshot {
         };
         current.sort_by_key(key);
         other.sort_by_key(key);
-        Self { current, other }
+        Self {
+            current,
+            other,
+            collections: Vec::new(),
+        }
+    }
+
+    pub(super) fn with_collections(mut self, mut collections: Vec<BucketCollection>) -> Self {
+        collections.sort_by(|left, right| {
+            (&left.bucket, &left.collection.game, &left.collection.id).cmp(&(
+                &right.bucket,
+                &right.collection.game,
+                &right.collection.id,
+            ))
+        });
+        self.collections = collections;
+        self
+    }
+
+    /// Every collection, in bucket, game and collection order.
+    #[must_use]
+    pub fn collections(&self) -> &[BucketCollection] {
+        &self.collections
+    }
+
+    /// Match collection, game/collection or bucket/game/collection references.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a reference of another shape.
+    pub fn collection_candidates(&self, query: &str) -> Result<Vec<&BucketCollection>> {
+        let parts: Vec<&str> = query.split('/').collect();
+        if !(1..=3).contains(&parts.len()) || parts.iter().any(|part| part.is_empty()) {
+            bail!("invalid collection reference; expected collection, game/collection or bucket/game/collection");
+        }
+        Ok(self
+            .collections
+            .iter()
+            .filter(|item| {
+                let collection = &item.collection;
+                match parts.as_slice() {
+                    [id] => collection.id == *id,
+                    [game, id] => collection.game == *game && collection.id == *id,
+                    [bucket, game, id] => {
+                        item.bucket == *bucket && collection.game == *game && collection.id == *id
+                    }
+                    _ => false,
+                }
+            })
+            .collect())
+    }
+
+    /// The collection Modn suggests on the first install for `game`: the
+    /// first `main` collection that sets `suggest_on_first_install`.
+    #[must_use]
+    pub fn suggested(&self, game: &str) -> Option<&BucketCollection> {
+        self.collections
+            .iter()
+            .find(|item| item.collection.game == game && item.suggests())
+    }
+
+    /// The current releases a collection names, in its order, and the IDs
+    /// that its bucket does not publish for its game.
+    #[must_use]
+    pub fn collection_members(
+        &self,
+        item: &BucketCollection,
+    ) -> (Vec<&BucketPackage>, Vec<String>) {
+        let mut found = Vec::new();
+        let mut missing = Vec::new();
+        for id in &item.collection.mods {
+            match self.current.iter().find(|package| {
+                package.bucket == item.bucket
+                    && package.package.game == item.collection.game
+                    && package.package.id == *id
+            }) {
+                Some(package) => found.push(package),
+                None => missing.push(id.clone()),
+            }
+        }
+        (found, missing)
     }
 
     /// Current releases only, in bucket, game and mod order.

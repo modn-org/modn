@@ -1,4 +1,5 @@
 mod checkver;
+mod collection;
 mod dependencies;
 mod git;
 mod known;
@@ -21,6 +22,9 @@ mod zip_source;
 pub use crate::bucket_digest::CatalogDigest;
 pub use crate::game_modules::{CatalogModuleReport, IgnoredModule, ModuleIgnoreReason};
 pub use checkver::Checkver;
+pub use collection::{
+    BucketCollection, Collection, COLLECTION_MOD_LIMIT, COLLECTION_SCHEMA_VERSION,
+};
 pub use dependencies::install_order;
 pub use git::{CatalogSigner, GitCatalogRevision, GitCatalogSource, GitCatalogSync};
 pub use known::{KnownBucket, KnownBuckets, KnownSourceKind};
