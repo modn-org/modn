@@ -72,6 +72,7 @@
  * @property {PlanOperation[]} operations
  * @property {PlanBlocker[]} blockers
  * @property {string[]} skipped_generated_files
+ * @property {string} review_identity
  * @property {Approval} [approval]
  *
  * @typedef {Object} ProgressEvent
