@@ -6,6 +6,7 @@ mod known;
 mod lock;
 mod manifest;
 mod mirrors;
+mod pack;
 mod retire;
 mod rotation;
 mod sequence;
@@ -34,6 +35,7 @@ pub use manifest::{
     MEDIA_MOD_LIMIT,
 };
 pub use mirrors::{CatalogHost, CatalogSyncTrace, MAX_CATALOG_MIRRORS};
+pub use pack::{Pack, PackPackage, MAX_PACK_BYTES, PACK_SCHEMA_VERSION};
 pub use rotation::{
     key_statement_bytes, revocation_statement, revocation_statement_with_sequence,
     rotation_statement, rotation_statement_with_sequence, CatalogKeyChange, KeyChangeKind,

@@ -98,7 +98,7 @@ pub(super) fn run(
 
 /// Whether each member is installed in the selected installation, in member
 /// order. Without manager state or a selected installation, none is.
-pub(super) fn installed_members(
+pub(crate) fn installed_members(
     members: &[&BucketPackage],
     game: &str,
     path: Option<PathBuf>,

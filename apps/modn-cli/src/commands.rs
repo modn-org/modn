@@ -1,6 +1,7 @@
 use crate::collections::CollectionCommand;
 use crate::conflicts::ConflictsArgs;
 use crate::nxm::NxmLink;
+use crate::pack::PackCommand;
 use crate::profile::ProfileCommand;
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
@@ -65,6 +66,11 @@ pub(super) enum Command {
     Collection {
         #[command(subcommand)]
         command: CollectionCommand,
+    },
+    /// Export and import pack lockfiles of exact package releases.
+    Pack {
+        #[command(subcommand)]
+        command: PackCommand,
     },
     /// Show or remove verified archives in the download cache.
     Cache {
