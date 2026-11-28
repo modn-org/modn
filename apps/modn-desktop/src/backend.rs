@@ -2,10 +2,13 @@
 pub(crate) mod error;
 #[path = "backend/inactivity.rs"]
 mod inactivity;
+#[path = "backend/plan.rs"]
+mod plan;
 #[path = "backend/progress.rs"]
 mod progress;
 
 pub(crate) use error::{BackendError, BackendErrorKind};
+pub(crate) use plan::PlanDocument;
 pub(crate) use progress::{CancelToken, ProgressEvent};
 
 use anyhow::{Context, Result, bail};
@@ -68,7 +71,7 @@ pub(crate) struct Review {
         )
     )]
     pub digest: Vec<u8>,
-    pub plan: Value,
+    pub plan: PlanDocument,
 }
 
 impl Backend {
@@ -257,7 +260,7 @@ impl Backend {
         self.call(&args)
     }
 
-    fn preview(&self, game: &Game, archive: &Path) -> Result<Value> {
+    fn preview(&self, game: &Game, archive: &Path) -> Result<PlanDocument> {
         let mut args = self.selected(game)?;
         args.extend([
             "install".into(),
@@ -266,7 +269,7 @@ impl Backend {
             "--path".into(),
             game.path.clone().into_os_string(),
         ]);
-        self.call(&args)
+        PlanDocument::decode(self.call(&args)?)
     }
 
     pub fn review(&self, game: &Game, source: &Path) -> Result<Review> {
@@ -301,14 +304,14 @@ impl Backend {
         )
     )]
     pub fn install(&self, review: &Review) -> Result<Value> {
-        if !reviewable(&review.plan) {
+        if !review.plan.reviewable() {
             bail!("Plan is blocked. Resolve blockers and review again");
         }
         if digest(&review.archive)? != review.digest {
             bail!("Archive changed since review. Review again");
         }
         let fresh = self.preview(&review.game, &review.archive)?;
-        if fresh != review.plan || digest(&review.archive)? != review.digest {
+        if !fresh.same_review(&review.plan) || digest(&review.archive)? != review.digest {
             bail!("Installation plan or archive changed. Review again");
         }
         let mut args = self.selected(&review.game)?;
@@ -316,6 +319,8 @@ impl Backend {
             "install".into(),
             review.archive.clone().into_os_string(),
             "--yes".into(),
+            "--review".into(),
+            review.plan.review_identity.clone().into(),
             "--path".into(),
             review.game.path.clone().into_os_string(),
         ]);
@@ -370,22 +375,6 @@ fn digest(path: &Path) -> Result<Vec<u8>> {
         hash.update(&buffer[..count]);
     }
     Ok(hash.finalize().as_bytes().to_vec())
-}
-
-pub(crate) fn reviewable(plan: &Value) -> bool {
-    plan["status"] == "reviewable"
-        && plan["metadata_only"] == true
-        && plan["blockers"].as_array().is_some_and(Vec::is_empty)
-        && plan["operations"].as_array().is_some_and(|ops| {
-            !ops.is_empty()
-                && ops.iter().all(|op| {
-                    ["source", "destination"].iter().all(|key| {
-                        op[*key]
-                            .as_str()
-                            .is_some_and(|value| !value.trim().is_empty())
-                    })
-                })
-        })
 }
 
 #[cfg(test)]

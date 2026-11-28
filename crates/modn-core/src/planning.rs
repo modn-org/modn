@@ -12,14 +12,14 @@ pub use preview::{
     preview_install_zip_with_permissions, preview_update_with_appdata, preview_update_with_claims,
     preview_update_with_permissions,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 /// Proposed metadata-only file operation.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct PlannedFile {
     /// Entry path inside the archive.
@@ -31,7 +31,7 @@ pub struct PlannedFile {
     /// Recognized mod layout category.
     pub kind: String,
     /// Exclusive, newly created subdirectory owned as a unit, when available.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owned_directory: Option<String>,
     /// Installation root that contains the destination: `game` or `content`.
     pub root: String,
@@ -39,7 +39,7 @@ pub struct PlannedFile {
 
 /// Blocker that prevents a proposed installation.
 #[expect(missing_docs, reason = "Field and variant names state their meaning")]
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct PlanIssue {
     /// Stable machine-readable issue code.
@@ -49,7 +49,7 @@ pub struct PlanIssue {
 
 /// Whether a proposal may be submitted for approved installation.
 #[expect(missing_docs, reason = "Field and variant names state their meaning")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
 pub enum PlanStatus {
@@ -69,7 +69,7 @@ impl fmt::Display for PlanStatus {
 
 /// Read-only installation proposal; not write authorization.
 #[expect(missing_docs, reason = "Field and variant names state their meaning")]
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct InstallPlan {
     pub archive_blake3: String,
@@ -82,10 +82,10 @@ pub struct InstallPlan {
     /// Generated outputs intentionally omitted from installation and future ownership.
     pub skipped_generated_files: Vec<String>,
     /// Canonical appdata base, when the module declares a content root.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_base: Option<PathBuf>,
     /// Validated content root, when the module declares one.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_root: Option<PathBuf>,
     /// Managed destinations this plan replaces, one per shared file.
     pub overrides: Vec<crate::transactions::claim::PlanOverride>,

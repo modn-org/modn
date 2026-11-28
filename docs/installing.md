@@ -12,7 +12,13 @@ Modn names the file to get. Standalone
 the existing Lua planner and Rust ownership transaction. `--dry-run` previews
 without game writes. A catalog install in an interactive terminal shows what
 it will write and asks `Install? [y/N]`; scripts and `--json` must pass
-`--yes`. Standalone archive installs always require `--yes`. `--progress json`
+`--yes`. Standalone archive installs always require `--yes`.
+A standalone `--dry-run --json` prints the read-only installation plan
+document: every plan field plus `review_identity`. The identity is a
+lowercase hex BLAKE3 digest of the plan. `--yes --review <identity>`
+installs only when the fresh plan has the same identity. Otherwise the
+install is refused with `PLAN_STALE` and writes nothing. `--review` does not
+apply to cataloged mods. `--progress json`
 streams phases and accepts a `cancel` line on stdin before the commit point;
 see [cli.md](cli.md#progress-events-and-cancellation). Each catalog
 dependency must be installed with its pinned digest and intact managed
