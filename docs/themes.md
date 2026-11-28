@@ -311,6 +311,9 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-library__search` | Library | `css/library.css` | `js/library.js` | Search input wrapper |
 | `.modn-library__title` | Library | `css/library.css` | `js/library.js` | Game title heading |
 | `.modn-library__toolbar` | Library | `css/library.css` | `js/library.js` | Tabs and search toolbar |
+| `.modn-suggestion` | Library | `css/library.css` | `js/library/suggestion.js` | First-install collection suggestion sheet |
+| `.modn-suggestion__list` | Library | `css/library.css` | `js/library/suggestion.js` | Suggested mods list |
+| `.modn-suggestion__item` | Library | `css/library.css` | `js/library/suggestion.js` | One suggested mod with its checkbox |
 | `.modn-op` | Library | `css/library.css` | `js/op-button.js` | Operation button group |
 | `.modn-op__bar` | Library | `css/library.css` | `js/op-button.js` | Download progress fill |
 | `.modn-op__button` | Library | `css/library.css` | `js/op-button.js` | Operation action button |

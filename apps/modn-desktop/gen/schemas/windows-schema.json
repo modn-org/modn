@@ -201,10 +201,22 @@
           "markdownDescription": "Enables the catalog command without any pre-configured scope."
         },
         {
+          "description": "Enables the collection_suggestion command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-collection-suggestion",
+          "markdownDescription": "Enables the collection_suggestion command without any pre-configured scope."
+        },
+        {
           "description": "Enables the copy_diagnostics command without any pre-configured scope.",
           "type": "string",
           "const": "allow-copy-diagnostics",
           "markdownDescription": "Enables the copy_diagnostics command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the decline_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-decline-collection",
+          "markdownDescription": "Enables the decline_collection command without any pre-configured scope."
         },
         {
           "description": "Enables the detect_games command without any pre-configured scope.",
@@ -235,6 +247,12 @@
           "type": "string",
           "const": "allow-install-archive",
           "markdownDescription": "Enables the install_archive command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the install_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-install-collection",
+          "markdownDescription": "Enables the install_collection command without any pre-configured scope."
         },
         {
           "description": "Enables the install_mod command without any pre-configured scope.",
@@ -375,10 +393,22 @@
           "markdownDescription": "Denies the catalog command without any pre-configured scope."
         },
         {
+          "description": "Denies the collection_suggestion command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-collection-suggestion",
+          "markdownDescription": "Denies the collection_suggestion command without any pre-configured scope."
+        },
+        {
           "description": "Denies the copy_diagnostics command without any pre-configured scope.",
           "type": "string",
           "const": "deny-copy-diagnostics",
           "markdownDescription": "Denies the copy_diagnostics command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the decline_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-decline-collection",
+          "markdownDescription": "Denies the decline_collection command without any pre-configured scope."
         },
         {
           "description": "Denies the detect_games command without any pre-configured scope.",
@@ -409,6 +439,12 @@
           "type": "string",
           "const": "deny-install-archive",
           "markdownDescription": "Denies the install_archive command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the install_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-install-collection",
+          "markdownDescription": "Denies the install_collection command without any pre-configured scope."
         },
         {
           "description": "Denies the install_mod command without any pre-configured scope.",

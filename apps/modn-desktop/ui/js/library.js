@@ -1,5 +1,6 @@
 import {
   catalog,
+  collectionSuggestion,
   installArchive,
   listInstallations,
   listPackages,
@@ -13,6 +14,7 @@ import { showToast } from './toast.js';
 import { mergeLibrary, visibleModels } from './library/data.js';
 import { element } from './library/dom.js';
 import { createRecentMenu } from './library/recent.js';
+import { absentMods, createSuggestionSheet } from './library/suggestion.js';
 import { createTile, createUndoLauncher, undoHooks } from './library/tile.js';
 
 const FILTERS = [
@@ -201,7 +203,8 @@ export async function render(root, ctx) {
     return;
   }
 
-  view.append(toolbar, grid, back);
+  const suggestionHost = element('div');
+  view.append(toolbar, suggestionHost, grid, back);
   root.append(view);
   setFilter('all');
 
@@ -308,7 +311,37 @@ export async function render(root, ctx) {
     );
     recoverHost.hidden = false;
   }
+  async function checkSuggestion() {
+    if (state.packages.length > 0) {
+      suggestionHost.replaceChildren();
+      return;
+    }
+    let answer = null;
+    try {
+      answer = await collectionSuggestion({ gameId: ctx.gameId, path: ctx.path });
+    } catch {
+      answer = null;
+    }
+    suggestionHost.replaceChildren();
+    const suggestion = answer && answer.suggestion;
+    if (!suggestion || absentMods(suggestion).length === 0) {
+      return;
+    }
+    suggestionHost.append(
+      createSuggestionSheet(suggestion, ctx, {
+        askHost: archiveAsk,
+        hooks,
+        launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
+        onAnswered: async () => {
+          await refresh();
+          await checkSuggestion();
+        },
+      }),
+    );
+  }
+
   await refresh();
+  await checkSuggestion();
 }
 
 function installationList(installations, ctx) {

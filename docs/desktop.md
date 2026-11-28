@@ -26,7 +26,7 @@ The webview runs under a strict content security policy. It allows only
 `http://modn-theme.localhost` and `http://modn-media.localhost`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
 frame and form sources are `'none'`.
 
-The main window capability grants `core:default` and the app's own 29 commands.
+The main window capability grants `core:default` and the app's own 32 commands.
 `build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
 and the command tests compare those lists. The app loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
@@ -120,6 +120,16 @@ A pin changes manager state only, so it asks for no confirmation.
 When a write or the Library load fails with `PENDING_TRANSACTION`, the Library
 shows **Recover**. One click runs `modn recover --yes`, which can roll back
 interrupted game changes. Then it reloads the Library.
+
+When the installation holds no managed package, the Library asks
+`modn collection suggest`. If `main` suggests a collection for the game, a
+sheet above the grid lists its mods that are not installed, each one checked.
+**Install selected** installs the checked mods as one stack through
+`modn collection install --skip`. Checking a mod with the `Native code` tag
+approves its native code. **Not now** runs `modn collection decline`. Either
+answer is remembered, so the sheet does not come back. The sheet does not yet
+detect mods that are present but unmanaged; Modn has no rule that maps a
+scanned file to a catalog mod.
 
 ### Mod details
 

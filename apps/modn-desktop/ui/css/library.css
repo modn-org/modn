@@ -39,6 +39,27 @@
   align-items: flex-start;
 }
 
+.modn-suggestion {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-m);
+}
+
+.modn-suggestion__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.modn-suggestion__item {
+  display: flex;
+  align-items: center;
+  gap: var(--modn-space-s);
+}
+
 .modn-library__toolbar {
   display: flex;
   flex-wrap: wrap;

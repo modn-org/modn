@@ -440,3 +440,54 @@ fn pin_and_recover_arguments() {
     );
     assert!(recover("--x").is_err());
 }
+
+#[test]
+fn collection_arguments_name_one_checked_collection() {
+    assert_eq!(
+        strings(collection_suggest(&game()).expect("valid game")),
+        [
+            "--game",
+            "balatro",
+            "collection",
+            "suggest",
+            "--path",
+            r"C:\games\balatro"
+        ]
+    );
+    assert_eq!(
+        strings(collection_decline("balatro", "main", "essentials").expect("valid ids")),
+        ["collection", "decline", "main/balatro/essentials"]
+    );
+    assert_eq!(
+        strings(
+            collection_install(
+                &game(),
+                "main",
+                "essentials",
+                &["lovely".to_string()],
+                true,
+                &["bin/a.exe".to_string()]
+            )
+            .expect("valid ids")
+        ),
+        [
+            "--game",
+            "balatro",
+            "collection",
+            "install",
+            "main/balatro/essentials",
+            "--yes",
+            "--path",
+            r"C:\games\balatro",
+            "--allow-native-injector",
+            "--skip",
+            "lovely",
+            "--allow-executable",
+            "bin/a.exe"
+        ]
+    );
+    assert!(collection_decline("balatro", "main", "--yes").is_err());
+    assert!(
+        collection_install(&game(), "main", "essentials", &["--x".into()], false, &[]).is_err()
+    );
+}
