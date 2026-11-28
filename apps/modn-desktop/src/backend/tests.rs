@@ -3,7 +3,11 @@ use super::*;
 fn test_backend() -> Backend {
     Backend {
         binary: PathBuf::from(r"C:\modn-test\missing-backend.exe"),
-        state: PathBuf::from(r"C:\modn-test\state"),
+        state: std::env::temp_dir().join(format!(
+            "modn-desktop-backend-state-{}-{}",
+            std::process::id(),
+            SEQUENCE.fetch_add(1, Ordering::Relaxed)
+        )),
         data: None,
         modules: None,
         evidence: None,
@@ -36,6 +40,24 @@ fn games_and_uninstall_fail_closed_when_the_backend_is_missing() {
     let backend = test_backend();
     assert!(backend.games().is_err());
     assert!(backend.uninstall(&test_game(), "package").is_err());
+}
+
+#[test]
+fn a_failure_the_cli_cannot_report_is_logged() {
+    let backend = test_backend();
+    std::fs::create_dir_all(&backend.state).expect("state");
+    assert!(backend.call(&args(&["--json", "doctor"])).is_err());
+    let log = std::fs::read_to_string(super::failure_log::path(&backend.state)).expect("log");
+    let _ = std::fs::remove_dir_all(&backend.state);
+    let entry: serde_json::Value = serde_json::from_str(log.trim()).expect("one JSON line");
+    assert_eq!(entry["source"], "desktop");
+    assert_eq!(entry["code"], "BACKEND_FAILED");
+    assert_eq!(entry["operation"], "doctor");
+    assert!(
+        entry["details"]
+            .as_str()
+            .is_some_and(|details| details.starts_with("Cannot start configured backend"))
+    );
 }
 
 #[test]

@@ -201,6 +201,10 @@ fn details_wire_the_commands_and_the_clipboard() {
         "the API must invoke the copy_diagnostics command"
     );
     assert!(
+        read("ui/js/api.js").contains("invoke('open_log_folder', {})"),
+        "the API must invoke the open_log_folder command"
+    );
+    assert!(
         all.contains("showToast('Diagnostics copied.')"),
         "Copy diagnostics must confirm success"
     );
@@ -224,6 +228,7 @@ fn details_expose_the_verifier_hooks() {
         "details-history",
         "history-undo",
         "copy-diagnostics",
+        "open-log-folder",
     ] {
         assert!(
             all.contains(&format!("'{hook}'")),

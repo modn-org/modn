@@ -90,7 +90,7 @@ fn native_setup() -> (Fixture, PathBuf, String) {
 fn install_refuses_native_injector_before_archive_and_yes_checks() {
     let (fixture, _archive, _digest) = native_setup();
     let game_before = tree::snapshot(&fixture.native_game);
-    let state_before = tree::snapshot(&fixture.state);
+    let state_before = tree::state_snapshot(&fixture.state);
 
     let output = fixture.run(&["install", "injector", "--yes"]);
     assert!(!output.status.success());
@@ -102,7 +102,7 @@ fn install_refuses_native_injector_before_archive_and_yes_checks() {
         "{message}"
     );
     assert_eq!(tree::snapshot(&fixture.native_game), game_before);
-    assert_eq!(tree::snapshot(&fixture.state), state_before);
+    assert_eq!(tree::state_snapshot(&fixture.state), state_before);
 }
 
 #[test]

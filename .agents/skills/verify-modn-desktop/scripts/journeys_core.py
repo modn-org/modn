@@ -293,6 +293,33 @@ def _assert_no_noise(runner, session, needle, seconds=3):
     runner.check(not leaked, f"Backend text leaked into the UI: {needle}")
 
 
+LOG_FIELDS = ("time", "source", "code", "operation", "details")
+
+
+def log_entries(state):
+    """Returns the JSON-line entries of `log.txt` in the manager profile.
+
+    A missing file is an empty log. A line that is not a JSON object with every
+    field of the diagnostics log contract raises `uia.Failure`.
+    """
+    try:
+        text = (Path(state) / "log.txt").read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return []
+    entries = []
+    for line in text.splitlines():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise uia.Failure(f"log.txt holds a line that is not JSON: {line!r}") from error
+        if not isinstance(entry, dict) or any(
+            not isinstance(entry.get(field), str) for field in LOG_FIELDS
+        ):
+            raise uia.Failure(f"log.txt holds a malformed entry: {line!r}")
+        entries.append(entry)
+    return entries
+
+
 def journey_no_cli_output(runner):
     """8. Backend stdout and stderr noise never reach the UI tree."""
     fx = Fixture()
@@ -313,6 +340,27 @@ def journey_no_cli_output(runner):
     for needle in BACKEND_NOISE:
         runner.check(needle not in tree, f"Backend text leaked into the UI: {needle}")
     app.close()
+    entries = log_entries(fx.state)
+    details = [entry["details"] for entry in entries]
+    runner.check(
+        bool(entries)
+        and all(
+            entry["source"] == "desktop" and entry["code"] and entry["operation"] == "game"
+            for entry in entries
+        ),
+        f"log.txt does not hold the failed scans: {entries}",
+    )
+    runner.check(
+        any("invalid JSON" in text for text in details)
+        and any(
+            text.startswith("Backend refused") and "fixture refusal" in text
+            for text in details
+        ),
+        f"log.txt does not hold the details the window hides: {details}",
+    )
+    (fx.evidence / "journey-no-cli-output-log.json").write_text(
+        json.dumps(entries, indent=2), encoding="utf-8"
+    )
 
 
 def journey_play(runner):
@@ -390,12 +438,21 @@ def journey_play(runner):
             isinstance(installation, str) and same_path(installation, game),
             f"Doctor report names {installation!r}, not {game}",
         )
+        fx.open_file.unlink(missing_ok=True)
+        session.activate(session.find(name="Open log folder"))
+        session.wait_for(lambda s: fx.open_file.exists(), "Open log folder request")
+        opened = fx.open_file.read_text(encoding="utf-8")
+        runner.check(
+            same_path(opened, fx.state),
+            f"Open log folder opened {opened!r}, not {fx.state}",
+        )
         (fx.evidence / "diagnostics.json").write_text(
             json.dumps(
                 {
                     "toast": toast,
                     "report_keys": sorted(report),
                     "installation": installation,
+                    "opened_log_folder": opened,
                 },
                 indent=2,
             ),

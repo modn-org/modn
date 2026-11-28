@@ -24,6 +24,8 @@ pub mod conflicts;
 pub mod content_root;
 /// Find installed games by matching store libraries with module store identities.
 pub mod detection;
+/// The rotated diagnostics log file of failed operations.
+pub mod diagnostics_log;
 /// Validate game installations with the selected game module.
 pub mod discovery;
 pub mod error;

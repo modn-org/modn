@@ -122,9 +122,9 @@ fn adoption_requires_both_approvals_and_commits_exact_file_claims() {
     }
     assert!(package["directories"].as_array().unwrap().is_empty());
     assert_eq!(tree::snapshot(&game), before);
-    let state_before = tree::snapshot(&state);
+    let state_before = tree::state_snapshot(&state);
     ok(&state, &game, &["adopt", path, "--dry-run"]);
-    assert_eq!(tree::snapshot(&state), state_before);
+    assert_eq!(tree::state_snapshot(&state), state_before);
     assert!(
         !cli(&state, &game, &["adopt", path, "--acknowledge", "--yes"])
             .status
@@ -141,13 +141,13 @@ fn adoption_requires_both_approvals_and_commits_exact_file_claims() {
     );
     write(&game, "archive/pc/mod/C.archive", b"new manual");
     let collision_game = tree::snapshot(&game);
-    let collision_state = tree::snapshot(&state);
+    let collision_state = tree::state_snapshot(&state);
     assert!(
         !cli(&state, &game, &["adopt", path, "--acknowledge", "--yes"])
             .status
             .success()
     );
-    assert_eq!(tree::snapshot(&state), collision_state);
+    assert_eq!(tree::state_snapshot(&state), collision_state);
     assert_eq!(tree::snapshot(&game), collision_game);
 }
 
@@ -175,12 +175,12 @@ fn lifecycle_refusals_preserve_missing_files_state_and_unsafe_destinations() {
     let id = package["id"].as_str().unwrap();
     fs::remove_file(game.join("archive/pc/mod/B.archive")).unwrap();
     let before = tree::snapshot(&game);
-    let state_before = tree::snapshot(&state);
+    let state_before = tree::state_snapshot(&state);
     assert!(!cli(&state, &game, &["uninstall", id, "--force", "--yes"])
         .status
         .success());
     assert_eq!(tree::snapshot(&game), before);
-    assert_eq!(tree::snapshot(&state), state_before);
+    assert_eq!(tree::state_snapshot(&state), state_before);
     let unsafe_state = game.join("manager");
     assert!(!cli(&unsafe_state, &game, &["adopt", path, "--dry-run"])
         .status
@@ -193,7 +193,7 @@ fn lifecycle_refusals_preserve_missing_files_state_and_unsafe_destinations() {
             .success()
     );
     assert_eq!(tree::snapshot(&game), before);
-    assert_eq!(tree::snapshot(&state), state_before);
+    assert_eq!(tree::state_snapshot(&state), state_before);
 }
 
 #[test]
@@ -261,11 +261,11 @@ fn force_cleanup_is_confirmed_owned_only_and_normal_uninstall_stays_strict() {
     write(&game, "archive/pc/mod/A.archive", b"changed");
     write(&game, "archive/pc/mod/manual.archive", b"manual sibling");
     let before = tree::snapshot(&game);
-    let state_before = tree::snapshot(&state);
+    let state_before = tree::state_snapshot(&state);
     let preview = ok(&state, &game, &["uninstall", id, "--force", "--dry-run"]);
     assert_eq!(preview["force"], true);
     assert_eq!(preview["status"], "verification_required");
-    assert_eq!(tree::snapshot(&state), state_before);
+    assert_eq!(tree::state_snapshot(&state), state_before);
     for args in [
         vec!["uninstall", id, "--force"],
         vec!["uninstall", id, "--yes"],
@@ -280,7 +280,7 @@ fn force_cleanup_is_confirmed_owned_only_and_normal_uninstall_stays_strict() {
     ] {
         assert!(!cli(&state, &game, &args).status.success());
         assert_eq!(tree::snapshot(&game), before);
-        assert_eq!(tree::snapshot(&state), state_before);
+        assert_eq!(tree::state_snapshot(&state), state_before);
         assert_eq!(ok(&state, &game, &["list"]).as_array().unwrap().len(), 2);
     }
     ok(&state, &game, &["uninstall", id, "--force", "--yes"]);
@@ -340,13 +340,13 @@ fn forced_cleanup_refuses_a_required_package_without_changing_state_or_bytes() {
     }
     fs::write(fixture.game.join("addons/example.plugin"), b"changed").unwrap();
     let game_before = tree::snapshot(&fixture.game);
-    let state_before = tree::snapshot(&fixture.state);
+    let state_before = tree::state_snapshot(&fixture.state);
     for mode in ["--yes", "--dry-run"] {
         let result = fixture.run(&["uninstall", "base", "--force", mode]);
         assert!(!result.status.success());
         assert!(support::error(&result).contains("required by"));
         assert_eq!(tree::snapshot(&fixture.game), game_before);
-        assert_eq!(tree::snapshot(&fixture.state), state_before);
+        assert_eq!(tree::state_snapshot(&fixture.state), state_before);
     }
 }
 

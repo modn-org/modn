@@ -41,6 +41,7 @@ pub(crate) fn run() {
             commands::games::play,
             commands::library::diagnostics,
             commands::library::copy_diagnostics,
+            commands::library::open_log_folder,
             commands::operations::cancel_run,
             commands::themes::list_themes,
             commands::themes::resolve_theme,

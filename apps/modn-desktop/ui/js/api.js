@@ -274,6 +274,14 @@ export async function copyDiagnostics() {
 }
 
 /**
+ * Opens the folder that holds the diagnostics log, log.txt.
+ * @returns {Promise<void>}
+ */
+export async function openLogFolder() {
+  return invoke('open_log_folder', {});
+}
+
+/**
  * Themes registered or published for one game.
  * @param {string} [game] game id; omit to list every game.
  * @returns {Promise<{themes: Object[], diagnostics: Object[]}>}

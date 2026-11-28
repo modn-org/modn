@@ -132,6 +132,7 @@ class Fixture:
         self.steam = self.root / "steam"
         self.archives = self.root / "archives"
         self.clipboard_file = self.evidence / "clipboard-report.txt"
+        self.open_file = self.evidence / "open-log-folder.txt"
         for folder in (self.state, self.data, self.modules, self.archives, self.root / "appdata"):
             folder.mkdir(parents=True, exist_ok=True)
         self.evidence.mkdir(exist_ok=True)
@@ -146,6 +147,7 @@ class Fixture:
         env["MODN_STORE_LIBRARIES"] = str(stores)
         env["MODN_APPDATA"] = str(self.root / "appdata")
         env["MODN_VERIFY_CLIPBOARD_FILE"] = str(self.clipboard_file)
+        env["MODN_VERIFY_OPEN_FILE"] = str(self.open_file)
         env.pop("MODN_GAME_MODULES_DIR", None)
         return env
 

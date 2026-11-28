@@ -42,6 +42,7 @@ const MESSAGES = {
   UNDO_FAILED: 'The undo did not finish.',
   DOCTOR_FAILED: 'Modn could not read diagnostics.',
   CLIPBOARD_FAILED: 'Modn could not copy diagnostics to the clipboard.',
+  LOG_OPEN_FAILED: 'Modn could not open the diagnostics log folder.',
 };
 
 /**

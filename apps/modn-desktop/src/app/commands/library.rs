@@ -61,6 +61,32 @@ pub(crate) async fn copy_diagnostics(
     write_clipboard(&report, destination)
 }
 
+/// Open the manager profile folder, which holds `log.txt`.
+#[tauri::command]
+pub(crate) async fn open_log_folder(state: tauri::State<'_, AppState>) -> Result<(), CommandError> {
+    let backend = state.backend()?;
+    reveal(&crate::backend::failure_log::path(&backend.state))
+        .map_err(|()| CommandError::log_open_failed())
+}
+
+#[cfg(feature = "verification")]
+fn reveal(log: &std::path::Path) -> Result<(), ()> {
+    file_sink(
+        std::env::var_os("MODN_VERIFY_OPEN_FILE"),
+        &log.parent().ok_or(())?.to_string_lossy(),
+    )
+}
+
+#[cfg(not(feature = "verification"))]
+fn reveal(log: &std::path::Path) -> Result<(), ()> {
+    let folder = log.parent().ok_or(())?;
+    std::process::Command::new("explorer.exe")
+        .arg(folder)
+        .spawn()
+        .map(drop)
+        .map_err(drop)
+}
+
 fn write_clipboard(
     text: &str,
     write: impl FnOnce(&str) -> Result<(), ()>,

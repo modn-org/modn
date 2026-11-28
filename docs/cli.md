@@ -725,6 +725,34 @@ The link expires quickly and may remain in shell history.
 Modn does not register as the `nxm://` handler.
 See [sources.md](sources.md) for transport and secrecy guarantees.
 
+## Diagnostics log
+
+Each failed command appends one line to `log.txt` in the manager profile: the
+directory that `--state-dir` selects, or the default profile. `modn doctor`
+prints the path as `Diagnostics log: <path>`, and `doctor --json` reports it
+as `log`. The desktop app writes to the same file.
+
+Each line is one JSON object:
+
+```json
+{"time":"2026-11-28T14:00:00Z","source":"cli","code":"PLAN_STALE","operation":"install","details":"..."}
+```
+
+- `time` is UTC in RFC 3339 form.
+- `source` is `cli` or `desktop`.
+- `code` is the stable error code from the table below.
+- `operation` is the top-level command, such as `install` or `game`.
+- `details` holds the full error chain, at most 16 KiB.
+
+Modn redacts the value after `key`, `apikey`, `api_key`, `token`, `password`,
+`secret` and `authorization` when an `=` or `:` follows the name. The log is
+limited to 1 MiB. When an entry would pass the limit, Modn renames `log.txt`
+to `log.1.txt`, shifts older files up to `log.3.txt` and deletes the oldest.
+Modn writes no log when the profile does not exist yet, so a failed command
+creates no manager state. Modn never writes the log through a linked profile
+or a linked log file. A failure to write the log prints a warning and
+does not change the exit status.
+
 ## Error codes
 
 Under `--json`, every failure prints one object to stderr:
