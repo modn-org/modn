@@ -24,6 +24,7 @@
     "allow-play",
     "allow-diagnostics",
     "allow-copy-diagnostics",
+    "allow-open-log-folder",
     "allow-cancel-run",
     "allow-list-themes",
     "allow-resolve-theme",

@@ -113,7 +113,7 @@ fn tree_bytes(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             let path = entry.expect("entry").path();
             if path.is_dir() {
                 visit(root, &path, out);
-            } else {
+            } else if !main_bucket::is_diagnostics_log(&root.join("manager"), &path) {
                 out.push((
                     path.strip_prefix(root).expect("relative").to_path_buf(),
                     fs::read(&path).expect("bytes"),

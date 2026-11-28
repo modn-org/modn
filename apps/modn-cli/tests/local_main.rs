@@ -146,7 +146,7 @@ fn registered_local_bucket_cannot_supply_game_module_files() {
     );
     assert!(!data.path().join("modn/game-modules/test-game").exists());
 
-    let before_refusal = tree::snapshot(&data.path().join("modn"));
+    let before_refusal = tree::state_snapshot(&data.path().join("modn"));
     let refused = run(
         data.path(),
         &["bucket", "trust-modules", "community", "--yes"],
@@ -161,7 +161,7 @@ fn registered_local_bucket_cannot_supply_game_module_files() {
     );
     assert!(error.contains("community"), "{error}");
     assert_eq!(
-        tree::snapshot(&data.path().join("modn")),
+        tree::state_snapshot(&data.path().join("modn")),
         before_refusal,
         "the refusal writes no manager state"
     );

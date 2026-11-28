@@ -39,6 +39,7 @@ pub(crate) const COMMANDS: &[&str] = &[
     "play",
     "diagnostics",
     "copy_diagnostics",
+    "open_log_folder",
     "cancel_run",
     "list_themes",
     "resolve_theme",

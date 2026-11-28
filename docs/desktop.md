@@ -137,6 +137,17 @@ clipboard. An unset, empty or unwritable path returns `CLIPBOARD_FAILED`. The
 desktop verifier uses that file, deletes it before the click and checks that it
 holds the doctor report.
 
+**Open log folder** opens the manager profile folder in Explorer. The folder
+holds `log.txt`, the diagnostics log that [cli.md](cli.md#diagnostics-log)
+describes. The CLI logs each failure it reports with an error code. The
+desktop logs the failures the CLI cannot report: a timeout, a backend that
+does not start, invalid JSON, lost output or a refusal without an error code.
+Desktop entries have `"source":"desktop"` and the CLI operation, and their
+details can hold the backend stderr that the window never shows. A cancel is
+not logged. A build with the `verification` feature writes the folder path to
+the file named by `MODN_VERIFY_OPEN_FILE` instead of opening Explorer, and an
+unset or unwritable path returns `LOG_OPEN_FAILED`.
+
 ## Themes
 A game can carry a theme for the app. A theme changes colours, typography, spacing and layout through the stable hooks in [themes.md](themes.md).
 **Theme** in the top bar opens the Theme panel. The panel shows the active theme name and its source label, such as `main bucket` or `local registry`, or `Default theme`.

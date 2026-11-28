@@ -1,4 +1,4 @@
-import { catalog, copyDiagnostics, installMod, listPackages, planInstall, uninstall, update } from './api.js';
+import { catalog, copyDiagnostics, installMod, openLogFolder, listPackages, planInstall, uninstall, update } from './api.js';
 import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { showToast } from './toast.js';
@@ -91,7 +91,7 @@ function actionFor(model, ctx) {
 
 /**
  * Mod details view: one mod, its one-click operation, a collapsed file plan,
- * its operation history with Undo, and Copy diagnostics.
+ * its operation history with Undo, Copy diagnostics and Open log folder.
  * @param {HTMLElement} root
  * @param {{gameId: string, modId: string, path: string}} ctx
  */
@@ -134,7 +134,14 @@ export async function render(root, ctx) {
   copy.addEventListener('click', () => {
     void copyReport(copy);
   });
-  footer.append(copy);
+  const openLog = element('button', 'modn-button modn-button--secondary', 'Open log folder');
+  openLog.type = 'button';
+  openLog.dataset.testid = 'open-log-folder';
+  openLog.setAttribute('aria-label', 'Open log folder');
+  openLog.addEventListener('click', () => {
+    void openLogFolder().catch((error) => showToast(messageFor(error)));
+  });
+  footer.append(copy, openLog);
 
   view.append(back, header, status, askHost, plan, historySection.element, footer);
   root.append(view);

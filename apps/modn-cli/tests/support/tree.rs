@@ -27,6 +27,14 @@ pub fn snapshot(root: &Path) -> BTreeMap<String, String> {
     files
 }
 
+/// A snapshot of a manager profile without its diagnostics log.
+#[allow(dead_code, reason = "only the crates that check refusal state use it")]
+pub fn state_snapshot(root: &Path) -> BTreeMap<String, String> {
+    let mut files = snapshot(root);
+    files.retain(|relative, _| !crate::main_bucket::is_diagnostics_log(root, Path::new(relative)));
+    files
+}
+
 pub const DIR: &str = "DIR";
 
 pub fn file_count(snapshot: &BTreeMap<String, String>) -> usize {

@@ -5,7 +5,9 @@ mod catalog_authoring;
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
-use catalog_authoring::{catalog_fixture, commit_all, copy_tree, init_repo, path_text, snapshot};
+use catalog_authoring::{
+    catalog_fixture, commit_all, copy_tree, init_repo, path_text, state_snapshot,
+};
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -242,7 +244,7 @@ fn known_sync_refuses_a_fingerprint_mismatch_without_writing_state() {
     );
     assert!(!warm.status.success());
     assert!(!fixture.registration("community").exists());
-    let before = snapshot(&fixture.state);
+    let before = state_snapshot(&fixture.state);
 
     let refused = fixture.run_json(&redirect(&repo), &["bucket", "sync", "community"]);
     assert!(!refused.status.success());
@@ -253,7 +255,7 @@ fn known_sync_refuses_a_fingerprint_mismatch_without_writing_state() {
     assert!(message.contains(SIGNED_KEY), "{message}");
     assert!(message.contains("nothing was written"), "{message}");
 
-    assert_eq!(snapshot(&fixture.state), before);
+    assert_eq!(state_snapshot(&fixture.state), before);
     assert!(!fixture.registration("community").exists());
 }
 

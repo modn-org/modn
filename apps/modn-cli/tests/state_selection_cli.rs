@@ -18,7 +18,7 @@ fn contents(root: &Path) -> BTreeMap<std::path::PathBuf, Vec<u8>> {
         let entry = entry.expect("fixture entry");
         if entry.file_type().expect("file type").is_dir() {
             files.extend(contents(&entry.path()));
-        } else {
+        } else if !main_bucket::is_diagnostics_log(root, &entry.path()) {
             files.insert(entry.path(), fs::read(entry.path()).expect("fixture bytes"));
         }
     }
