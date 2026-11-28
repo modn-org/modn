@@ -126,6 +126,34 @@ export async function pickArchive() {
   return invoke('pick_archive', {});
 }
 
+/** @returns {Promise<string|null>} chosen pack lockfile path; null on cancel. */
+export async function pickPack() {
+  return invoke('pick_pack', {});
+}
+
+/**
+ * Installs the packages of a pack lockfile as one stack.
+ * @param {{gameId: string, path: string, pack: string,
+ *   allowNativeInjector: boolean, allowExecutables?: string[], runId: string}} args
+ */
+export async function importPack({
+  gameId,
+  path,
+  pack,
+  allowNativeInjector,
+  allowExecutables = [],
+  runId,
+}) {
+  return invoke('import_pack', {
+    gameId,
+    path,
+    pack,
+    allowNativeInjector,
+    allowExecutables,
+    runId,
+  });
+}
+
 /**
  * One-click install of a local archive. Runs the dry run and rechecks internally.
  * @param {{gameId: string, path: string, archive: string,

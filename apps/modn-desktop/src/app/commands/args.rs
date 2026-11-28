@@ -249,6 +249,24 @@ pub(super) fn collection_install(
     with_executables(args, executables)
 }
 
+pub(super) fn pack_import(
+    game: &Game,
+    pack: &Path,
+    allow_native_injector: bool,
+    executables: &[String],
+) -> Result<Vec<OsString>, CommandError> {
+    if !pack.is_absolute() {
+        return Err(CommandError::invalid_id());
+    }
+    let mut args = selected(game);
+    args.push("pack".into());
+    args.push("import".into());
+    args.push(pack.as_os_str().to_os_string());
+    args.push("--yes".into());
+    let args = with_native_injector(with_path(args, &game.path), allow_native_injector);
+    with_executables(args, executables)
+}
+
 pub(super) fn uninstall(game: &Game, package_id: &str) -> Vec<OsString> {
     let mut args = selected(game);
     args.push("uninstall".into());

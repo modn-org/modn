@@ -140,11 +140,32 @@ async fn doctor_report(state: &AppState) -> Result<String, CommandError> {
 
 #[tauri::command]
 pub(crate) async fn pick_archive(app: tauri::AppHandle) -> Result<Option<String>, CommandError> {
+    pick_file(
+        &app,
+        "Choose a local ZIP or 7z archive",
+        "Mod archives",
+        &["zip", "7z"],
+    )
+    .await
+}
+
+/// Open the native picker for a pack lockfile.
+#[tauri::command]
+pub(crate) async fn pick_pack(app: tauri::AppHandle) -> Result<Option<String>, CommandError> {
+    pick_file(&app, "Choose a pack lockfile", "Pack lockfiles", &["json"]).await
+}
+
+async fn pick_file(
+    app: &tauri::AppHandle,
+    title: &str,
+    filter: &str,
+    extensions: &[&str],
+) -> Result<Option<String>, CommandError> {
     let (sender, receiver) = std::sync::mpsc::channel();
     app.dialog()
         .file()
-        .set_title("Choose a local ZIP or 7z archive")
-        .add_filter("Mod archives", &["zip", "7z"])
+        .set_title(title)
+        .add_filter(filter, extensions)
         .pick_file(move |file| {
             let _ = sender.send(file);
         });

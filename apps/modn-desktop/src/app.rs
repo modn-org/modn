@@ -28,6 +28,8 @@ pub(crate) fn run() {
             commands::library::list_packages,
             commands::library::catalog,
             commands::library::pick_archive,
+            commands::library::pick_pack,
+            commands::collections::import_pack,
             commands::operations::install_archive,
             commands::operations::uninstall,
             commands::operations::install_mod,

@@ -88,3 +88,24 @@ fn pin_and_recover_arguments() {
     );
     assert!(recover("--x").is_err());
 }
+
+#[test]
+fn pack_import_arguments_need_an_absolute_pack_path() {
+    assert_eq!(
+        strings(
+            pack_import(&game(), Path::new(r"C:\packs\setup.json"), false, &[]).expect("absolute")
+        ),
+        [
+            "--game",
+            "balatro",
+            "pack",
+            "import",
+            r"C:\packs\setup.json",
+            "--yes",
+            "--path",
+            r"C:\games\balatro"
+        ]
+    );
+    assert!(pack_import(&game(), Path::new("--yes"), false, &[]).is_err());
+    assert!(pack_import(&game(), Path::new("setup.json"), false, &[]).is_err());
+}
