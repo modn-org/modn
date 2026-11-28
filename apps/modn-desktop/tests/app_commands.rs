@@ -93,7 +93,7 @@ fn install_archive_offers_an_executable_approval() {
         .find("let plan = archive_dry_run(")
         .expect("the ask must re-run the dry run with the vetted candidates");
     let rechecked = body[vetted..]
-        .find("if reviewable(&plan)")
+        .find("if plan.reviewable()")
         .map(|offset| vetted + offset)
         .expect("the approved plan must be rechecked before the ask");
     assert!(

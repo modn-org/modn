@@ -27,6 +27,11 @@ fn review_is_read_only_and_install_passes_a_literal_source_argument() {
             .any(|arg| std::path::Path::new(arg) == review.archive)
     );
     assert!(args.iter().any(|arg| arg == "--yes"));
+    let review_at = args
+        .iter()
+        .position(|arg| arg == "--review")
+        .expect("install pins the reviewed plan");
+    assert_eq!(args[review_at + 1], review.plan.review_identity);
     assert!(!args.iter().any(|arg| arg == "--allow-executable"));
 }
 
