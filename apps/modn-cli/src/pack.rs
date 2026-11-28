@@ -3,6 +3,7 @@
 
 mod github;
 mod import;
+mod module;
 pub(crate) mod publish;
 mod remote;
 
@@ -35,6 +36,9 @@ pub(super) enum PackCommand {
         /// Import a `github:` pack that carries no signature.
         #[arg(long)]
         allow_unsigned: bool,
+        /// Accept the game module of a signed pack, which runs publisher code.
+        #[arg(long)]
+        trust_modules: bool,
     },
     /// Sign a pack of this installation and publish it as a GitHub release.
     Publish(publish::PublishArgs),
@@ -52,7 +56,14 @@ pub(super) fn run(
         PackCommand::Import {
             args,
             allow_unsigned,
-        } => import::run(args, allow_unsigned, roots, requested, json, progress),
+            trust_modules,
+        } => {
+            let trust = import::Trust {
+                allow_unsigned,
+                trust_modules,
+            };
+            import::run(args, trust, roots, requested, json, progress)
+        }
         PackCommand::Publish(args) => publish::run(&args, roots, requested, json),
     }
 }

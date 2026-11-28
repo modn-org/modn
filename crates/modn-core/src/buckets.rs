@@ -38,7 +38,8 @@ pub use manifest::{
 };
 pub use mirrors::{CatalogHost, CatalogSyncTrace, MAX_CATALOG_MIRRORS};
 pub use pack::{
-    valid_asset_name, Pack, PackFile, PackOrigin, PackPackage, MAX_PACK_BYTES, PACK_SCHEMA_VERSION,
+    valid_asset_name, Pack, PackFile, PackModule, PackOrigin, PackPackage, MAX_PACK_BYTES,
+    PACK_MODULE_MANIFEST, PACK_SCHEMA_VERSION,
 };
 pub use pack_endpoint::{pack_github_api, pack_github_redirected};
 pub use pack_trust::{PackTrust, SignerCheck, PACK_TRUST_FILE};

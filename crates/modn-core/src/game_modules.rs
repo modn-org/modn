@@ -25,7 +25,7 @@ pub use loader::{
 };
 pub use registry::{
     ActivationRepair, ImportReport, ModulePin, ModuleRegistry, ModuleSource, ModuleTrust,
-    RegisteredModule, RegistryOpen, ReleaseOutcome,
+    RegisteredModule, RegistryOpen, ReleaseFiles, ReleaseOutcome,
 };
 pub use resolver::available_games;
 pub use selection::{ModuleOrigin, ModuleSelection, ModuleSelectionError};

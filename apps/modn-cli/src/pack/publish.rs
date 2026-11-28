@@ -12,8 +12,10 @@ use anyhow::{anyhow, bail, Context, Result};
 use clap::Args;
 use minisign::PublicKey;
 use modn_core::buckets::{
-    BucketStore, Pack, PackFile, PackOrigin, PackPackage, PackTrust, PackageSource,
+    BucketStore, Pack, PackFile, PackModule, PackOrigin, PackPackage, PackTrust, PackageSource,
+    PACK_MODULE_MANIFEST,
 };
+use modn_core::game_modules::{ModuleRegistry, ReleaseFiles};
 use modn_core::manager_roots::ManagerRoots;
 use serde_json::json;
 use std::io::{BufRead, Cursor, IsTerminal, Write};
@@ -46,6 +48,10 @@ pub(crate) struct PublishArgs {
     /// matches it to its package by BLAKE3 digest. Repeat for more archives.
     #[arg(long)]
     file: Vec<PathBuf>,
+    /// Upload the active game module of the game with the pack. The official
+    /// module of a `main` game is never uploaded.
+    #[arg(long)]
+    include_module: bool,
     /// Confirm the right to redistribute the uploaded archives.
     #[arg(long)]
     yes: bool,
@@ -116,10 +122,23 @@ pub(super) fn run(
         uploads.push(Upload { asset, archive });
     }
     let packages = entries.into_iter().map(|(entry, _)| entry).collect();
-    let pack = Pack::new(game, packages)?.with_files(files)?;
+    let module = if args.include_module {
+        Some(module_files(roots, &game)?)
+    } else {
+        None
+    };
+    let mut pack = Pack::new(game, packages)?.with_files(files)?;
+    if let Some(files) = &module {
+        pack = pack.with_module(PackModule::new(
+            files.registered.module.version.clone(),
+            files.registered.blake3.clone(),
+            files.entrypoint.clone(),
+        ))?;
+    }
+    let count = uploads.len() + usize::from(module.is_some());
     let trust = PackTrust::new(roots);
-    if !uploads.is_empty() && !trust.redistribution_confirmed(&args.github)? {
-        confirm_redistribution(args, uploads.len())?;
+    if count > 0 && !trust.redistribution_confirmed(&args.github)? {
+        confirm_redistribution(args, count)?;
         trust.confirm_redistribution(&args.github)?;
     }
 
@@ -151,6 +170,10 @@ pub(super) fn run(
         encoded_public(&public)?.as_bytes(),
         &token,
     )?;
+    if let (Some(files), Some(entry)) = (&module, &pack.module) {
+        github::upload(&upload_url, PACK_MODULE_MANIFEST, &files.manifest, &token)?;
+        github::upload(&upload_url, &entry.script_asset(), &files.script, &token)?;
+    }
     for upload in &uploads {
         let bytes = std::fs::read(&upload.archive)
             .with_context(|| format!("read {}", upload.archive.display()))?;
@@ -165,6 +188,7 @@ pub(super) fn run(
                 "signer": fingerprint(&public)?,
                 "packages": pack.packages.len(),
                 "uploaded": uploads.iter().map(|upload| &upload.asset).collect::<Vec<_>>(),
+                "module": pack.module,
                 "left_out": left_out,
             }))?
         );
@@ -176,6 +200,20 @@ pub(super) fn run(
         );
     }
     Ok(())
+}
+
+/// The files of the active module of `game`, which must not be official.
+fn module_files(roots: &ManagerRoots, game: &str) -> Result<ReleaseFiles> {
+    if BucketStore::new(roots)
+        .official_games()?
+        .iter()
+        .any(|official| official == game)
+    {
+        bail!("main supplies the official module of {game}; a pack does not carry it");
+    }
+    ModuleRegistry::new(roots)
+        .active_files(game)?
+        .with_context(|| format!("the module registry holds no release of {game} to include"))
 }
 
 fn confirm_redistribution(args: &PublishArgs, uploads: usize) -> Result<()> {

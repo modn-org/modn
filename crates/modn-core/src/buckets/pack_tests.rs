@@ -57,3 +57,34 @@ fn untrusted_packs_are_refused() {
     let large = vec![b' '; MAX_PACK_BYTES + 1];
     assert!(Pack::parse(&large).is_err());
 }
+
+#[test]
+fn a_pack_module_round_trips_and_refuses_an_unsafe_entrypoint() {
+    let pack = Pack::new("test-game".into(), vec![entry("alpha")])
+        .expect("pack")
+        .with_module(PackModule::new(
+            "0.2.0".into(),
+            PIN.into(),
+            "main.lua".into(),
+        ))
+        .expect("module");
+    let text = pack.to_json().expect("JSON");
+    assert_eq!(Pack::parse(text.as_bytes()).expect("parse"), pack);
+    assert_eq!(
+        pack.module
+            .as_ref()
+            .map(PackModule::script_asset)
+            .as_deref(),
+        Some("module-main.lua")
+    );
+    for entrypoint in ["../main.lua", "main.txt", "sub/main.lua"] {
+        let refused = Pack::new("test-game".into(), vec![entry("alpha")])
+            .expect("pack")
+            .with_module(PackModule::new(
+                "0.2.0".into(),
+                PIN.into(),
+                entrypoint.into(),
+            ));
+        assert!(refused.is_err(), "{entrypoint}");
+    }
+}

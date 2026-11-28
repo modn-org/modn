@@ -834,8 +834,37 @@ release is refused with `PACK_SIGNATURE_INVALID` unless you pass
 `--allow-unsigned`. The uploaded archives install through the same pins and
 transaction as a local pack.
 
-Current limits: a pack names packages of one bucket, and it carries no config
-files or game modules.
+### Game modules in a pack
+
+`modn pack publish --include-module` also uploads the active module release
+of the game as `module.json` and `module-<entrypoint>`. The pack pins the
+module version, its BLAKE3 digest and its entrypoint in the `module` field.
+Publish refuses a game that `main` supplies, because the official module
+always wins.
+
+On import, Modn reads a pack module only from a signed `github:` release. A
+local pack file that names a module is refused with `INVALID_ARGUMENTS`. An
+unsigned release with a module is refused with `PACK_SIGNATURE_INVALID`, also
+with `--allow-unsigned`. Then:
+
+- When `main` supplies the game, Modn prints a note, keeps the official
+  module and installs the packages.
+- Modn checks the module files against the pack pin and the `module.json`
+  identity, with `DIGEST_MISMATCH` on a difference.
+- A module runs publisher code, so the import needs `--trust-modules`.
+  Without it the import is refused with `APPROVAL_REQUIRED` and changes
+  nothing.
+- The module enters the registry with the rules of
+  [module releases](#module-releases-and-trust): a newer release becomes
+  active, a pinned module keeps its release and an older one is retained.
+  The release records the pack signer and counts as a local registration, so
+  `module update` does not apply to it.
+- When the package install fails or you decline it, Modn restores the module
+  release that was active before, or removes the new one.
+- `--dry-run` reports the module without importing it.
+
+Current limits: a pack names packages of one bucket and at most one game
+module, and it carries no config files.
 
 ## Catalog media
 

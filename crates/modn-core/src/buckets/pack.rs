@@ -33,6 +33,44 @@ pub struct Pack {
     /// The archives that the publisher uploaded beside the pack.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<PackFile>,
+    /// The game module that the publisher uploaded beside the pack.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub module: Option<PackModule>,
+}
+
+/// The release asset name of a pack module manifest.
+pub const PACK_MODULE_MANIFEST: &str = "module.json";
+
+/// A game module release that a published pack carries as two release
+/// assets: [`PACK_MODULE_MANIFEST`] and [`PackModule::script_asset`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+#[non_exhaustive]
+pub struct PackModule {
+    /// The module release version.
+    pub version: String,
+    /// The BLAKE3 digest of the manifest bytes followed by the entrypoint bytes.
+    pub blake3: String,
+    /// The Lua entrypoint filename that the manifest names.
+    pub entrypoint: String,
+}
+
+impl PackModule {
+    /// A module record.
+    #[must_use]
+    pub fn new(version: String, blake3: String, entrypoint: String) -> Self {
+        Self {
+            version,
+            blake3,
+            entrypoint,
+        }
+    }
+
+    /// The release asset name of the module entrypoint.
+    #[must_use]
+    pub fn script_asset(&self) -> String {
+        format!("module-{}", self.entrypoint)
+    }
 }
 
 /// One archive that a published pack carries as a release asset.
@@ -142,6 +180,7 @@ impl Pack {
             game,
             packages,
             files: Vec::new(),
+            module: None,
         };
         pack.validate()?;
         Ok(pack)
@@ -177,6 +216,17 @@ impl Pack {
         Ok(self)
     }
 
+    /// The pack with `module` as its uploaded game module.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first module field that [`Pack::parse`] would refuse.
+    pub fn with_module(mut self, module: PackModule) -> Result<Self> {
+        self.module = Some(module);
+        self.validate()?;
+        Ok(self)
+    }
+
     /// The pack as pretty-printed JSON with a final newline.
     ///
     /// # Errors
@@ -204,22 +254,17 @@ impl Pack {
         }
         let mut seen = BTreeSet::new();
         for package in &self.packages {
+            check_version(&package.version).with_context(|| {
+                format!(
+                    "the pack names an invalid version for {}/{}",
+                    package.bucket, package.mod_id
+                )
+            })?;
             if !valid_id(&package.bucket) {
                 bail!("the pack names an invalid bucket {:?}", package.bucket);
             }
             if !valid_id(&package.mod_id) {
                 bail!("the pack names an invalid mod ID {:?}", package.mod_id);
-            }
-            if package.version.is_empty()
-                || package.version.len() > MAX_VERSION_BYTES
-                || package.version.chars().any(char::is_control)
-            {
-                bail!(
-                    "the pack names an invalid version {:?} for {}/{}",
-                    package.version,
-                    package.bucket,
-                    package.mod_id
-                );
             }
             ArchiveDigest::new(&package.blake3).with_context(|| {
                 format!(
@@ -232,6 +277,21 @@ impl Pack {
             }
         }
         let mut assets = BTreeSet::new();
+        let script_asset = self.module.as_ref().map(PackModule::script_asset);
+        if let Some(module) = &self.module {
+            check_version(&module.version).context("the pack module has an invalid version")?;
+            ArchiveDigest::new(&module.blake3)
+                .context("the pack module has an invalid BLAKE3 pin")?;
+            let script = script_asset.as_deref().unwrap_or_default();
+            if !module.entrypoint.ends_with(".lua") || !valid_asset_name(script) {
+                bail!(
+                    "the pack module names an invalid entrypoint {:?}",
+                    module.entrypoint
+                );
+            }
+            assets.insert(PACK_MODULE_MANIFEST);
+            assets.insert(script);
+        }
         for file in &self.files {
             if !seen.contains(file.mod_id.as_str()) {
                 bail!(
@@ -248,6 +308,16 @@ impl Pack {
         }
         Ok(())
     }
+}
+
+fn check_version(version: &str) -> Result<()> {
+    if version.is_empty()
+        || version.len() > MAX_VERSION_BYTES
+        || version.chars().any(char::is_control)
+    {
+        bail!("invalid version {version:?}");
+    }
+    Ok(())
 }
 
 #[cfg(test)]
