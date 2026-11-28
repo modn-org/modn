@@ -149,10 +149,18 @@ class Fixture:
         env.pop("MODN_GAME_MODULES_DIR", None)
         return env
 
+    @property
+    def main_bucket_dir(self):
+        """The official `main` copy that `modn --state-dir <state>` loads.
+
+        The CLI keeps the official copy inside the selected profile
+        (`ManagerRoots::official_main`), not below `LOCALAPPDATA`.
+        """
+        return self.state / "buckets" / "main"
+
     def main_bucket(self):
         """Writes the fixture's own bucket contract v2 `main` catalog."""
-        target = self.data / "modn" / "buckets" / "main"
-        return write_main_bucket(target)
+        return write_main_bucket(self.main_bucket_dir)
 
     def steam_library(self, app_id, folder, marker, source=MARKER_SOURCE):
         """Writes a fake Steam root that lists one installed game."""

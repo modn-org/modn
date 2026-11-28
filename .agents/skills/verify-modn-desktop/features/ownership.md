@@ -53,5 +53,7 @@ that CLI and does not use a release `modn.exe`.
 Home falls back to a capitalized id, so the test backend's `fixture` game shows
 as `Open Fixture at …`.
 The `--module-dir` option is only passed when the fixture has modules; the
-real-CLI journeys read the generated main bucket instead.
+real-CLI journeys read the generated main bucket in `state/buckets/main`
+instead. Without that copy, `game add` and `doctor` fail with
+`cannot load local main bucket`.
 Mod details links are hyperlinks, not buttons.
