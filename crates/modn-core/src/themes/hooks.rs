@@ -59,6 +59,7 @@ pub const STABLE_CLASSES: &[&str] = &[
     "modn-library__hero",
     "modn-library__installation",
     "modn-library__label",
+    "modn-library__picker",
     "modn-library__search",
     "modn-library__title",
     "modn-library__toolbar",

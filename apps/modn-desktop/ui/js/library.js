@@ -1,6 +1,7 @@
 import {
   catalog,
   collectionSuggestion,
+  featuredCollection,
   installArchive,
   listInstallations,
   listPackages,
@@ -11,10 +12,12 @@ import {
 import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { showToast } from './toast.js';
-import { mergeLibrary, visibleModels } from './library/data.js';
+import { createBrowseControls } from './library/browse.js';
+import { mergeLibrary, tagsOf, viewModels, visibleModels } from './library/data.js';
 import { element } from './library/dom.js';
 import { createRecentMenu } from './library/recent.js';
 import { absentMods, createSuggestionSheet } from './library/suggestion.js';
+import { createUpdateAll } from './library/update-all.js';
 import { createTile, createUndoLauncher, undoHooks } from './library/tile.js';
 
 const FILTERS = [
@@ -130,7 +133,13 @@ export async function render(root, ctx) {
       }
     },
   });
-  actions.append(playButton, installButton.element);
+  const updateAll = createUpdateAll({
+    ctx,
+    models: () => mergeLibrary(state.entries, state.packages),
+    status,
+    onSettled: refresh,
+  });
+  actions.append(playButton, installButton.element, updateAll.element);
   actions.append(createRecentMenu({ gameId: ctx.gameId, onChanged: refresh, undoHost }));
   header.append(titles, actions);
 
@@ -185,7 +194,8 @@ export async function render(root, ctx) {
     }, 250);
   });
   search.append(searchInput);
-  toolbar.append(tabs, search);
+  const browse = createBrowseControls(() => renderGrid());
+  toolbar.append(tabs, browse.element, search);
 
   const grid = element('ul', 'modn-grid modn-library__grid');
   grid.dataset.testid = 'library-grid';
@@ -231,8 +241,9 @@ export async function render(root, ctx) {
   }
 
   function renderGrid() {
-    const models = mergeLibrary(state.entries, state.packages);
-    const visible = visibleModels(models, state.filter, state.query);
+    const all = mergeLibrary(state.entries, state.packages);
+    const models = viewModels(all, browse.state.view, browse.state.featured);
+    const visible = visibleModels(models, state.filter, state.query, browse.state.tag);
     grid.replaceChildren();
     if (visible.length === 0) {
       const empty = element('li', 'modn-card modn-card--empty modn-library__empty');
@@ -274,6 +285,8 @@ export async function render(root, ctx) {
       state.entries = Array.isArray(entries) ? entries : [];
       state.packages = Array.isArray(packages) ? packages : [];
       status.textContent = '';
+      browse.setTags(tagsOf(mergeLibrary(state.entries, state.packages)));
+      updateAll.sync();
       renderGrid();
     } catch (error) {
       if (token !== state.loadToken) {
@@ -340,6 +353,14 @@ export async function render(root, ctx) {
     );
   }
 
+  featuredCollection({ gameId: ctx.gameId })
+    .then((featured) => {
+      const ids = (featured && Array.isArray(featured.mods) ? featured.mods : [])
+        .map((mod) => mod.id)
+        .filter((id) => typeof id === 'string');
+      browse.setFeatured(ids);
+    })
+    .catch(() => browse.setFeatured([]));
   await refresh();
   await checkSuggestion();
 }

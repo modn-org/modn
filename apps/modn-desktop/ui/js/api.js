@@ -211,6 +211,16 @@ export async function collectionSuggestion({ gameId, path }) {
 }
 
 /**
+ * The `featured` collection of `main` for a game; rejects with
+ * COLLECTION_NOT_FOUND when the game has none.
+ * @param {{gameId: string}} args
+ * @returns {Promise<{mods: {id: string}[]}>}
+ */
+export async function featuredCollection({ gameId }) {
+  return invoke('featured_collection', { gameId });
+}
+
+/**
  * Remember that the user declined a suggested collection.
  * @param {{gameId: string, bucket: string, collection: string}} args
  */

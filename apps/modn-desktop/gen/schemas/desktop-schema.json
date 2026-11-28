@@ -231,6 +231,12 @@
           "markdownDescription": "Enables the diagnostics command without any pre-configured scope."
         },
         {
+          "description": "Enables the featured_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-featured-collection",
+          "markdownDescription": "Enables the featured_collection command without any pre-configured scope."
+        },
+        {
           "description": "Enables the history command without any pre-configured scope.",
           "type": "string",
           "const": "allow-history",
@@ -421,6 +427,12 @@
           "type": "string",
           "const": "deny-diagnostics",
           "markdownDescription": "Denies the diagnostics command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the featured_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-featured-collection",
+          "markdownDescription": "Denies the featured_collection command without any pre-configured scope."
         },
         {
           "description": "Denies the history command without any pre-configured scope.",

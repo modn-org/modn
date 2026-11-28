@@ -21,6 +21,19 @@ pub(crate) async fn collection_suggestion(
     run_blocking(&busy, move || backend.call(&args)).await
 }
 
+/// The `featured` collection of `main` for the game, which orders the
+/// Featured view.
+#[tauri::command]
+pub(crate) async fn featured_collection(
+    state: tauri::State<'_, AppState>,
+    game_id: String,
+) -> Result<Value, CommandError> {
+    let args = args::featured_collection(&game_id)?;
+    let backend = state.backend()?;
+    let busy = Arc::clone(&state.busy);
+    run_blocking(&busy, move || backend.call(&args)).await
+}
+
 /// Remember that the user declined the suggested collection.
 #[tauri::command]
 pub(crate) async fn decline_collection(

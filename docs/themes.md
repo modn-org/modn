@@ -308,6 +308,7 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-library__hero` | Library | `css/library.css` | `js/library.js` | Game hero header |
 | `.modn-library__installation` | Library | `css/library.css` | `js/library.js` | Installation summary block |
 | `.modn-library__label` | Library | `css/library.css` | `js/library.js` | Summary field label |
+| `.modn-library__picker` | Library | `css/library.css` | `js/library/browse.js` | View and tag picker wrapper |
 | `.modn-library__search` | Library | `css/library.css` | `js/library.js` | Search input wrapper |
 | `.modn-library__title` | Library | `css/library.css` | `js/library.js` | Game title heading |
 | `.modn-library__toolbar` | Library | `css/library.css` | `js/library.js` | Tabs and search toolbar |
