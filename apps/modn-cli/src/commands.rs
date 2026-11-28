@@ -308,6 +308,10 @@ pub(super) struct InstallArgs {
     /// Manage a package whose manifest marks it as a native injector.
     #[arg(long)]
     pub(super) allow_native_injector: bool,
+    /// Install a standalone archive only when its plan still has this
+    /// review identity from `--dry-run --json`.
+    #[arg(long, value_name = "IDENTITY", conflicts_with = "dry_run")]
+    pub(super) review: Option<String>,
     #[arg(skip)]
     pub(super) nxm_links: Vec<NxmLink>,
 }
