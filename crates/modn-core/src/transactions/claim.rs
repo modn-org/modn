@@ -16,7 +16,7 @@ use std::path::Path;
 ///
 /// The installing package's identifier and digest are unknown while the plan is
 /// metadata only, so they stay [`None`] until an install assigns them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[non_exhaustive]
 pub struct PlanOverride {
     /// Installation root label: `game` or `content`.
@@ -24,10 +24,10 @@ pub struct PlanOverride {
     /// Game-relative destination the plan writes.
     pub destination: String,
     /// Installing package, once a transaction names it.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub package_id: Option<String>,
     /// BLAKE3 digest of the installed bytes, once staging computes it.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub blake3: Option<String>,
     /// Declared bytes of the installed file.
     pub bytes: u64,
