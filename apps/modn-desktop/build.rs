@@ -7,6 +7,8 @@ const COMMANDS: &[&str] = &[
     "list_packages",
     "catalog",
     "pick_archive",
+    "pick_pack",
+    "import_pack",
     "install_archive",
     "uninstall",
     "install_mod",

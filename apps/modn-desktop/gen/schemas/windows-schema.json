@@ -243,6 +243,12 @@
           "markdownDescription": "Enables the history command without any pre-configured scope."
         },
         {
+          "description": "Enables the import_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-import-pack",
+          "markdownDescription": "Enables the import_pack command without any pre-configured scope."
+        },
+        {
           "description": "Enables the import_theme command without any pre-configured scope.",
           "type": "string",
           "const": "allow-import-theme",
@@ -307,6 +313,12 @@
           "type": "string",
           "const": "allow-pick-archive",
           "markdownDescription": "Enables the pick_archive command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the pick_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pick-pack",
+          "markdownDescription": "Enables the pick_pack command without any pre-configured scope."
         },
         {
           "description": "Enables the plan_install command without any pre-configured scope.",
@@ -441,6 +453,12 @@
           "markdownDescription": "Denies the history command without any pre-configured scope."
         },
         {
+          "description": "Denies the import_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-import-pack",
+          "markdownDescription": "Denies the import_pack command without any pre-configured scope."
+        },
+        {
           "description": "Denies the import_theme command without any pre-configured scope.",
           "type": "string",
           "const": "deny-import-theme",
@@ -505,6 +523,12 @@
           "type": "string",
           "const": "deny-pick-archive",
           "markdownDescription": "Denies the pick_archive command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the pick_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pick-pack",
+          "markdownDescription": "Denies the pick_pack command without any pre-configured scope."
         },
         {
           "description": "Denies the plan_install command without any pre-configured scope.",

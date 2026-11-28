@@ -26,7 +26,7 @@ The webview runs under a strict content security policy. It allows only
 `http://modn-theme.localhost` and `http://modn-media.localhost`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
 frame and form sources are `'none'`.
 
-The main window capability grants `core:default` and the app's own 33 commands.
+The main window capability grants `core:default` and the app's own 35 commands.
 `build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
 and the command tests compare those lists. The app loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
@@ -120,7 +120,10 @@ in Mod details. The catalog has no release dates, so the grid has no Recently
 updated view.
 
 **Play** launches the selected installation. **Install archive** opens the
-native archive picker and installs the chosen ZIP or 7z file. **Recent** lists
+native archive picker and installs the chosen ZIP or 7z file. **Import pack** opens a picker for a pack lockfile and
+runs `modn pack import --yes` on it, so the missing packages install as one
+stack with one undo. A pack release with a manual source cannot import from the
+app, because the app supplies no archive files. **Recent** lists
 the operations of the game, newest first, each with **Undo**. A tile offers
 **Install**, **Update** or **Uninstall** for the state it shows.
 

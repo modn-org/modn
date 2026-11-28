@@ -18,6 +18,7 @@ import { element } from './library/dom.js';
 import { createRecentMenu } from './library/recent.js';
 import { absentMods, createSuggestionSheet } from './library/suggestion.js';
 import { createUpdateAll } from './library/update-all.js';
+import { createPackImport } from './library/pack-import.js';
 import { createTile, createUndoLauncher, undoHooks } from './library/tile.js';
 
 const FILTERS = [
@@ -133,13 +134,25 @@ export async function render(root, ctx) {
       }
     },
   });
+  const packButton = createPackImport({
+    ctx,
+    askHost: archiveAsk,
+    undoHost,
+    status,
+    onSettled: refresh,
+    onBlocked: (_reason, code) => {
+      if (code === 'PENDING_TRANSACTION') {
+        showRecover();
+      }
+    },
+  });
   const updateAll = createUpdateAll({
     ctx,
     models: () => mergeLibrary(state.entries, state.packages),
     status,
     onSettled: refresh,
   });
-  actions.append(playButton, installButton.element, updateAll.element);
+  actions.append(playButton, installButton.element, packButton.element, updateAll.element);
   actions.append(createRecentMenu({ gameId: ctx.gameId, onChanged: refresh, undoHost }));
   header.append(titles, actions);
 

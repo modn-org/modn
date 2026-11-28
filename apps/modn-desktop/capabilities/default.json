@@ -10,6 +10,8 @@
     "allow-list-packages",
     "allow-catalog",
     "allow-pick-archive",
+    "allow-pick-pack",
+    "allow-import-pack",
     "allow-install-archive",
     "allow-uninstall",
     "allow-install-mod",
