@@ -18,6 +18,7 @@
     "allow-set-pin",
     "allow-recover",
     "allow-collection-suggestion",
+    "allow-featured-collection",
     "allow-decline-collection",
     "allow-install-collection",
     "allow-update",

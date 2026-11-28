@@ -92,10 +92,16 @@ export function createTile(
   const meta = [model.bucket, model.version].filter(Boolean).join(' · ');
   body.append(name);
   body.append(element('p', 'modn-muted', meta || 'Local archive'));
+  if (model.authors && model.authors.length > 0) {
+    body.append(element('p', 'modn-muted', `By ${model.authors.join(', ')}`));
+  }
 
   const tags = element('div', 'modn-tile__tags');
   if (model.nativeInjector) {
     tags.append(element('span', 'modn-tag modn-tile__warning', 'Native code'));
+  }
+  for (const tag of (model.tags || []).slice(0, 3)) {
+    tags.append(element('span', 'modn-tag', tag));
   }
   if (installed) {
     tags.append(element('span', 'modn-tag', model.hasUpdate ? 'Update available' : 'Installed'));

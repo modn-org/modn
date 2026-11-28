@@ -36,6 +36,7 @@ pub(crate) fn run() {
             commands::packages::set_pin,
             commands::packages::recover,
             commands::collections::collection_suggestion,
+            commands::collections::featured_collection,
             commands::collections::decline_collection,
             commands::collections::install_collection,
             commands::operations::update,

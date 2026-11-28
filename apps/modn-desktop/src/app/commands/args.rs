@@ -205,6 +205,17 @@ pub(super) fn collection_suggest(game: &Game) -> Result<Vec<OsString>, CommandEr
     Ok(with_path(args, &game.path))
 }
 
+pub(super) fn featured_collection(game_id: &str) -> Result<Vec<OsString>, CommandError> {
+    let game_id = checked_id(game_id)?;
+    Ok(vec![
+        "--game".into(),
+        game_id.into(),
+        "collection".into(),
+        "show".into(),
+        format!("main/{game_id}/featured").into(),
+    ])
+}
+
 pub(super) fn collection_decline(
     game_id: &str,
     bucket: &str,
@@ -382,6 +393,9 @@ pub(super) fn theme_register(directory: &Path) -> Vec<OsString> {
     ]
 }
 
+#[cfg(test)]
+#[path = "args/collection_tests.rs"]
+mod collection_tests;
 #[cfg(test)]
 #[path = "args/tests.rs"]
 mod tests;

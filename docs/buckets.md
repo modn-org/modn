@@ -711,7 +711,8 @@ Any bucket may publish collections at
 [the bucket contract](../buckets/README.md#collections). `modn collection list`
 lists them, and `modn collection show <collection>` shows the current release
 of each mod. Only a `main` collection with `suggest_on_first_install` is a
-suggestion; Modn ignores the flag in every other bucket.
+suggestion; Modn ignores the flag in every other bucket. The `main`
+collection with the ID `featured` orders the desktop Featured view.
 
 ## Themes in buckets
 

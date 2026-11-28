@@ -26,7 +26,7 @@ The webview runs under a strict content security policy. It allows only
 `http://modn-theme.localhost` and `http://modn-media.localhost`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
 frame and form sources are `'none'`.
 
-The main window capability grants `core:default` and the app's own 32 commands.
+The main window capability grants `core:default` and the app's own 33 commands.
 `build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
 and the command tests compare those lists. The app loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
@@ -101,12 +101,23 @@ installation and that every game file stays on disk.
 
 The Library shows one game installation. It lists bucket entries and managed
 packages in a grid. Each tile shows the mod name, its bucket and version, and
-its state. A native code mod also shows a `Native code` tag. The name opens Mod
-details.
+its state, the authors, and up to three tags of the catalog entry. A native
+code mod also shows a `Native code` tag. The name opens Mod details.
 
 **All**, **Installed** and **Available** filter the grid. The search field
-filters the grid at once and queries the bucket after a short pause. A selector
-appears when the game has several installations.
+matches the mod ID and the name. It filters the grid at once and queries the
+bucket after a short pause. **Tag** keeps the mods with one tag. **View** picks
+**Name**, all mods sorted by name, or **Featured**. Featured appears only when
+`main` publishes the `featured` collection for the game. It shows those mods in
+the collection order. A selector appears when the game has several
+installations.
+
+**Update all** updates each installed mod that has a newer release and no pin,
+one after another. It stops at the first refusal and names the mod. Update that
+mod from its tile, where an approval ask can cover native code or executables.
+The grid shows no thumbnails, because Modn downloads images only after a click
+in Mod details. The catalog has no release dates, so the grid has no Recently
+updated view.
 
 **Play** launches the selected installation. **Install archive** opens the
 native archive picker and installs the chosen ZIP or 7z file. **Recent** lists
