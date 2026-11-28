@@ -24,7 +24,9 @@ fn install_refuses_a_blocked_plan_before_reading_the_archive() {
         game: test_game(),
         archive: PathBuf::from(r"C:\modn-test\missing.zip"),
         digest: Vec::new(),
-        plan: serde_json::json!({"status": "blocked"}),
+        plan: plan(
+            serde_json::json!({"status": "blocked", "blockers": [{"code": "X", "message": "x"}]}),
+        ),
     };
     assert!(test_backend().install(&review).is_err());
 }
@@ -127,31 +129,53 @@ fn the_flag_takes_no_value_so_a_following_argument_is_unknown() {
     assert!(format!("{error:#}").contains("Unknown option"));
 }
 
+fn plan(overrides: Value) -> PlanDocument {
+    let mut value = serde_json::json!({
+        "archive_blake3": "a".repeat(64),
+        "status": "reviewable",
+        "metadata_only": true,
+        "blockers": [],
+        "operations": [{"source": "plugins/demo.plugin", "destination": "addons/demo.plugin"}],
+        "review_identity": "1".repeat(64),
+    });
+    for (key, field) in overrides.as_object().expect("override object") {
+        value[key] = field.clone();
+    }
+    PlanDocument::decode(value).expect("a valid plan document")
+}
+
 #[test]
 fn only_complete_operations_in_unblocked_metadata_plans_enable_install() {
-    let mut plan = serde_json::json!({"status":"reviewable", "metadata_only":true, "blockers":[], "operations":[{"source":"plugins/demo.plugin", "destination":"addons/demo.plugin"}]});
-    assert!(reviewable(&plan));
+    assert!(plan(serde_json::json!({})).reviewable());
+    for operations in [
+        serde_json::json!([]),
+        serde_json::json!([{"source":"", "destination":"addons/demo.plugin"}]),
+        serde_json::json!([{"source":"plugins/demo.plugin", "destination":" "}]),
+    ] {
+        let malformed = plan(serde_json::json!({"operations": operations}));
+        assert!(!malformed.reviewable(), "operations: {malformed:?}");
+    }
+    for overrides in [
+        serde_json::json!({"blockers": [{"code": "X", "message": "approval required"}]}),
+        serde_json::json!({"status": "blocked"}),
+        serde_json::json!({"metadata_only": false}),
+    ] {
+        assert!(!plan(overrides.clone()).reviewable(), "{overrides}");
+    }
+}
+
+#[test]
+fn a_malformed_plan_is_refused_at_decode() {
     for operations in [
         serde_json::json!([{}]),
         serde_json::json!([null]),
         serde_json::json!([{"source":"plugins/demo.plugin"}]),
-        serde_json::json!([{"destination":"addons/demo.plugin"}]),
         serde_json::json!([{"source":1, "destination":"addons/demo.plugin"}]),
-        serde_json::json!([{"source":"plugins/demo.plugin", "destination":null}]),
-        serde_json::json!([{"source":"", "destination":"addons/demo.plugin"}]),
-        serde_json::json!([{"source":"plugins/demo.plugin", "destination":" "}]),
-        serde_json::json!([{"source":"plugins/demo.plugin", "destination":"addons/demo.plugin"}, {}]),
     ] {
-        let mut malformed = plan.clone();
-        malformed["operations"] = operations;
-        assert!(!reviewable(&malformed), "malformed operations: {malformed}");
+        let mut value = serde_json::to_value(plan(serde_json::json!({}))).expect("encode");
+        value["operations"] = operations;
+        assert!(PlanDocument::decode(value).is_err());
     }
-    for blocked in [
-        serde_json::json!([{"message":"approval required"}]),
-        Value::Null,
-    ] {
-        plan["blockers"] = blocked;
-        assert!(!reviewable(&plan));
-    }
-    assert!(!reviewable(&serde_json::json!({})));
+    assert!(PlanDocument::decode(serde_json::json!({})).is_err());
+    assert!(PlanDocument::decode(serde_json::json!({"blockers": null})).is_err());
 }

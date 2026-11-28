@@ -99,13 +99,16 @@ fn main() -> anyhow::Result<()> {
     } else if tail.first().is_some_and(|first| first == "theme") {
         theme_answer(&tail, &state)
     } else if tail.iter().any(|s| s == "--dry-run") {
-        let mut plan = json!({"status":"reviewable", "metadata_only":true,
+        let blocked = mode == "blocked";
+        let digest = match dry_run_archive(&args) {
+            Some(archive) => blake3_hex(archive)?,
+            None => "0".repeat(64),
+        };
+        json!({"archive_blake3":digest, "status":if blocked {"blocked"} else {"reviewable"},
+            "metadata_only":true,
             "operations":[{"source":"plugins/demo.plugin", "destination":"addons/demo.plugin"}],
-            "blockers":if mode == "blocked" {json!([{"message":"blocked"}])} else {json!([])}});
-        if let Some(archive) = dry_run_archive(&args) {
-            plan["archive_blake3"] = json!(blake3_hex(archive)?);
-        }
-        plan
+            "blockers":if blocked {json!([{"code":"BLOCKED","message":"blocked"}])} else {json!([])},
+            "review_identity":review_identity(&digest, blocked)})
     } else if tail.iter().any(|s| s == "inspect") {
         json!({"metadata_only":true})
     } else if tail.iter().any(|s| s == "list") {
@@ -339,6 +342,13 @@ fn dry_run_archive(args: &[OsString]) -> Option<&Path> {
             .iter()
             .any(|known| extension.eq_ignore_ascii_case(known)))
     .then_some(archive)
+}
+
+fn review_identity(digest: &str, blocked: bool) -> String {
+    let mut hasher = blake3::Hasher::new();
+    hasher.update(digest.as_bytes());
+    hasher.update(&[u8::from(blocked)]);
+    hasher.finalize().to_hex().to_string()
 }
 
 fn blake3_hex(path: &Path) -> anyhow::Result<String> {

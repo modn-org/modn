@@ -205,8 +205,11 @@ Read-only calls keep their 60-second deadline and a 1 MiB bound per output
 stream. A call that exceeds either bound is killed and reported.
 
 The archive check accepts a regular ZIP or 7z file up to 4 GiB. The app hashes
-the archive and runs the dry run. It checks that plan and the digest again
-before the write.
+the archive and runs the dry run. It decodes the typed plan document and
+refuses a malformed one. Before the write, it runs the dry run again and
+compares the archive digest and the review identity. The install passes
+`--review <identity>`, so the CLI also refuses a changed plan with
+`PLAN_STALE`.
 
 The window refuses to close while a backend call runs, and a native message
 says that Modn is still working. A killed write can leave a pending
