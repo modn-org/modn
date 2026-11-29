@@ -123,6 +123,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
             collections::run(command, roots, requested, json, progress)
         }
         Command::Pack { command } => pack::run(command, roots, requested, json, progress),
+        Command::Nxm { command } => nxm::run(&command, roots, json),
         Command::Module { command } => modules::run(command, roots, json),
         Command::Auth { command } => nexus_auth::run(&command, json),
         Command::Search { query } => buckets::search(query.as_deref(), roots, json, requested),
@@ -181,6 +182,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Media { .. } => ErrorCode::DownloadFailed,
         Command::Collection { .. } => ErrorCode::BucketFailed,
         Command::Pack { .. } => ErrorCode::InstallFailed,
+        Command::Nxm { .. } => ErrorCode::InvalidArguments,
         Command::Bucket { .. } => ErrorCode::BucketFailed,
         Command::Catalog { .. } => ErrorCode::BucketFailed,
         Command::Profile { .. } => ErrorCode::ProfileFailed,

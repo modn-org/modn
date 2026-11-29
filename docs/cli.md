@@ -771,6 +771,14 @@ modn update example --nxm "nxm://cyberpunk2077/mods/6945/files/123457?key=...&ex
 `--nxm` is repeatable on `install` and `update`.
 Modn matches each link to a package by game domain, mod ID and file ID.
 An unmatched link is an error.
+
+`modn nxm resolve <link>` validates one link and lists the catalog releases whose
+Nexus source names the linked file. It reads the local buckets and makes no request.
+Each JSON match has `selector` (`bucket/game/mod`), `bucket`, `game`, `mod`,
+`version` and `current`. Only a `current` release installs with `modn install`.
+The output names the game domain, mod ID and file ID, but never the key or the expiry.
+A malformed, expired or unsupported link fails with `INVALID_ARGUMENTS`.
+A link that no catalog release names fails with `MOD_NOT_FOUND`.
 The link expires quickly and may remain in shell history.
 Modn does not register as the `nxm://` handler.
 See [sources.md](sources.md) for transport and secrecy guarantees.

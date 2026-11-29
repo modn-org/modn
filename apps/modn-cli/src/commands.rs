@@ -92,6 +92,11 @@ pub(super) enum Command {
         #[command(subcommand)]
         command: ThemeCommand,
     },
+    /// Match a Nexus Mods `nxm://` link to the catalog release it downloads.
+    Nxm {
+        #[command(subcommand)]
+        command: crate::nxm::NxmCommand,
+    },
     /// List and manage named profiles and the priority of their packages.
     Profile {
         #[command(subcommand)]

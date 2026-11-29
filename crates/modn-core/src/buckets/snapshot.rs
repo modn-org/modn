@@ -124,6 +124,11 @@ impl BucketSnapshot {
         &self.current
     }
 
+    /// Current releases, then historical releases.
+    pub fn all_releases(&self) -> impl Iterator<Item = &BucketPackage> {
+        self.current.iter().chain(&self.other)
+    }
+
     /// Match mod, game/mod or bucket/game/mod references against current releases.
     /// The caller must resolve ambiguity before constructing installation evidence.
     pub fn candidates(&self, query: &str) -> Result<Vec<BucketPackage>> {
