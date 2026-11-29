@@ -11,6 +11,7 @@
 //! installation.
 
 use crate::error::{coded, ErrorCode};
+use crate::profile_priority::{self, PathClaims};
 use crate::state::Store;
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
@@ -77,17 +78,18 @@ pub struct PackageClaim {
 pub fn conflicts(store: &Store, game: &Path, profile: Option<&str>) -> Result<ConflictReport> {
     let game_text = game.to_string_lossy();
     let selected = select_profile(&store.connection, &game_text, profile)?;
-    let claims = read_claims(&store.connection, game_text.as_ref(), &selected.id)?;
+    let paths =
+        profile_priority::profile_paths(&store.connection, game_text.as_ref(), &selected.id)?;
     let stored = match selected.active {
         true => read_winners(&store.connection, game_text.as_ref())?,
         false => HashMap::new(),
     };
     let mut conflicts = Vec::new();
-    for group in group_claims(claims) {
-        if group.len() < 2 {
+    for path in paths {
+        if path.claims.len() < 2 {
             continue;
         }
-        conflicts.push(path_conflict(&group, &stored, selected.active));
+        conflicts.push(path_conflict(&path, &stored, selected.active));
     }
     Ok(ConflictReport {
         profile: selected.name,
@@ -146,45 +148,6 @@ fn read_profile_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ProfileRow> {
     })
 }
 
-struct ClaimRow {
-    root: String,
-    path_key: String,
-    path: String,
-    package: String,
-    priority: i64,
-    blake3: String,
-    bytes: u64,
-}
-
-fn read_claims(
-    connection: &Connection,
-    game_path: &str,
-    profile_id: &str,
-) -> Result<Vec<ClaimRow>> {
-    let mut statement = connection.prepare(
-        "SELECT claim.root, claim.path_key, claim.relative_path, claim.package_id,
-                member.priority, claim.blake3, claim.bytes
-         FROM file_claims claim
-         JOIN profile_packages member ON member.package_id = claim.package_id
-         WHERE claim.game_path=?1 AND member.profile_id=?2 AND member.enabled=1
-         ORDER BY claim.root, claim.path_key, member.priority DESC, claim.package_id",
-    )?;
-    let rows = statement
-        .query_map(params![game_path, profile_id], |row| {
-            Ok(ClaimRow {
-                root: row.get(0)?,
-                path_key: row.get(1)?,
-                path: row.get(2)?,
-                package: row.get(3)?,
-                priority: row.get(4)?,
-                blake3: row.get(5)?,
-                bytes: row.get(6)?,
-            })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(rows)
-}
-
 fn read_winners(
     connection: &Connection,
     game_path: &str,
@@ -202,48 +165,31 @@ fn read_winners(
     Ok(rows.into_iter().collect())
 }
 
-fn group_claims(claims: Vec<ClaimRow>) -> Vec<Vec<ClaimRow>> {
-    let mut groups: Vec<Vec<ClaimRow>> = Vec::new();
-    for claim in claims {
-        let starts_group = groups
-            .last()
-            .is_none_or(|group| group[0].root != claim.root || group[0].path_key != claim.path_key);
-        if starts_group {
-            groups.push(Vec::new());
-        }
-        groups
-            .last_mut()
-            .expect("a claim group was just created")
-            .push(claim);
-    }
-    groups
-}
-
 fn path_conflict(
-    group: &[ClaimRow],
+    path: &PathClaims,
     stored: &HashMap<(String, String), String>,
     active: bool,
 ) -> PathConflict {
-    let expected = group[0].package.clone();
-    let stored_winner = stored
-        .get(&(group[0].root.clone(), group[0].path_key.clone()))
-        .cloned();
-    let winner = if active { stored_winner } else { None };
-    let consistent = if active {
-        winner.as_deref() == Some(expected.as_str())
+    let expected = path.winner().package_id.as_str();
+    let winner = if active {
+        stored
+            .get(&(path.root.clone(), path.path_key.clone()))
+            .cloned()
     } else {
-        true
+        None
     };
+    let consistent = !active || winner.as_deref() == Some(expected);
     PathConflict {
-        root: group[0].root.clone(),
-        path: group[0].path.clone(),
+        root: path.root.clone(),
+        path: path.winner().relative_path.clone(),
         winner,
         consistent,
-        claims: group
+        claims: path
+            .claims
             .iter()
             .enumerate()
             .map(|(index, claim)| PackageClaim {
-                package: claim.package.clone(),
+                package: claim.package_id.clone(),
                 rank: index + 1,
                 priority: claim.priority,
                 winner: index == 0,
