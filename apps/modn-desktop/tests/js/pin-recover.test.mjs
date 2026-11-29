@@ -57,6 +57,32 @@ test('a pinned package shows Pinned and offers Unpin', () => {
   assert.equal(findByTestId(tile, 'tile-unpin').textContent, 'Unpin');
 });
 
+test('a pin blocked by a pending transaction asks the Library to offer Recover', async () => {
+  installDom();
+  installWindow({
+    invoke: async () => {
+      throw { code: 'PENDING_TRANSACTION', message: 'unfinished transaction' };
+    },
+  });
+  let pending = 0;
+  let changed = 0;
+  const button = createPinButton(
+    { id: 'pkg-1', pinned: false },
+    'Demo Mod',
+    CTX,
+    () => {
+      changed += 1;
+    },
+    () => {
+      pending += 1;
+    },
+  );
+  button.click();
+  await flush();
+  assert.equal(pending, 1);
+  assert.equal(changed, 0);
+});
+
 test('a write blocked by a pending transaction asks the Library to offer Recover', async () => {
   installDom();
   installWindow({

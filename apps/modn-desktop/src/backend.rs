@@ -381,12 +381,33 @@ impl Backend {
     }
 }
 
+/// The global CLI options that take a value; the value is not a subcommand.
+const GLOBAL_VALUE_FLAGS: [&str; 7] = [
+    "--game",
+    "--state-dir",
+    "--data-dir",
+    "--module-dir",
+    "--module-src",
+    "--src",
+    "--progress",
+];
+
 /// The CLI subcommand that `args` run, for the diagnostics log.
 fn operation(args: &[OsString]) -> String {
-    args.iter()
-        .map(|arg| arg.to_string_lossy())
-        .find(|arg| !arg.starts_with('-'))
-        .map_or_else(|| "unknown".to_owned(), |arg| arg.into_owned())
+    let mut skip_value = false;
+    for arg in args {
+        let arg = arg.to_string_lossy();
+        if skip_value {
+            skip_value = false;
+            continue;
+        }
+        if arg.starts_with('-') {
+            skip_value = GLOBAL_VALUE_FLAGS.contains(&arg.as_ref());
+            continue;
+        }
+        return arg.into_owned();
+    }
+    "unknown".to_owned()
 }
 
 fn digest(path: &Path) -> Result<Vec<u8>> {

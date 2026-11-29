@@ -87,18 +87,34 @@ impl MediaCache {
     }
 
     /// The cache path of `media`.
+    ///
+    /// The path is only a name: [`cached`](Self::cached) and
+    /// [`fetch`](Self::fetch) refuse a pin that is not one BLAKE3 digest.
     #[must_use]
     pub fn path(&self, media: &Media) -> PathBuf {
         self.root.join(&media.blake3)
     }
 
+    /// The cache path of `media`, when its pin and size can name one entry.
+    fn checked_path(&self, media: &Media) -> Option<PathBuf> {
+        if !valid_pin(&media.blake3) || media.size == 0 || media.size > MEDIA_FILE_LIMIT {
+            return None;
+        }
+        Some(self.root.join(&media.blake3))
+    }
+
     /// The cached file of `media`, when it exists and still matches its pin.
+    ///
+    /// A pin that is not one BLAKE3 digest and a size outside
+    /// `1..=MEDIA_FILE_LIMIT` describe no cache entry, so they report no hit.
     ///
     /// # Errors
     ///
     /// Returns an error when an existing cache file cannot be read.
     pub fn cached(&self, media: &Media) -> Result<Option<CachedMedia>> {
-        let path = self.path(media);
+        let Some(path) = self.checked_path(media) else {
+            return Ok(None);
+        };
         let Ok(metadata) = fs::symlink_metadata(&path) else {
             return Ok(None);
         };
@@ -118,23 +134,24 @@ impl MediaCache {
     /// # Errors
     ///
     /// Returns `DOWNLOAD_FAILED` when the source fails, `MEDIA_INVALID` when
-    /// the body is larger or smaller than the declared size or is not a
-    /// supported image, and `DIGEST_MISMATCH` when the bytes miss the pin.
-    /// No unverified bytes stay in the cache.
+    /// the pin is not one BLAKE3 digest, the size is not between one byte and
+    /// the file limit, or the body is larger or smaller than the declared size
+    /// or is not a supported image, and `DIGEST_MISMATCH` when the bytes miss
+    /// the pin. No unverified bytes stay in the cache.
     pub fn fetch(
         &self,
         media: &Media,
         transport: &dyn SourceTransport,
         policy: &SourcePolicy,
     ) -> Result<CachedMedia> {
-        if let Some(cached) = self.cached(media)? {
-            return Ok(cached);
-        }
-        if media.size > MEDIA_FILE_LIMIT {
+        let Some(path) = self.checked_path(media) else {
             return Err(coded(
                 ErrorCode::MediaInvalid,
-                "media file exceeds the size limit",
+                "media pin must be 64 lowercase hex characters and its size between 1 and the file limit",
             ));
+        };
+        if let Some(cached) = self.cached(media)? {
+            return Ok(cached);
         }
         let body = transport.open(&media.url, policy).map_err(|error| {
             coded(
@@ -153,10 +170,16 @@ impl MediaCache {
                 return Err(error);
             }
         };
-        let path = self.path(media);
         fs::rename(&partial, &path).with_context(|| format!("cannot store {}", path.display()))?;
         Ok(CachedMedia { path, media_type })
     }
+}
+
+fn valid_pin(pin: &str) -> bool {
+    pin.len() == 64
+        && pin
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
 fn write_verified(body: Box<dyn Read>, partial: &Path, media: &Media) -> Result<MediaType> {

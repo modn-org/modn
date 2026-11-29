@@ -10,6 +10,7 @@ use super::state::AppState;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::Manager;
@@ -99,11 +100,16 @@ impl MediaFiles {
 }
 
 fn verified(path: &Path, pin: &str) -> Option<MediaResponse> {
-    let metadata = fs::symlink_metadata(path).ok()?;
-    if !metadata.is_file() || metadata.len() == 0 || metadata.len() > MEDIA_LIMIT {
+    let file = fs::File::open(path).ok()?;
+    let metadata = file.metadata().ok()?;
+    if !metadata.is_file() {
         return None;
     }
-    let body = fs::read(path).ok()?;
+    let mut body = Vec::new();
+    file.take(MEDIA_LIMIT + 1).read_to_end(&mut body).ok()?;
+    if body.is_empty() || body.len() as u64 > MEDIA_LIMIT {
+        return None;
+    }
     if blake3::hash(&body).to_hex().as_str() != pin {
         return None;
     }

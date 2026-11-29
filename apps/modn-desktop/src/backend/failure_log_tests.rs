@@ -52,13 +52,41 @@ fn an_entry_is_one_json_line_with_the_cli_fields() {
 
 #[test]
 fn secret_values_never_reach_the_log() {
-    let redacted = redact("nxm://g/mods/1/files/2?key=SECRET1&expires=9 Token: SECRET2");
+    let redacted =
+        redact("nxm://g/mods/1/files/2?key=SECRET1&expires=9 Token: SECRET2 password=\"SECRET3\"");
     assert!(
-        !redacted.contains("SECRET1") && !redacted.contains("SECRET2"),
+        !redacted.contains("SECRET1")
+            && !redacted.contains("SECRET2")
+            && !redacted.contains("SECRET3"),
         "{redacted}"
     );
     assert!(redacted.contains("expires=9"), "{redacted}");
+    assert!(redacted.contains("password=\"[redacted]\""), "{redacted}");
     assert_eq!(redact("monkey=1 key=ü"), "monkey=1 key=[redacted]");
+}
+
+#[test]
+fn auth_headers_quoted_values_and_json_keys_are_redacted() {
+    for (text, secret) in [
+        ("Authorization: Bearer AUTH1", "AUTH1"),
+        ("authorization: basic AUTH2", "AUTH2"),
+        ("Authorization: Bearer\tAUTH6", "AUTH6"),
+        ("password='QUOTED3'", "QUOTED3"),
+        ("{\"apikey\": \"JSON4\"}", "JSON4"),
+        ("{\"token\":\"JSON5\"}", "JSON5"),
+    ] {
+        let redacted = redact(text);
+        assert!(!redacted.contains(secret), "{text} -> {redacted}");
+    }
+    assert_eq!(
+        redact("Authorization: Bearer AUTH1"),
+        "Authorization: [redacted]"
+    );
+    assert_eq!(redact("password='QUOTED3'"), "password='[redacted]'");
+    assert_eq!(
+        redact("{\"apikey\": \"JSON4\"}"),
+        "{\"apikey\": \"[redacted]\"}"
+    );
 }
 
 #[test]

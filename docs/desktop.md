@@ -14,7 +14,7 @@ Windows targets only. `cargo build -p modn-desktop --locked` builds
 `tauri.conf.json` sets `frontendDist` to `ui`, so the executable embeds the
 frontend. The UI is plain HTML, CSS and ES modules in `apps/modn-desktop/ui/`.
 It uses no bundler, no package manager and no Node toolchain. `build.rs`
-declares the 20 commands to `tauri-build`.
+declares the 29 commands to `tauri-build`.
 
 On other platforms the entry point prints that Modn Desktop requires Windows
 and exits 1. Linux builds compile no webview library.

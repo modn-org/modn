@@ -44,7 +44,8 @@ def state_snapshot(root):
     return {
         path.relative_to(state).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
         for path in state.rglob("*")
-        if path.is_file() and path.name not in LOG_FILES
+        if path.is_file()
+        and not (path.parent == state and path.name in LOG_FILES)
     }
 
 
