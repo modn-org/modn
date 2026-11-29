@@ -2,6 +2,7 @@ pub(crate) mod collections;
 pub(crate) mod games;
 pub(crate) mod history;
 pub(crate) mod library;
+pub(crate) mod nxm;
 pub(crate) mod operations;
 pub(crate) mod packages;
 pub(crate) mod themes;
@@ -57,6 +58,9 @@ pub(crate) const COMMANDS: &[&str] = &[
     "select_theme",
     "reset_theme",
     "import_theme",
+    "take_nxm_links",
+    "resolve_nxm",
+    "dismiss_nxm",
 ];
 
 const PROGRESS_EVENT: &str = "modn://progress";

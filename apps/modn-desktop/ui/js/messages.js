@@ -43,6 +43,11 @@ const MESSAGES = {
   DOCTOR_FAILED: 'Modn could not read diagnostics.',
   CLIPBOARD_FAILED: 'Modn could not copy diagnostics to the clipboard.',
   LOG_OPEN_FAILED: 'Modn could not open the diagnostics log folder.',
+  NXM_EXPIRED: 'Modn no longer holds that Nexus link. Click it again on Nexus Mods.',
+  NXM_INVALID: 'This Nexus link is invalid or expired. Get a new one from Nexus Mods.',
+  NXM_UNMATCHED: 'No catalog mod matches this Nexus link.',
+  NXM_OLDER_RELEASE: 'This Nexus link is for an older release. Use the link of the current file.',
+  NXM_NO_INSTALLATION: 'Add the game for this Nexus link first.',
 };
 
 /**

@@ -39,6 +39,9 @@
     "allow-resolve-theme",
     "allow-select-theme",
     "allow-reset-theme",
-    "allow-import-theme"
+    "allow-import-theme",
+    "allow-take-nxm-links",
+    "allow-resolve-nxm",
+    "allow-dismiss-nxm"
   ]
 }

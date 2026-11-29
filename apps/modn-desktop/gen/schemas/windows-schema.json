@@ -231,6 +231,12 @@
           "markdownDescription": "Enables the diagnostics command without any pre-configured scope."
         },
         {
+          "description": "Enables the dismiss_nxm command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dismiss-nxm",
+          "markdownDescription": "Enables the dismiss_nxm command without any pre-configured scope."
+        },
+        {
           "description": "Enables the featured_collection command without any pre-configured scope.",
           "type": "string",
           "const": "allow-featured-collection",
@@ -351,6 +357,12 @@
           "markdownDescription": "Enables the reset_theme command without any pre-configured scope."
         },
         {
+          "description": "Enables the resolve_nxm command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-resolve-nxm",
+          "markdownDescription": "Enables the resolve_nxm command without any pre-configured scope."
+        },
+        {
           "description": "Enables the resolve_theme command without any pre-configured scope.",
           "type": "string",
           "const": "allow-resolve-theme",
@@ -367,6 +379,12 @@
           "type": "string",
           "const": "allow-set-pin",
           "markdownDescription": "Enables the set_pin command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the take_nxm_links command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-take-nxm-links",
+          "markdownDescription": "Enables the take_nxm_links command without any pre-configured scope."
         },
         {
           "description": "Enables the undo command without any pre-configured scope.",
@@ -439,6 +457,12 @@
           "type": "string",
           "const": "deny-diagnostics",
           "markdownDescription": "Denies the diagnostics command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the dismiss_nxm command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dismiss-nxm",
+          "markdownDescription": "Denies the dismiss_nxm command without any pre-configured scope."
         },
         {
           "description": "Denies the featured_collection command without any pre-configured scope.",
@@ -561,6 +585,12 @@
           "markdownDescription": "Denies the reset_theme command without any pre-configured scope."
         },
         {
+          "description": "Denies the resolve_nxm command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-resolve-nxm",
+          "markdownDescription": "Denies the resolve_nxm command without any pre-configured scope."
+        },
+        {
           "description": "Denies the resolve_theme command without any pre-configured scope.",
           "type": "string",
           "const": "deny-resolve-theme",
@@ -577,6 +607,12 @@
           "type": "string",
           "const": "deny-set-pin",
           "markdownDescription": "Denies the set_pin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the take_nxm_links command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-take-nxm-links",
+          "markdownDescription": "Denies the take_nxm_links command without any pre-configured scope."
         },
         {
           "description": "Denies the undo command without any pre-configured scope.",

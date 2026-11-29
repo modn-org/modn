@@ -55,6 +55,7 @@ function actionFor(model, ctx) {
           modId: ctx.modId,
           allowNativeInjector: approvals.native,
           allowExecutables: approvals.executables,
+          nxm: ctx.nxm || null,
           runId,
         }),
     };

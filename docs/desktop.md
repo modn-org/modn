@@ -231,6 +231,34 @@ Errors show one short sentence, chosen from the stable code. Raw CLI text is
 never shown. An unknown code falls back to a generic sentence that points to
 Copy diagnostics.
 
+## Nexus links
+
+A Nexus "Mod Manager Download" link (`nxm://...`) opens in the desktop app.
+The app runs as one instance. A link that starts a second instance goes to the
+running window, and that window comes to the front. A link on the first
+launch also opens.
+
+The app keeps each link in Rust and gives the webview only an opaque handle,
+such as `nxm-1`. The key never reaches JavaScript, the DOM or a theme. The app
+holds at most 8 links; a new link drops the oldest.
+
+The app resolves the link with `modn nxm resolve`. When a current catalog
+release matches, the details screen of that release opens on the game's first
+installation. **Install** then passes the link to the CLI with `--nxm`, and the
+app forgets the link after the install commits. Each failure shows one
+message and forgets the link:
+
+| Code | Cause |
+| --- | --- |
+| `NXM_INVALID` | The link is malformed, expired or unsupported. |
+| `NXM_UNMATCHED` | No catalog release names the linked file. |
+| `NXM_OLDER_RELEASE` | Only an older release names the file; only the current release installs. |
+| `NXM_NO_INSTALLATION` | Modn knows no installation of the matched game. |
+| `NXM_EXPIRED` | The app no longer holds the link. Click it again on Nexus Mods. |
+
+The app does not yet register itself as the `nxm://` handler, and it does not
+sign in to Nexus Mods.
+
 ## Progress, cancel and time limits
 
 The button shows the running phase. A download with known bytes shows a

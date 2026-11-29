@@ -37,6 +37,9 @@ const COMMANDS: &[&str] = &[
     "select_theme",
     "reset_theme",
     "import_theme",
+    "take_nxm_links",
+    "resolve_nxm",
+    "dismiss_nxm",
 ];
 
 #[cfg(windows)]

@@ -223,3 +223,20 @@ fn a_malformed_plan_is_refused_at_decode() {
     assert!(PlanDocument::decode(serde_json::json!({})).is_err());
     assert!(PlanDocument::decode(serde_json::json!({"blockers": null})).is_err());
 }
+
+#[test]
+fn a_clicked_nxm_link_argument_is_skipped() {
+    let mut list = launch_args();
+    list.push("nxm://cyberpunk2077/mods/1/files/2?key=k&expires=9".into());
+    let backend = Backend::parse_args(list).expect("the link is skipped");
+    assert!(backend.binary.is_file());
+    let mut list = launch_args();
+    list.push("NXM://a b".into());
+    Backend::parse_args(list).expect("a malformed link does not block the launch");
+    let mut list = launch_args();
+    list.push("https://example.com".into());
+    assert!(
+        Backend::parse_args(list).is_err(),
+        "another scheme stays unknown"
+    );
+}

@@ -780,7 +780,7 @@ The output names the game domain, mod ID and file ID, but never the key or the e
 A malformed, expired or unsupported link fails with `INVALID_ARGUMENTS`.
 A link that no catalog release names fails with `MOD_NOT_FOUND`.
 The link expires quickly and may remain in shell history.
-Modn does not register as the `nxm://` handler.
+The desktop app opens clicked links; see [desktop.md](desktop.md#nexus-links).
 See [sources.md](sources.md) for transport and secrecy guarantees.
 
 ## Collections
