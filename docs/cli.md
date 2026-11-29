@@ -59,6 +59,8 @@ modn install main/cyberpunk-2077/example --nxm "nxm://cyberpunk2077/mods/6945/fi
 modn install "./unlisted-mod.zip" --dry-run
 modn install "./unlisted-mod.zip" --yes
 modn install "./unlisted-mod.zip" --yes --review <review_identity>
+modn install "./fomod-mod.zip" --dry-run --fomod
+modn install "./fomod-mod.zip" --yes --fomod=choices.json --review <review_identity>
 modn install <mod> --allow-native-injector --yes
 modn update cet --dry-run
 modn update cet --yes
@@ -82,6 +84,48 @@ modn uninstall red4ext --cascade --yes
 mod IDs; noninteractive invocations return candidates (structured JSON errors
 under `--json`). `modn search` matches mod ID or display name and accepts
 global `--game`.
+
+## FOMOD installers
+
+`--fomod` installs a standalone archive through its `fomod/ModuleConfig.xml`
+installer. The archive must hold exactly one installer, at its root or in one
+top-level folder. Modn reads the XML as untrusted metadata and never runs
+installer scripts.
+
+Bare `--fomod` takes the default options. A group's defaults are its required
+and recommended options. A group that needs an option and has no
+recommendation takes its first usable option. `--fomod=FILE` takes the
+options that a JSON selections file names:
+
+```json
+{"steps": {"Main": {"Size": ["Small"]}, "Patches": {"Patch": []}}}
+```
+
+Each key names a step, then a group, then the chosen options. A group that the
+file omits takes its defaults. Modn refuses these selections with
+`INVALID_ARGUMENTS`:
+
+- a selection that breaks the group rule (exactly one, at most one, at least one, or all);
+- an unknown step, group or option, or a name that the installer uses twice;
+- a `NotUsable` option, an omitted `Required` option, or an option chosen twice;
+- a selection for a step that earlier choices hide.
+
+Modn evaluates steps, groups and options in the installer's `order`. Flags
+that a step sets apply to the steps after it and to the conditional installs.
+A higher `priority` replaces a lower one at the same destination; at equal
+priority, the later item wins. Modn refuses an installer that uses a condition
+other than `flagDependency`, such as `fileDependency` or `gameDependency`. It
+also refuses an installer that copies one archive file to two destinations,
+or whose paths leave the archive.
+
+The selected game module then plans the installer output as an ordinary
+archive layout. Each planned source names the real archive entry, so install,
+ownership, conflicts, rollback, recovery and undo work as for any archive.
+`--dry-run` prints the choices; under `--json` they are in `fomod_choices`
+beside the plan document. Use the plan's review identity with `--review`.
+`--fomod` refuses `--allow-executable`, and any executable member in the
+archive blocks the plan. Catalog installs, updates and the desktop do not
+show FOMOD choices yet.
 
 ## Progress events and cancellation
 

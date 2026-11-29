@@ -338,7 +338,8 @@ Rust retains destination validation, overwrite protection, rollback, recovery, a
 
 Scan reports candidate Data content. It does not distinguish official files from manually installed content.
 Doctor reports scan limits and managed-file drift. It always reminds the user to manage load order.
-No SKSE, DLLs, Papyrus scripts, FOMOD installers, save migration, automatic activation, or load-order editing is supported.
+No SKSE, DLLs, Papyrus scripts, save migration, automatic activation, or load-order editing is supported.
+A FOMOD installer runs only through `modn install --fomod`, which gives the module the installer output as its archive layout (see [FOMOD installers](cli.md#fomod-installers)).
 The module does not validate plugin dependencies, game versions, BSA contents, or in-game behavior.
 
 

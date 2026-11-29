@@ -2737,6 +2737,7 @@ dependencies = [
  "minisign-verify",
  "mlua",
  "proptest",
+ "quick-xml",
  "rusqlite",
  "rustix",
  "same-file",
