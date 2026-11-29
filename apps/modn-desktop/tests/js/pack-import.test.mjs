@@ -19,7 +19,6 @@ function control(invoke) {
   const status = document.createElement('p');
   const button = createPackImport({
     ctx: CTX,
-    askHost: document.createElement('div'),
     undoHost: document.createElement('div'),
     status,
     onSettled: () => {

@@ -185,7 +185,7 @@ fn undo_paths_send_the_approvals_the_ask_collected() {
     );
     let op = read("ui/js/op-button.js");
     assert!(
-        op.contains("askHost && !active.operationId ? plan : null"),
+        op.contains("ask && !active.operationId ? plan : null"),
         "Undo must use only the refusal's approval, never the install plan"
     );
     let tile = read("ui/js/library/tile.js");
@@ -202,7 +202,7 @@ fn undo_paths_send_the_approvals_the_ask_collected() {
         "Recent Undo must send the approvals the ask collected"
     );
     assert!(
-        recent.contains("askHost") && !recent.contains("askHost: null"),
+        recent.contains("ask: true"),
         "Recent Undo must render the approval ask"
     );
 }
@@ -460,7 +460,6 @@ fn grid_refresh_keeps_running_buttons_and_live_toast_undo() {
         "buttonState === 'finishing'",
         "operations.set(key, entry)",
         "actions.append(entry.button.element)",
-        "body.append(entry.askHost)",
     ] {
         assert!(
             tile.contains(fragment),
@@ -472,7 +471,7 @@ fn grid_refresh_keeps_running_buttons_and_live_toast_undo() {
     let launcher = tile.find("createUndoLauncher").expect("launcher");
     let runner = &tile[launcher..];
     assert!(runner.contains("createOperationButton("), "runner button");
-    assert!(runner.contains("askHost,"), "runner ask");
+    assert!(runner.contains("ask: true,"), "runner ask");
     assert!(runner.contains("void runner.start("), "runner start");
     assert!(!runner.contains("operations.set("), "runner not grid");
     assert!(library.contains("const undoHost"), "library host");

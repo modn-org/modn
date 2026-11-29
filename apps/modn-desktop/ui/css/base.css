@@ -137,6 +137,17 @@ a {
   background: var(--modn-color-surface-raised);
 }
 
+.modn-prompt {
+  width: min(100% - var(--modn-space-2xl), calc(var(--modn-space-4xl) * 12));
+  max-height: calc(100% - var(--modn-space-2xl));
+  padding: var(--modn-space-xl);
+  border: 1px solid var(--modn-color-border);
+  border-radius: var(--modn-radius-m);
+  background: var(--modn-color-surface-raised);
+  color: var(--modn-color-text);
+  font-family: var(--modn-font-body);
+}
+
 .modn-review {
   flex-direction: column;
   border: 1px solid var(--modn-color-border);

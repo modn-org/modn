@@ -17,7 +17,6 @@ pub const STABLE_CLASSES: &[&str] = &[
     "modn-card--empty",
     "modn-details",
     "modn-details__actions",
-    "modn-details__ask",
     "modn-details__back",
     "modn-details__description",
     "modn-details__footer",
@@ -53,7 +52,6 @@ pub const STABLE_CLASSES: &[&str] = &[
     "modn-input",
     "modn-library",
     "modn-library__actions",
-    "modn-library__ask",
     "modn-library__empty",
     "modn-library__grid",
     "modn-library__hero",
@@ -73,6 +71,7 @@ pub const STABLE_CLASSES: &[&str] = &[
     "modn-op__bar",
     "modn-op__button",
     "modn-op__progress",
+    "modn-prompt",
     "modn-rail",
     "modn-rail__link",
     "modn-recent",
@@ -83,6 +82,7 @@ pub const STABLE_CLASSES: &[&str] = &[
     "modn-review__approval",
     "modn-review__blocker",
     "modn-review__body",
+    "modn-review__close",
     "modn-review__list",
     "modn-review__muted",
     "modn-review__path",
@@ -124,7 +124,6 @@ pub const STABLE_CLASSES: &[&str] = &[
     "modn-tile",
     "modn-tile__actions",
     "modn-tile__art",
-    "modn-tile__ask",
     "modn-tile__body",
     "modn-tile__initials",
     "modn-tile__name",
@@ -217,31 +216,13 @@ pub const PROTECTED_REGION_ATTRIBUTE: &str = "data-modn-protected";
 /// protected element, so it is limited like a protected hook.
 pub const PROTECTED_REACHABLE_ATTRIBUTES: &[&str] = &["data-code", "data-operation", "data-testid"];
 
-/// Stable classes that hold, surround or share a host with a protected region.
+/// Stable classes that hold a protected region.
 ///
-/// `apps/modn-desktop/ui/index.html` holds `.modn-app` and `.modn-main`, the
-/// ancestors of both regions. `apps/modn-desktop/ui/js/details.js` holds
-/// `.modn-view` and `.modn-details` above the `.modn-details__ask` approval
-/// host, and `apps/modn-desktop/ui/js/library.js` holds `.modn-view` and
-/// `.modn-library` above the `.modn-library__ask` approval hosts.
-/// `apps/modn-desktop/ui/js/library/recent.js` holds `.modn-recent` and
-/// `.modn-recent__menu` above the recent approval host, and
-/// `.modn-recent__entry` and `.modn-recent__text` beside it. An ancestor or
-/// sibling effect such as `opacity: 0` reaches the region, so these hooks may
-/// change colours and fonts only.
-pub const PROTECTED_CONTEXT_CLASSES: &[&str] = &[
-    "modn-app",
-    "modn-details",
-    "modn-details__ask",
-    "modn-library",
-    "modn-library__ask",
-    "modn-main",
-    "modn-recent",
-    "modn-recent__entry",
-    "modn-recent__menu",
-    "modn-recent__text",
-    "modn-view",
-];
+/// `apps/modn-desktop/ui/js/prompt.js` builds the `.modn-prompt` modal layer
+/// outside `.modn-app`. It holds the install review and every approval ask.
+/// An effect such as `opacity: 0` on it reaches the regions, so it may change
+/// colours and fonts only. No other stable class holds a protected region.
+pub const PROTECTED_CONTEXT_CLASSES: &[&str] = &["modn-prompt"];
 
 /// Return whether `name` is a stable class, without the leading `.`.
 #[must_use]

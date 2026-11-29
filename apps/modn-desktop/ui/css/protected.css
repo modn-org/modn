@@ -11,8 +11,11 @@
   line-height: 30px;
 }
 
-.modn-review[open] .modn-review__summary {
-  margin-bottom: 12px;
+.modn-review__close {
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .modn-review__body {
