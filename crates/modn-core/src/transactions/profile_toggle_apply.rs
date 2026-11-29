@@ -8,11 +8,12 @@
 use super::journal::{digest, restore_path, temp_path, Journal, JournalFile, Roots};
 use super::profile_toggle::{active_profile_id, PreparedToggle, ProfileToggle};
 use super::restore::{self, PendingRestore, StagedRestore};
+use super::witness::{file_matches, remove_witness};
 use crate::state::Store;
 use anyhow::{bail, Context, Result};
 use rusqlite::params;
 use std::collections::BTreeMap;
-use std::fs::{self, File, OpenOptions};
+use std::fs;
 use std::io;
 use std::path::Path;
 use tempfile::Builder;
@@ -165,11 +166,7 @@ fn place_one(
             );
         }
         let temp = temp_path(&target, id, entry.file.ordinal)?;
-        fs::hard_link(&target, &temp)?;
-        if !same_file::is_same_file(&target, &temp)?
-            || digest(&temp)? != entry.file.blake3
-            || digest(&target)? != entry.file.blake3
-        {
+        if !super::witness::keep(&target, &temp, &entry.file.blake3)? {
             bail!(
                 "PROFILE_DRIFT: managed file changed while it was backed up: {}",
                 target.display()
@@ -179,23 +176,13 @@ fn place_one(
     }
     if let Some(restore) = restores.get(&entry.file.ordinal) {
         let witness = restore_path(&target, id, entry.file.ordinal)?;
-        let mut input = File::open(&restore.staged)?;
-        let mut output = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(&witness)?;
-        if io::copy(&mut input, &mut output)? != restore.candidate.bytes {
-            bail!("restore staging size mismatch");
-        }
-        output.sync_all()?;
-        drop(output);
-        if digest(&witness)? != restore.candidate.blake3 {
-            bail!("restore staging digest mismatch");
-        }
-        fs::hard_link(&witness, &target)?;
-        if digest(&target)? != restore.candidate.blake3 {
-            bail!("restored file digest mismatch: {}", target.display());
-        }
+        super::witness::place_restore(
+            &restore.staged,
+            &witness,
+            &target,
+            restore.candidate.bytes,
+            &restore.candidate.blake3,
+        )?;
     }
     Ok(())
 }
@@ -462,23 +449,4 @@ fn recover_removed(id: &str, status: &str, file: &JournalFile, dest: &Path) -> R
         );
     }
     Ok(())
-}
-
-fn file_matches(path: &Path, expected: &str) -> Result<bool> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => {
-            Ok(digest(path)? == expected)
-        }
-        Ok(_) => Ok(false),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error.into()),
-    }
-}
-
-fn remove_witness(path: &Path) -> Result<()> {
-    match fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
-    }
 }

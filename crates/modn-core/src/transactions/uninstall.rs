@@ -2,16 +2,13 @@ use super::cleanup::RemovalMode;
 use super::controlled_io::digest_file;
 use super::directory::{covers, quarantine, quarantine_path};
 use super::install::Fault;
-use super::journal::{
-    digest, lock_store, restore_path, target_path, temp_path, JournalFile, Roots,
-};
+use super::journal::{lock_store, restore_path, target_path, temp_path, JournalFile, Roots};
 use crate::error::{coded, ErrorCode};
 use crate::progress::ProgressEvent;
 use crate::state::{resolve_root, RootKind, Store};
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeSet;
-use std::fs::{self, File, OpenOptions};
-use std::io;
+use std::fs;
 use std::path::Path;
 use tempfile::Builder;
 
@@ -337,11 +334,7 @@ impl Store {
                     ));
                 }
                 let temp = temp_path(&target, &id, f.ordinal)?;
-                fs::hard_link(&target, &temp)?;
-                if !same_file::is_same_file(&target, &temp)?
-                    || digest(&temp)? != f.blake3
-                    || digest(&target)? != f.blake3
-                {
+                if !super::witness::keep(&target, &temp, &f.blake3)? {
                     return Err(coded(
                         ErrorCode::Conflict,
                         format!(
@@ -353,23 +346,13 @@ impl Store {
                 fs::remove_file(&target)?;
                 if let Some(restore) = restores.get(&f.ordinal) {
                     let witness = restore_path(&target, &id, f.ordinal)?;
-                    let mut input = File::open(&restore.staged)?;
-                    let mut output = OpenOptions::new()
-                        .create_new(true)
-                        .write(true)
-                        .open(&witness)?;
-                    if io::copy(&mut input, &mut output)? != restore.candidate.bytes {
-                        bail!("restore staging size mismatch");
-                    }
-                    output.sync_all()?;
-                    drop(output);
-                    if digest(&witness)? != restore.candidate.blake3 {
-                        bail!("restore staging digest mismatch");
-                    }
-                    fs::hard_link(&witness, &target)?;
-                    if digest(&target)? != restore.candidate.blake3 {
-                        bail!("restored file digest mismatch: {}", target.display());
-                    }
+                    super::witness::place_restore(
+                        &restore.staged,
+                        &witness,
+                        &target,
+                        restore.candidate.bytes,
+                        &restore.candidate.blake3,
+                    )?;
                 }
                 if fault.is_some_and(|fault| fault.after_files() == f.ordinal + 1) {
                     bail!("injected cleanup stop");

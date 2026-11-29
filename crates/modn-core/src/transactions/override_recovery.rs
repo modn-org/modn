@@ -9,6 +9,7 @@
 //! digest is never changed.
 
 use super::journal::{backup_path, digest, temp_path, JournalFile};
+use super::witness::remove_witness;
 use crate::error::{coded, ErrorCode};
 use crate::state::Store;
 use anyhow::{bail, Context, Result};
@@ -207,14 +208,6 @@ fn restore(backup: &Path, dest: &Path, expected: &str, id: &str) -> Result<()> {
         );
     }
     Ok(())
-}
-
-fn remove_witness(path: &Path) -> Result<()> {
-    match fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
-    }
 }
 
 fn conflict(id: &str, dest: &Path, backup: &Path) -> anyhow::Error {

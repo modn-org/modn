@@ -8,6 +8,7 @@
 
 use super::super::journal::{temp_path, Journal, JournalFile, Roots};
 use super::super::override_recovery::{recover_override, OverrideWitness};
+use super::super::witness::remove_witness;
 use crate::error::{coded, ErrorCode};
 use crate::state::{recorded_root, RootKind, Store};
 use anyhow::{bail, Result};
@@ -149,12 +150,4 @@ fn conflict(id: &str, dest: &Path) -> anyhow::Error {
             dest.display()
         ),
     )
-}
-
-fn remove_witness(path: &Path) -> Result<()> {
-    match fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
-    }
 }

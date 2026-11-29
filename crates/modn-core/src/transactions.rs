@@ -104,4 +104,5 @@ pub use uninstall_plan::{PlannedRemoval, PlannedRestore, UninstallScope};
 pub(crate) use validation::validate_transaction_root;
 
 pub mod undo;
+mod witness;
 pub use undo::{conflict, inverse, UndoConflict, UndoRestore};
