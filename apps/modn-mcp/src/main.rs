@@ -5,6 +5,8 @@ mod protocol;
 #[cfg(test)]
 mod tests;
 mod tools;
+#[cfg(test)]
+mod tools_tests;
 
 use anyhow::Result;
 use clap::Parser;

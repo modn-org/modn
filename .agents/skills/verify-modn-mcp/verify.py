@@ -191,7 +191,7 @@ def main():
         check('ping string ID preserved', client.request('ping', identifier='ping')['result'] == {})
         check('integer zero ID preserved', client.request('ping', identifier=0)['id'] == 0)
         tools = client.request('tools/list')['result']['tools']
-        check('five typed default tools', len(tools) == 5 and all(t['inputSchema']['additionalProperties'] is False for t in tools))
+        check('twelve typed default tools', len(tools) == 12 and all(t['inputSchema']['additionalProperties'] is False for t in tools))
         check('conservative annotations', all(t['annotations']['readOnlyHint'] is False for t in tools))
         for name, args in [('catalog_search', {}), ('registered_games', {}),
                            ('inspect_archive', {'archive': str(archive)})]:
@@ -199,6 +199,14 @@ def main():
             check(name + ' real CLI success', not result['isError'])
             check(name + ' JSON content', isinstance(json.loads(result['content'][0]['text']), (dict, list)))
         install = {'archive': str(archive), 'game_path': str(game), 'game_id': 'cyberpunk-2077'}
+        target = {'game_path': str(game), 'game_id': 'cyberpunk-2077'}
+        for name, args in [('list_buckets', {}), ('history', {}), ('doctor', target),
+                           ('list_packages', target), ('scan', dict(target, match=[str(archive)]))]:
+            result = client.call(name, args)['result']
+            check(name + ' real CLI success', not result['isError'])
+        scanned = json.loads(client.call('scan', dict(target, match=[str(archive)]))['result']['content'][0]['text'])
+        check('scan reports adoption candidates', len(scanned.get('adoption_candidates', [])) == 1)
+        check('diagnostics preserve all state and game bytes', snapshot(root) == before)
         result = client.call('preview_install', install)['result']
         check('real install preview', not result['isError'])
         check('preview preserves all state and game bytes', snapshot(root) == before)
@@ -213,7 +221,13 @@ def main():
                            ('inspect_archive', {'archive': str(root.parent / 'outside.zip')}),
                            ('inspect_archive', {'archive': str(root / '..' / root.name / 'example.zip')}),
                            ('preview_install', dict(install, approved=True)),
-                           ('preview_install', dict(install, game_path=str(state)))]:
+                           ('preview_install', dict(install, game_path=str(state))),
+                           ('preview_catalog_install', dict(target, mod='other/cyberpunk-2077/example')),
+                           ('preview_catalog_install', dict(target, mod='main/other-game/example')),
+                           ('preview_undo', dict(target, approved=True)),
+                           ('undo_operation', dict(target, approved=True)),
+                           ('scan', dict(target, match=[str(root.parent / 'outside.zip')])),
+                           ('doctor', dict(target, game_path=str(root.parent)))]:
             check('refused ' + name + ' ' + str(args)[:70], client.call(name, args)['error']['code'] == -32602)
         client.raw(b'{bad json}\n')
         check('parse error', client.receive()['error']['code'] == -32700)
@@ -239,7 +253,7 @@ def main():
 
         client = Client(options.server, options.backend, state, root, True)
         client.initialize()
-        check('seven opt-in tools', len(client.request('tools/list')['result']['tools']) == 7)
+        check('sixteen opt-in tools', len(client.request('tools/list')['result']['tools']) == 16)
         check('approval required', client.call('install_archive', install)['error']['code'] == -32602)
         installed = game / 'archive' / 'pc' / 'mod' / 'mcp-fixture.archive'
         installed.parent.mkdir(parents=True)
@@ -258,6 +272,11 @@ def main():
               events[-1]['params']['message'] == 'succeeded')
         installed = game / 'archive' / 'pc' / 'mod' / 'mcp-fixture.archive'
         check('installed content', installed.read_bytes() == b'fixture content')
+        before = snapshot(root)
+        result = client.call('preview_undo', target)['result']
+        check('real undo preview', not result['isError'])
+        check('undo preview preserves all state and game bytes', snapshot(root) == before)
+        check('undo approval required', client.call('undo_operation', target)['error']['code'] == -32602)
         listed = subprocess.run([str(options.backend), '--state-dir', str(state), '--json',
             'list', '--path', str(game)], env=environment, capture_output=True, timeout=15)
         check('independent real list exit 0', listed.returncode == 0)
