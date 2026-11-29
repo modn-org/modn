@@ -19,6 +19,11 @@ def snapshot(root):
             if p.is_file() else ('directory', None) for p in root.rglob('*')}
 
 
+def without_log(state):
+    """A snapshot without the diagnostics log, which a failed or cancelled command appends to (#189)."""
+    return {path: value for path, value in state.items() if Path(path).name != 'log.txt'}
+
+
 def alive(pid):
     if os.name == 'nt':
         import ctypes
@@ -290,7 +295,7 @@ def main():
         response = client.receive()
         check('cancel before commit sends no response', response.get('id') == 'after-cancel' and
               response.get('result') == {})
-        check('cancel before commit preserves game, state and ownership', snapshot(root) == cancel_before)
+        check('cancel before commit preserves game, state and ownership', without_log(snapshot(root)) == without_log(cancel_before))
         client.close()
         transcripts.extend(client.trace)
 
