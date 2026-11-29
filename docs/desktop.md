@@ -63,6 +63,8 @@ Every configuration path must be absolute. `--backend` must name an existing
 optional `--data-dir` sets the backend's `LOCALAPPDATA` for the official
 bucket. The optional `--module-dir` selects a development module directory.
 The optional `--evidence-dir` records backend arguments, exit codes and output.
+`--register-nxm-handler` and `--unregister-nxm-handler` change the `nxm://`
+handler and exit; see [Nexus links](#nexus-links).
 Treat evidence as sensitive local data.
 
 ```powershell
@@ -256,8 +258,29 @@ message and forgets the link:
 | `NXM_NO_INSTALLATION` | Modn knows no installation of the matched game. |
 | `NXM_EXPIRED` | The app no longer holds the link. Click it again on Nexus Mods. |
 
-The app does not yet register itself as the `nxm://` handler, and it does not
-sign in to Nexus Mods.
+### Register the handler
+
+The app does not register itself on its own. Launch it once with
+`--register-nxm-handler` and the usual configuration:
+
+```powershell
+& $app --backend $backend --state-dir C:\ModnDesktop\state --register-nxm-handler
+```
+
+The app writes the current user's `HKCU\Software\Classes\nxm` registration.
+The command replays the executable, `--backend`, `--state-dir` and each
+optional directory, then the link. The app shows the result in a dialog and
+exits without a window. A path that holds `"` or `%` is refused.
+
+`--unregister-nxm-handler` gives the scheme back. The app records the
+handler it replaced and restores it. When the app created the registration,
+it removes the whole key. When another program took the scheme after Modn,
+the app leaves that handler in place. The flag needs no other argument.
+
+A second run with the same configuration changes nothing. A run with another
+configuration rewrites the command and keeps the recorded previous handler.
+
+The app does not sign in to Nexus Mods.
 
 ## Progress, cancel and time limits
 

@@ -2,6 +2,7 @@ mod blocking;
 mod commands;
 mod error;
 mod media;
+mod nxm_handler;
 mod nxm_links;
 mod state;
 mod theme_assets;
@@ -15,7 +16,13 @@ use tauri::{Emitter, Manager, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 pub(crate) fn run() {
-    let default_theme = has_default_theme_flag(&std::env::args_os().collect::<Vec<_>>());
+    let launch_args: Vec<_> = std::env::args_os().collect();
+    let context = tauri::generate_context!();
+    if let Some(action) = nxm_handler::action_in(&launch_args) {
+        change_nxm_handler(action, context);
+        return;
+    }
+    let default_theme = has_default_theme_flag(&launch_args);
     let (backend, startup_error) = match Backend::from_args() {
         Ok(backend) => (Some(backend), None),
         Err(error) => (None, Some(format!("{error:#}"))),
@@ -84,7 +91,7 @@ pub(crate) fn run() {
         guard_close(app);
         Ok(())
     })
-    .run(tauri::generate_context!());
+    .run(context);
     if let Err(error) = result {
         eprintln!("Modn Desktop failed: {error}");
         std::process::exit(1);
@@ -107,6 +114,45 @@ fn forward_launch(app: &tauri::AppHandle, args: Vec<String>, _cwd: String) {
 }
 
 const NXM_EVENT: &str = "modn://nxm";
+
+/// Run a `--register-nxm-handler` or `--unregister-nxm-handler` launch: change
+/// the handler, report the result in a dialog and exit without a window.
+fn change_nxm_handler(action: nxm_handler::Action, context: tauri::Context) {
+    let result = nxm_handler_command(action)
+        .and_then(|command| nxm_handler::Handler::current_user().apply(action, &command));
+    let (message, kind, code) = match result {
+        Ok(outcome) => (outcome.message().to_owned(), MessageDialogKind::Info, 0),
+        Err(error) => (
+            format!("Modn could not change the nxm:// handler: {error:#}"),
+            MessageDialogKind::Error,
+            1,
+        ),
+    };
+    let result = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(move |app| {
+            app.dialog()
+                .message(message)
+                .title("Modn")
+                .kind(kind)
+                .blocking_show();
+            app.handle().exit(code);
+            Ok(())
+        })
+        .run(context);
+    if let Err(error) = result {
+        eprintln!("Modn Desktop failed: {error}");
+        std::process::exit(1);
+    }
+}
+
+fn nxm_handler_command(action: nxm_handler::Action) -> anyhow::Result<String> {
+    if action == nxm_handler::Action::Unregister {
+        return Ok(String::new());
+    }
+    let backend = Backend::from_args()?;
+    nxm_handler::command_line(&std::env::current_exe()?, &backend)
+}
 
 fn guard_close(app: &mut tauri::App) {
     let Some(window) = app.get_webview_window("main") else {
