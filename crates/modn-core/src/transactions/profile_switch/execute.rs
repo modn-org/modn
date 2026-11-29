@@ -10,6 +10,7 @@
 //! rolls back through the normal recovery path, so the old profile stays
 //! active and every game byte is unchanged.
 
+use super::super::witness::PlaceFailure;
 use super::plan::{prepare, PreparedSwitch, Remove, Write};
 use super::ProfileSwitchPlan;
 use crate::error::ErrorCode;
@@ -17,8 +18,7 @@ use crate::progress::{OperationControl, ProgressEvent};
 use crate::state::Store;
 use anyhow::{bail, Context, Result};
 use rusqlite::params;
-use std::fs::{self, File, OpenOptions};
-use std::io;
+use std::fs;
 use std::path::Path;
 use tempfile::Builder;
 
@@ -343,9 +343,7 @@ fn quarantine(dest: &Path, id: &str, ordinal: usize, blake3: &str) -> Result<()>
         );
     }
     let backup = super::super::journal::backup_path(dest, id, ordinal)?;
-    fs::hard_link(dest, &backup)?;
-    if !same_file::is_same_file(dest, &backup)? || super::super::journal::digest(&backup)? != blake3
-    {
+    if !super::super::witness::keep(dest, &backup, blake3)? {
         bail!(
             "PROFILE_DRIFT: a managed file changed while it was backed up: {}",
             dest.display()
@@ -367,33 +365,23 @@ fn place_write(store: &Store, id: &str, write: &Write) -> Result<()> {
         .state_root
         .join(id)
         .join(format!("{}.bin", write.ordinal));
-    let mut input = File::open(&staged)?;
-    let mut output = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&temp)?;
-    if io::copy(&mut input, &mut output)? != write.bytes {
-        bail!(
+    let placed =
+        super::super::witness::place(&staged, &temp, &write.target, write.bytes, &write.blake3)?;
+    match placed {
+        Ok(()) => Ok(()),
+        Err(PlaceFailure::StagedSize) => bail!(
             "profile switch staging size mismatch for {}",
             write.relative_path
-        );
-    }
-    output.sync_all()?;
-    drop(output);
-    if super::super::journal::digest(&temp)? != write.blake3 {
-        bail!(
+        ),
+        Err(PlaceFailure::StagedDigest) => bail!(
             "profile switch staging digest mismatch for {}",
             write.relative_path
-        );
-    }
-    fs::hard_link(&temp, &write.target)?;
-    if super::super::journal::digest(&write.target)? != write.blake3 {
-        bail!(
+        ),
+        Err(PlaceFailure::DestinationDigest) => bail!(
             "profile switch destination digest mismatch: {}",
             write.target.display()
-        );
+        ),
     }
-    Ok(())
 }
 
 /// Fail the way a crash would when `fault` names `point`.
