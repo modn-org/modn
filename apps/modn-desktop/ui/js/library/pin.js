@@ -6,13 +6,16 @@ import { element } from './dom.js';
 /**
  * A Pin or Unpin button for one managed package. A pin keeps the package out
  * of updates; it changes manager state only, so it needs no confirmation.
+ * A write blocked by a pending transaction hands off to `onPending`, which
+ * offers Recover, just like the other write buttons.
  * @param {{id: string, pinned?: boolean}} installed
  * @param {string} name
  * @param {{gameId: string, path: string}} ctx
  * @param {() => void|Promise<void>} onChanged
+ * @param {(() => void)|null} [onPending]
  * @returns {HTMLButtonElement}
  */
-export function createPinButton(installed, name, ctx, onChanged) {
+export function createPinButton(installed, name, ctx, onChanged, onPending = null) {
   const pinned = installed.pinned === true;
   const button = element('button', 'modn-button modn-button--quiet', pinned ? 'Unpin' : 'Pin');
   button.type = 'button';
@@ -33,7 +36,11 @@ export function createPinButton(installed, name, ctx, onChanged) {
       showToast(pinned ? `${name} unpinned` : `${name} pinned`);
       await onChanged();
     } catch (error) {
-      showToast(messageFor(error));
+      if (error && error.code === 'PENDING_TRANSACTION' && onPending) {
+        onPending();
+      } else {
+        showToast(messageFor(error));
+      }
     } finally {
       button.disabled = false;
     }

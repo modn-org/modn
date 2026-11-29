@@ -132,7 +132,8 @@ fn bounded(details: &str) -> String {
     format!("{} [truncated]", &details[..end])
 }
 
-/// Replace the value after each secret name followed by `=` or `:`.
+/// Replace each secret value: the text after a secret name, its `=` or `:`,
+/// an optional quote and an optional HTTP authentication scheme.
 fn redact(text: &str) -> String {
     let lower = text.to_ascii_lowercase();
     let bytes = text.as_bytes();
@@ -140,14 +141,11 @@ fn redact(text: &str) -> String {
     let mut copied = 0;
     let mut index = 0;
     while index < bytes.len() {
-        let Some((name_end, value_start)) = secret_at(lower.as_bytes(), index) else {
+        let Some((name_end, value_start, quote)) = secret_at(lower.as_bytes(), index) else {
             index += 1;
             continue;
         };
-        let value_end = bytes[value_start..]
-            .iter()
-            .position(|byte| byte.is_ascii_whitespace() || b"&\"',;)]}".contains(byte))
-            .map_or(bytes.len(), |offset| value_start + offset);
+        let value_end = secret_end(bytes, value_start, quote);
         if value_end > value_start {
             out.push_str(&text[copied..value_start]);
             out.push_str("[redacted]");
@@ -161,7 +159,7 @@ fn redact(text: &str) -> String {
     out
 }
 
-fn secret_at(bytes: &[u8], index: usize) -> Option<(usize, usize)> {
+fn secret_at(bytes: &[u8], index: usize) -> Option<(usize, usize, Option<u8>)> {
     if index > 0 && (bytes[index - 1].is_ascii_alphanumeric() || bytes[index - 1] == b'_') {
         return None;
     }
@@ -170,18 +168,62 @@ fn secret_at(bytes: &[u8], index: usize) -> Option<(usize, usize)> {
         .iter()
         .find(|name| rest.starts_with(name.as_bytes()))?;
     let name_end = index + name.len();
-    let mut cursor = name_end;
-    while bytes.get(cursor) == Some(&b' ') {
-        cursor += 1;
+    let mut cursor = skip_blanks(bytes, name_end);
+    // A JSON object quotes its key: `{"apikey": "..."}`.
+    if matches!(bytes.get(cursor), Some(b'"' | b'\'')) {
+        cursor = skip_blanks(bytes, cursor + 1);
     }
     if !matches!(bytes.get(cursor), Some(b'=' | b':')) {
         return None;
     }
-    cursor += 1;
-    while bytes.get(cursor) == Some(&b' ') {
+    cursor = skip_blanks(bytes, cursor + 1);
+    let quote = match bytes.get(cursor) {
+        Some(&quote @ (b'"' | b'\'')) => {
+            cursor += 1;
+            Some(quote)
+        }
+        _ => None,
+    };
+    Some((name_end, cursor, quote))
+}
+
+fn skip_blanks(bytes: &[u8], mut cursor: usize) -> usize {
+    while matches!(bytes.get(cursor), Some(b' ' | b'\t')) {
         cursor += 1;
     }
-    Some((name_end, cursor))
+    cursor
+}
+
+fn secret_end(bytes: &[u8], start: usize, quote: Option<u8>) -> usize {
+    if let Some(quote) = quote {
+        return bytes[start..]
+            .iter()
+            .position(|&byte| byte == quote)
+            .map_or(bytes.len(), |offset| start + offset);
+    }
+    let end = plain_end(bytes, start);
+    if end == start {
+        return end;
+    }
+    // `Authorization: Bearer <token>` keeps the credential in the next token.
+    let scheme = &bytes[start..end];
+    if scheme.eq_ignore_ascii_case(b"bearer") || scheme.eq_ignore_ascii_case(b"basic") {
+        let credential = skip_blanks(bytes, end);
+        if credential > end {
+            let credential_end = plain_end(bytes, credential);
+            if credential_end > credential {
+                return credential_end;
+            }
+        }
+    }
+    end
+}
+
+fn plain_end(bytes: &[u8], start: usize) -> usize {
+    bytes[start..]
+        .iter()
+        .position(|byte| byte.is_ascii_whitespace() || b"&\"',;)]}".contains(byte))
+        .map_or(bytes.len(), |offset| start + offset)
 }
 
 fn format_utc(seconds: u64) -> String {

@@ -66,6 +66,28 @@ fn inactivity_timeout_is_recorded() {
     assert_eq!(backend.inactivity_timeout, Some(Duration::from_millis(5)));
 }
 
+#[test]
+fn the_logged_operation_skips_global_option_values() {
+    assert_eq!(
+        operation(&args(&["--game", "balatro", "install", "--yes"])),
+        "install"
+    );
+    assert_eq!(
+        operation(&args(&[
+            "--state-dir",
+            r"C:\state",
+            "--data-dir",
+            r"C:\data",
+            "--module-dir",
+            r"C:\modules",
+            "doctor"
+        ])),
+        "doctor"
+    );
+    assert_eq!(operation(&args(&["--json"])), "unknown");
+    assert_eq!(operation(&args(&["--game"])), "unknown");
+}
+
 fn args(list: &[&str]) -> Vec<OsString> {
     list.iter().map(|value| OsString::from(*value)).collect()
 }

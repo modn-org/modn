@@ -212,7 +212,7 @@ export function createTile(
     body.append(entry.askHost);
   }
   if (installed) {
-    actions.append(createPinButton(installed, model.name, ctx, onChanged));
+    actions.append(createPinButton(installed, model.name, ctx, onChanged, onPending));
   }
 
   tile.append(art, body);

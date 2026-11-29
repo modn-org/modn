@@ -155,3 +155,63 @@ fn a_changed_cache_file_is_not_trusted() {
         .expect("refetch");
     assert_eq!(fs::read(fetched.path).expect("bytes"), PNG);
 }
+
+#[test]
+fn a_pin_that_leaves_the_cache_is_refused_before_any_io() {
+    let cache_root = tempfile::tempdir().expect("cache");
+    let media_root = cache_root.path().join("media");
+    fs::create_dir_all(&media_root).expect("media folder");
+    let outside = cache_root.path().join("outside.png");
+    fs::write(&outside, PNG).expect("outside file");
+    let cache = MediaCache::new(cache_root.path());
+    for pin in [
+        "../outside.png".to_owned(),
+        "..".repeat(32),
+        "A".repeat(64),
+        "a".repeat(63),
+        "a".repeat(65),
+        "g".repeat(64),
+        String::new(),
+    ] {
+        let media = Media::new("https://example.com/x.png".into(), pin, PNG.len() as u64);
+        assert_eq!(cache.cached(&media).expect("refused quietly"), None);
+        let transport = Fake::serving(PNG);
+        assert_eq!(
+            failure_code(cache.fetch(&media, &transport, &SourcePolicy::default())),
+            ErrorCode::MediaInvalid
+        );
+        assert_eq!(transport.opened.get(), 0, "a refused pin never downloads");
+    }
+    assert_eq!(fs::read(&outside).expect("outside file"), PNG);
+    assert_eq!(
+        fs::read_dir(&media_root).expect("media folder").count(),
+        0,
+        "a refused pin writes nothing"
+    );
+}
+
+#[test]
+fn an_impossible_declared_size_is_refused_before_the_cache_is_read() {
+    let cache_root = tempfile::tempdir().expect("cache");
+    let cache = MediaCache::new(cache_root.path());
+    let media_root = cache_root.path().join("media");
+    fs::create_dir_all(&media_root).expect("media folder");
+    let empty_pin = blake3::hash(b"").to_hex().to_string();
+    fs::write(media_root.join(&empty_pin), b"").expect("empty cache file");
+    let empty = Media::new("https://example.com/empty.png".into(), empty_pin, 0);
+    assert_eq!(cache.cached(&empty).expect("refused quietly"), None);
+    let oversized = Media::new(
+        "https://example.com/huge.png".into(),
+        blake3::hash(PNG).to_hex().to_string(),
+        MEDIA_FILE_LIMIT + 1,
+    );
+    assert_eq!(cache.cached(&oversized).expect("refused quietly"), None);
+    for media in [&empty, &oversized] {
+        let transport = Fake::serving(PNG);
+        assert_eq!(
+            failure_code(cache.fetch(media, &transport, &SourcePolicy::default())),
+            ErrorCode::MediaInvalid
+        );
+        assert_eq!(transport.opened.get(), 0, "no impossible size downloads");
+    }
+}

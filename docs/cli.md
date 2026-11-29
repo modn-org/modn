@@ -763,7 +763,9 @@ Each line is one JSON object:
 - `details` holds the full error chain, at most 16 KiB.
 
 Modn redacts the value after `key`, `apikey`, `api_key`, `token`, `password`,
-`secret` and `authorization` when an `=` or `:` follows the name. The log is
+`secret` and `authorization` when an `=` or `:` follows the name. It also
+redacts a quoted value, a JSON field and the token after a `Bearer` or `Basic`
+scheme, so an authorization header keeps no secret. The log is
 limited to 1 MiB. When an entry would pass the limit, Modn renames `log.txt`
 to `log.1.txt`, shifts older files up to `log.3.txt` and deletes the oldest.
 Modn writes no log when the profile does not exist yet, so a failed command
