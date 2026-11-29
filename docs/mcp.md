@@ -26,10 +26,25 @@ target/debug/modn-mcp.exe --backend C:\src\modn\target\debug\modn.exe --state-di
 ```
 
 Provisioning can download the official bucket. MCP preview tools never download.
-The first MVP accepts only the official local bucket and no registered third-party modules.
-It refuses nonempty `buckets/registrations` and `game-modules` directories.
+The companion runs no registered third-party modules.
+It refuses a nonempty `game-modules` directory.
 Keep all registered game installations within the configured roots.
 Use dedicated state that contains no unrelated registrations or sensitive data.
+
+## Community buckets
+
+Catalog tools always accept the official `main` bucket.
+Name each community bucket they may also use with `--allow-bucket <name>`.
+The option takes at most eight names.
+Register and update the bucket with the normal CLI first; MCP tools cannot register, trust or update buckets.
+At startup and before each call, the companion reads every file in `buckets/registrations`.
+It refuses to start or run a tool in these cases:
+
+- A registration names a bucket that `--allow-bucket` does not name.
+- A registration is a local folder, not a signed Git or ZIP catalog.
+- A registration has module trust from `modn bucket trust-modules`.
+
+So a community bucket can supply package manifests, but never a game module.
 
 ## Client configuration
 
@@ -72,20 +87,34 @@ Argument and scope errors use JSON-RPC error `-32602`.
 | --- | --- | --- |
 | `catalog_search` | None; optional `query` | Searches the local official bucket. |
 | `registered_games` | None | Lists registered game installations. |
+| `list_buckets` | None | Runs `modn bucket list`. |
 | `inspect_archive` | `archive` | Inspects ZIP, JAR, or 7z metadata through the CLI. |
 | `preview_install` | `archive`, `game_path`, `game_id` | Runs local archive installation with `--dry-run`. |
 | `preview_uninstall` | `package`, `game_path`, `game_id` | Runs managed package removal with `--dry-run`. |
-| `install_archive` | `archive`, `game_path`, `game_id`, `approved: true` | Available only with server `--allow-writes`; invokes CLI `--yes`. |
+| `preview_catalog_install` | `mod`, `game_path`, `game_id` | Runs catalog installation with `--dry-run` and without `--download`. |
+| `preview_undo` | `game_path`, `game_id`; optional `operation` | Runs `modn undo` with `--dry-run`. |
+| `doctor` | `game_path`, `game_id` | Runs `modn doctor`. |
+| `scan` | `game_path`, `game_id`; optional `match` | Runs `modn scan`; each `match` archive becomes `--match`. |
+| `list_packages` | `game_path`, `game_id` | Runs `modn list`. |
+| `history` | None; optional `game_id` | Runs `modn history`. |
+| `install_archive` | `archive`, `game_path`, `game_id`, `approved: true`; optional `review` | Available only with server `--allow-writes`; invokes CLI `--yes`, and `--review` when given. |
+| `install_catalog` | `mod`, `game_path`, `game_id`, `approved: true` | Available only with server `--allow-writes`; invokes CLI `--yes`. The CLI can download the verified release. |
 | `uninstall_package` | `package`, `game_path`, `game_id`, `approved: true` | Available only with server `--allow-writes`; invokes CLI `--yes`. |
+| `undo_operation` | `game_path`, `game_id`, `approved: true`; optional `operation` | Available only with server `--allow-writes`; invokes CLI `--yes`. |
 
+Read and preview tools refuse an `approved` field. Each tool refuses the optional fields of other tools.
+`mod` is a qualified `bucket/game/mod` selector. Its game must equal `game_id`, and its bucket must be `main` or an allowed community bucket.
+`operation` is one ID from `history`. `match` holds at most eight archives.
+`review` is the review identity that `preview_install` reports. With it, the CLI installs only an unchanged plan.
 `game_id` is one game identifier. `package` is a managed package ID or qualified catalog selector.
 Search queries have a 200-byte limit and cannot start with `-` or contain control characters.
 Input paths have a 4,096-byte limit. Identifiers have a 200-byte limit.
 The server passes literal process arguments and never starts a shell.
-Clients cannot invoke arbitrary CLI commands, recovery, registration, downloads, or executable approvals.
+Clients cannot invoke arbitrary CLI commands, recovery, registration, adoption, bucket trust, or executable approvals.
+Only an approved `install_catalog` can download, and only the verified release of an allowed bucket.
 The CLI can refuse packages that need executable permission. This companion does not grant that permission.
 The client must obtain user approval before setting `approved: true`.
-The approval value authorizes that request; it does not bind a previous preview to an unchanged archive.
+The approval value authorizes that request. Pass `review` to `install_archive` to bind it to the previewed plan.
 Review the archive and close other managers before an approved write.
 
 Tool annotations deliberately use `readOnlyHint: false`, `destructiveHint: true`, and `idempotentHint: false`.
@@ -190,3 +219,4 @@ Follow [.agents/skills/verify-modn-mcp/SKILL.md](../.agents/skills/verify-modn-m
 The Python driver creates disposable game, archive, bucket, and manager fixtures.
 It preserves protocol transcripts and a nonzero check count outside the fixtures.
 It verifies default write refusal, preview byte preservation, explicit approval, core drift protection, progress notifications, and cancellation before and after the commit point.
+It also runs the diagnostic, scan, history and undo preview tools against the real CLI, and checks bucket and root refusals.

@@ -1,48 +1,56 @@
+mod args;
+
 use crate::backend;
-use crate::config::{identifier, Config};
-use anyhow::{bail, Result};
-use serde::Deserialize;
+use crate::config::Config;
 use serde_json::{json, Value};
 use std::ffi::OsString;
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Search {
-    query: Option<String>,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Empty {}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Archive {
-    archive: String,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Install {
-    archive: String,
-    game_path: String,
-    game_id: String,
-    #[serde(default)]
-    approved: bool,
-}
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Uninstall {
-    package: String,
-    game_path: String,
-    game_id: String,
-    #[serde(default)]
-    approved: bool,
-}
+pub use args::arguments;
+
+/// Tools that run the CLI without `--yes`; none of them writes game files.
+const READ_TOOLS: [&str; 12] = [
+    "catalog_search",
+    "registered_games",
+    "list_buckets",
+    "inspect_archive",
+    "preview_install",
+    "preview_uninstall",
+    "preview_catalog_install",
+    "preview_undo",
+    "doctor",
+    "scan",
+    "list_packages",
+    "history",
+];
+
+/// Tools that change game files. They exist only with `--allow-writes`.
+const WRITE_TOOLS: [&str; 4] = [
+    "install_archive",
+    "install_catalog",
+    "uninstall_package",
+    "undo_operation",
+];
 
 fn schema(properties: Value, required: &[&str]) -> Value {
     json!({"type":"object","properties":properties,"required":required,"additionalProperties":false})
 }
 
+/// The schema of a tool that acts on one game installation.
+fn game(extra: Value, required: &[&str]) -> Value {
+    let string = json!({"type":"string","minLength":1,"maxLength":4096});
+    let mut properties = json!({"game_path":string,"game_id":string});
+    if let (Some(target), Some(extra)) = (properties.as_object_mut(), extra.as_object()) {
+        target.extend(extra.clone());
+    }
+    let mut all = vec!["game_path", "game_id"];
+    all.extend_from_slice(required);
+    schema(properties, &all)
+}
+
 pub fn list(allow_writes: bool) -> Value {
     let string = json!({"type":"string","minLength":1,"maxLength":4096});
+    let approved = json!({"type":"boolean","const":true});
+    let archives = json!({"type":"array","items":string,"maxItems":8});
     let mut tools = vec![
         (
             "catalog_search",
@@ -55,6 +63,11 @@ pub fn list(allow_writes: bool) -> Value {
             schema(json!({}), &[]),
         ),
         (
+            "list_buckets",
+            "List the local main bucket and registered community buckets.",
+            schema(json!({}), &[]),
+        ),
+        (
             "inspect_archive",
             "Inspect archive metadata without extracting it.",
             schema(json!({"archive":string}), &["archive"]),
@@ -62,125 +75,83 @@ pub fn list(allow_writes: bool) -> Value {
         (
             "preview_install",
             "Preview a local archive. No downloads or game writes.",
-            schema(
-                json!({"archive":string,"game_path":string,"game_id":string}),
-                &["archive", "game_path", "game_id"],
-            ),
+            game(json!({"archive":string}), &["archive"]),
         ),
         (
             "preview_uninstall",
             "Preview managed package removal.",
-            schema(
-                json!({"package":string,"game_path":string,"game_id":string}),
-                &["package", "game_path", "game_id"],
-            ),
+            game(json!({"package":string}), &["package"]),
+        ),
+        (
+            "preview_catalog_install",
+            "Preview a bucket/game/mod release from main or an operator-allowed bucket. No downloads or game writes.",
+            game(json!({"mod":string}), &["mod"]),
+        ),
+        (
+            "preview_undo",
+            "Preview undoing one committed operation, or the newest one.",
+            game(json!({"operation":string}), &[]),
+        ),
+        (
+            "doctor",
+            "Run the game module's diagnostics and report managed-file drift.",
+            game(json!({}), &[]),
+        ),
+        (
+            "scan",
+            "Inspect mod directories; optionally match unmanaged files against local archives.",
+            game(json!({"match":archives}), &[]),
+        ),
+        (
+            "list_packages",
+            "List manager-owned packages.",
+            game(json!({}), &[]),
+        ),
+        (
+            "history",
+            "List committed operations, newest first.",
+            schema(json!({"game_id":string}), &[]),
         ),
     ];
     if allow_writes {
-        tools.push(("install_archive", "Install a local archive only with approved=true. CLI permissions still apply.", schema(json!({"archive":string,"game_path":string,"game_id":string,"approved":{"type":"boolean","const":true}}), &["archive","game_path","game_id","approved"])));
-        tools.push(("uninstall_package", "Remove a managed package only with approved=true. Ownership checks still apply.", schema(json!({"package":string,"game_path":string,"game_id":string,"approved":{"type":"boolean","const":true}}), &["package","game_path","game_id","approved"])));
+        tools.extend([
+            (
+                "install_archive",
+                "Install a local archive only with approved=true. CLI permissions still apply.",
+                game(
+                    json!({"archive":string,"review":string,"approved":approved}),
+                    &["archive", "approved"],
+                ),
+            ),
+            (
+                "install_catalog",
+                "Install a bucket/game/mod release from main or an operator-allowed bucket only with approved=true. It can download the verified release.",
+                game(json!({"mod":string,"approved":approved}), &["mod", "approved"]),
+            ),
+            (
+                "uninstall_package",
+                "Remove a managed package only with approved=true. Ownership checks still apply.",
+                game(
+                    json!({"package":string,"approved":approved}),
+                    &["package", "approved"],
+                ),
+            ),
+            (
+                "undo_operation",
+                "Undo one committed operation, or the newest one, only with approved=true.",
+                game(
+                    json!({"operation":string,"approved":approved}),
+                    &["approved"],
+                ),
+            ),
+        ]);
     }
     let tools: Vec<_> = tools.into_iter().map(|(name, description, input_schema)| json!({"name":name,"description":description,"inputSchema":input_schema,"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false}})).collect();
     json!({"tools":tools})
 }
 
 pub fn known(name: &str, writes: bool) -> bool {
-    matches!(
-        name,
-        "catalog_search"
-            | "registered_games"
-            | "inspect_archive"
-            | "preview_install"
-            | "preview_uninstall"
-    ) || (writes && matches!(name, "install_archive" | "uninstall_package"))
-}
-
-pub fn arguments(config: &Config, name: &str, input: Value) -> Result<Vec<OsString>> {
-    if !input.is_object() {
-        bail!("tool arguments must be an object");
-    }
-    if name.starts_with("preview_") && input.get("approved").is_some() {
-        bail!("preview does not accept approval");
-    }
-    let mut args: Vec<OsString> = Vec::new();
-    match name {
-        "catalog_search" => {
-            let search: Search = serde_json::from_value(input)?;
-            args.push("search".into());
-            if let Some(query) = search.query {
-                if query.len() > 200
-                    || query.starts_with('-')
-                    || query.chars().any(char::is_control)
-                {
-                    bail!("invalid query");
-                }
-                args.push(query.into());
-            }
-        }
-        "registered_games" => {
-            let _: Empty = serde_json::from_value(input)?;
-            args.extend(["game".into(), "list".into()]);
-        }
-        "inspect_archive" => {
-            let archive: Archive = serde_json::from_value(input)?;
-            args.extend([
-                "inspect".into(),
-                config.input_path(&archive.archive, false)?.into_os_string(),
-            ]);
-        }
-        "preview_install" | "install_archive" => {
-            let install: Install = serde_json::from_value(input)?;
-            identifier(&install.game_id)?;
-            if install.game_id.contains('/') {
-                bail!("game_id must be a single identifier");
-            }
-            let game = config.input_path(&install.game_path, true)?;
-            let archive = config.input_path(&install.archive, false)?;
-            let write = name == "install_archive";
-            if write && !(config.allow_writes && install.approved) {
-                bail!("write requires server opt-in and approved=true");
-            }
-            if !write && install.approved {
-                bail!("preview does not accept approval");
-            }
-            args.extend([
-                "--game".into(),
-                install.game_id.into(),
-                "install".into(),
-                archive.into_os_string(),
-                "--path".into(),
-                game.into_os_string(),
-                if write { "--yes" } else { "--dry-run" }.into(),
-            ]);
-        }
-        "preview_uninstall" | "uninstall_package" => {
-            let uninstall: Uninstall = serde_json::from_value(input)?;
-            identifier(&uninstall.game_id)?;
-            identifier(&uninstall.package)?;
-            if uninstall.game_id.contains('/') {
-                bail!("game_id must be a single identifier");
-            }
-            let game = config.input_path(&uninstall.game_path, true)?;
-            let write = name == "uninstall_package";
-            if write && !(config.allow_writes && uninstall.approved) {
-                bail!("write requires server opt-in and approved=true");
-            }
-            if !write && uninstall.approved {
-                bail!("preview does not accept approval");
-            }
-            args.extend([
-                "--game".into(),
-                uninstall.game_id.into(),
-                "uninstall".into(),
-                uninstall.package.into(),
-                "--path".into(),
-                game.into_os_string(),
-                if write { "--yes" } else { "--dry-run" }.into(),
-            ]);
-        }
-        _ => bail!("unknown tool"),
-    }
-    Ok(args)
+    READ_TOOLS.contains(&name) || (writes && WRITE_TOOLS.contains(&name))
 }
 
 pub enum Reply {
