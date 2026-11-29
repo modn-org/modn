@@ -1,7 +1,7 @@
 //! Deterministic, metadata-only plans. No game writes or extraction.
 mod adoption;
 use crate::archive::Inspection;
-pub use adoption::{preview_adoption, preview_adoption_with_appdata};
+pub use adoption::*;
 mod destination;
 pub(crate) use destination::existing_destination_issue;
 mod preview;

@@ -1,7 +1,9 @@
+use crate::modules::content_root_appdata;
 use crate::state_access::{InstallationAccess, ManagerState};
 use anyhow::Result;
 use modn_core::inventory::{doctor_with_ownership_for, scan_with_ownership_for};
 use modn_core::manager_roots::ManagerRoots;
+use modn_core::planning::{adoption_candidates, AdoptionCandidate, CandidateSource};
 use modn_core::scan::{IntegrityStatus, ScanRoot};
 use modn_core::state::Store;
 use std::path::PathBuf;
@@ -23,6 +25,8 @@ fn selected_store(
 
 pub(super) fn scan(
     path: Option<PathBuf>,
+    archives: &[PathBuf],
+    match_cache: bool,
     roots: &ManagerRoots,
     requested: Option<&str>,
     json: bool,
@@ -32,8 +36,41 @@ pub(super) fn scan(
     if report.incomplete {
         eprintln!("warning: modn scan incomplete (see doctor diagnostics)");
     }
+    let candidates = if archives.is_empty() && !match_cache {
+        None
+    } else {
+        let mut sources: Vec<CandidateSource> = archives
+            .iter()
+            .cloned()
+            .map(CandidateSource::archive)
+            .collect();
+        if match_cache {
+            for entry in roots.archive_cache().entries(None)? {
+                if entry.game_id == game_id && !entry.retired {
+                    sources.push(CandidateSource::cached(
+                        entry.path,
+                        entry.mod_id,
+                        entry.version,
+                    ));
+                }
+            }
+        }
+        let appdata = content_root_appdata(roots, &game_id)?;
+        Some(adoption_candidates(
+            &store,
+            roots,
+            &game_id,
+            &path,
+            &sources,
+            appdata.as_deref(),
+        )?)
+    };
     if json {
-        println!("{}", serde_json::to_string_pretty(&report)?);
+        let mut value = serde_json::to_value(&report)?;
+        if let Some(candidates) = &candidates {
+            value["adoption_candidates"] = serde_json::to_value(candidates)?;
+        }
+        println!("{}", serde_json::to_string_pretty(&value)?);
         return Ok(());
     }
     println!("{}: {}", game_id, report.installation.display());
@@ -83,7 +120,38 @@ pub(super) fn scan(
             signal.name, signal.relative_path
         );
     }
+    print_candidates(candidates.as_deref().unwrap_or_default());
     Ok(())
+}
+
+/// The JSON name of a unit enum value, such as `crc32_match`.
+fn label(value: impl serde::Serialize) -> String {
+    serde_json::to_value(value)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+fn print_candidates(candidates: &[AdoptionCandidate]) {
+    for candidate in candidates {
+        let release = match (&candidate.mod_id, &candidate.version) {
+            (Some(mod_id), Some(version)) => format!(" ({mod_id} {version})"),
+            _ => String::new(),
+        };
+        println!(
+            "CANDIDATE {} {}/{}: {}{release}",
+            label(candidate.confidence),
+            candidate.matched,
+            candidate.total,
+            candidate.archive.display()
+        );
+        for file in &candidate.files {
+            println!("  {}: {}", label(file.evidence), file.destination);
+        }
+        for issue in &candidate.blockers {
+            println!("  BLOCKER {}: {}", issue.code, issue.message);
+        }
+    }
 }
 
 pub(super) fn doctor(

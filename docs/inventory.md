@@ -23,6 +23,8 @@ mod content. Directory symlinks and special objects stay unsafe; Unix
 conservatively reports an unknown link type. The link is never followed, and
 skipped entries remain visible in diagnostics; scanning never grants ownership.
 
+`modn scan --match <archive>` and `--match-cache` add `adoption_candidates` to the report. They rank archives that explain unmanaged files and stay read-only. See [lifecycle.md](lifecycle.md#finding-adoption-candidates).
+
 ## Profile health
 
 `modn doctor` reports the active profile in text and in a `profile` object under
