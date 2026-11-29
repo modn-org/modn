@@ -240,3 +240,13 @@ fn a_clicked_nxm_link_argument_is_skipped() {
         "another scheme stays unknown"
     );
 }
+
+#[test]
+fn the_nxm_handler_flags_take_no_value() {
+    for flag in NXM_HANDLER_FLAGS {
+        let mut list = launch_args();
+        list.insert(0, flag.into());
+        let backend = Backend::parse_args(list).expect("the flag is skipped");
+        assert!(backend.state.is_absolute());
+    }
+}

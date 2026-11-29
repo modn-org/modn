@@ -32,6 +32,9 @@ const ARCHIVE_LIMIT: u64 = 4 * 1024 * 1024 * 1024;
 static SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) const DEFAULT_THEME_FLAG: &str = "--default-theme";
+/// Launch flags that change the `nxm://` handler and take no value (#247).
+pub(crate) const NXM_HANDLER_FLAGS: [&str; 2] =
+    ["--register-nxm-handler", "--unregister-nxm-handler"];
 
 /// A clicked `nxm://` link that Windows appends to the launch arguments (#247).
 fn is_nxm_link(value: &str) -> bool {
@@ -104,6 +107,9 @@ impl Backend {
         while let Some(flag) = args.next() {
             if flag.as_os_str() == OsStr::new(DEFAULT_THEME_FLAG)
                 || flag.to_str().is_some_and(is_nxm_link)
+                || flag
+                    .to_str()
+                    .is_some_and(|flag| NXM_HANDLER_FLAGS.contains(&flag))
             {
                 continue;
             }
@@ -121,7 +127,7 @@ impl Backend {
                 Some("--module-dir") => result.modules = Some(fs::canonicalize(value)?),
                 Some("--evidence-dir") => result.evidence = Some(value),
                 _ => bail!(
-                    "Unknown option. Use --backend EXE --state-dir DIR; optional --data-dir, --module-dir, --evidence-dir, --default-theme"
+                    "Unknown option. Use --backend EXE --state-dir DIR; optional --data-dir, --module-dir, --evidence-dir, --default-theme, --register-nxm-handler, --unregister-nxm-handler"
                 ),
             }
         }
