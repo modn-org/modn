@@ -11,6 +11,7 @@ use zip::write::SimpleFileOptions;
 mod adoption;
 mod content_prune;
 mod content_root;
+mod fomod;
 mod redmod;
 
 struct Fixture {

@@ -17,6 +17,10 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 
 #[derive(Subcommand)]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "clap parses one command once; prepare_nxm matches the install args of every command by reference"
+)]
 pub(super) enum CollectionCommand {
     /// List the collections of every bucket, or of one game with --game.
     List,

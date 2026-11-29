@@ -3,6 +3,9 @@ use crate::manager_roots::ManagerRoots;
 use crate::state::Store;
 use std::path::Path;
 
+mod fomod;
+pub use fomod::{preview_fomod_install, FomodPreview};
+
 /// Preview a ZIP installation against the active profile's file claims.
 ///
 /// The returned plan lists every managed destination it would take from a

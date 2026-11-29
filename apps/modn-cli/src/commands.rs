@@ -332,6 +332,17 @@ pub(super) struct InstallArgs {
     /// review identity from `--dry-run --json`.
     #[arg(long, value_name = "IDENTITY", conflicts_with = "dry_run")]
     pub(super) review: Option<String>,
+    /// Install a standalone archive through its FOMOD installer. Bare
+    /// `--fomod` takes the installer's default options; `--fomod=FILE` takes
+    /// the options a JSON selections file names.
+    #[arg(
+        long,
+        value_name = "SELECTIONS",
+        num_args = 0..=1,
+        require_equals = true,
+        conflicts_with = "allow_executable"
+    )]
+    pub(super) fomod: Option<Option<PathBuf>>,
     #[arg(skip)]
     pub(super) nxm_links: Vec<NxmLink>,
     /// Releases that install before the target in the same stack: the other

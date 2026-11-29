@@ -31,6 +31,9 @@ pub(super) fn run(
     if args.review.is_some() {
         bail!("--review applies only to standalone archives, not collections");
     }
+    if args.fomod.is_some() {
+        bail!("--fomod applies only to standalone archives, not collections");
+    }
     let item = resolve(catalog, &args.target)?;
     let name = format!(
         "{}/{}/{}",
