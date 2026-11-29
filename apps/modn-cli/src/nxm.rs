@@ -138,5 +138,8 @@ fn parse_id(value: &str) -> Option<u64> {
     parse_number(value).filter(|id| (1..=MAX_ID).contains(id))
 }
 
+mod resolve;
 #[cfg(test)]
 mod tests;
+
+pub(super) use resolve::{run, NxmCommand};
