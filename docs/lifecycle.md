@@ -83,6 +83,7 @@ Changed paths or witnesses stop recovery and preserve the remaining evidence.
 The CLI registers these explicit commands:
 
 ```text
+modn scan --game <game-id> --path <game> --match <archive> --match-cache --json
 modn adopt <archive> --game <game-id> --path <game> --dry-run --json
 modn adopt <archive> --game <game-id> --path <game> --acknowledge --yes
 modn uninstall <package-id> --path <game> --force --yes
@@ -94,6 +95,36 @@ The CLI must require both explicit acknowledgement and mutation approval for ado
 Force cleanup requires `--force` and mutation approval, then calls `cleanup_owned`.
 Without `--force`, keep the normal uninstall path.
 Never infer either approval from Lua labels, archive contents, scan results, or unmanaged detection.
+
+## Finding adoption candidates
+
+`modn scan --match <archive>` matches the files on disk against a candidate
+archive. Repeat `--match` for more archives. `--match-cache` adds every
+verified cache entry of the game; each one names its catalog `mod_id` and
+`version`. The core API is `planning::adoption_candidates`.
+
+For each archive, the game module plans an adoption, and Modn compares each
+planned destination with the disk. The evidence for one file is one of these:
+
+| Evidence | Meaning |
+| --- | --- |
+| `crc32_match` | The file has the member's size and the CRC-32 that the archive header records. |
+| `crc32_mismatch` | The file has the member's size but another CRC-32. |
+| `size_mismatch` | The file has another size. |
+| `missing` | No regular file is at the destination. |
+| `managed` | A package of the active profile already owns the destination. |
+
+`confidence` is `exact` when every planned file is a `crc32_match`, `partial`
+when some are, and `none` when no file matches or the module cannot plan the
+archive. A `none` candidate that the module cannot plan lists its `blockers`.
+Candidates are sorted by confidence, then by the number of matching files,
+then by archive path. `--json` adds `adoption_candidates` to the scan report;
+a scan without `--match` or `--match-cache` is unchanged.
+
+Matching only reads file sizes and contents. It never writes, and it records
+no ownership. CRC-32 is evidence, not proof: `modn adopt` still needs
+`--acknowledge --yes` and verifies every file's bytes before it records
+ownership. An adopted package uninstalls like any other package.
 
 Adoption dry-run JSON wraps the metadata proposal in `plan` and reports `target_contents_verified: false`.
 Its top-level `status` is `verification_required` unless the proposal is blocked.

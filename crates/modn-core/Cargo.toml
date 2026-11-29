@@ -46,6 +46,7 @@ same-file = "1"
 tempfile = "3"
 semver = "1"
 quick-xml = { version = "0.42", default-features = false }
+crc32fast = "1"
 
 [dev-dependencies]
 minisign = "0.10"

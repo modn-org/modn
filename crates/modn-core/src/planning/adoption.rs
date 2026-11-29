@@ -2,6 +2,12 @@ use super::{InstallPlan, PlanStatus};
 use crate::manager_roots::ManagerRoots;
 use std::path::Path;
 
+mod candidates;
+pub use candidates::{
+    adoption_candidates, AdoptionCandidate, CandidateFile, CandidateSource, Confidence,
+    FileEvidence,
+};
+
 /// Preview individual manual files selected by the current game module.
 /// Existing targets are allowed only for adoption. Contents remain unverified.
 /// No directory or unknown descendant becomes an ownership claim.

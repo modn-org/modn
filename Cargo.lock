@@ -2731,6 +2731,7 @@ dependencies = [
  "anyhow",
  "base64 0.23.1",
  "blake3",
+ "crc32fast",
  "fs2",
  "lightningcss",
  "minisign",
