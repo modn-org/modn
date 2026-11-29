@@ -1,3 +1,5 @@
+import { closePrompt, openPrompt } from '../prompt.js';
+
 function line(className, text) {
   const node = document.createElement('p');
   node.className = className;
@@ -6,13 +8,14 @@ function line(className, text) {
 }
 
 /**
- * @param {HTMLElement} host
+ * Shows the approval ask in the protected prompt layer.
+ * Closing the prompt without an answer declines.
  * @param {{native: boolean, executables: string[]}} permissions
  * @param {() => void} onAllow
  * @param {() => void} onDecline
+ * @returns {() => void} closes the ask if it is still shown
  */
-export function renderAsk(host, permissions, onAllow, onDecline) {
-  host.replaceChildren();
+export function renderAsk(permissions, onAllow, onDecline) {
   const ask = document.createElement('div');
   ask.className = 'modn-approval';
   ask.setAttribute('data-modn-protected', 'approval');
@@ -47,14 +50,14 @@ export function renderAsk(host, permissions, onAllow, onDecline) {
   decline.textContent = 'Decline';
   decline.dataset.testid = 'ask-decline';
   allow.addEventListener('click', () => {
-    host.replaceChildren();
+    closePrompt();
     onAllow();
   });
   decline.addEventListener('click', () => {
-    host.replaceChildren();
+    closePrompt();
     onDecline();
   });
   actions.append(allow, decline);
   ask.append(actions);
-  host.append(ask);
+  return openPrompt(ask, { label: 'Approval request', onDismiss: onDecline });
 }

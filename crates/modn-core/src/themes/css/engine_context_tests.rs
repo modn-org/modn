@@ -29,14 +29,10 @@ fn review_examples_are_refused() {
     for (selector, property, value) in [
         ("[data-operation=\"remove\"]", "display", "none"),
         ("[data-testid=\"ask-decline\"]", "display", "none"),
-        (".modn-recent__menu", "opacity", "0"),
-        (".modn-app", "opacity", "0"),
-        (".modn-main", "opacity", "0"),
-        (".modn-view", "opacity", "0"),
-        (".modn-details", "visibility", "hidden"),
-        (".modn-library", "visibility", "hidden"),
-        (".modn-recent__menu", "overflow", "hidden"),
-        (".modn-recent__menu", "height", "1px"),
+        (".modn-prompt", "opacity", "0"),
+        (".modn-prompt", "visibility", "hidden"),
+        (".modn-prompt", "overflow", "hidden"),
+        (".modn-prompt", "height", "1px"),
     ] {
         let facts = vec![style(selector, vec![decl(property, value)])];
         assert_eq!(
@@ -49,10 +45,7 @@ fn review_examples_are_refused() {
 
 #[test]
 fn a_positioned_context_hook_reports_both_rules() {
-    let facts = vec![style(
-        ".modn-recent__entry",
-        vec![decl("position", "absolute")],
-    )];
+    let facts = vec![style(".modn-prompt", vec![decl("position", "absolute")])];
     assert_eq!(
         check(facts),
         [Rule::ForbiddenPositionFixed, Rule::ProtectedRegion]
@@ -60,23 +53,15 @@ fn a_positioned_context_hook_reports_both_rules() {
 }
 
 #[test]
-fn hiding_the_details_view_hides_the_whole_review() {
-    let facts = vec![
-        style(".modn-details", vec![decl("visibility", "hidden")]),
-        style(".modn-details__header", vec![decl("visibility", "visible")]),
-    ];
-    assert_eq!(check(facts), [Rule::ProtectedRegion]);
-}
-
-#[test]
-fn context_hooks_accept_colours_on_the_main_ancestor() {
+fn screen_hooks_outside_the_prompt_layer_keep_layout() {
     for (selector, property, value) in [
-        (".modn-main", "color", "#eeeeee"),
-        (".modn-main", "background-color", "#101010"),
-        (".modn-main", "font-family", "\"Night City\", sans-serif"),
-        (".modn-view", "color", "#eeeeee"),
-        (".modn-details", "border-color", "#333333"),
-        (".modn-library", "outline-color", "#333333"),
+        (".modn-app", "opacity", "0.5"),
+        (".modn-main", "padding", "0 26px 26px 26px"),
+        (".modn-main", "background-image", "url(assets/grid.png)"),
+        (".modn-view", "display", "grid"),
+        (".modn-details", "visibility", "hidden"),
+        (".modn-library", "gap", "8px"),
+        (".modn-recent__menu", "overflow", "hidden"),
     ] {
         accepts(selector, vec![decl(property, value)]);
     }
@@ -102,13 +87,13 @@ fn reachable_attributes_are_refused_with_any_value() {
 #[test]
 fn context_hooks_accept_colours_and_fonts() {
     for (selector, property, value) in [
-        (".modn-app", "background-color", "#101010"),
-        (".modn-app", "color", "#eee"),
-        (".modn-recent__entry", "color", "#eee"),
-        (".modn-recent__menu", "border-color", "#333"),
-        (".modn-app", "font-family", "\"Night City\", sans-serif"),
-        (".modn-app", "font-weight", "600"),
-        (".modn-app", "--modn-color-surface", "#101010"),
+        (".modn-prompt", "background-color", "#101010"),
+        (".modn-prompt", "color", "#eee"),
+        (".modn-prompt", "border-color", "#333"),
+        (".modn-prompt", "outline-color", "#333"),
+        (".modn-prompt", "font-family", "\"Night City\", sans-serif"),
+        (".modn-prompt", "font-weight", "600"),
+        (".modn-prompt", "--modn-color-surface", "#101010"),
     ] {
         accepts(selector, vec![decl(property, value)]);
     }
@@ -123,12 +108,12 @@ fn reachable_attributes_accept_colours() {
 #[test]
 fn hooks_outside_the_context_list_keep_layout() {
     accepts(".modn-card", vec![decl("display", "flex")]);
-    accepts(".modn-app .modn-card", vec![decl("opacity", "0.5")]);
+    accepts(".modn-main .modn-card", vec![decl("opacity", "0.5")]);
 }
 
 #[test]
 fn context_hooks_stay_limited_with_pseudo_classes() {
-    for selector in [".modn-app:hover", ".modn-recent__menu:focus-visible"] {
+    for selector in [".modn-prompt:hover", ".modn-prompt:focus-visible"] {
         let facts = vec![style(selector, vec![decl("opacity", "0")])];
         assert_eq!(
             check(facts),
@@ -141,7 +126,7 @@ fn context_hooks_stay_limited_with_pseudo_classes() {
 #[test]
 fn multiple_selectors_union_the_context_flag() {
     let facts = vec![RuleFacts::Style(StyleFacts::new(
-        vec![".modn-card".to_string(), ".modn-app".to_string()],
+        vec![".modn-card".to_string(), ".modn-prompt".to_string()],
         vec![decl("display", "grid")],
         1,
     ))];

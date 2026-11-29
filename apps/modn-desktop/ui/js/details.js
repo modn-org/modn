@@ -120,7 +120,6 @@ export async function render(root, ctx) {
   credits.dataset.testid = 'details-credits';
   titles.append(title, meta, description, credits, state);
   const actions = element('div', 'modn-actions modn-details__actions');
-  const askHost = element('div', 'modn-details__ask');
   header.append(titles, actions);
 
   const status = element('p', 'modn-status');
@@ -151,7 +150,6 @@ export async function render(root, ctx) {
     back,
     header,
     status,
-    askHost,
     media.element,
     plan,
     historySection.element,
@@ -191,7 +189,7 @@ export async function render(root, ctx) {
     const choice = actionFor(model, ctx);
     operation = createOperationButton({
       ...undoHooks(ctx.gameId),
-      askHost,
+      ask: true,
       label: choice.label,
       action: choice.action,
       ariaLabel: choice.ariaLabel,

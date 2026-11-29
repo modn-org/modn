@@ -48,7 +48,6 @@ test('Install selected installs the checked mods of the collection', async () =>
   });
   let answered = 0;
   const sheet = createSuggestionSheet(SUGGESTION, CTX, {
-    askHost: document.createElement('div'),
     hooks: {},
     launchUndo: null,
     onAnswered: async () => {
@@ -84,7 +83,6 @@ test('Not now declines the suggestion', async () => {
   });
   let answered = 0;
   const sheet = createSuggestionSheet(SUGGESTION, CTX, {
-    askHost: document.createElement('div'),
     hooks: {},
     launchUndo: null,
     onAnswered: async () => {

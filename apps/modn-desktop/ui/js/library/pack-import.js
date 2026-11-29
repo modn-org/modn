@@ -8,14 +8,13 @@ import { createUndoLauncher, undoHooks } from './tile.js';
  * other operations.
  * @param {{
  *   ctx: {gameId: string, path: string},
- *   askHost: HTMLElement,
  *   undoHost: HTMLElement,
  *   status: HTMLElement,
  *   onSettled: () => void|Promise<void>,
  *   onBlocked: (reason: string, code: string) => void,
  * }} options
  */
-export function createPackImport({ ctx, askHost, undoHost, status, onSettled, onBlocked }) {
+export function createPackImport({ ctx, undoHost, status, onSettled, onBlocked }) {
   const hooks = undoHooks(ctx.gameId);
   return createOperationButton({
     ...hooks,
@@ -25,7 +24,7 @@ export function createPackImport({ ctx, askHost, undoHost, status, onSettled, on
     testId: 'library-import-pack',
     ariaLabel: `Import a pack lockfile into ${ctx.gameId}`,
     disabled: !ctx.path,
-    askHost,
+    ask: true,
     prepare: async () => {
       const pack = await pickPack();
       return pack ? { pack } : null;

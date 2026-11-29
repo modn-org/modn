@@ -97,10 +97,9 @@ export async function render(root, ctx) {
   const status = element('p', 'modn-status');
   status.setAttribute('role', 'status');
   const hooks = undoHooks(ctx.gameId);
-  const archiveAsk = element('div', 'modn-library__ask');
   const recoverHost = element('div', 'modn-actions');
   recoverHost.hidden = true;
-  const undoHost = element('div', 'modn-library__ask');
+  const undoHost = element('div', 'modn-actions');
   const installButton = createOperationButton({
     ...hooks,
     launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
@@ -109,7 +108,7 @@ export async function render(root, ctx) {
     testId: 'library-install-archive',
     ariaLabel: `Install a local archive in ${ctx.gameId}`,
     disabled: !ctx.path,
-    askHost: archiveAsk,
+    ask: true,
     prepare: async () => {
       const archive = await pickArchive();
       return archive ? { archive } : null;
@@ -136,7 +135,6 @@ export async function render(root, ctx) {
   });
   const packButton = createPackImport({
     ctx,
-    askHost: archiveAsk,
     undoHost,
     status,
     onSettled: refresh,
@@ -217,7 +215,7 @@ export async function render(root, ctx) {
   back.href = '#/';
   back.dataset.testid = 'back-to-home';
 
-  view.append(header, status, recoverHost, archiveAsk, undoHost);
+  view.append(header, status, recoverHost, undoHost);
 
   if (!ctx.path) {
     status.textContent = 'Choose an installation first.';
@@ -355,7 +353,6 @@ export async function render(root, ctx) {
     }
     suggestionHost.append(
       createSuggestionSheet(suggestion, ctx, {
-        askHost: archiveAsk,
         hooks,
         launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
         onAnswered: async () => {

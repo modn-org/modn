@@ -331,7 +331,7 @@ fn protected_stylesheet_covers_every_moved_hook() {
     for required in [
         ".modn-review",
         ".modn-review__summary",
-        ".modn-review[open] .modn-review__summary",
+        ".modn-review__close",
         ".modn-review__body",
         ".modn-review__muted",
         ".modn-review__status",

@@ -47,19 +47,20 @@ test('reopening Recent keeps the pending approval prompt of an entry', async () 
   await flush();
   findByTestId(menu, 'recent-undo').click();
   await flush();
-  assert.ok(findByTestId(menu, 'ask-allow'), 'the ask renders for the Undo refusal');
-  assert.match(menu.textContent, /C:\/game\/bin\/patch\.exe/);
+  const prompt = findByTestId(document.body, 'prompt');
+  assert.ok(findByTestId(prompt, 'ask-allow'), 'the ask renders for the Undo refusal');
+  assert.equal(findByTestId(menu, 'ask-allow'), null, 'the ask is not inside the menu');
+  assert.match(prompt.textContent, /C:\/game\/bin\/patch\.exe/);
   recent.click();
   assert.equal(menu.querySelector('.modn-recent__menu').hidden, true);
   recent.click();
   await flush();
   assert.equal(
-    findAllByClass(menu, 'modn-approval__actions').length,
+    findAllByClass(prompt, 'modn-approval__actions').length,
     1,
-    'the reloaded row reattaches the same pending ask once',
+    'the reloaded menu leaves the one pending ask in the prompt layer',
   );
-  assert.ok(findByTestId(menu, 'ask-allow'), 'Allow is still reachable after the reload');
-  assert.match(menu.textContent, /C:\/game\/bin\/patch\.exe/);
+  assert.ok(findByTestId(prompt, 'ask-allow'), 'Allow is still reachable after the reload');
 });
 
 test('an entry without a pending ask does not carry one into a reload', async () => {
@@ -75,6 +76,6 @@ test('an entry without a pending ask does not carry one into a reload', async ()
   recent.click();
   recent.click();
   await flush();
-  assert.equal(findByTestId(menu, 'ask-allow'), null);
+  assert.equal(findByTestId(document.body, 'ask-allow'), null);
   assert.ok(findByTestId(menu, 'recent-undo'), 'the row still offers Undo');
 });

@@ -33,12 +33,6 @@
   align-items: flex-end;
 }
 
-.modn-library__ask {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
 .modn-suggestion {
   display: flex;
   flex-direction: column;
@@ -200,12 +194,6 @@
   align-items: flex-start;
   gap: var(--modn-space-s);
   margin-top: auto;
-}
-
-.modn-tile__ask {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
 }
 
 .modn-op {

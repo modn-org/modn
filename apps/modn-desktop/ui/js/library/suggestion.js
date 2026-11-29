@@ -36,7 +36,7 @@ export function chosenRequest(mods, checked) {
  * remembers the answer.
  * @param {Object} suggestion
  * @param {{gameId: string, path: string}} ctx
- * @param {{askHost: HTMLElement, hooks: Object, launchUndo: Function,
+ * @param {{hooks: Object, launchUndo: Function,
  *   onAnswered: () => Promise<void>}} options
  * @returns {HTMLElement}
  */
@@ -78,7 +78,7 @@ export function createSuggestionSheet(suggestion, ctx, options) {
     action: 'Install',
     testId: 'suggestion-install',
     ariaLabel: `Install the selected mods of ${suggestion.name}`,
-    askHost: options.askHost,
+    ask: true,
     prepare: async () => chosenRequest(mods, checked),
     run: ({ runId, params, approvals }) =>
       installCollection({

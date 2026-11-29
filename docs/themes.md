@@ -252,7 +252,7 @@ They are not CSS rule ids.
 ## Stable hooks
 
 Paths in these tables are relative to `apps/modn-desktop/ui/`; files outside that directory have a `../` prefix.
-The UI has 21 shell classes, 17 home classes, 34 library classes, 15 details classes, 12 install-review classes, 7 approval classes, 4 toast classes, 2 message classes, 18 theme-control classes, 12 `data-*` attributes and 43 `--modn-*` custom properties.
+The UI has 22 shell classes, 17 home classes, 32 library classes, 14 details classes, 13 install-review classes, 7 approval classes, 4 toast classes, 2 message classes, 18 theme-control classes, 12 `data-*` attributes and 43 `--modn-*` custom properties.
 
 A selector may use only hooks listed on this page. An unlisted `.modn-*` class is the rule `unknown-hook`.
 An unlisted `data-*` attribute has the same rule.
@@ -275,6 +275,7 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-list` | Shell | `css/base.css` | `js/library.js` | Vertical list container |
 | `.modn-main` | Shell | `css/base.css` | `index.html` | Main view region |
 | `.modn-muted` | Shell | `css/base.css` | `js/details.js`, `js/home.js`, `js/library.js`, `js/details/history.js`, `js/home/card.js`, `js/library/recent.js`, `js/library/tile.js` | Muted secondary text |
+| `.modn-prompt` | Shell | `css/base.css` | `js/prompt.js` | Protected prompt modal layer |
 | `.modn-rail` | Shell | `css/base.css` | `index.html` | Left navigation rail |
 | `.modn-rail__link` | Shell | `css/base.css` | `index.html` | Rail home link |
 | `.modn-row` | Shell | `css/base.css` | `js/library.js`, `js/details/history.js` | Horizontal content row |
@@ -302,7 +303,6 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-input` | Library | `css/library.css` | `js/library.js` | Text input field |
 | `.modn-library` | Library | `css/library.css` | `js/library.js` | Library screen container |
 | `.modn-library__actions` | Library | `css/library.css` | `js/library.js` | Library action row |
-| `.modn-library__ask` | Library | `css/library.css` | `js/library.js` | Library approval ask host |
 | `.modn-library__empty` | Library | `css/library.css` | `js/library.js` | Library empty-state text |
 | `.modn-library__grid` | Library | `css/library.css` | `js/library.js` | Mod tile grid |
 | `.modn-library__hero` | Library | `css/library.css` | `js/library.js` | Game hero header |
@@ -330,7 +330,6 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-tile` | Library | `css/library.css` | `js/library/tile.js` | Mod tile card |
 | `.modn-tile__actions` | Library | `css/library.css` | `js/library/tile.js` | Mod action button row |
 | `.modn-tile__art` | Library | `css/library.css` | `js/library/tile.js` | Mod artwork area |
-| `.modn-tile__ask` | Library | `css/library.css` | `js/library/tile.js` | Tile approval ask host |
 | `.modn-tile__body` | Library | `css/library.css` | `js/library/tile.js` | Mod tile text body |
 | `.modn-tile__initials` | Library | `css/library.css` | `js/library/tile.js` | Fallback mod initials |
 | `.modn-tile__name` | Library | `css/library.css` | `js/library/tile.js` | Mod name button |
@@ -339,7 +338,6 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-tile__warning` | Library | `css/library.css` | `js/library/tile.js` | Mod warning badge |
 | `.modn-details` | Details | `css/details.css` | `js/details.js` | Mod details screen container |
 | `.modn-details__actions` | Details | `css/details.css` | `js/details.js` | Details action row |
-| `.modn-details__ask` | Details | `css/details.css` | `js/details.js` | Details approval ask host |
 | `.modn-details__back` | Details | `css/details.css` | `js/details.js` | Back to library button |
 | `.modn-details__description` | Details | `css/details.css` | `js/details.js` | Mod description text |
 | `.modn-details__footer` | Details | `css/details.css` | `js/details.js` | Details footer block |
@@ -356,7 +354,7 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-history__entry` | Details | `css/details.css` | `js/details/history.js` | Single history entry |
 | `.modn-history__label` | Details | `css/details.css` | `js/details/history.js` | History entry label |
 | `.modn-review` | Install review | `css/base.css` | `js/details/plan.js` | Install review frame |
-| `.modn-review__summary` | Install review | `css/details.css` | `js/details/plan.js` | File plan summary toggle |
+| `.modn-review__summary` | Install review | `css/details.css` | `js/details/plan.js` | File plan heading |
 | `.modn-review__body` | Install review | `css/details.css` | `js/details/plan.js` | File plan body |
 | `.modn-review__approval` | Install review | `css/details.css` | `js/details/plan.js` | Plan approval note |
 | `.modn-review__muted` | Install review | `css/details.css` | `js/details/plan.js` | Muted review text |
@@ -367,7 +365,8 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-review__path` | Install review | `css/details.css` | `js/details/plan.js` | Operation destination path |
 | `.modn-review__tag` | Install review | `css/details.css` | `js/details/plan.js` | Write or remove tag |
 | `.modn-review__blocker` | Install review | `css/details.css` | `js/details/plan.js` | Plan blocker message |
-| `.modn-approval` | Approval | `css/library.css` | `js/library/ask.js` | Inline approval ask panel |
+| `.modn-review__close` | Install review | `css/details.css` | `js/details/plan.js` | Close the install review |
+| `.modn-approval` | Approval | `css/library.css` | `js/library/ask.js` | Approval ask panel |
 | `.modn-approval__question` | Approval | `css/library.css` | `js/library/ask.js` | Approval question line |
 | `.modn-approval__list` | Approval | `css/library.css` | `js/library/ask.js` | Executable path list |
 | `.modn-approval__path` | Approval | `css/library.css` | `js/library/ask.js` | Single executable path |
@@ -484,12 +483,20 @@ A `var()`, a keyword or an unparsable value is `token-out-of-range`.
 A protected region is a subtree that a theme may recolor and restyle only with colours, font weight and font style.
 Two regions exist:
 
-- `data-modn-protected="install-review"` marks the plan and review section of the install flow.
+- `data-modn-protected="install-review"` marks the install review.
   The markup is in `apps/modn-desktop/ui/js/details/plan.js`.
-  The style rules are in `apps/modn-desktop/ui/css/details.css` lines 56-139 and `apps/modn-desktop/ui/css/base.css` lines 133-141.
-- `data-modn-protected="approval"` marks the inline approval ask.
-  The markup is in `apps/modn-desktop/ui/js/library/ask.js:26-69`.
-  The style rules are in `apps/modn-desktop/ui/css/library.css:218-293`.
+  The style rules are in `apps/modn-desktop/ui/css/details.css` and `apps/modn-desktop/ui/css/base.css`.
+- `data-modn-protected="approval"` marks the approval ask.
+  The markup is in `apps/modn-desktop/ui/js/library/ask.js`.
+  The style rules are in `apps/modn-desktop/ui/css/library.css`.
+
+Both regions show only in the prompt layer.
+The prompt layer is one modal `<dialog class="modn-prompt">` that `apps/modn-desktop/ui/js/prompt.js` appends to `<body>`, outside `.modn-app`.
+It opens with `showModal()`, so the browser draws it in the top layer, above every element a theme can style.
+It shows one prompt at a time.
+The **Details** button on the mod details screen opens the install review.
+An operation that needs approval opens the approval ask.
+Escape closes the prompt; an approval ask closed this way is declined.
 
 The protected class prefixes are `.modn-review*` and `.modn-approval*`.
 
@@ -501,7 +508,7 @@ The layer order puts `protected` last, so a theme cannot override them.
 | Class | Region | Purpose |
 | --- | --- | --- |
 | `.modn-review` | Install review | Install review frame |
-| `.modn-review__summary` | Install review | File plan summary toggle |
+| `.modn-review__summary` | Install review | File plan heading |
 | `.modn-review__body` | Install review | File plan body |
 | `.modn-review__approval` | Install review | Plan approval note |
 | `.modn-review__muted` | Install review | Muted review text |
@@ -512,7 +519,8 @@ The layer order puts `protected` last, so a theme cannot override them.
 | `.modn-review__path` | Install review | Operation destination path |
 | `.modn-review__tag` | Install review | Write or remove tag |
 | `.modn-review__blocker` | Install review | Plan blocker message |
-| `.modn-approval` | Approval | Inline approval ask panel |
+| `.modn-review__close` | Install review | Close button |
+| `.modn-approval` | Approval | Approval ask panel |
 | `.modn-approval__question` | Approval | Approval question line |
 | `.modn-approval__list` | Approval | Executable path list |
 | `.modn-approval__path` | Approval | Single executable path |
@@ -549,35 +557,28 @@ A selector that names one of them, with any value and any operator, is limited l
 | --- | --- | --- |
 | `data-code` | `apps/modn-desktop/ui/js/details/plan.js` | Review blocker reason |
 | `data-operation` | `apps/modn-desktop/ui/js/details/plan.js` | Install review row |
-| `data-testid` | `apps/modn-desktop/ui/js/details/plan.js`, `apps/modn-desktop/ui/js/library/ask.js` | Review lines, empty note and approval buttons |
+| `data-testid` | `apps/modn-desktop/ui/js/details/plan.js`, `apps/modn-desktop/ui/js/library/ask.js` | Review lines, empty note, review close button and approval buttons |
 
 `[data-operation="remove"] { display: none }` and `[data-testid="ask-decline"] { display: none }` are the rule `protected-region`.
 `[data-operation="remove"] { color: #eeeeee }` stays allowed.
 
 ### Context hooks
 
-These stable classes hold a protected region, surround it, or share its host.
+These stable classes hold a protected region.
 A CSS effect on one of them reaches the region.
 
 | Class | Source | Relation |
 | --- | --- | --- |
-| `.modn-app` | `apps/modn-desktop/ui/index.html` | Ancestor of both regions |
-| `.modn-main` | `apps/modn-desktop/ui/index.html` | Ancestor of both regions |
-| `.modn-view` | `apps/modn-desktop/ui/js/details.js`, `apps/modn-desktop/ui/js/library.js` | Ancestor of both regions |
-| `.modn-details` | `apps/modn-desktop/ui/js/details.js` | Ancestor of the install review and the details approval host |
-| `.modn-library` | `apps/modn-desktop/ui/js/library.js` | Ancestor of the library approval hosts |
-| `.modn-details__ask` | `apps/modn-desktop/ui/js/details.js` | Approval host |
-| `.modn-library__ask` | `apps/modn-desktop/ui/js/library.js` | Approval host |
-| `.modn-recent` | `apps/modn-desktop/ui/js/library/recent.js` | Ancestor of the recent approval |
-| `.modn-recent__entry` | `apps/modn-desktop/ui/js/library/recent.js` | Sibling of the recent approval host |
-| `.modn-recent__menu` | `apps/modn-desktop/ui/js/library/recent.js` | Ancestor of the recent approval |
-| `.modn-recent__text` | `apps/modn-desktop/ui/js/library/recent.js` | Sibling hook beside the recent approval |
+| `.modn-prompt` | `apps/modn-desktop/ui/js/prompt.js` | Modal layer that holds both regions |
 
 On these hooks a rule may declare only `color`, `background-color`, `border-color`, `outline-color`, `font-family`, `font-weight` and `font-style`.
 It may also declare `--modn-*` custom properties.
 Any other declaration is the rule `protected-region`.
-So an ancestor or sibling hook may change colours and fonts only.
-`.modn-app { opacity: 0 }`, `.modn-main { opacity: 0 }`, `.modn-view { opacity: 0 }`, `.modn-details { visibility: hidden }`, `.modn-library { visibility: hidden }`, `.modn-recent__menu { overflow: hidden }` and `.modn-recent__entry { position: absolute }` are refused.
+So the prompt layer may change colours and fonts only.
+`.modn-prompt { opacity: 0 }` and `.modn-prompt { visibility: hidden }` are refused.
+
+No screen hook holds a protected region.
+`.modn-app`, `.modn-main`, `.modn-view`, `.modn-details`, `.modn-library` and `.modn-recent*` follow the ordinary property allowlist, so a theme may set their layout, padding and background images.
 
 The UI invariant is: every element inside a `[data-modn-protected]` subtree carries only protected hook classes.
 It carries no shared widget hook class.
@@ -590,6 +591,8 @@ A theme can still draw a fake prompt with `background-image` inside an element i
 A zero or positive relative offset can still nudge an element in its flow.
 What the checker does stop is the reported overlay: `forbidden-position-fixed` and `forbidden-overlay` refuse every position except `static` and `relative`, every `z-index` above 0, and every negative offset or margin.
 It does not prove that a prompt is genuine.
+The real prompt layer sits in the top layer, so no themed element can cover it.
+The overlay rules stay because they stop a theme from covering the screens with a fake prompt.
 
 Destructive confirmations are native dialogs.
 The remove-game confirmation is the only one today.
