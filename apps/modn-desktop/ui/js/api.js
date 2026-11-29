@@ -188,9 +188,11 @@ export async function uninstall({ gameId, path, packageId, runId }) {
 }
 
 /**
- * Catalog install by mod id.
+ * Catalog install by mod id. `nxm` is the handle of a clicked Nexus link;
+ * the link itself stays in Rust.
  * @param {{gameId: string, path: string, modId: string,
- *   allowNativeInjector: boolean, allowExecutables: string[], runId: string}} args
+ *   allowNativeInjector: boolean, allowExecutables: string[], nxm?: string|null,
+ *   runId: string}} args
  * @returns {Promise<{package: string, installed: ManagedPackage}>}
  */
 export async function installMod({
@@ -199,6 +201,7 @@ export async function installMod({
   modId,
   allowNativeInjector,
   allowExecutables = [],
+  nxm = null,
   runId,
 }) {
   return invoke('install_mod', {
@@ -207,6 +210,7 @@ export async function installMod({
     modId,
     allowNativeInjector,
     allowExecutables,
+    nxm,
     runId,
   });
 }
@@ -462,4 +466,31 @@ export async function onProgress(runId, callback) {
       callback(payload.event);
     }
   });
+}
+
+/**
+ * Handles of clicked `nxm://` links that arrived since the last call.
+ * @returns {Promise<string[]>}
+ */
+export async function takeNxmLinks() {
+  return invoke('take_nxm_links', {});
+}
+
+/**
+ * The catalog releases that one held link downloads, without its key.
+ * @param {{handle: string}} args
+ * @returns {Promise<{handle: string, game_domain: string, mod_id: number, file_id: number,
+ *   matches: {selector: string, bucket: string, game: string, mod: string,
+ *   version: string, current: boolean}[]}>}
+ */
+export async function resolveNxm({ handle }) {
+  return invoke('resolve_nxm', { handle });
+}
+
+export async function dismissNxm({ handle }) {
+  return invoke('dismiss_nxm', { handle });
+}
+
+export async function onNxmLink(callback) {
+  return window.__TAURI__.event.listen('modn://nxm', () => callback());
 }

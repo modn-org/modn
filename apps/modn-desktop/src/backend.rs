@@ -33,6 +33,13 @@ static SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 pub(crate) const DEFAULT_THEME_FLAG: &str = "--default-theme";
 
+/// A clicked `nxm://` link that Windows appends to the launch arguments (#247).
+fn is_nxm_link(value: &str) -> bool {
+    value
+        .get(..6)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("nxm://"))
+}
+
 pub(crate) fn has_default_theme_flag(args: &[OsString]) -> bool {
     args.iter()
         .any(|arg| arg.as_os_str() == OsStr::new(DEFAULT_THEME_FLAG))
@@ -95,7 +102,9 @@ impl Backend {
             inactivity_timeout: None,
         };
         while let Some(flag) = args.next() {
-            if flag.as_os_str() == OsStr::new(DEFAULT_THEME_FLAG) {
+            if flag.as_os_str() == OsStr::new(DEFAULT_THEME_FLAG)
+                || flag.to_str().is_some_and(is_nxm_link)
+            {
                 continue;
             }
             let value = PathBuf::from(
