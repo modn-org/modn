@@ -26,7 +26,7 @@ The webview runs under a strict content security policy. It allows only
 `http://modn-theme.localhost` and `http://modn-media.localhost`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
 frame and form sources are `'none'`.
 
-The main window capability grants `core:default` and the app's own 35 commands.
+The main window capability grants `core:default` and the app's own 38 commands.
 `build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
 and the command tests compare those lists. The app loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
