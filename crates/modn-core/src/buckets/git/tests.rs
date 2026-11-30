@@ -466,6 +466,45 @@ fn sync_waits_for_a_short_held_lock() {
 }
 
 #[test]
+fn an_invalid_stored_mirror_is_not_cloned() {
+    let remote = remote("1", test_key());
+    let state = tempfile::tempdir().unwrap();
+    let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
+    store
+        .sync_git_with_signer("community", Some(source(&remote)))
+        .unwrap();
+
+    // Point the registration at a missing primary and a mirror whose revision
+    // is an option. Only the primary may be cloned.
+    let path = registration(state.path());
+    let mut value: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    value["git"]["source"]["remote"] = serde_json::json!(state
+        .path()
+        .join("missing-repo")
+        .to_string_lossy()
+        .into_owned());
+    value["mirrors"] = serde_json::json!([{
+        "kind": "git",
+        "remote": "https://mirror.example/catalog.git",
+        "revision": "-upload-pack"
+    }]);
+    fs::write(&path, value.to_string()).unwrap();
+
+    let error = store
+        .sync_git_with_signer("community", None)
+        .expect_err("the primary is missing");
+    assert_eq!(
+        crate::error::code_of(&error),
+        Some(crate::error::ErrorCode::CatalogUnreachable)
+    );
+    let message = format!("{error:#}");
+    assert!(
+        message.contains("invalid Git catalog remote or revision"),
+        "{message}"
+    );
+}
+
+#[test]
 fn sync_reports_already_running_while_the_lock_stays_held() {
     let remote = remote("1", test_key());
     let state = tempfile::tempdir().unwrap();

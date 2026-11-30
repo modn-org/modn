@@ -225,12 +225,15 @@ Sync of a followed catalog is offline-first:
    (`CATALOG_UNREACHABLE`) does sync look up the record of the key on the
    DHT. A trust failure stops the sync and never reaches the DHT.
 3. Modn verifies the record: the followed key must sign it, its signature must
-   be valid, and it must not be expired. A record that fails a check is refused
-   with `CATALOG_RECORD_INVALID`.
-4. Modn moves the registration to the hosts in the record and syncs again. The
-   catalog digest must equal the record digest; a host that serves another
-   revision fails with `DIGEST_MISMATCH`. When this sync fails, Modn restores
-   the previous registration bytes.
+   be valid, and it must not be expired. Every host in the record must pass the
+   same source checks as a `--source` value, so one invalid fallback host
+   refuses the whole record with `CATALOG_RECORD_INVALID`.
+4. Modn fetches the catalog from the hosts in the record, primary first, with
+   the record digest. The catalog digest must equal the record digest; a host
+   that serves another revision fails with `DIGEST_MISMATCH`. Modn writes the
+   registration only after the fetched catalog verifies, so an interrupted
+   fetch cannot leave the registration pointing at unverified hosts. When the
+   sync fails, the previous registration and catalog stay in place.
 5. When the DHT has no record or cannot be reached, sync fails with
    `CATALOG_UNREACHABLE` and says that the previous registration and catalog
    were kept.

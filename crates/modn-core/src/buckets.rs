@@ -37,7 +37,7 @@ pub use collection::{
 pub use dependencies::{install_order, install_order_with};
 pub use dht_endpoint::catalog_dht_bootstrap;
 pub use expectation::CatalogExpectation;
-pub use followed::{FollowedCatalog, OriginSource, PreviousRegistration};
+pub use followed::{FollowedCatalog, OriginSource};
 pub use git::{CatalogSigner, GitCatalogRevision, GitCatalogSource, GitCatalogSync};
 pub use known::{KnownBucket, KnownBuckets, KnownSourceKind};
 pub use manifest::{

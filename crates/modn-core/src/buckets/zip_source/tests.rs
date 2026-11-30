@@ -1,4 +1,5 @@
-use crate::buckets::{BucketStore, ZipCatalogSource};
+use crate::buckets::{BucketStore, CatalogExpectation, CatalogHost, ZipCatalogSource};
+use crate::error::{code_of, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
 use std::cell::Cell;
 use std::fs;
@@ -372,4 +373,95 @@ fn mirror_rotation_with_a_swapped_catalog_public_key_is_refused() {
     );
     assert_eq!(registration_bytes(state.path()), before_registration);
     assert_eq!(published_snapshot(state.path()), before_published);
+}
+
+#[test]
+fn an_invalid_stored_mirror_is_never_opened() {
+    let state = tempfile::tempdir().expect("state");
+    let catalog = tempfile::tempdir().expect("catalog");
+    let key = signing_key();
+    write_catalog(catalog.path(), "https://mirror.example/catalog.zip", &key);
+    let bytes = pack_catalog(catalog.path());
+    let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
+    let first_bytes = bytes.clone();
+    store
+        .sync_zip_with_signer(
+            "community",
+            Some(ZipCatalogSource::new(
+                "https://primary.example/catalog.zip".to_owned(),
+            )),
+            move |_| Ok(Box::new(Cursor::new(first_bytes.clone())) as Box<dyn Read>),
+        )
+        .expect("first sync");
+
+    // A stored mirror that a current Modn would never accept as a source.
+    let path = state.path().join("buckets/registrations/community.json");
+    let mut registration: serde_json::Value =
+        serde_json::from_slice(&fs::read(&path).expect("registration")).expect("registration JSON");
+    registration["mirrors"] = serde_json::json!([
+        {"kind": "zip", "url": "http://mirror.example/catalog.zip"}
+    ]);
+    fs::write(&path, registration.to_string()).expect("stored registration");
+
+    let mut opened = Vec::new();
+    let error = store
+        .sync_zip_with_signer("community", None, |source| {
+            opened.push(source.url.clone());
+            anyhow::bail!("injected unreachable primary")
+        })
+        .expect_err("the primary is unreachable and the mirror is invalid");
+    assert_eq!(
+        opened,
+        vec!["https://primary.example/catalog.zip".to_owned()]
+    );
+    assert_eq!(code_of(&error), Some(ErrorCode::CatalogUnreachable));
+    assert!(
+        format!("{error:#}").contains("must use https://"),
+        "{error:#}"
+    );
+}
+
+#[test]
+fn a_followed_sync_keeps_the_live_registration_until_the_catalog_verifies() {
+    let state = tempfile::tempdir().expect("state");
+    let catalog = tempfile::tempdir().expect("catalog");
+    let key = signing_key();
+    write_catalog(catalog.path(), "https://mirror.example/catalog.zip", &key);
+    let bytes = pack_catalog(catalog.path());
+    let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
+    let first_bytes = bytes.clone();
+    store
+        .sync_zip_with_signer(
+            "community",
+            Some(ZipCatalogSource::new(
+                "https://old.example/catalog.zip".to_owned(),
+            )),
+            move |_| Ok(Box::new(Cursor::new(first_bytes.clone())) as Box<dyn Read>),
+        )
+        .expect("first sync");
+    let before = registration_bytes(state.path());
+    let hosts = [CatalogHost::zip(
+        "https://new.example/catalog.zip".to_owned(),
+    )];
+    let expected = CatalogExpectation::FollowedKey {
+        key: key.public.clone(),
+        digest: Some(format!("blake3:{}", "0".repeat(64))),
+    };
+
+    let mut opened = None;
+    let error = store
+        .sync_zip_from_hosts("community", &hosts, &expected, |source| {
+            opened = Some((source.url.clone(), registration_bytes(state.path())));
+            Ok(Box::new(Cursor::new(bytes.clone())) as Box<dyn Read>)
+        })
+        .expect_err("the record digest differs");
+
+    assert_eq!(code_of(&error), Some(ErrorCode::DigestMismatch));
+    let (served, during) = opened.expect("the record host was opened");
+    assert_eq!(served, "https://new.example/catalog.zip");
+    assert_eq!(
+        during, before,
+        "the live registration changed before the catalog verified"
+    );
+    assert_eq!(registration_bytes(state.path()), before);
 }

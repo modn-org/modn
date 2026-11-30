@@ -2,9 +2,9 @@
 
 use anyhow::Result;
 use modn_core::buckets::{
-    BucketStore, CatalogExpectation, CatalogKeyChange, CatalogModuleReport, CatalogSigner,
-    CatalogSyncTrace, CatalogWarning, GitCatalogSource, GitCatalogSync, ModuleIgnoreReason,
-    ZipCatalogSource, ZipCatalogSync,
+    BucketStore, CatalogExpectation, CatalogHost, CatalogKeyChange, CatalogModuleReport,
+    CatalogSigner, CatalogSyncTrace, CatalogWarning, GitCatalogSource, GitCatalogSync,
+    ModuleIgnoreReason, ZipCatalogSource, ZipCatalogSync,
 };
 use modn_core::manager_roots::ManagerRoots;
 use std::fs::File;
@@ -22,16 +22,41 @@ pub(crate) fn sync_catalog(
         Some(expected) => store.sync_git_expecting(name, source, expected)?,
         None => store.sync_git_with_expected_fingerprint(name, source, None)?,
     };
-    report_pin(name, &synced.revision.signer, synced.pinned, json_output);
-    report_key_change(synced.key_change.as_ref(), json_output);
-    report_ignored_key_statements(
+    report_sync(
+        roots,
         name,
-        &synced.ignored_key_statements,
+        &synced.revision.signer,
         synced.pinned,
+        synced.key_change.as_ref(),
+        &synced.ignored_key_statements,
+        &synced.trace,
+        &synced.warnings,
         json_output,
     );
-    report_trace(name, &synced.trace, json_output);
-    report_sequence(roots, name, &synced.warnings, json_output);
+    Ok(synced)
+}
+
+/// Sync a registered catalog from the hosts of a signed followed-key record.
+pub(crate) fn sync_catalog_from_hosts(
+    store: &BucketStore,
+    roots: &ManagerRoots,
+    name: &str,
+    hosts: &[CatalogHost],
+    expected: &CatalogExpectation,
+    json_output: bool,
+) -> Result<GitCatalogSync> {
+    let synced = store.sync_git_from_hosts(name, hosts, expected)?;
+    report_sync(
+        roots,
+        name,
+        &synced.revision.signer,
+        synced.pinned,
+        synced.key_change.as_ref(),
+        &synced.ignored_key_statements,
+        &synced.trace,
+        &synced.warnings,
+        json_output,
+    );
     Ok(synced)
 }
 
@@ -47,17 +72,64 @@ pub(crate) fn sync_zip_catalog(
         Some(expected) => store.sync_zip_expecting(name, source, expected, open_zip_source)?,
         None => store.sync_zip_with_expected_fingerprint(name, source, None, open_zip_source)?,
     };
-    report_pin(name, &synced.revision.signer, synced.pinned, json_output);
-    report_key_change(synced.key_change.as_ref(), json_output);
-    report_ignored_key_statements(
+    report_sync(
+        roots,
         name,
-        &synced.ignored_key_statements,
+        &synced.revision.signer,
         synced.pinned,
+        synced.key_change.as_ref(),
+        &synced.ignored_key_statements,
+        &synced.trace,
+        &synced.warnings,
         json_output,
     );
-    report_trace(name, &synced.trace, json_output);
-    report_sequence(roots, name, &synced.warnings, json_output);
     Ok(synced)
+}
+
+/// Sync a registered catalog from the hosts of a signed followed-key record.
+pub(crate) fn sync_zip_catalog_from_hosts(
+    store: &BucketStore,
+    roots: &ManagerRoots,
+    name: &str,
+    hosts: &[CatalogHost],
+    expected: &CatalogExpectation,
+    json_output: bool,
+) -> Result<ZipCatalogSync> {
+    let synced = store.sync_zip_from_hosts(name, hosts, expected, open_zip_source)?;
+    report_sync(
+        roots,
+        name,
+        &synced.revision.signer,
+        synced.pinned,
+        synced.key_change.as_ref(),
+        &synced.ignored_key_statements,
+        &synced.trace,
+        &synced.warnings,
+        json_output,
+    );
+    Ok(synced)
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one reporting helper replaces the same five calls in four sync entry points"
+)]
+fn report_sync(
+    roots: &ManagerRoots,
+    name: &str,
+    signer: &CatalogSigner,
+    pinned: bool,
+    key_change: Option<&CatalogKeyChange>,
+    statements: &[String],
+    trace: &CatalogSyncTrace,
+    warnings: &[CatalogWarning],
+    json_output: bool,
+) {
+    report_pin(name, signer, pinned, json_output);
+    report_key_change(key_change, json_output);
+    report_ignored_key_statements(name, statements, pinned, json_output);
+    report_trace(name, trace, json_output);
+    report_sequence(roots, name, warnings, json_output);
 }
 
 fn report_sequence(

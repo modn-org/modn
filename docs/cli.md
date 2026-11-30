@@ -206,7 +206,10 @@ files or install state. It first refreshes the official `main` bucket exactly as
 `modn bucket update` does. Then it syncs each registered Git or ZIP catalog to the
 latest revision of its registered source, exactly as `modn bucket sync <name>`
 does, and verifies the signature against the pinned signer. Local folder
-buckets are skipped because they have nothing to fetch.
+buckets are skipped because they have nothing to fetch. A refresh never looks
+up the Mainline DHT: a followed catalog refreshes from its registered hosts
+and checks the followed key, as
+[buckets.md](buckets.md#follow-a-catalog-by-its-signer-key) describes.
 
 Each catalog is independent. A failing catalog is reported, the remaining
 catalogs still refresh, and the command exits with a nonzero status. Human
@@ -1154,7 +1157,7 @@ otherwise the command's default code is used. No command reports a generic
 - `modn bucket sync <name> --source <remote> --revision <reference>` registers a Git catalog. The first sync pins the signer key and the optional revocation key. A later sync refuses an unrelated key change and follows a signed rotation or revocation. See [sources.md](sources.md) and [buckets.md](buckets.md#catalog-key-rotation-and-revocation).
 - `modn bucket sync <name> --source <url>.zip` registers a signed ZIP catalog. Modn verifies it in staging before publication, and `--revision` is refused. The source must be `https://`, or an absolute local ZIP path for offline testing. See [buckets.md](buckets.md#community-catalog-sources).
 - `modn bucket sync` and `modn update` try the registered primary and then the mirrors that the latest verified revision lists. A signed `relocation.json` moves the registered primary. See [buckets.md](buckets.md#mirrors-and-relocation).
-- `modn bucket sync <name> --key <RW...|file.pub>` follows the catalog signer key. Sync tries the registered hosts first. When every host fails to fetch, it looks up the key's signed record on the Mainline DHT, moves to the hosts that the record names and checks the record digest. `--republish` stores the author's signed record on the DHT again during each sync; it is off by default. `modn catalog announce` publishes the record. See [buckets.md](buckets.md#follow-a-catalog-by-its-signer-key).
+- `modn bucket sync <name> --key <RW...|file.pub>` follows the catalog signer key. Sync tries the registered hosts first. When every host fails to fetch, it looks up the key's signed record on the Mainline DHT, verifies its hosts, fetches from them and checks the record digest. The registration moves to the record's hosts only after the catalog verifies. `--republish` stores the author's signed record on the DHT again during each sync; it is off by default. `modn catalog announce` publishes the record. See [buckets.md](buckets.md#follow-a-catalog-by-its-signer-key).
 - `modn bucket list --json` reports `source_kind` as `git` or `zip` for a registered catalog, `primary` as `{"kind":"git","remote":...,"revision":...}` or `{"kind":"zip","url":...}`, and `mirrors` as the ordered tagged list. Text output shows the primary and the mirror count. The existing keys stay. A signed catalog also reports `signer_key_id`, `revocation_key_id` when it pinned an offline revocation key, plus `previous_signers` and `revoked_signers` arrays when non-empty.
 - `modn scan --match <archive>`, `modn scan --match-cache` and `modn scan --match-catalog <mod>` rank adoption candidates for unmanaged files with per-file evidence. They write nothing to the game; `--match-catalog` may add the release to the archive cache. See [lifecycle.md](lifecycle.md#finding-adoption-candidates).
 - `modn scan --cluster` groups unmanaged files by folder and modification time, and writes nothing. See [lifecycle.md](lifecycle.md#group-unmanaged-files).

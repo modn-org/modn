@@ -1,7 +1,7 @@
 //! Catalog tree removal when a bucket ends.
 use super::snapshot_tests::{fetch, first_sync, packed_revision, snapshot_of};
 use super::tests::{pack_catalog, published_snapshot, signing_key, write_catalog, RECORD};
-use crate::buckets::{BucketStore, ZipCatalogSource};
+use crate::buckets::{BucketStore, FollowedCatalog, ZipCatalogSource};
 use modn_core::manager_roots::ManagerRoots;
 use std::fs;
 use std::sync::atomic::Ordering;
@@ -189,6 +189,48 @@ fn a_failed_registration_removal_keeps_the_snapshot() {
 
     store.remove("community").expect("a later removal succeeds");
     assert!(!snapshot.exists());
+}
+
+#[test]
+fn a_failed_registration_removal_keeps_the_followed_key() {
+    let state = tempfile::tempdir().expect("state");
+    let catalog = tempfile::tempdir().expect("catalog");
+    let key = signing_key();
+    write_catalog(catalog.path(), "https://mirror.example/one.zip", &key);
+    let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
+    store
+        .sync_zip_with_signer(
+            "community",
+            Some(ZipCatalogSource::new(
+                "https://primary.example/one.zip".to_owned(),
+            )),
+            fetch(pack_catalog(catalog.path())),
+        )
+        .expect("community sync");
+    store
+        .save_followed_catalog("community", &FollowedCatalog::new(key.public.clone()))
+        .expect("followed state");
+    let followed = state.path().join("buckets/followed/community.json");
+    assert!(followed.is_file());
+
+    store
+        .fail_next_registration_remove
+        .store(true, Ordering::SeqCst);
+    let error = store
+        .remove("community")
+        .expect_err("the failed removal is reported")
+        .to_string();
+    assert!(
+        error.contains("injected registration removal failure"),
+        "{error}"
+    );
+    assert!(
+        followed.is_file(),
+        "a failed removal keeps the followed key"
+    );
+
+    store.remove("community").expect("a later removal succeeds");
+    assert!(!followed.exists(), "a removed bucket forgets the key");
 }
 
 #[test]

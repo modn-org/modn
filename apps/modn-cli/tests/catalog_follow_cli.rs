@@ -86,7 +86,7 @@ fn publish(root: &Path, author: &Author, label: &str, files: &str, zip: &Path) -
     catalog
 }
 
-fn announce(dht: &str, author: &Author, catalog: &Path, origins: &[&Path]) {
+fn announce(dht: &str, author: &Author, catalog: &Path, origins: &[&str]) {
     let key_name = author
         .keys
         .file_name()
@@ -102,7 +102,7 @@ fn announce(dht: &str, author: &Author, catalog: &Path, origins: &[&Path]) {
         path_text(&key),
     ];
     for origin in origins {
-        args.extend(["--origin", path_text(origin)]);
+        args.extend(["--origin", origin]);
     }
     let output = run_with(&args, &[("MODN_TEST_DHT_BOOTSTRAP", dht)]);
     assert!(output.status.success(), "announce: {}", stderr(&output));
@@ -136,15 +136,19 @@ fn package_url(fixture: &Fixture) -> String {
         .to_owned()
 }
 
-fn followed_record(fixture: &Fixture) -> String {
-    let path = fixture
+fn followed_state_path(fixture: &Fixture) -> PathBuf {
+    fixture
         .registration()
         .parent()
         .and_then(Path::parent)
         .expect("bucket root")
-        .join("followed/community.json");
+        .join("followed/community.json")
+}
+
+fn followed_record(fixture: &Fixture) -> String {
     let state: Value =
-        serde_json::from_slice(&fs::read(path).expect("followed state")).expect("followed JSON");
+        serde_json::from_slice(&fs::read(followed_state_path(fixture)).expect("followed state"))
+            .expect("followed JSON");
     state["record"].as_str().expect("stored record").to_owned()
 }
 
@@ -162,7 +166,7 @@ fn a_user_follows_the_signer_key_when_the_author_moves_every_host() {
         "https://old-files.example",
         &old_zip,
     );
-    announce(&dht.bootstrap, &author, &first, &[&old_zip]);
+    announce(&dht.bootstrap, &author, &first, &[path_text(&old_zip)]);
 
     let synced = sync(&fixture, &dht.bootstrap, &["--key", &author.line]);
     assert!(synced.status.success(), "{}", stderr(&synced));
@@ -184,7 +188,7 @@ fn a_user_follows_the_signer_key_when_the_author_moves_every_host() {
         &new_zip,
     );
     fs::remove_file(&old_zip).expect("retire the old host");
-    announce(&dht.bootstrap, &author, &second, &[&new_zip]);
+    announce(&dht.bootstrap, &author, &second, &[path_text(&new_zip)]);
 
     let moved = sync(&fixture, &dht.bootstrap, &[]);
     assert!(moved.status.success(), "{}", stderr(&moved));
@@ -210,7 +214,7 @@ fn a_host_that_serves_another_digest_than_the_record_is_refused() {
     let author = author(root, "author");
     let zip = root.join("host/community.zip");
     let first = publish(root, &author, "first", "https://files.example", &zip);
-    announce(&dht.bootstrap, &author, &first, &[&zip]);
+    announce(&dht.bootstrap, &author, &first, &[path_text(&zip)]);
     publish(root, &author, "stale", "https://other-files.example", &zip);
 
     let refused = sync(&fixture, &dht.bootstrap, &["--key", &author.line]);
@@ -257,7 +261,7 @@ fn the_registered_host_serves_first_and_an_offline_sync_keeps_the_registration()
     let author = author(root, "author");
     let zip = root.join("host/community.zip");
     let first = publish(root, &author, "first", "https://files.example", &zip);
-    announce(&dht.bootstrap, &author, &first, &[&zip]);
+    announce(&dht.bootstrap, &author, &first, &[path_text(&zip)]);
     let followed = sync(&fixture, &dht.bootstrap, &["--key", &author.line]);
     assert!(followed.status.success(), "{}", stderr(&followed));
 
@@ -296,7 +300,7 @@ fn a_second_user_republishes_the_record_unchanged_on_another_dht() {
     let author = author(root, "author");
     let zip = root.join("host/community.zip");
     let catalog = publish(root, &author, "first", "https://files.example", &zip);
-    announce(&first_dht.bootstrap, &author, &catalog, &[&zip]);
+    announce(&first_dht.bootstrap, &author, &catalog, &[path_text(&zip)]);
     let followed = sync(
         &fixture,
         &first_dht.bootstrap,
@@ -318,4 +322,82 @@ fn a_second_user_republishes_the_record_unchanged_on_another_dht() {
     assert_eq!(followed_record(&other), followed_record(&fixture));
     let value: Value = serde_json::from_slice(&found.stdout).expect("sync JSON");
     assert_eq!(value["republish"], false);
+}
+
+#[test]
+fn a_record_with_an_invalid_fallback_host_is_refused_before_adoption() {
+    let dht = dht();
+    let fixture = Fixture::new();
+    let root = fixture.temp.path();
+    let author = author(root, "author");
+    let old_zip = root.join("old-host/community.zip");
+    let first = publish(
+        root,
+        &author,
+        "first",
+        "https://old-files.example",
+        &old_zip,
+    );
+    announce(&dht.bootstrap, &author, &first, &[path_text(&old_zip)]);
+    let followed = sync(&fixture, &dht.bootstrap, &["--key", &author.line]);
+    assert!(followed.status.success(), "{}", stderr(&followed));
+    let before = fs::read(fixture.registration()).expect("registration");
+
+    let new_zip = root.join("new-host/community.zip");
+    let second = publish(
+        root,
+        &author,
+        "second",
+        "https://new-files.example",
+        &new_zip,
+    );
+    announce(
+        &dht.bootstrap,
+        &author,
+        &second,
+        &[path_text(&new_zip), "http://mirror.example/community.zip"],
+    );
+    fs::remove_file(&old_zip).expect("retire the old host");
+
+    let refused = sync(&fixture, &dht.bootstrap, &[]);
+
+    assert!(!refused.status.success());
+    let message = stderr(&refused);
+    assert!(message.contains("CATALOG_RECORD_INVALID"), "{message}");
+    assert_eq!(
+        fs::read(fixture.registration()).expect("registration"),
+        before,
+        "the invalid record changed the live registration"
+    );
+    assert_eq!(listed(&fixture)["primary"]["url"], path_text(&old_zip));
+}
+
+#[test]
+fn a_failed_followed_state_write_leaves_no_unpinned_registration() {
+    let dht = dht();
+    let fixture = Fixture::new();
+    let root = fixture.temp.path();
+    let author = author(root, "author");
+    let zip = root.join("host/community.zip");
+    let catalog = publish(root, &author, "first", "https://files.example", &zip);
+    announce(&dht.bootstrap, &author, &catalog, &[path_text(&zip)]);
+    let blocked = followed_state_path(&fixture);
+    fs::create_dir_all(&blocked).expect("block the followed key file");
+
+    let refused = sync(
+        &fixture,
+        &dht.bootstrap,
+        &["--key", &author.line, "--source", path_text(&zip)],
+    );
+
+    assert!(!refused.status.success());
+    let message = stderr(&refused);
+    assert!(
+        message.contains("cannot store the followed key of catalog community"),
+        "{message}"
+    );
+    assert!(
+        !fixture.registration().exists(),
+        "a failed followed-state write left an unpinned registration"
+    );
 }
