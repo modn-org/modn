@@ -35,6 +35,10 @@ pub(super) struct ScanArgs {
     /// Match unmanaged files against every verified cache entry of the game.
     #[arg(long)]
     match_cache: bool,
+    /// Fetch this catalog release into the verified cache and match it;
+    /// repeat for more releases.
+    #[arg(long = "match-catalog", value_name = "MOD")]
+    catalog: Vec<String>,
     /// Group unmanaged files that were probably installed together.
     #[arg(long)]
     cluster: bool,
@@ -50,6 +54,7 @@ pub(super) fn scan(
         path,
         archives,
         match_cache,
+        catalog,
         cluster,
     } = args;
     let (store, game_id, path) = selected_store(roots, path, requested)?;
@@ -58,7 +63,7 @@ pub(super) fn scan(
     if report.incomplete {
         eprintln!("warning: modn scan incomplete (see doctor diagnostics)");
     }
-    let candidates = if archives.is_empty() && !match_cache {
+    let candidates = if archives.is_empty() && !match_cache && catalog.is_empty() {
         None
     } else {
         let mut sources: Vec<CandidateSource> = archives
@@ -66,6 +71,9 @@ pub(super) fn scan(
             .cloned()
             .map(CandidateSource::archive)
             .collect();
+        sources.extend(crate::catalog_match::catalog_sources(
+            roots, &game_id, &catalog, json,
+        )?);
         if match_cache {
             for entry in roots.archive_cache().entries(None)? {
                 if entry.game_id == game_id && !entry.retired {

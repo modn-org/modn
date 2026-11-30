@@ -4,6 +4,7 @@ mod buckets;
 mod catalog;
 mod catalog_approval;
 mod catalog_install;
+mod catalog_match;
 mod collections;
 mod commands;
 mod conflicts;

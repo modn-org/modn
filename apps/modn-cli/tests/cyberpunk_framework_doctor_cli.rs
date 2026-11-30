@@ -41,7 +41,10 @@ fn doctor_reports_missing_red4ext_and_cet_loaders_and_scan_signals_codeware() {
     let state = temp.path().join("state");
     write(&game, "bin/x64/Cyberpunk2077.exe");
     write(&game, "red4ext/plugins/Codeware/Codeware.dll");
-    write(&game, "bin/x64/plugins/cyber_engine_tweaks/mods/Manual/init.lua");
+    write(
+        &game,
+        "bin/x64/plugins/cyber_engine_tweaks/mods/Manual/init.lua",
+    );
     main_bucket::seed_state(&state);
     let path = game.to_str().expect("game");
 
@@ -55,14 +58,20 @@ fn doctor_reports_missing_red4ext_and_cet_loaders_and_scan_signals_codeware() {
     assert!(signals.contains(&"Codeware"), "{scan}");
     let missing = codes(&ok(&state, &["doctor", "--path", path]));
     for code in ["RED4EXT_NOT_INSTALLED", "CET_NOT_INSTALLED"] {
-        assert!(missing.iter().any(|item| item == code), "{code}: {missing:?}");
+        assert!(
+            missing.iter().any(|item| item == code),
+            "{code}: {missing:?}"
+        );
     }
 
     write(&game, "red4ext/RED4ext.dll");
     write(&game, "bin/x64/plugins/cyber_engine_tweaks.asi");
     let present = codes(&ok(&state, &["doctor", "--path", path]));
     for code in ["RED4EXT_NOT_INSTALLED", "CET_NOT_INSTALLED"] {
-        assert!(!present.iter().any(|item| item == code), "{code}: {present:?}");
+        assert!(
+            !present.iter().any(|item| item == code),
+            "{code}: {present:?}"
+        );
     }
     assert!(present.iter().any(|item| item == "UNMANAGED_CONTENT"));
 }
