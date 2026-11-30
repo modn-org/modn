@@ -234,6 +234,45 @@ fn a_failed_registration_removal_keeps_the_followed_key() {
 }
 
 #[test]
+fn a_failed_followed_key_removal_restores_the_registration() {
+    let state = tempfile::tempdir().expect("state");
+    let catalog = tempfile::tempdir().expect("catalog");
+    let key = signing_key();
+    write_catalog(catalog.path(), "https://mirror.example/one.zip", &key);
+    let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
+    store
+        .sync_zip_with_signer(
+            "community",
+            Some(ZipCatalogSource::new(
+                "https://primary.example/one.zip".to_owned(),
+            )),
+            fetch(pack_catalog(catalog.path())),
+        )
+        .expect("community sync");
+    let reg_path = state.path().join("buckets/registrations/community.json");
+    let before = fs::read(&reg_path).expect("registration bytes");
+    let snapshot = snapshot_of(state.path(), &published_snapshot(state.path()).0);
+
+    // Replace the followed-key file with a directory so unlinking it fails.
+    let followed = state.path().join("buckets/followed/community.json");
+    fs::create_dir_all(&followed).expect("blocking directory");
+    let _error = store
+        .remove("community")
+        .expect_err("failed followed-key removal is reported");
+    assert_eq!(
+        fs::read(&reg_path).expect("restored registration"),
+        before,
+        "registration must be restored when followed-key deletion fails"
+    );
+    assert!(snapshot.is_dir(), "snapshot stays when removal fails");
+
+    fs::remove_dir(&followed).expect("clear blocking directory");
+    store.remove("community").expect("retry removal succeeds");
+    assert!(!reg_path.exists());
+    assert!(!snapshot.exists());
+}
+
+#[test]
 fn removing_a_bucket_removes_its_live_and_retired_snapshots() {
     let state = tempfile::tempdir().expect("state");
     let catalog = tempfile::tempdir().expect("catalog");

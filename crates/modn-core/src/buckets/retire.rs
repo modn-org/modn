@@ -156,9 +156,21 @@ impl BucketStore {
         )?;
         let registration = self.registration(name)?;
         // Remove the registration first: a failed removal keeps the followed
-        // key, so the bucket never stays registered without its key.
+        // key, so the bucket never stays registered without its key. If
+        // removing the followed key then fails, restore the registration so
+        // removal can be retried and no stale key is orphaned.
+        let reg_dir = self.root.join("registrations");
+        let reg_path = reg_dir.join(format!("{name}.json"));
+        let saved_registration = fs::read(&reg_path)?;
         self.remove_registration_file(name)?;
-        self.forget_followed_catalog(name)?;
+        if let Err(error) = self.forget_followed_catalog(name) {
+            if let Err(restore_error) = restore_file(&reg_dir, &reg_path, &saved_registration) {
+                return Err(error.context(format!(
+                    "failed to restore registration for {name}: {restore_error}"
+                )));
+            }
+            return Err(error);
+        }
         self.remove_bucket_catalog_trees(name, &registration);
         Ok(())
     }
@@ -282,6 +294,16 @@ impl BucketStore {
     fn snapshot_path(root: &Path, path: &Path) -> Option<PathBuf> {
         Self::snapshot_name(root, path).map(|name| root.join(name))
     }
+}
+
+/// Atomically restore `bytes` at `path` inside `dir`.
+fn restore_file(dir: &Path, path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::io::Write as _;
+    let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path)?;
+    Ok(())
 }
 
 /// Parse one retire record, including a name-only record from an older release.
