@@ -20,6 +20,7 @@
     "allow-set-pin",
     "allow-recover",
     "allow-collection-suggestion",
+    "allow-list-collections",
     "allow-featured-collection",
     "allow-decline-collection",
     "allow-install-collection",

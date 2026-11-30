@@ -1,0 +1,77 @@
+import { installCollection } from '../api.js';
+import { listCollections } from '../api/onboarding.js';
+import { createOperationButton } from '../op-button.js';
+import { element } from './dom.js';
+
+function row(collection, ctx, options) {
+  const item = element('li', 'modn-collections__item');
+  item.dataset.testid = `collection-${collection.bucket}-${collection.id}`;
+  const text = element('div', 'modn-collections__text');
+  text.append(element('strong', undefined, collection.name || collection.id));
+  text.append(element('span', 'modn-tag', collection.bucket));
+  const count = Array.isArray(collection.mods) ? collection.mods.length : 0;
+  text.append(element('span', 'modn-muted', ` ${count} mods`));
+  if (collection.summary) {
+    text.append(element('p', 'modn-muted', collection.summary));
+  }
+  const install = createOperationButton({
+    ...options.hooks,
+    launchUndo: options.launchUndo,
+    label: 'Install collection',
+    action: 'Install',
+    testId: `collection-install-${collection.bucket}-${collection.id}`,
+    ariaLabel: `Install the collection ${collection.name || collection.id} from ${collection.bucket}`,
+    ask: true,
+    prepare: async () => ({}),
+    run: ({ runId, approvals }) =>
+      installCollection({
+        gameId: ctx.gameId,
+        path: ctx.path,
+        bucket: collection.bucket,
+        collection: collection.id,
+        skip: [],
+        allowNativeInjector: approvals.native,
+        allowExecutables: approvals.executables,
+        runId,
+      }),
+    onSettled: options.onSettled,
+    onError: options.onError,
+  });
+  item.append(text, install.element);
+  return item;
+}
+
+/**
+ * The collections of every bucket for the game, each with one-click install.
+ * Unlike the first-install suggestion, this list includes community buckets;
+ * Modn never suggests their collections. The card stays hidden when the game
+ * has no collection.
+ * @param {{gameId: string, path: string}} ctx
+ * @param {{hooks: Object, launchUndo: Function,
+ *   onSettled: () => void|Promise<void>, onError?: (message: string) => void}} options
+ * @returns {{element: HTMLElement, load: () => Promise<void>}}
+ */
+export function createCollectionsCard(ctx, options) {
+  const card = element('section', 'modn-card modn-collections');
+  card.dataset.testid = 'library-collections';
+  card.setAttribute('aria-label', 'Collections');
+  card.hidden = true;
+
+  async function load() {
+    let collections = [];
+    try {
+      const answer = await listCollections({ gameId: ctx.gameId });
+      collections = Array.isArray(answer) ? answer : [];
+    } catch {
+      collections = [];
+    }
+    const list = element('ul', 'modn-collections__list');
+    for (const collection of collections) {
+      list.append(row(collection, ctx, options));
+    }
+    card.replaceChildren(element('h2', undefined, 'Collections'), list);
+    card.hidden = collections.length === 0;
+  }
+
+  return { element: card, load };
+}

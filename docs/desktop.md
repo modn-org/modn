@@ -14,7 +14,7 @@ Windows targets only. `cargo build -p modn-desktop --locked` builds
 `tauri.conf.json` sets `frontendDist` to `ui`, so the executable embeds the
 frontend. The UI is plain HTML, CSS and ES modules in `apps/modn-desktop/ui/`.
 It uses no bundler, no package manager and no Node toolchain. `build.rs`
-declares the 29 commands to `tauri-build`.
+declares the 44 commands to `tauri-build`.
 
 On other platforms the entry point prints that Modn Desktop requires Windows
 and exits 1. Linux builds compile no webview library.
@@ -26,7 +26,7 @@ The webview runs under a strict content security policy. It allows only
 `http://modn-theme.localhost` and `http://modn-media.localhost`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
 frame and form sources are `'none'`.
 
-The main window capability grants `core:default` and the app's own 43 commands.
+The main window capability grants `core:default` and the app's own 44 commands.
 `build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
 and the command tests compare those lists. The app loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
@@ -146,6 +146,15 @@ approves its native code. **Not now** runs `modn collection decline`. Either
 answer is remembered, so the sheet does not come back. The sheet does not yet
 detect mods that are present but unmanaged; Modn has no rule that maps a
 scanned file to a catalog mod.
+
+The **Collections** card lists the collections of every bucket for the game,
+from `modn collection list --game`. Each row shows the collection name, its
+bucket, its mod count and its summary. **Install collection** installs the
+collection mods that the installation does not hold as one stack, through
+`modn collection install` with no `--skip`. A native code mod or an executable
+asks for approval first. The card includes community buckets, but Modn
+suggests only a `main` collection. The card is hidden when the game has no
+collection.
 
 ### Mod details
 
@@ -419,7 +428,7 @@ not cover a real game, Windows 10 hardware or a real store client.
 
 ## Limits
 
-The app does not offer adoption from a local archive, forced cleanup, recovery, pin or unpin, bucket
+The app does not offer adoption from a local archive, forced cleanup, bucket
 update, module management, Nexus authentication or cache commands. Use the CLI
 for each of them.
 

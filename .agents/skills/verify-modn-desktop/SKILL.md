@@ -1,6 +1,6 @@
 ---
 name: verify-modn-desktop
-description: "Verify the Modn Desktop Tauri window through Windows UI Automation on disposable fixtures: startup detection, install progress and cancel, finishing, the local archive lifecycle, blocked plans, native-code and executable approval, CLI-output containment, play, remove, catalog update and 7z, and theme selection and fallback."
+description: "Verify the Modn Desktop Tauri window through Windows UI Automation on disposable fixtures: startup detection, install progress and cancel, finishing, the local archive lifecycle, blocked plans, native-code and executable approval, CLI-output containment, play, remove, catalog update and 7z, theme selection and fallback, and collections, pins, Update all and Recover."
 ---
 
 # Verify Modn Desktop
@@ -96,6 +96,7 @@ Each result carries the same `evidence` paths as a list.
 | 11 | `catalog` | a catalog install, an update to `Update available`, a toast undo and a genuine 7z install and uninstall each take one click | CLI lists version 1.0.0, then 2.0.0, then 1.0.0 | installed bytes match each release; undo and uninstall restore the earlier bytes |
 | 12 | `approval-content-root` | an executable mod for the content-root game asks with `Allow these executables:` and `RootPack/tools/helper.exe`; `Decline` writes nothing; `Allow` installs; the stored approval suppresses the next ask | `state.sqlite` table `mod_approvals` stores one executable approval for the mod; CLI lists the version | the ask and `Decline` change no game or content bytes; `Allow` writes the archive bytes into the content root |
 | 13 | `themes` | the Theme control shows the official fallback, applies the `bold` variant, a local theme and a community theme, lists the broken-theme diagnostic and falls back after a digest mismatch; `Use default theme` restores the base height | `theme list` shows official, local and bucket sources; `theme resolve` reports `bold` and `selected`, then `theme: null`; `theme check` refuses the protected theme | fixture theme heights order the button through UI Automation |
+| 14 | `workshop` | the first-install sheet `Suggested collection: Essentials` installs both `main` mods in one click and does not come back; the community `Extras` collection is never suggested and `Install the collection Extras from community` installs it in one click; `Keep Alpha Kit at this version` pins; `Update 2 mods` skips the pin; after an interrupted transaction, `Allow updates of Alpha Kit` offers `Recover the interrupted operation`, which shows `Recovered 1 interrupted operations` | CLI lists both suggested mods at 1.0.0, then the community mod, then `alpha-kit` pinned at 1.0.0 and the others at 2.0.0; `state.sqlite` table `pending_transactions` holds one row before Recover and none after | none |
 
 Journey 7 proves the policy of issue #152. A native-code or executable mod asks
 once per mod. A new release that adds native code asks again.

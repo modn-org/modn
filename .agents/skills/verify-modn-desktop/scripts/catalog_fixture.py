@@ -109,14 +109,16 @@ def add_catalog_release(
     native_injector=False,
     executables=(),
     name=None,
+    bucket=None,
 ):
     """Publish one offline catalog release and seed its verified cache entry.
 
     `files` maps archive-relative paths to bytes or text. The release uses an
     `https` source so uninstall can restore it from the cache. Returns the
-    release paths, digest and version the journeys need.
+    release paths, digest and version the journeys need. `bucket` is the
+    bucket folder; it defaults to the fixture's `main` copy.
     """
-    bucket = fixture.main_bucket()
+    bucket = Path(bucket) if bucket is not None else fixture.main_bucket()
     archive = fixture.zip(
         f"{mod_id}-{version}.zip", files, comment=f"{mod_id}@{version}"
     )

@@ -1,5 +1,6 @@
-//! Stack commands: read the suggested collection, decline it, install the
-//! chosen mods of it as one stack, or import a pack lockfile as one stack.
+//! Stack commands: list the collections, read the suggested collection,
+//! decline it, install the chosen mods of it as one stack, or import a pack
+//! lockfile as one stack.
 
 use super::args;
 use super::{installation, run_blocking, run_write};
@@ -17,6 +18,18 @@ pub(crate) async fn collection_suggestion(
     path: String,
 ) -> Result<Value, CommandError> {
     let args = args::collection_suggest(&installation(game_id, path))?;
+    let backend = state.backend()?;
+    let busy = Arc::clone(&state.busy);
+    run_blocking(&busy, move || backend.call(&args)).await
+}
+
+/// The collections of every bucket for the game.
+#[tauri::command]
+pub(crate) async fn list_collections(
+    state: tauri::State<'_, AppState>,
+    game_id: String,
+) -> Result<Value, CommandError> {
+    let args = args::collection_list(&game_id)?;
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
     run_blocking(&busy, move || backend.call(&args)).await
