@@ -21,10 +21,14 @@ pub enum ErrorCode {
     BucketFingerprintMismatch,
     /// The operation was cancelled before its commit point.
     Cancelled,
+    /// The signed DHT record of a followed catalog key is forged, malformed or expired.
+    CatalogRecordInvalid,
     /// A signed catalog, relocation or key statement goes back to an older or dropped sequence number.
     CatalogRollback,
     /// A signed catalog reuses an accepted sequence number with a different digest.
     CatalogSequenceConflict,
+    /// No host of a catalog could be fetched.
+    CatalogUnreachable,
     /// No catalog collection matches the target.
     CollectionNotFound,
     /// A declared or ownership conflict blocks the operation.
@@ -184,8 +188,10 @@ impl ErrorCode {
         Self::ArchiveRequired,
         Self::BucketFingerprintMismatch,
         Self::Cancelled,
+        Self::CatalogRecordInvalid,
         Self::CatalogRollback,
         Self::CatalogSequenceConflict,
+        Self::CatalogUnreachable,
         Self::CollectionNotFound,
         Self::Conflict,
         Self::DependencyMissing,
@@ -272,8 +278,10 @@ impl ErrorCode {
             Self::ArchiveRequired => "ARCHIVE_REQUIRED",
             Self::BucketFingerprintMismatch => "BUCKET_FINGERPRINT_MISMATCH",
             Self::Cancelled => "CANCELLED",
+            Self::CatalogRecordInvalid => "CATALOG_RECORD_INVALID",
             Self::CatalogRollback => "CATALOG_ROLLBACK",
             Self::CatalogSequenceConflict => "CATALOG_SEQUENCE_CONFLICT",
+            Self::CatalogUnreachable => "CATALOG_UNREACHABLE",
             Self::CollectionNotFound => "COLLECTION_NOT_FOUND",
             Self::Conflict => "CONFLICT",
             Self::DependencyMissing => "DEPENDENCY_MISSING",

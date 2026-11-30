@@ -1,12 +1,12 @@
 //! Pinned signer verification and key transitions for catalog revisions.
 
 use crate::bucket_digest::catalog_digest;
+use crate::buckets::expectation::CatalogExpectation;
 use crate::buckets::rotation::CatalogKeyChange;
 use crate::buckets::sequence::{
     accept_sequence, read_sequence, CatalogWarning, SignedSequence, StoredSequence,
 };
-use crate::buckets::signature::{verify_catalog_directory, CatalogKeyId, CatalogPublicKey};
-use crate::error::{coded, ErrorCode};
+use crate::buckets::signature::{verify_catalog_directory, CatalogPublicKey};
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -242,7 +242,7 @@ pub(in crate::buckets) fn verify_catalog_tree(
     name: &str,
     label: &str,
     previous: Option<&CatalogSigner>,
-    expected_fingerprint: Option<&CatalogKeyId>,
+    expected: Option<&CatalogExpectation>,
     stored_sequence: Option<&StoredSequence>,
     now: u64,
 ) -> Result<CatalogVerification> {
@@ -257,16 +257,8 @@ pub(in crate::buckets) fn verify_catalog_tree(
         now,
     };
     let revision_public = read_public_key(root)?;
-    if let (Some(expected), Some((key, _))) = (expected_fingerprint, revision_public.as_ref()) {
-        let actual = key.key_id();
-        if actual != *expected {
-            return Err(coded(
-                ErrorCode::BucketFingerprintMismatch,
-                format!(
-                    "Catalog for known bucket {name} publishes signer key {actual}, but the official main bucket lists {expected}; the fingerprint mismatch refused the sync and nothing was written."
-                ),
-            ));
-        }
+    if let Some(expected) = expected {
+        expected.check(name, root, revision_public.as_ref().map(|(key, _)| key))?;
     }
     let revocation_public = crate::buckets::rotation::read_revocation_public_key(root)?;
     let Some(previous) = previous else {

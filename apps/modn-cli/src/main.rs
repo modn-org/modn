@@ -3,6 +3,7 @@ mod assets;
 mod buckets;
 mod catalog;
 mod catalog_approval;
+mod catalog_dht;
 mod catalog_install;
 mod catalog_match;
 mod collections;

@@ -72,6 +72,24 @@ pub(crate) enum CatalogCommand {
         #[arg(long, value_name = "N")]
         sequence: Option<u64>,
     },
+    /// Store the signed record of a catalog on the Mainline DHT, so users who
+    /// follow the signer key find its hosts. Announce again after a move and
+    /// at least every 30 days.
+    Announce {
+        /// Signed catalog directory.
+        dir: PathBuf,
+        /// Catalog secret key file, which must live outside the catalog.
+        #[arg(long, value_name = "FILE")]
+        key: PathBuf,
+        /// Environment variable that holds the password of the secret key.
+        #[arg(long, value_name = "VAR")]
+        password_env: Option<String>,
+        /// A catalog host: an HTTPS or absolute path of a catalog ZIP, or a
+        /// Git remote and revision as `<remote>#<revision>`. Repeat for up to
+        /// 8 hosts; the first is the primary host.
+        #[arg(long = "origin", value_name = "HOST", required = true)]
+        origins: Vec<String>,
+    },
     /// Verify a catalog against a public key without registering it.
     Verify {
         /// Catalog directory to verify.

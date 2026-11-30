@@ -236,6 +236,7 @@ modn catalog keygen [--out <dir>] [--name <name>] [--password-env <VAR>]
 modn catalog sign <dir> --key <secret-key-file> [--password-env <VAR>] [--revocation-public-key <file>] [--sequence <N|next>] [--expires <time>]
 modn catalog rotate <dir> --key <secret-key-file> --new-public-key <file> [--password-env <VAR>] [--sequence <N>]
 modn catalog revoke <dir> --revocation-key <secret-key-file> --revoked <key-id> --replacement-public-key <file> [--password-env <VAR>] [--sequence <N>]
+modn catalog announce <dir> --key <secret-key-file> --origin <host> [--origin <host> ...] [--password-env <VAR>]
 modn catalog verify <dir> --key <public-key-file>
 modn catalog hash <archive> [--json]
 modn catalog checkver <dir> [<mod-id>] [--update] [--keep-previous] [--json]
@@ -1061,8 +1062,10 @@ otherwise the command's default code is used. No command reports a generic
 | `ARCHIVE_REQUIRED` | A mod has no downloadable source and needs `--file`. |
 | `BUCKET_FINGERPRINT_MISMATCH` | A known bucket's `catalog.pub` key ID differs from the fingerprint in the official main list. |
 | `CANCELLED` | The operation was cancelled before its commit point by a `cancel` line or an interrupt. |
+| `CATALOG_RECORD_INVALID` | A DHT record of a followed catalog key is malformed, expired, dated in the future or signed by another key. |
 | `CATALOG_ROLLBACK` | A signed catalog, relocation or key statement goes back to an older or dropped sequence number. |
 | `CATALOG_SEQUENCE_CONFLICT` | A signed catalog reuses an accepted sequence number with a different digest. |
+| `CATALOG_UNREACHABLE` | No host of a catalog answered, and no DHT record moved it to a host that answered. The previous registration and catalog are kept. |
 | `COLLECTION_NOT_FOUND` | No catalog collection matches the target. |
 | `CONFLICT` | A declared or ownership conflict blocks the operation. |
 | `DEPENDENCY_MISSING` | A dependency is not installed or not intact. |
@@ -1145,6 +1148,7 @@ otherwise the command's default code is used. No command reports a generic
 - `modn bucket sync <name> --source <remote> --revision <reference>` registers a Git catalog. The first sync pins the signer key and the optional revocation key. A later sync refuses an unrelated key change and follows a signed rotation or revocation. See [sources.md](sources.md) and [buckets.md](buckets.md#catalog-key-rotation-and-revocation).
 - `modn bucket sync <name> --source <url>.zip` registers a signed ZIP catalog. Modn verifies it in staging before publication, and `--revision` is refused. The source must be `https://`, or an absolute local ZIP path for offline testing. See [buckets.md](buckets.md#community-catalog-sources).
 - `modn bucket sync` and `modn update` try the registered primary and then the mirrors that the latest verified revision lists. A signed `relocation.json` moves the registered primary. See [buckets.md](buckets.md#mirrors-and-relocation).
+- `modn bucket sync <name> --key <RW...|file.pub>` follows the catalog signer key. Sync tries the registered hosts first. When every host fails to fetch, it looks up the key's signed record on the Mainline DHT, moves to the hosts that the record names and checks the record digest. `--republish` stores the author's signed record on the DHT again during each sync; it is off by default. `modn catalog announce` publishes the record. See [buckets.md](buckets.md#follow-a-catalog-by-its-signer-key).
 - `modn bucket list --json` reports `source_kind` as `git` or `zip` for a registered catalog, `primary` as `{"kind":"git","remote":...,"revision":...}` or `{"kind":"zip","url":...}`, and `mirrors` as the ordered tagged list. Text output shows the primary and the mirror count. The existing keys stay. A signed catalog also reports `signer_key_id`, `revocation_key_id` when it pinned an offline revocation key, plus `previous_signers` and `revoked_signers` arrays when non-empty.
 - `modn scan --match <archive>`, `modn scan --match-cache` and `modn scan --match-catalog <mod>` rank adoption candidates for unmanaged files with per-file evidence. They write nothing to the game; `--match-catalog` may add the release to the archive cache. See [lifecycle.md](lifecycle.md#finding-adoption-candidates).
 - `modn scan --cluster` groups unmanaged files by folder and modification time, and writes nothing. See [lifecycle.md](lifecycle.md#group-unmanaged-files).

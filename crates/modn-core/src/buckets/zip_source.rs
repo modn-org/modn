@@ -3,7 +3,10 @@
 //! The ZIP root holds the same files as a Git catalog. Modn inspects the
 //! archive, extracts it into staging, verifies the signature and the contract
 //! v2 layout, then publishes the catalog and updates one registration.
-use super::git::{catalog_source_error, validate_tree, verify_catalog_tree, CatalogSigner};
+use super::expectation::CatalogExpectation;
+use super::git::{
+    catalog_source_error, unreachable_catalog, validate_tree, verify_catalog_tree, CatalogSigner,
+};
 use super::lock::{acquire_lock, LOCK_WAIT};
 use super::manifest::valid_id;
 use super::mirrors::{
@@ -240,6 +243,19 @@ impl BucketStore {
         name: &str,
         source: Option<ZipCatalogSource>,
         expected_fingerprint: Option<&CatalogKeyId>,
+        open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
+    ) -> Result<ZipCatalogSync> {
+        let expected = expected_fingerprint
+            .copied()
+            .map(CatalogExpectation::KnownFingerprint);
+        self.sync_zip_bounded(name, source, expected.as_ref(), open)
+    }
+
+    pub(in crate::buckets) fn sync_zip_bounded(
+        &self,
+        name: &str,
+        source: Option<ZipCatalogSource>,
+        expected: Option<&CatalogExpectation>,
         mut open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
     ) -> Result<ZipCatalogSync> {
         Self::check_registry_root(&self.root)?;
@@ -272,7 +288,8 @@ impl BucketStore {
                 bail!("provide a source for registration; changing a registered source is refused")
             }
         };
-        let source = expected_fingerprint
+        let source = expected
+            .filter(|expected| expected.is_known_bucket())
             .and_then(|_| super::test_hooks::known_source_redirect(&source.url))
             .map_or(source.clone(), ZipCatalogSource::new);
         source.validate()?;
@@ -317,10 +334,7 @@ impl BucketStore {
             }
         }
         let Some((catalog, served_source)) = served else {
-            bail!(
-                "catalog {name} could not be fetched from any source:\n{}",
-                failed_sources.join("\n")
-            );
+            return Err(unreachable_catalog(name, &failed_sources));
         };
         let served_by = CatalogHost::from(&served_source);
         let label = format!("ZIP catalog {name} at {}", served_source.label());
@@ -330,7 +344,7 @@ impl BucketStore {
             name,
             &label,
             previous.as_ref().map(|revision| &revision.signer),
-            expected_fingerprint,
+            expected,
             stored_sequence.as_ref(),
             self.clock_seconds(),
         )

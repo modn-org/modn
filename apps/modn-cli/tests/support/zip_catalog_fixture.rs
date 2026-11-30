@@ -55,7 +55,12 @@ impl Fixture {
         }
     }
     pub fn run(&self, args: &[&str]) -> Output {
+        self.run_env(args, &[])
+    }
+    /// Run with extra environment variables.
+    pub fn run_env(&self, args: &[&str], variables: &[(&str, &str)]) -> Output {
         Command::new(main_bucket::modn_binary())
+            .envs(variables.iter().copied())
             .env("LOCALAPPDATA", &self.data)
             .env(
                 "MODN_MAIN_BUCKET_SOURCE",
