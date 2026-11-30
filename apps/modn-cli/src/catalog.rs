@@ -7,6 +7,7 @@ use std::fs;
 use std::io::{self, Cursor};
 use std::path::{Component, Path};
 
+mod announce;
 mod checkver;
 mod checkver_output;
 mod checkver_update;
@@ -54,6 +55,12 @@ pub(super) fn run(command: &CatalogCommand, json_output: bool) -> Result<()> {
             expires.as_deref(),
             json_output,
         ),
+        CatalogCommand::Announce {
+            dir,
+            key,
+            password_env,
+            origins,
+        } => announce::run(dir, key, password_env.as_deref(), origins, json_output),
         CatalogCommand::Verify { dir, key } => verify(dir, key, json_output),
         CatalogCommand::Hash { archive } => hash(archive, json_output),
         CatalogCommand::Init { dir, name, title } => init::run(dir, name, title, json_output),

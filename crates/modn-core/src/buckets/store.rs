@@ -56,6 +56,12 @@ pub struct BucketInfo {
     pub mirrors: Vec<super::CatalogHost>,
     /// True when this bucket may supply executable game modules.
     pub module_trusted: bool,
+    /// Key identifier of the signer key that the user follows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub followed_key: Option<String>,
+    /// Whether the registered hosts came from the registration or the DHT.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin_source: Option<super::OriginSource>,
 }
 
 #[expect(
@@ -231,6 +237,8 @@ impl BucketStore {
                 primary: None,
                 mirrors: Vec::new(),
                 module_trusted: matches!(trust, ModuleTrustState::Main | ModuleTrustState::Trusted),
+                followed_key: None,
+                origin_source: None,
             },
             packages,
         ))
@@ -392,6 +400,10 @@ impl BucketStore {
             info.source_kind = source_kind;
             info.primary = super::mirrors::registration_primary(&registration);
             info.mirrors = super::mirrors::registration_mirrors(&registration);
+            if let Some(followed) = self.followed_catalog(&id)? {
+                info.followed_key = Some(followed.key.key_id().to_string());
+                info.origin_source = Some(followed.origin_source);
+            }
             all.push(info);
         }
         Ok(all)

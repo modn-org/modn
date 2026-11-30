@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use modn_core::buckets::{
-    BucketStore, CatalogKeyChange, CatalogKeyId, CatalogModuleReport, CatalogSigner,
+    BucketStore, CatalogExpectation, CatalogKeyChange, CatalogModuleReport, CatalogSigner,
     CatalogSyncTrace, CatalogWarning, GitCatalogSource, GitCatalogSync, ModuleIgnoreReason,
     ZipCatalogSource, ZipCatalogSync,
 };
@@ -15,10 +15,13 @@ pub(crate) fn sync_catalog(
     roots: &ManagerRoots,
     name: &str,
     source: Option<GitCatalogSource>,
-    expected_fingerprint: Option<&CatalogKeyId>,
+    expected: Option<&CatalogExpectation>,
     json_output: bool,
 ) -> Result<GitCatalogSync> {
-    let synced = store.sync_git_with_expected_fingerprint(name, source, expected_fingerprint)?;
+    let synced = match expected {
+        Some(expected) => store.sync_git_expecting(name, source, expected)?,
+        None => store.sync_git_with_expected_fingerprint(name, source, None)?,
+    };
     report_pin(name, &synced.revision.signer, synced.pinned, json_output);
     report_key_change(synced.key_change.as_ref(), json_output);
     report_ignored_key_statements(
@@ -37,15 +40,13 @@ pub(crate) fn sync_zip_catalog(
     roots: &ManagerRoots,
     name: &str,
     source: Option<ZipCatalogSource>,
-    expected_fingerprint: Option<&CatalogKeyId>,
+    expected: Option<&CatalogExpectation>,
     json_output: bool,
 ) -> Result<ZipCatalogSync> {
-    let synced = store.sync_zip_with_expected_fingerprint(
-        name,
-        source,
-        expected_fingerprint,
-        open_zip_source,
-    )?;
+    let synced = match expected {
+        Some(expected) => store.sync_zip_expecting(name, source, expected, open_zip_source)?,
+        None => store.sync_zip_with_expected_fingerprint(name, source, None, open_zip_source)?,
+    };
     report_pin(name, &synced.revision.signer, synced.pinned, json_output);
     report_key_change(synced.key_change.as_ref(), json_output);
     report_ignored_key_statements(
