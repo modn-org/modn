@@ -5,9 +5,13 @@ use std::fs;
 use std::path::Path;
 
 fn write(game: &Path, path: &str) {
+    write_text(game, path, "framework fixture, not compatibility proof");
+}
+
+fn write_text(game: &Path, path: &str, text: &str) {
     let target = game.join(path);
     fs::create_dir_all(target.parent().expect("parent")).expect("parent");
-    fs::write(target, b"framework fixture, not compatibility proof").expect("file");
+    fs::write(target, text).expect("file");
 }
 
 fn ok(state: &Path, args: &[&str]) -> Value {
@@ -74,4 +78,58 @@ fn doctor_reports_missing_red4ext_and_cet_loaders_and_scan_signals_codeware() {
         );
     }
     assert!(present.iter().any(|item| item == "UNMANAGED_CONTENT"));
+}
+
+#[test]
+fn doctor_warns_when_a_script_imports_codeware_that_is_absent() {
+    let temp = tempfile::tempdir().expect("fixture");
+    let game = temp.path().join("game");
+    let state = temp.path().join("state");
+    write(&game, "bin/x64/Cyberpunk2077.exe");
+    write_text(
+        &game,
+        "r6/scripts/Optional/optional.reds",
+        "@if(ModuleExists(\"Codeware\"))
+import Codeware.UI.*
+",
+    );
+    write_text(
+        &game,
+        "r6/scripts/Plain/plain.reds",
+        "public func Plain() {}
+",
+    );
+    main_bucket::seed_state(&state);
+    let path = game.to_str().expect("game");
+    let optional = ok(&state, &["doctor", "--path", path]);
+    assert!(!codes(&optional)
+        .iter()
+        .any(|item| item == "CODEWARE_NOT_INSTALLED"));
+
+    write_text(
+        &game,
+        "r6/scripts/Needs/needs.reds",
+        "module Needs
+import Codeware.*
+",
+    );
+    let missing = ok(&state, &["doctor", "--path", path]);
+    let warning = missing["diagnostics"]
+        .as_array()
+        .expect("diagnostics")
+        .iter()
+        .find(|item| item["code"] == "CODEWARE_NOT_INSTALLED")
+        .unwrap_or_else(|| panic!("no Codeware warning: {missing}"));
+    assert!(
+        warning["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("r6/scripts/Needs/needs.reds")),
+        "{warning}"
+    );
+
+    write(&game, "red4ext/plugins/Codeware/Codeware.dll");
+    let present = ok(&state, &["doctor", "--path", path]);
+    assert!(!codes(&present)
+        .iter()
+        .any(|item| item == "CODEWARE_NOT_INSTALLED"));
 }

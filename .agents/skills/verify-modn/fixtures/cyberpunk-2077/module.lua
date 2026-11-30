@@ -161,6 +161,22 @@ function policy.scan(limit)
             })
         end
     end
+    local reads = 0
+    for _, item in ipairs(mods) do
+        if reads >= 64 then break end
+        if item.kind == "redscript" then
+            reads = reads + 1
+            local ok, text = pcall(dir.read_text, 1, item.relative_path)
+            if ok and type(text) == "string"
+                and string.find(text, "import%s+Codeware[%.%s;]")
+                and not string.find(text, "ModuleExists%(%s*\"Codeware\"%s*%)") then
+                table.insert(signals, {
+                    name = "Codeware import", relative_path = item.relative_path, kind = "file"
+                })
+                break
+            end
+        end
+    end
     table.sort(signals, function(a,b)
         if a.name == b.name then return a.relative_path < b.relative_path end
         return a.name < b.name
@@ -225,6 +241,15 @@ function policy.doctor(report)
     end
     if needs_cet and not has_signal("bin/x64/plugins/cyber_engine_tweaks.asi") then
         add("CET_NOT_INSTALLED", "warning", "Cyber Engine Tweaks not detected; CET mods will not load.")
+    end
+    if not has_signal("red4ext/plugins/Codeware/Codeware.dll") then
+        for _, signal in ipairs(report.framework_signals) do
+            local path = signal.relative_path
+            if string.sub(path, 1, 11) == "r6/scripts/" and string.lower(string.sub(path, -5)) == ".reds" then
+                add("CODEWARE_NOT_INSTALLED", "warning", "Codeware not detected; " .. signal.relative_path .. " imports Codeware and will not compile.")
+                break
+            end
+        end
     end
     if needs_input_loader and not has_signal("red4ext/plugins/input_loader/input_loader.dll") then
         add("INPUT_LOADER_NOT_INSTALLED", "warning", "Input Loader is required for r6/input XML.")
