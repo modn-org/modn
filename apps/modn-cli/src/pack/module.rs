@@ -56,7 +56,7 @@ pub(super) fn check(
         return Err(coded(
             ErrorCode::InvalidArguments,
             format!(
-                "the pack {reference} names a game module; Modn reads pack modules only from a signed github: release"
+                "the pack {reference} names a game module; Modn reads pack modules only from a signed github: release or share"
             ),
         ));
     };
