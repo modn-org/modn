@@ -110,3 +110,37 @@ fn scan_match_ranks_candidates_and_the_exact_one_adopts_with_approval() {
     );
     assert_eq!(fs::read(game.join(A)).expect("kept"), b"alpha");
 }
+
+#[test]
+fn scan_cluster_groups_unmanaged_files_by_folder_and_time() {
+    let (_temp, game, state) = fixture();
+    let old = std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+    File::options()
+        .write(true)
+        .open(game.join(B))
+        .expect("open")
+        .set_modified(old)
+        .expect("mtime");
+    let plain = json(&cli(&state, &game, &["scan"]));
+    assert!(plain.get("clusters").is_none(), "plain scan is unchanged");
+    let report = json(&cli(&state, &game, &["scan", "--cluster"]));
+    let clusters = report["clusters"].as_array().expect("clusters");
+    assert_eq!(clusters.len(), 2, "{report:#}");
+    assert_eq!(clusters[0]["files"][0]["relative_path"], B);
+    assert_eq!(clusters[0]["first_modified"], 1_600_000_000);
+    assert_eq!(clusters[1]["files"][0]["relative_path"], A);
+    assert_eq!(clusters[1]["folders"][0], "archive/pc/mod");
+    assert_eq!(clusters[1]["bytes"], 5);
+    let text = main_bucket::command(env!("CARGO_BIN_EXE_modn"))
+        .args(["--game", "cyberpunk-2077", "--state-dir"])
+        .arg(&state)
+        .args(["scan", "--cluster", "--path"])
+        .arg(&game)
+        .output()
+        .expect("real CLI process");
+    let text = String::from_utf8_lossy(&text.stdout);
+    assert!(
+        text.contains("CLUSTER 1: 1 files, 5 bytes in archive/pc/mod"),
+        "{text}"
+    );
+}

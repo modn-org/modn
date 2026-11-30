@@ -155,17 +155,7 @@ pub(super) enum Command {
         path: Option<PathBuf>,
     },
     /// Inspect known mod directories without modifying game files.
-    Scan {
-        #[arg(long)]
-        path: Option<PathBuf>,
-        /// Match unmanaged files against this archive for adoption; repeat
-        /// for more archives.
-        #[arg(long = "match", value_name = "ARCHIVE")]
-        archives: Vec<PathBuf>,
-        /// Match unmanaged files against every verified cache entry of the game.
-        #[arg(long)]
-        match_cache: bool,
-    },
+    Scan(crate::inventory::ScanArgs),
     /// Run the selected game module's diagnostics and report managed-file drift.
     Doctor {
         #[arg(long)]

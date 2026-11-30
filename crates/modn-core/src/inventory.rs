@@ -12,6 +12,7 @@ use std::path::Path;
 
 use crate::transactions::ownership_key;
 
+pub mod clusters;
 pub mod profile_health;
 
 #[cfg(test)]
