@@ -84,6 +84,7 @@ The CLI registers these explicit commands:
 
 ```text
 modn scan --game <game-id> --path <game> --match <archive> --match-cache --json
+modn scan --game <game-id> --path <game> --match-catalog <mod> --json
 modn adopt <archive> --game <game-id> --path <game> --dry-run --json
 modn adopt <archive> --game <game-id> --path <game> --acknowledge --yes
 modn uninstall <package-id> --path <game> --force --yes
@@ -101,7 +102,12 @@ Never infer either approval from Lua labels, archive contents, scan results, or 
 `modn scan --match <archive>` matches the files on disk against a candidate
 archive. Repeat `--match` for more archives. `--match-cache` adds every
 verified cache entry of the game; each one names its catalog `mod_id` and
-`version`. The core API is `planning::adoption_candidates`.
+`version`. `--match-catalog <mod>` needs no archive from you. It acquires
+that catalog release into the verified archive cache, or reuses a verified
+cached copy, and matches it like a cache entry. Repeat it for more releases.
+Acquisition checks the release's BLAKE3 pin and never writes to the game. A
+release that only Nexus serves needs an nxm link, so install or download it
+first and use `--match-cache`. The core API is `planning::adoption_candidates`.
 
 For each archive, the game module plans an adoption, and Modn compares each
 planned destination with the disk. The evidence for one file is one of these:
@@ -119,7 +125,7 @@ when some are, and `none` when no file matches or the module cannot plan the
 archive. A `none` candidate that the module cannot plan lists its `blockers`.
 Candidates are sorted by confidence, then by the number of matching files,
 then by archive path. `--json` adds `adoption_candidates` to the scan report;
-a scan without `--match` or `--match-cache` is unchanged.
+a scan without `--match`, `--match-cache` or `--match-catalog` is unchanged.
 
 Matching only reads file sizes and contents. It never writes, and it records
 no ownership. CRC-32 is evidence, not proof: `modn adopt` still needs
