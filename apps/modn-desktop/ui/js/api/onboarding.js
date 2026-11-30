@@ -31,3 +31,14 @@ export async function installFomod({ gameId, path, archive, selections, runId })
 export async function adoptCatalog({ gameId, path, modId, runId }) {
   return invoke('adopt_catalog', { gameId, path, modId, runId });
 }
+
+/**
+ * The collections of every bucket for a game, as `modn collection list`
+ * reports them.
+ * @param {{gameId: string}} args
+ * @returns {Promise<{bucket: string, id: string, name: string,
+ *   summary?: string, mods: string[], suggested: boolean}[]>}
+ */
+export async function listCollections({ gameId }) {
+  return invoke('list_collections', { gameId });
+}

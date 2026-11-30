@@ -40,6 +40,7 @@ pub(crate) const COMMANDS: &[&str] = &[
     "set_pin",
     "recover",
     "collection_suggestion",
+    "list_collections",
     "featured_collection",
     "decline_collection",
     "install_collection",
