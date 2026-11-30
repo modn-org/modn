@@ -2739,6 +2739,7 @@ dependencies = [
  "mlua",
  "proptest",
  "quick-xml",
+ "regex",
  "rusqlite",
  "rustix",
  "same-file",
