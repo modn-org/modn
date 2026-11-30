@@ -29,6 +29,7 @@ mod modules;
 mod nexus_auth;
 #[cfg(test)]
 mod nexus_fixture_tests;
+mod nexus_sso;
 mod nxm;
 mod pack;
 mod play;

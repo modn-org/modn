@@ -219,6 +219,18 @@ pub(super) enum NexusAuthCommand {
     Clear,
     /// Report whether a Nexus API key is available.
     Status,
+    /// Sign in to Nexus Mods in the browser and save the API key it gives.
+    Login {
+        /// Print the approval page instead of opening a browser.
+        #[arg(long)]
+        no_browser: bool,
+        /// The application slug that Nexus Mods registered for Modn.
+        #[arg(long, value_name = "SLUG", default_value = "modn")]
+        application: String,
+        /// Seconds to wait for the approval.
+        #[arg(long, value_name = "SECONDS", default_value_t = 300)]
+        timeout: u64,
+    },
 }
 
 #[derive(Subcommand)]
