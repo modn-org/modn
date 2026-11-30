@@ -17,6 +17,8 @@ use std::path::Path;
 pub(super) struct Trust {
     pub(super) allow_unsigned: bool,
     pub(super) trust_modules: bool,
+    /// The relays that dial a peer ticket.
+    pub(super) relays: Vec<String>,
 }
 
 pub(super) fn run(
@@ -35,9 +37,9 @@ pub(super) fn run(
         bail!("--review applies only to standalone archives, not packs");
     }
     let fetched = match super::remote::reference(&args.target) {
-        Some((repository, tag)) => Some(super::remote::fetch(
-            repository,
-            tag,
+        Some(remote) => Some(super::remote::fetch(
+            &remote,
+            &trust.relays,
             trust.allow_unsigned,
             roots,
         )?),

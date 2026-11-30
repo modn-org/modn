@@ -28,6 +28,7 @@ test-known-source-redirect = []
 test-main-bucket-releases = []
 test-main-key = []
 test-pack-github = []
+test-pack-peer = []
 
 [dependencies]
 anyhow = "1"
