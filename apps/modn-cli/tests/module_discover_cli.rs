@@ -2,6 +2,8 @@
 
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
+#[path = "support/module_catalog.rs"]
+mod module_catalog;
 
 use serde_json::Value;
 use std::fs;
@@ -110,6 +112,63 @@ fn discover_lists_module_catalogs_and_the_commands_to_trust_them() {
     assert!(text.contains("the main module keeps priority"), "{text}");
     assert!(text.contains("Discovery trusts nothing"), "{text}");
     assert_eq!(fixture.registrations(), before);
+}
+
+#[test]
+fn discover_reports_a_registration_that_does_not_match_main() {
+    let fixture = Fixture::new();
+    fixture.main_file("known-buckets.json", KNOWN);
+    fixture.main_file("module-catalogs.json", CATALOGS);
+    let catalog = module_catalog::ModuleCatalog::new("community");
+    let synced = fixture.run(&[
+        "--json",
+        "bucket",
+        "sync",
+        "community",
+        "--source",
+        catalog.repo().to_str().expect("repository path"),
+        "--revision",
+        "HEAD",
+    ]);
+    assert!(
+        synced.status.success(),
+        "{}",
+        String::from_utf8_lossy(&synced.stderr)
+    );
+    let trusted = fixture.run(&[
+        "--json",
+        "bucket",
+        "trust-modules",
+        "community",
+        "--yes",
+        "--fingerprint",
+        catalog.key_id(),
+    ]);
+    assert!(
+        trusted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&trusted.stderr)
+    );
+
+    let all = fixture.json(&["module", "discover"]);
+    let community = &all["catalogs"][0];
+    assert_eq!(community["registered"], true, "{all}");
+    assert_eq!(community["module_trusted"], false, "{all}");
+    let mismatch = community["mismatch"].as_str().expect("mismatch");
+    assert!(
+        mismatch.contains("https://example.invalid/community.git"),
+        "{mismatch}"
+    );
+    assert!(mismatch.contains("0E250AD52A3BA2AA"), "{mismatch}");
+    assert_eq!(
+        community["commands"],
+        serde_json::json!(["modn bucket list", "modn bucket remove community"])
+    );
+
+    let text = fixture.run(&["module", "discover"]);
+    let text = String::from_utf8_lossy(&text.stdout);
+    assert!(text.contains("mismatch:"), "{text}");
+    assert!(!text.contains("modn bucket sync community"), "{text}");
 }
 
 #[test]

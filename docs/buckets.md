@@ -616,12 +616,19 @@ modn bucket trust-modules example --fingerprint 0E250AD52A3BA2AA --yes
 modn bucket sync example
 ```
 
-Discovery registers, fetches and trusts nothing. Trust stays per bucket and
-tied to the pinned signer key. A game that `main` supplies is marked
-`main_supplies`, because the `main` module keeps priority. Under `--json` the
-command prints `{"catalogs": [...]}` with the fields `name`, `kind`, `source`,
-`revision`, `fingerprint`, `description`, `games` (`id`, `main_supplies`),
-`registered`, `module_trusted` and `commands`.
+Discovery registers, fetches and trusts nothing. An entry is trusted for
+modules only when a bucket of that name is registered with the source and
+signer key ID that `main` names, and that exact signer is trusted for modules.
+A registration under the same name with another source or signer is reported in
+a `mismatch` field and stays untrusted. Discovery then prints no sync command,
+because a sync would replace the bucket the user registered; remove it with
+`modn bucket remove <name>` or sync `main`'s catalog under another name. Trust
+stays per bucket and tied to the pinned signer key. A game that `main` supplies
+is marked `main_supplies`, because the `main` module keeps priority. Under
+`--json` the command prints `{"catalogs": [...]}` with the fields `name`,
+`kind`, `source`, `revision`, `fingerprint`, `description`, `games` (`id`,
+`main_supplies`), `registered`, `module_trusted`, `commands` and, for a
+conflicting registration, `mismatch`.
 
 ## Module sources and trust
 
