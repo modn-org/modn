@@ -2,18 +2,41 @@
 
 use anyhow::Result;
 use clap::Subcommand;
-use modn_core::fomod::{installer_schema, ConditionSchema};
+use modn_core::fomod::{find_installer_schema, installer_schema, ConditionSchema};
 use std::path::PathBuf;
 
 #[derive(Subcommand)]
 pub(super) enum FomodCommand {
     /// List the steps, groups and options of an archive's FOMOD installer.
-    Show { archive: PathBuf },
+    Show {
+        archive: PathBuf,
+        /// Print `null` (or a note) for an archive without an installer
+        /// instead of failing.
+        #[arg(long)]
+        if_present: bool,
+    },
 }
 
 pub(super) fn run(command: &FomodCommand, json: bool) -> Result<()> {
-    let FomodCommand::Show { archive } = command;
-    let schema = installer_schema(archive)?;
+    let FomodCommand::Show {
+        archive,
+        if_present,
+    } = command;
+    let schema = if *if_present {
+        match find_installer_schema(archive)? {
+            Some(schema) => schema,
+            None if json => {
+                println!("null");
+                return Ok(());
+            }
+            None => {
+                println!("The archive has no FOMOD installer.");
+                return Ok(());
+            }
+        }
+    } else {
+        installer_schema(archive)?
+    };
     if json {
         println!("{}", serde_json::to_string_pretty(&schema)?);
         return Ok(());
