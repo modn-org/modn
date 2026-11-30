@@ -5,7 +5,7 @@ mod content;
 mod github;
 mod import;
 mod module;
-mod peer;
+pub(crate) mod peer;
 pub(crate) mod publish;
 mod remote;
 pub(crate) mod share;

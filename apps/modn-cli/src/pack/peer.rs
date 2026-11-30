@@ -46,7 +46,7 @@ const MAX_METADATA_BYTES: u64 = 1024 * 1024;
 const CANCEL_POLL: Duration = Duration::from_millis(50);
 
 /// How an endpoint reaches other endpoints.
-pub(super) struct Network {
+pub(crate) struct Network {
     relays: Vec<RelayUrl>,
     /// A test build without relays or discovery, which dials direct
     /// addresses only.
@@ -55,7 +55,7 @@ pub(super) struct Network {
 
 impl Network {
     /// The n0 relays and discovery, or the given relay list.
-    pub(super) fn new(relays: &[String]) -> Result<Self> {
+    pub(crate) fn new(relays: &[String]) -> Result<Self> {
         let relays = relays
             .iter()
             .map(|relay| {
@@ -70,7 +70,11 @@ impl Network {
         })
     }
 
-    async fn bind(&self, secret: SecretKey, lookup: MemoryLookup) -> Result<Endpoint> {
+    pub(crate) fn local(&self) -> bool {
+        self.local
+    }
+
+    pub(crate) async fn bind(&self, secret: SecretKey, lookup: MemoryLookup) -> Result<Endpoint> {
         let builder = if self.local {
             Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled)
         } else if self.relays.is_empty() {
@@ -99,7 +103,7 @@ impl Network {
     }
 }
 
-pub(super) fn runtime() -> Result<Runtime> {
+pub(crate) fn runtime() -> Result<Runtime> {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -110,23 +114,27 @@ pub(super) fn runtime() -> Result<Runtime> {
 /// restart. The first call creates it atomically; a concurrent first call
 /// reads the key that won the creation instead of overwriting it.
 pub(super) fn secret_key(roots: &ManagerRoots) -> Result<SecretKey> {
-    std::fs::create_dir_all(roots.profile())?;
-    let file = roots.profile().join(SECRET_KEY_FILE);
+    key_at(&roots.profile().join(SECRET_KEY_FILE))
+}
+
+/// The endpoint secret key saved in `file`. Created atomically with Unix 0600.
+pub(crate) fn key_at(file: &Path) -> Result<SecretKey> {
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
     let key = SecretKey::generate();
     let text: String = key
         .to_bytes()
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    match create_key_file(&file, &text) {
+    match create_key_file(file, &text) {
         Ok(()) => Ok(key),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => read_key_file(&file),
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => read_key_file(file),
         Err(error) => Err(error).with_context(|| format!("create the peer key {}", file.display())),
     }
 }
 
-/// Create `file` with `text` and a private Unix mode, refusing to touch an
-/// existing file.
 fn create_key_file(file: &Path, text: &str) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -140,8 +148,6 @@ fn create_key_file(file: &Path, text: &str) -> std::io::Result<()> {
     created.sync_all()
 }
 
-/// Read the key file. A concurrent first run may have created the file but
-/// not yet written it, so retry briefly before declaring it malformed.
 fn read_key_file(file: &Path) -> Result<SecretKey> {
     const ATTEMPTS: u32 = 20;
     let mut attempts = 0;
@@ -470,7 +476,7 @@ impl Drop for PeerAssets {
     }
 }
 
-async fn fetch(
+pub(crate) async fn fetch(
     store: &FsStore,
     endpoint: &Endpoint,
     provider: EndpointId,
@@ -483,7 +489,7 @@ async fn fetch(
         .map_err(|error| anyhow!("cannot download from the publisher: {error}"))
 }
 
-async fn export(store: &FsStore, hash: Hash, file: &Path) -> Result<()> {
+pub(crate) async fn export(store: &FsStore, hash: Hash, file: &Path) -> Result<()> {
     store
         .blobs()
         .export(hash, file)

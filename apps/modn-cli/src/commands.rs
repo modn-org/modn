@@ -161,6 +161,10 @@ pub(super) enum Command {
         #[arg(long)]
         path: Option<PathBuf>,
     },
+    /// Seed redistributable archives to peers, list them or stop.
+    Seed(crate::seed::SeedArgs),
+    /// Serve the seeded archives to peers until a signal stops it.
+    Serve,
 }
 
 #[derive(Subcommand)]
