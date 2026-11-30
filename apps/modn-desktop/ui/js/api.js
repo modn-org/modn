@@ -84,7 +84,11 @@
  * @property {string} [error]
  */
 
-function invoke(command, args) {
+/**
+ * Calls one Rust command. The modules in `api/` call it too; nothing else
+ * touches the Tauri global.
+ */
+export function invoke(command, args) {
   return window.__TAURI__.core.invoke(command, args);
 }
 
@@ -466,29 +470,6 @@ export async function onProgress(runId, callback) {
       callback(payload.event);
     }
   });
-}
-
-/**
- * Handles of clicked `nxm://` links that arrived since the last call.
- * @returns {Promise<string[]>}
- */
-export async function takeNxmLinks() {
-  return invoke('take_nxm_links', {});
-}
-
-/**
- * The catalog releases that one held link downloads, without its key.
- * @param {{handle: string}} args
- * @returns {Promise<{handle: string, game_domain: string, mod_id: number, file_id: number,
- *   matches: {selector: string, bucket: string, game: string, mod: string,
- *   version: string, current: boolean}[]}>}
- */
-export async function resolveNxm({ handle }) {
-  return invoke('resolve_nxm', { handle });
-}
-
-export async function dismissNxm({ handle }) {
-  return invoke('dismiss_nxm', { handle });
 }
 
 export async function onNxmLink(callback) {

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-install-fomod"
+description = "Enables the install_fomod command without any pre-configured scope."
+commands.allow = ["install_fomod"]
+
+[[permission]]
+identifier = "deny-install-fomod"
+description = "Denies the install_fomod command without any pre-configured scope."
+commands.deny = ["install_fomod"]

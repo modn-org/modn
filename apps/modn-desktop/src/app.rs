@@ -76,6 +76,11 @@ pub(crate) fn run() {
         commands::nxm::take_nxm_links,
         commands::nxm::resolve_nxm,
         commands::nxm::dismiss_nxm,
+        commands::fomod::fomod_installer,
+        commands::fomod::install_fomod,
+        commands::adoption::adopt_catalog,
+        commands::nxm::nxm_handler_status,
+        commands::nxm::set_nxm_handler,
     ])
     .setup(move |app| {
         window::create(app)?;

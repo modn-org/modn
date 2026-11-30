@@ -1,10 +1,5 @@
-import {
-  dismissNxm,
-  listInstallations,
-  onNxmLink,
-  resolveNxm,
-  takeNxmLinks,
-} from './api.js';
+import { listInstallations, onNxmLink } from './api.js';
+import { dismissNxm, resolveNxm, takeNxmLinks } from './api/nxm.js';
 import { messageFor } from './messages.js';
 import { showToast } from './toast.js';
 

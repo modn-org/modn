@@ -101,7 +101,10 @@ fn build_manifest_lists_exactly_the_command_contract() {
 
 #[test]
 fn webview_api_invokes_exactly_the_registered_commands() {
-    let source = read("ui/js/api.js");
+    let mut source = read("ui/js/api.js");
+    for module in ["ui/js/api/nxm.js", "ui/js/api/onboarding.js"] {
+        source.push_str(&read(module));
+    }
     let mut invoked = Vec::new();
     let mut rest = source.as_str();
     while let Some(index) = rest.find("invoke('") {

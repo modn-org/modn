@@ -42,6 +42,11 @@
     "allow-import-theme",
     "allow-take-nxm-links",
     "allow-resolve-nxm",
-    "allow-dismiss-nxm"
+    "allow-dismiss-nxm",
+    "allow-fomod-installer",
+    "allow-install-fomod",
+    "allow-adopt-catalog",
+    "allow-nxm-handler-status",
+    "allow-set-nxm-handler"
   ]
 }

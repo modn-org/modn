@@ -172,4 +172,16 @@
   outline: var(--modn-space-2xs) solid var(--modn-color-primary);
   outline-offset: var(--modn-space-2xs);
 }
+
+.modn-home__setting {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-xs);
+}
+
+.modn-home__toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--modn-space-s);
+}
 }
