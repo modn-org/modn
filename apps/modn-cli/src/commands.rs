@@ -140,7 +140,7 @@ pub(super) enum Command {
     /// Manage credentials for remote mod sources.
     Auth {
         #[command(subcommand)]
-        command: AuthCommand,
+        command: crate::nexus_auth::AuthCommand,
     },
     Game {
         #[command(subcommand)]
@@ -200,25 +200,6 @@ pub(super) enum ModuleCommand {
         #[arg(long = "allow-root", value_name = "DIR")]
         allow_roots: Vec<PathBuf>,
     },
-}
-
-#[derive(Subcommand)]
-pub(super) enum AuthCommand {
-    /// Store, clear or report the Nexus Mods API key.
-    Nexus {
-        #[command(subcommand)]
-        command: NexusAuthCommand,
-    },
-}
-
-#[derive(Subcommand)]
-pub(super) enum NexusAuthCommand {
-    /// Read a Nexus API key from stdin and save it in the OS credential store.
-    Set,
-    /// Remove the saved Nexus API key from the OS credential store.
-    Clear,
-    /// Report whether a Nexus API key is available.
-    Status,
 }
 
 #[derive(Subcommand)]

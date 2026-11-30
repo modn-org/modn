@@ -1,10 +1,41 @@
-use crate::commands::{AuthCommand, NexusAuthCommand};
 use anyhow::{bail, Context, Result};
+use clap::Subcommand;
 use modn_core::acquisition::NexusApiKey;
 use std::env;
 use std::io::{self, BufRead};
 #[cfg(test)]
 use std::sync::Mutex;
+
+#[derive(Subcommand)]
+pub(super) enum AuthCommand {
+    /// Store, clear or report the Nexus Mods API key.
+    Nexus {
+        #[command(subcommand)]
+        command: NexusAuthCommand,
+    },
+}
+
+#[derive(Subcommand)]
+pub(super) enum NexusAuthCommand {
+    /// Read a Nexus API key from stdin and save it in the OS credential store.
+    Set,
+    /// Remove the saved Nexus API key from the OS credential store.
+    Clear,
+    /// Report whether a Nexus API key is available.
+    Status,
+    /// Sign in to Nexus Mods in the browser and save the API key it gives.
+    Login {
+        /// Print the approval page instead of opening a browser.
+        #[arg(long)]
+        no_browser: bool,
+        /// The application slug that Nexus Mods registered for Modn.
+        #[arg(long, value_name = "SLUG", default_value = "modn")]
+        application: String,
+        /// Seconds to wait for the approval.
+        #[arg(long, value_name = "SECONDS", default_value_t = 300)]
+        timeout: u64,
+    },
+}
 
 pub(super) const ENV_VAR: &str = "MODN_NEXUS_API_KEY";
 const SERVICE: &str = "modn";
@@ -112,6 +143,26 @@ pub(super) fn run(command: &AuthCommand, json: bool) -> Result<()> {
             NexusAuthCommand::Set => set(json),
             NexusAuthCommand::Clear => clear(json),
             NexusAuthCommand::Status => status(json),
+            NexusAuthCommand::Login {
+                no_browser,
+                application,
+                timeout,
+            } => {
+                let sign_in = crate::nexus_sso::SignIn {
+                    endpoint: crate::nexus_sso::SSO_ENDPOINT,
+                    application,
+                    timeout: std::time::Duration::from_secs(*timeout),
+                };
+                let mut open = |url: &str| {
+                    eprintln!("Approve the sign-in at {url}");
+                    if !no_browser {
+                        crate::nexus_sso::open_in_browser(url);
+                    }
+                };
+                login(&KeyringStore::modn(), &sign_in, &mut open)?;
+                print_login(json);
+                Ok(())
+            }
         },
     }
 }
@@ -132,6 +183,27 @@ fn set(json: bool) -> Result<()> {
 fn save_key(store: &dyn SecretStore, reader: impl BufRead) -> Result<()> {
     let key = read_key(reader)?;
     store.set(key.expose_secret())
+}
+
+/// Sign in with SSO and replace the stored key with the key it gives.
+fn login(
+    store: &dyn SecretStore,
+    sign_in: &crate::nexus_sso::SignIn<'_>,
+    open: &mut dyn FnMut(&str),
+) -> Result<()> {
+    let key = sign_in.run(open)?;
+    store.set(key.expose_secret())
+}
+
+fn print_login(json: bool) {
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({"nexus_api_key": "set", "source": "credential_store", "method": "sso"})
+        );
+    } else {
+        println!("Signed in to Nexus Mods. The API key is in the credential store.");
+    }
 }
 
 fn clear(json: bool) -> Result<()> {

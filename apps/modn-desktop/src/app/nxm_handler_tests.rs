@@ -164,3 +164,20 @@ fn a_later_handler_from_another_program_is_left_in_place() {
         Outcome::NotRegistered
     );
 }
+
+#[test]
+fn status_names_modn_only_while_its_own_command_is_current() {
+    let scratch = Scratch::new();
+    let handler = scratch.handler();
+    assert_eq!(handler.status(), Status::Unset);
+    scratch.set_command("other %1");
+    assert_eq!(handler.status(), Status::OtherProgram);
+    handler
+        .apply(Action::Register, "modn %1")
+        .expect("register");
+    assert_eq!(handler.status(), Status::Modn);
+    scratch.set_command("later %1");
+    assert_eq!(handler.status(), Status::OtherProgram);
+    handler.apply(Action::Unregister, "").expect("unregister");
+    assert_eq!(handler.status(), Status::OtherProgram);
+}

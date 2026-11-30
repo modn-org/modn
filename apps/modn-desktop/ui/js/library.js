@@ -9,10 +9,12 @@ import {
   play,
   recover,
 } from './api.js';
+import { fomodInstaller } from './api/onboarding.js';
 import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { showToast } from './toast.js';
 import { createBrowseControls } from './library/browse.js';
+import { createFomodSheet } from './library/fomod.js';
 import { mergeLibrary, tagsOf, viewModels, visibleModels } from './library/data.js';
 import { element } from './library/dom.js';
 import { createRecentMenu } from './library/recent.js';
@@ -111,7 +113,15 @@ export async function render(root, ctx) {
     ask: true,
     prepare: async () => {
       const archive = await pickArchive();
-      return archive ? { archive } : null;
+      if (!archive) {
+        return null;
+      }
+      const schema = await fomodInstaller({ archive });
+      if (Array.isArray(schema?.steps)) {
+        showFomod(schema, archive);
+        return null;
+      }
+      return { archive };
     },
     run: ({ runId, params, approvals }) =>
       installArchive({
@@ -133,6 +143,23 @@ export async function render(root, ctx) {
       }
     },
   });
+  const fomodHost = element('div');
+  function showFomod(schema, archive) {
+    fomodHost.replaceChildren(
+      createFomodSheet(schema, archive, ctx, {
+        hooks,
+        launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
+        onDone: async () => {
+          fomodHost.replaceChildren();
+          await refresh();
+        },
+        onError(message) {
+          status.textContent = message;
+          status.classList.add('modn-status--error');
+        },
+      }),
+    );
+  }
   const packButton = createPackImport({
     ctx,
     undoHost,
@@ -225,7 +252,7 @@ export async function render(root, ctx) {
   }
 
   const suggestionHost = element('div');
-  view.append(toolbar, suggestionHost, grid, back);
+  view.append(toolbar, fomodHost, suggestionHost, grid, back);
   root.append(view);
   setFilter('all');
 

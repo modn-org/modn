@@ -3,6 +3,7 @@
 
 use super::run_blocking;
 use crate::app::error::CommandError;
+use crate::app::nxm_handler::{Action, Handler, command_line};
 use crate::app::state::AppState;
 use serde_json::Value;
 use std::ffi::OsString;
@@ -43,6 +44,30 @@ pub(crate) async fn dismiss_nxm(
 ) -> Result<(), CommandError> {
     state.nxm.remove(&handle);
     Ok(())
+}
+
+/// Who opens `nxm://` links: `modn`, `other_program` or `unset`.
+#[tauri::command]
+pub(crate) async fn nxm_handler_status() -> Result<Value, CommandError> {
+    Ok(serde_json::json!({"handler": Handler::current_user().status()}))
+}
+
+/// Make Modn the per-user `nxm://` handler, or give the scheme back to the
+/// previous handler.
+#[tauri::command]
+pub(crate) async fn set_nxm_handler(
+    state: tauri::State<'_, AppState>,
+    register: bool,
+) -> Result<Value, CommandError> {
+    let (action, command) = if register {
+        let exe = std::env::current_exe().map_err(anyhow::Error::from)?;
+        (Action::Register, command_line(&exe, &state.backend()?)?)
+    } else {
+        (Action::Unregister, String::new())
+    };
+    let handler = Handler::current_user();
+    let outcome = handler.apply(action, &command)?;
+    Ok(serde_json::json!({"message": outcome.message(), "handler": handler.status()}))
 }
 
 /// The `--nxm` arguments for an install that uses the link behind `handle`.

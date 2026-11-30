@@ -67,6 +67,7 @@ modn update cet --dry-run
 modn update cet --yes
 modn update example --nxm "nxm://cyberpunk2077/mods/6945/files/123457?key=...&expires=1700000000" --yes
 modn auth nexus set
+modn auth nexus login
 modn auth nexus status
 modn auth nexus clear
 modn pin cet
@@ -125,8 +126,8 @@ ownership, conflicts, rollback, recovery and undo work as for any archive.
 `--dry-run` prints the choices; under `--json` they are in `fomod_choices`
 beside the plan document. Use the plan's review identity with `--review`.
 `--fomod` refuses `--allow-executable`, and any executable member in the
-archive blocks the plan. Catalog installs, updates and the desktop do not
-show FOMOD choices yet.
+archive blocks the plan. Catalog installs and updates do not show FOMOD
+choices yet; the desktop shows them for a local archive.
 
 `modn fomod show <archive>` describes the installer for an option wizard. It
 reads the archive and writes nothing. Its JSON has `installer` (the config
@@ -152,7 +153,8 @@ entry), `steps`, `defaults` and `defaults_error`:
 A wizard builds the `--fomod=FILE` selections from this schema, then checks
 them with `modn install <archive> --fomod=FILE --dry-run`. An archive without
 an installer fails with `INVALID_ARGUMENTS`; other failures use
-`INSPECT_FAILED`.
+`INSPECT_FAILED`. With `--if-present`, such an archive prints `null` under
+`--json` and the command succeeds.
 
 ## Progress events and cancellation
 
@@ -785,6 +787,18 @@ not remove it.
 The key never appears on the command line.
 `modn auth nexus status` reports whether a key is set, and whether it comes from the credential store or `MODN_NEXUS_API_KEY`.
 `modn auth nexus clear` removes the stored key.
+
+`modn auth nexus login` signs in with Nexus Mods single sign-on (SSO) instead of a pasted key.
+It connects to the Nexus SSO service, prints the approval page and opens it in the default browser.
+`--no-browser` only prints the page.
+After the user approves the request, Nexus sends the account's API key.
+Modn saves the key in the credential store and replaces any stored key; run the command again to get a new key.
+The key never appears in output, error messages or `log.txt`.
+`--timeout <SECONDS>` sets how long Modn waits for the approval; the default is 300.
+`--application <SLUG>` names the application that Nexus Mods registered; the default is `modn`.
+Nexus Mods must register that slug before the approval page accepts it.
+A refused request fails with `NEXUS_SSO_REJECTED`, a request nobody approves in time fails with `NEXUS_SSO_TIMEOUT`, and a service that Modn cannot reach fails with `NEXUS_SSO_UNAVAILABLE`.
+After a dropped connection, Modn reconnects up to three times with the same request.
 `MODN_NEXUS_API_KEY` overrides a stored key.
 
 A Premium account needs only the API key for a `nexus` source.
@@ -1042,6 +1056,9 @@ otherwise the command's default code is used. No command reports a generic
 | `MODULE_LAUNCH_TARGET_INVALID` | A module declares an invalid launch target. |
 | `MODULE_STORE_ID_INVALID` | A module declares a store identity that is not valid. |
 | `NATIVE_INJECTOR_NOT_ALLOWED` | A native-injector package needs `--allow-native-injector`, or its stored approval does not cover native code. |
+| `NEXUS_SSO_REJECTED` | Nexus Mods refused the SSO sign-in or reported an error. |
+| `NEXUS_SSO_TIMEOUT` | The Nexus Mods SSO sign-in did not finish in time. |
+| `NEXUS_SSO_UNAVAILABLE` | Modn cannot reach the Nexus Mods SSO service. |
 | `PACKAGE_NEEDED` | Another installed package needs the selected package. |
 | `PACKAGE_NOT_FOUND` | No managed package matches the selector. |
 | `PACKAGE_PINNED` | The managed package is pinned. |

@@ -1,4 +1,6 @@
+pub(crate) mod adoption;
 pub(crate) mod collections;
+pub(crate) mod fomod;
 pub(crate) mod games;
 pub(crate) mod history;
 pub(crate) mod library;
@@ -61,6 +63,11 @@ pub(crate) const COMMANDS: &[&str] = &[
     "take_nxm_links",
     "resolve_nxm",
     "dismiss_nxm",
+    "fomod_installer",
+    "install_fomod",
+    "adopt_catalog",
+    "nxm_handler_status",
+    "set_nxm_handler",
 ];
 
 const PROGRESS_EVENT: &str = "modn://progress";

@@ -38,11 +38,11 @@ fn catalog_target(packages: &Value, package_id: &str) -> Result<String, CommandE
     ))
 }
 
-fn selected(game: &Game) -> Vec<OsString> {
+pub(super) fn selected(game: &Game) -> Vec<OsString> {
     vec!["--game".into(), game.game_id.clone().into()]
 }
 
-fn with_path(mut args: Vec<OsString>, path: &Path) -> Vec<OsString> {
+pub(super) fn with_path(mut args: Vec<OsString>, path: &Path) -> Vec<OsString> {
     args.push("--path".into());
     args.push(path.as_os_str().to_os_string());
     args
