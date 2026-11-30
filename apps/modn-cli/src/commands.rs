@@ -92,6 +92,11 @@ pub(super) enum Command {
         #[command(subcommand)]
         command: ThemeCommand,
     },
+    /// Describe an archive's FOMOD installer for an option wizard.
+    Fomod {
+        #[command(subcommand)]
+        command: crate::fomod_show::FomodCommand,
+    },
     /// Match a Nexus Mods `nxm://` link to the catalog release it downloads.
     Nxm {
         #[command(subcommand)]

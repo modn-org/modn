@@ -59,6 +59,7 @@ modn install main/cyberpunk-2077/example --nxm "nxm://cyberpunk2077/mods/6945/fi
 modn install "./unlisted-mod.zip" --dry-run
 modn install "./unlisted-mod.zip" --yes
 modn install "./unlisted-mod.zip" --yes --review <review_identity>
+modn fomod show "./fomod-mod.zip" --json
 modn install "./fomod-mod.zip" --dry-run --fomod
 modn install "./fomod-mod.zip" --yes --fomod=choices.json --review <review_identity>
 modn install <mod> --allow-native-injector --yes
@@ -126,6 +127,32 @@ beside the plan document. Use the plan's review identity with `--review`.
 `--fomod` refuses `--allow-executable`, and any executable member in the
 archive blocks the plan. Catalog installs, updates and the desktop do not
 show FOMOD choices yet.
+
+`modn fomod show <archive>` describes the installer for an option wizard. It
+reads the archive and writes nothing. Its JSON has `installer` (the config
+entry), `steps`, `defaults` and `defaults_error`:
+
+- Each step has `name`, `visible` and `groups`. `visible` is null for a step
+  that always shows. Otherwise it is a condition.
+- Each group has `name`, `rule` and `options`. `rule` is `exactly_one`,
+  `at_most_one`, `at_least_one`, `all` or `any`.
+- Each option has `name`, `default_type`, `type_patterns`, `flags` and
+  `files`. A type is `required`, `recommended`, `optional`,
+  `could_be_usable` or `not_usable`. Each pattern has a `condition` and a
+  `type`; the first pattern that holds sets the type. `flags` lists the
+  `name` and `value` that the option sets. `files` counts its file and folder
+  items.
+- A condition is `{"flag":{"name","value"}}`, `{"all":[...]}`,
+  `{"any":[...]}` or `{"unsupported":"<kind>"}`. An empty flag value means
+  that the flag is not set.
+- `defaults` lists the choices that bare `--fomod` makes, as `step`, `group`
+  and `plugins`. When the defaults cannot install, `defaults` is null and
+  `defaults_error` gives the reason, such as an unsupported condition.
+
+A wizard builds the `--fomod=FILE` selections from this schema, then checks
+them with `modn install <archive> --fomod=FILE --dry-run`. An archive without
+an installer fails with `INVALID_ARGUMENTS`; other failures use
+`INSPECT_FAILED`.
 
 ## Progress events and cancellation
 

@@ -400,3 +400,60 @@ fn selections_reject_unknown_fields() {
         serde_json::from_str(r#"{"steps": {"Main": {"Size": ["Small"]}}}"#).expect("parse");
     assert_eq!(parsed, pick(&[("Main", "Size", &["Small"])]));
 }
+
+#[test]
+fn the_schema_lists_steps_rules_types_conditions_and_defaults() {
+    let fixture = fixture(CONFIG.as_bytes(), &[]);
+    let schema = installer_schema(&fixture.inspection.archive).expect("schema");
+    assert_eq!(schema.installer, "Demo/fomod/ModuleConfig.xml");
+    let value = serde_json::to_value(&schema).expect("JSON");
+    assert_eq!(value["steps"][0]["groups"][0]["rule"], "exactly_one");
+    assert_eq!(value["steps"][0]["groups"][1]["rule"], "any");
+    let large = &value["steps"][0]["groups"][0]["options"][1];
+    assert_eq!(large["name"], "Large");
+    assert_eq!(large["default_type"], "recommended");
+    assert_eq!(
+        large["flags"],
+        serde_json::json!([{"name":"size","value":"large"}])
+    );
+    assert_eq!(large["files"], 1);
+    assert_eq!(
+        value["steps"][0]["groups"][1]["options"][2]["default_type"],
+        "not_usable"
+    );
+    assert_eq!(
+        value["steps"][1]["visible"],
+        serde_json::json!({"all":[{"flag":{"name":"size","value":"large"}}]})
+    );
+    assert!(value["steps"][0]["visible"].is_null());
+    let defaults = schema.defaults.expect("valid defaults");
+    assert_eq!(defaults[0].plugins, ["Large"]);
+    assert!(schema.defaults_error.is_none());
+}
+
+#[test]
+fn the_schema_reports_unsupported_conditions_instead_of_failing() {
+    let config = CONFIG.replace(
+        r#"<visible><flagDependency flag="size" value="large"/></visible>"#,
+        r#"<visible><fileDependency file="x.esp" state="Active"/></visible>"#,
+    );
+    let fixture = fixture(config.as_bytes(), &[]);
+    let schema = installer_schema(&fixture.inspection.archive).expect("schema");
+    let value = serde_json::to_value(&schema).expect("JSON");
+    assert_eq!(
+        value["steps"][1]["visible"]["all"][0]["unsupported"],
+        "fileDependency"
+    );
+    assert!(schema.defaults.is_none());
+    assert!(schema.defaults_error.is_some());
+    let none = fixture.inspection.archive.with_file_name("plain.zip");
+    let mut zip = zip::ZipWriter::new(File::create(&none).expect("archive"));
+    zip.start_file("a.archive", SimpleFileOptions::default())
+        .expect("entry");
+    zip.finish().expect("finish");
+    let error = installer_schema(&none).expect_err("no installer");
+    assert_eq!(
+        crate::error::code_of(&error),
+        Some(ErrorCode::InvalidArguments)
+    );
+}
