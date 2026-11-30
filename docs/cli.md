@@ -50,6 +50,10 @@ modn collection list --game balatro
 modn collection show main/balatro/essentials --json
 modn --game balatro pack export --output setup.pack.json
 modn pack import setup.pack.json --dry-run
+modn seed cet --yes
+modn seed list
+modn seed config --max-upload-rate 1048576
+modn serve
 modn media cet --index 0
 modn install cet --file "/path/to/CET.zip" --dry-run
 modn install redscript --file "/path/to/redscript.zip"
@@ -966,6 +970,13 @@ trust-on-first-use checks apply. The trust store keys the signer by
 Under `--json` share prints one line `{"ticket", "endpoint", "signer",
 "packages", "shared", "left_out"}` before it starts to serve.
 
+### Seed archives
+
+`modn seed <mod>` keeps a redistributable archive available to peers, and
+`modn serve` serves the seeded archives. Seeding is off by default. See
+[seeding.md](seeding.md) for what peers can see, the settings and how to run
+the server as a service.
+
 ### Game modules in a pack
 
 `modn pack publish --include-module` also uploads the active module release
@@ -1101,6 +1112,7 @@ otherwise the command's default code is used. No command reports a generic
 | `NEXUS_SSO_REJECTED` | Nexus Mods refused the SSO sign-in or reported an error. |
 | `NEXUS_SSO_TIMEOUT` | The Nexus Mods SSO sign-in did not finish in time. |
 | `NEXUS_SSO_UNAVAILABLE` | Modn cannot reach the Nexus Mods SSO service. |
+| `NOT_REDISTRIBUTABLE` | `modn seed` refused a release whose record does not set `redistributable: true`. |
 | `PACKAGE_NEEDED` | Another installed package needs the selected package. |
 | `PACKAGE_NOT_FOUND` | No managed package matches the selector. |
 | `PACKAGE_PINNED` | The managed package is pinned. |
@@ -1114,6 +1126,8 @@ otherwise the command's default code is used. No command reports a generic
 | `PROFILE_EXISTS` | `profile create` names an existing profile. |
 | `PROFILE_LAST` | The only profile of an installation cannot be deleted. |
 | `PROFILE_NOT_FOUND` | The named profile does not exist. |
+| `SEED_QUOTA_EXCEEDED` | Seeding the archive would exceed `seed.quota`. |
+| `SEEDING_DISABLED` | `modn serve` found `seed.enabled` off; run `modn seed <mod>` and accept the disclosure first. |
 | `STATE_ERROR` | Manager state cannot be read or written. |
 | `UNDO_CONFLICT` | A later operation changed a package or file that the undo target owns. |
 | `UNDO_FAILED` | Default code of `modn undo`. |
@@ -1137,6 +1151,7 @@ otherwise the command's default code is used. No command reports a generic
 | `RECOVER_FAILED` | Default code of `modn recover`. |
 | `SCAN_FAILED` | Default code of `modn scan`. |
 | `SEARCH_FAILED` | Default code of `modn search`. |
+| `SEED_FAILED` | Default code of `modn seed` and `modn serve`. |
 | `UNINSTALL_FAILED` | Default code of `modn uninstall`. |
 | `UPDATE_FAILED` | Default code of `modn update`. |
 

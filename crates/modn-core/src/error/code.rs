@@ -99,6 +99,8 @@ pub enum ErrorCode {
     NexusSsoTimeout,
     /// Modn cannot reach the Nexus Mods SSO service.
     NexusSsoUnavailable,
+    /// A release whose record does not allow redistribution cannot be seeded.
+    NotRedistributable,
     /// Another installed package needs the selected package.
     PackageNeeded,
     /// No managed package matches the selector.
@@ -126,6 +128,10 @@ pub enum ErrorCode {
     ProfileLast,
     /// The named profile does not exist.
     ProfileNotFound,
+    /// Seeding an archive would exceed the seed disk quota.
+    SeedQuotaExceeded,
+    /// Seeding is off; `modn seed` must enable it first.
+    SeedingDisabled,
     /// Manager state cannot be read or written.
     StateError,
     /// Default code of `modn adopt`.
@@ -164,6 +170,8 @@ pub enum ErrorCode {
     ScanFailed,
     /// Default code of `modn search`.
     SearchFailed,
+    /// Default code of `modn seed` and `modn serve`.
+    SeedFailed,
     /// Default code of `modn uninstall`.
     UninstallFailed,
     /// Default code of `modn undo`.
@@ -227,6 +235,7 @@ impl ErrorCode {
         Self::NexusSsoRejected,
         Self::NexusSsoTimeout,
         Self::NexusSsoUnavailable,
+        Self::NotRedistributable,
         Self::PackageNeeded,
         Self::PackageNotFound,
         Self::PackagePinned,
@@ -240,6 +249,8 @@ impl ErrorCode {
         Self::ProfileExists,
         Self::ProfileLast,
         Self::ProfileNotFound,
+        Self::SeedQuotaExceeded,
+        Self::SeedingDisabled,
         Self::StateError,
         Self::AdoptFailed,
         Self::AssetFailed,
@@ -259,6 +270,7 @@ impl ErrorCode {
         Self::RecoverFailed,
         Self::ScanFailed,
         Self::SearchFailed,
+        Self::SeedFailed,
         Self::UninstallFailed,
         Self::UndoFailed,
         Self::UndoNotFound,
@@ -317,6 +329,7 @@ impl ErrorCode {
             Self::NexusSsoRejected => "NEXUS_SSO_REJECTED",
             Self::NexusSsoTimeout => "NEXUS_SSO_TIMEOUT",
             Self::NexusSsoUnavailable => "NEXUS_SSO_UNAVAILABLE",
+            Self::NotRedistributable => "NOT_REDISTRIBUTABLE",
             Self::PackageNeeded => "PACKAGE_NEEDED",
             Self::PackageNotFound => "PACKAGE_NOT_FOUND",
             Self::PackagePinned => "PACKAGE_PINNED",
@@ -330,6 +343,8 @@ impl ErrorCode {
             Self::ProfileExists => "PROFILE_EXISTS",
             Self::ProfileLast => "PROFILE_LAST",
             Self::ProfileNotFound => "PROFILE_NOT_FOUND",
+            Self::SeedQuotaExceeded => "SEED_QUOTA_EXCEEDED",
+            Self::SeedingDisabled => "SEEDING_DISABLED",
             Self::StateError => "STATE_ERROR",
             Self::AdoptFailed => "ADOPT_FAILED",
             Self::AssetFailed => "ASSET_FAILED",
@@ -349,6 +364,7 @@ impl ErrorCode {
             Self::RecoverFailed => "RECOVER_FAILED",
             Self::ScanFailed => "SCAN_FAILED",
             Self::SearchFailed => "SEARCH_FAILED",
+            Self::SeedFailed => "SEED_FAILED",
             Self::UninstallFailed => "UNINSTALL_FAILED",
             Self::UndoFailed => "UNDO_FAILED",
             Self::UndoNotFound => "UNDO_NOT_FOUND",

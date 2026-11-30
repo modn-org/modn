@@ -36,7 +36,7 @@ const ONLINE_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// How an endpoint reaches other endpoints.
-pub(super) struct Network {
+pub(crate) struct Network {
     relays: Vec<RelayUrl>,
     /// A test build without relays or discovery, which dials direct
     /// addresses only.
@@ -45,7 +45,7 @@ pub(super) struct Network {
 
 impl Network {
     /// The n0 relays and discovery, or the given relay list.
-    pub(super) fn new(relays: &[String]) -> Result<Self> {
+    pub(crate) fn new(relays: &[String]) -> Result<Self> {
         let relays = relays
             .iter()
             .map(|relay| {
@@ -60,7 +60,11 @@ impl Network {
         })
     }
 
-    async fn bind(&self, secret: SecretKey, lookup: MemoryLookup) -> Result<Endpoint> {
+    pub(crate) fn local(&self) -> bool {
+        self.local
+    }
+
+    pub(crate) async fn bind(&self, secret: SecretKey, lookup: MemoryLookup) -> Result<Endpoint> {
         let builder = if self.local {
             Endpoint::builder(presets::Minimal).relay_mode(RelayMode::Disabled)
         } else if self.relays.is_empty() {
@@ -89,7 +93,7 @@ impl Network {
     }
 }
 
-pub(super) fn runtime() -> Result<Runtime> {
+pub(crate) fn runtime() -> Result<Runtime> {
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -99,9 +103,13 @@ pub(super) fn runtime() -> Result<Runtime> {
 /// The saved endpoint secret key, so the endpoint ID stays the same after a
 /// restart. The first call creates it.
 pub(super) fn secret_key(roots: &ManagerRoots) -> Result<SecretKey> {
-    let file = roots.profile().join(SECRET_KEY_FILE);
+    key_at(&roots.profile().join(SECRET_KEY_FILE))
+}
+
+/// The endpoint secret key saved in `file`. The first call creates it.
+pub(crate) fn key_at(file: &Path) -> Result<SecretKey> {
     if file.exists() {
-        let text = std::fs::read_to_string(&file)
+        let text = std::fs::read_to_string(file)
             .with_context(|| format!("read the peer key {}", file.display()))?;
         let bytes: [u8; 32] = decode_hex(text.trim())
             .and_then(|bytes| bytes.try_into().ok())
@@ -109,14 +117,15 @@ pub(super) fn secret_key(roots: &ManagerRoots) -> Result<SecretKey> {
         return Ok(SecretKey::from_bytes(&bytes));
     }
     let key = SecretKey::generate();
-    std::fs::create_dir_all(roots.profile())?;
+    if let Some(folder) = file.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
     let text: String = key
         .to_bytes()
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    std::fs::write(&file, text)
-        .with_context(|| format!("write the peer key {}", file.display()))?;
+    std::fs::write(file, text).with_context(|| format!("write the peer key {}", file.display()))?;
     Ok(key)
 }
 
@@ -305,7 +314,7 @@ impl Drop for PeerAssets {
     }
 }
 
-async fn fetch(
+pub(crate) async fn fetch(
     store: &FsStore,
     endpoint: &Endpoint,
     provider: EndpointId,
@@ -318,7 +327,7 @@ async fn fetch(
         .map_err(|error| anyhow!("cannot download from the publisher: {error}"))
 }
 
-async fn export(store: &FsStore, hash: Hash, file: &Path) -> Result<()> {
+pub(crate) async fn export(store: &FsStore, hash: Hash, file: &Path) -> Result<()> {
     store
         .blobs()
         .export(hash, file)
