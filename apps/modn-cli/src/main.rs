@@ -9,6 +9,7 @@ mod commands;
 mod conflicts;
 mod dependency_plan;
 mod download;
+mod fomod_show;
 mod game_detect;
 mod games;
 mod git_source;
@@ -124,6 +125,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         }
         Command::Pack { command } => pack::run(command, roots, requested, json, progress),
         Command::Nxm { command } => nxm::run(&command, roots, json),
+        Command::Fomod { command } => fomod_show::run(&command, json),
         Command::Module { command } => modules::run(command, roots, json),
         Command::Auth { command } => nexus_auth::run(&command, json),
         Command::Search { query } => buckets::search(query.as_deref(), roots, json, requested),
@@ -183,6 +185,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Collection { .. } => ErrorCode::BucketFailed,
         Command::Pack { .. } => ErrorCode::InstallFailed,
         Command::Nxm { .. } => ErrorCode::InvalidArguments,
+        Command::Fomod { .. } => ErrorCode::InspectFailed,
         Command::Bucket { .. } => ErrorCode::BucketFailed,
         Command::Catalog { .. } => ErrorCode::BucketFailed,
         Command::Profile { .. } => ErrorCode::ProfileFailed,

@@ -8,7 +8,12 @@
 
 mod config;
 mod eval;
+mod schema;
 mod xml;
+
+pub use schema::{
+    ConditionSchema, FlagValue, GroupSchema, InstallerSchema, OptionSchema, StepSchema, TypePattern,
+};
 
 use crate::archive::{validated_name, ArchiveFile, ArchiveFormat, Inspection};
 use crate::error::{coded, ErrorCode};
@@ -149,6 +154,45 @@ pub(crate) fn read_config(
         bail!("the FOMOD installer XML changed size while it was read");
     }
     Ok(bytes)
+}
+
+/// Describe the FOMOD installer of `archive` for an option wizard.
+///
+/// The result lists every step, group and option with its conditions, and the
+/// choices that the defaults make. It reads the archive and writes nothing.
+pub fn installer_schema(archive: &Path) -> Result<InstallerSchema> {
+    let inspection = crate::archive::inspect(archive)?;
+    let entry = locate(&inspection)?.ok_or_else(|| {
+        coded(
+            ErrorCode::InvalidArguments,
+            "the archive has no FOMOD installer (fomod/ModuleConfig.xml)",
+        )
+    })?;
+    let bytes = read_config(archive, &inspection, entry)?;
+    schema_of(&inspection, entry, &bytes)
+}
+
+fn schema_of(
+    inspection: &Inspection,
+    entry: &ArchiveFile,
+    bytes: &[u8],
+) -> Result<InstallerSchema> {
+    let invalid = |error: anyhow::Error| coded(ErrorCode::ArchiveInvalid, format!("{error:#}"));
+    let root = xml::decode(bytes)
+        .and_then(|text| xml::parse(&text))
+        .map_err(invalid)?;
+    let config = config::parse(&root).map_err(invalid)?;
+    let (defaults, defaults_error) = match resolve(inspection, entry, bytes, &Selections::default())
+    {
+        Ok(resolution) => (Some(resolution.choices), None),
+        Err(error) => (None, Some(format!("{error:#}"))),
+    };
+    Ok(InstallerSchema {
+        installer: entry.entry.clone(),
+        steps: schema::describe(&config),
+        defaults,
+        defaults_error,
+    })
 }
 
 /// Evaluate the installer `config` of `inspection` with `selections`.

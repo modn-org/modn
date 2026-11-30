@@ -151,3 +151,48 @@ fn bare_fomod_takes_defaults_and_bad_selections_are_refused() {
         "{error}"
     );
 }
+
+#[test]
+fn fomod_show_describes_the_installer_and_its_defaults_without_writing() {
+    let (temp, game, state, archive) = fixture();
+    let show = |json: bool| {
+        let mut command = main_bucket::command(env!("CARGO_BIN_EXE_modn"));
+        command.arg("--state-dir").arg(&state);
+        if json {
+            command.arg("--json");
+        }
+        command
+            .args(["fomod", "show"])
+            .arg(&archive)
+            .output()
+            .expect("real CLI process")
+    };
+    let value: Value = serde_json::from_str(&success(&show(true))).expect("schema JSON");
+    assert_eq!(value["installer"], "fomod/ModuleConfig.xml");
+    let group = &value["steps"][0]["groups"][0];
+    assert_eq!(group["name"], "Size");
+    assert_eq!(group["rule"], "exactly_one");
+    assert_eq!(group["options"][1]["default_type"], "recommended");
+    assert_eq!(value["defaults"][0]["plugins"][0], "Large");
+    let text = success(&show(false));
+    assert!(text.contains("Group Size (exactly one)"), "{text}");
+    assert!(text.contains("Main / Size: Large"), "{text}");
+    assert!(
+        !game.join("archive").exists(),
+        "fomod show wrote game files"
+    );
+    let plain = temp.path().join("plain.zip");
+    let mut zip = zip::ZipWriter::new(File::create(&plain).expect("archive"));
+    zip.start_file("a.archive", SimpleFileOptions::default())
+        .expect("member");
+    zip.finish().expect("closed archive");
+    let output = main_bucket::command(env!("CARGO_BIN_EXE_modn"))
+        .arg("--state-dir")
+        .arg(&state)
+        .args(["--json", "fomod", "show"])
+        .arg(&plain)
+        .output()
+        .expect("real CLI process");
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("INVALID_ARGUMENTS"));
+}
