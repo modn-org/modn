@@ -94,3 +94,38 @@ fn keyring_store_round_trips_a_throwaway_entry() {
     store.delete().expect("delete");
     assert_eq!(store.get().expect("get after delete"), None);
 }
+
+#[test]
+fn sso_login_replaces_the_stored_key_and_never_prints_it() {
+    use std::net::TcpListener;
+    let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
+    let url = format!("ws://{}", listener.local_addr().expect("address"));
+    let service = std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("client");
+        let mut socket = tungstenite::accept(stream).expect("handshake");
+        socket.read().expect("request");
+        for reply in [
+            serde_json::json!({"success": true, "data": {"connection_token": "t"}}),
+            serde_json::json!({"success": true, "data": {"api_key": "SSO_KEY_456"}}),
+        ] {
+            socket
+                .send(tungstenite::Message::text(reply.to_string()))
+                .expect("reply");
+        }
+        socket.read().ok();
+    });
+    let store = MemoryStore::with_secret("old-key");
+    let sign_in = crate::nexus_sso::SignIn {
+        endpoint: &url,
+        application: "modn",
+        timeout: std::time::Duration::from_secs(10),
+    };
+    let mut pages = Vec::new();
+    login(&store, &sign_in, &mut |page: &str| {
+        pages.push(page.to_owned())
+    })
+    .expect("login");
+    service.join().expect("service");
+    assert_eq!(store.get().expect("stored").as_deref(), Some("SSO_KEY_456"));
+    assert!(pages.iter().all(|page| !page.contains("SSO_KEY_456")));
+}
