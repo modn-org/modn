@@ -98,6 +98,8 @@ fn main() -> anyhow::Result<()> {
         }
     } else if tail.first().is_some_and(|first| first == "theme") {
         theme_answer(&tail, &state)
+    } else if tail.starts_with(&["fomod".into(), "show".into()]) {
+        serde_json::Value::Null
     } else if tail.iter().any(|s| s == "--dry-run") {
         let blocked = mode == "blocked";
         let digest = match dry_run_archive(&args) {

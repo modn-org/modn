@@ -117,7 +117,7 @@ export async function render(root, ctx) {
         return null;
       }
       const schema = await fomodInstaller({ archive });
-      if (schema) {
+      if (Array.isArray(schema?.steps)) {
         showFomod(schema, archive);
         return null;
       }
