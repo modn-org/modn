@@ -41,7 +41,7 @@ pub use pack::{
     valid_asset_name, Pack, PackFile, PackModule, PackOrigin, PackPackage, MAX_PACK_BYTES,
     PACK_MODULE_MANIFEST, PACK_SCHEMA_VERSION,
 };
-pub use pack_endpoint::{pack_github_api, pack_github_redirected};
+pub use pack_endpoint::{pack_github_api, pack_github_redirected, pack_peer_local};
 pub use pack_trust::{PackTrust, SignerCheck, PACK_TRUST_FILE};
 pub use rotation::{
     key_statement_bytes, revocation_statement, revocation_statement_with_sequence,

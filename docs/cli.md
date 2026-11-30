@@ -927,6 +927,50 @@ release is refused with `PACK_SIGNATURE_INVALID` unless you pass
 `--allow-unsigned`. The uploaded archives install through the same pins and
 transaction as a local pack.
 
+### Share a pack from your PC
+
+```text
+modn --game test-game pack share --key ./keys/author.key
+modn pack import blobaa...  --yes
+```
+
+`modn pack share` serves a pack of the selected installation directly from
+your PC over [iroh](https://www.iroh.computer/), and prints a ticket. It takes
+the content options of `modn pack publish`: `--file`, `--reference-origins`,
+`--include-module` and `--yes`. `--key` and `--password-env` sign the pack;
+without `--key` the pack is unsigned. The command serves until you press
+Ctrl-C.
+
+**Your PC must stay online, with `modn pack share` running, until every peer
+finishes the download.** Modn stores no copy on a server.
+
+`modn pack import <ticket>` downloads the pack and its archives from the
+sharing PC and installs them as for a `github:` import. The same signature and
+trust-on-first-use checks apply. The trust store keys the signer by
+`iroh:<endpoint-id>`, the sharing PC's endpoint ID.
+
+- The BLAKE3 pin of each archive is its iroh-blobs hash. Before Modn downloads
+  an archive, it compares the hash that the sharing PC serves with the pin in
+  the pack, and refuses a difference with `DIGEST_MISMATCH`. Modn never takes
+  a pin from the ticket. iroh-blobs verifies the bytes while they stream.
+- Before a transfer, Modn asks the sharing PC for the BLAKE3-verified size of
+  the file. It refuses an archive over the pack limit, and a share index or
+  collection over 1 MiB, without downloading it. Cancelling a `--progress
+  json` operation or pressing Ctrl-C stops a connect or a transfer, and one
+  asset may take at most 30 minutes.
+- Modn creates the endpoint secret key `peer-secret.key` in the profile folder
+  without overwriting an existing key, and readable only by you on Unix. The
+  key keeps the endpoint ID the same after a restart. Your answer to the
+  redistribution question applies to that endpoint ID.
+- A ticket carries the endpoint ID and the relay URL, never direct addresses.
+  The importer finds direct addresses through discovery, and falls back to the
+  relay. A relay forwards encrypted traffic and stores no data.
+- `--relay <url>` on `share` and on `import` replaces the default n0 relays.
+  Repeat it for more relays.
+
+Under `--json` share prints one line `{"ticket", "endpoint", "signer",
+"packages", "shared", "left_out"}` before it starts to serve.
+
 ### Game modules in a pack
 
 `modn pack publish --include-module` also uploads the active module release
@@ -935,7 +979,8 @@ module version, its BLAKE3 digest and its entrypoint in the `module` field.
 Publish refuses a game that `main` supplies, because the official module
 always wins.
 
-On import, Modn reads a pack module only from a signed `github:` release. A
+On import, Modn reads a pack module only from a signed `github:` release or a
+signed share. A
 local pack file that names a module is refused with `INVALID_ARGUMENTS`. An
 unsigned release with a module is refused with `PACK_SIGNATURE_INVALID`, also
 with `--allow-unsigned`. Then:

@@ -1,11 +1,14 @@
 //! `modn pack`: export the catalog packages of an installation as a pack
-//! lockfile, and import a pack lockfile as one stack.
+//! lockfile, publish or share it, and import a pack lockfile as one stack.
 
+mod content;
 mod github;
 mod import;
 mod module;
+mod peer;
 pub(crate) mod publish;
 mod remote;
+pub(crate) mod share;
 
 use crate::commands::InstallArgs;
 use crate::progress::Progress;
@@ -29,19 +32,25 @@ pub(super) enum PackCommand {
     },
     /// Install the packages of a pack lockfile in one transaction.
     Import {
-        /// The pack lockfile, or `github:<owner>/<repo>@<tag>`, given as the
-        /// target.
+        /// The pack lockfile, `github:<owner>/<repo>@<tag>` or a ticket from
+        /// `modn pack share`, given as the target.
         #[command(flatten)]
         args: InstallArgs,
-        /// Import a `github:` pack that carries no signature.
+        /// Import an unsigned pack, from `github:` or a peer ticket.
         #[arg(long)]
         allow_unsigned: bool,
         /// Accept the game module of a signed pack, which runs publisher code.
         #[arg(long)]
         trust_modules: bool,
+        /// A relay server URL to dial a ticket through instead of the
+        /// default relays. Repeat for more relays.
+        #[arg(long)]
+        relay: Vec<String>,
     },
     /// Sign a pack of this installation and publish it as a GitHub release.
     Publish(publish::PublishArgs),
+    /// Serve a pack of this installation from this PC and print a ticket.
+    Share(share::ShareArgs),
 }
 
 pub(super) fn run(
@@ -57,14 +66,17 @@ pub(super) fn run(
             args,
             allow_unsigned,
             trust_modules,
+            relay,
         } => {
             let trust = import::Trust {
                 allow_unsigned,
                 trust_modules,
+                relays: relay,
             };
             import::run(args, trust, roots, requested, json, progress)
         }
         PackCommand::Publish(args) => publish::run(&args, roots, requested, json),
+        PackCommand::Share(args) => share::run(&args, roots, requested, json),
     }
 }
 
