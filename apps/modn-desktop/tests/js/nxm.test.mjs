@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { failureCode, routeFor, startNxmRouting } from '../../ui/js/nxm.js';
+import { messageFor } from '../../ui/js/messages.js';
+
+const RESOLUTION = {
+  handle: 'nxm-1',
+  game_domain: 'cyberpunk2077',
+  mod_id: 6945,
+  file_id: 222,
+  matches: [
+    { selector: 'main/cyberpunk-2077/old', game: 'cyberpunk-2077', mod: 'old', current: false },
+    { selector: 'main/cyberpunk-2077/example', game: 'cyberpunk-2077', mod: 'example', current: true },
+  ],
+};
+
+test('a current release opens its details with the link handle', () => {
+  const route = routeFor(RESOLUTION, [{ game_id: 'cyberpunk-2077', path: 'C:/Games/CP 2077' }]);
+  assert.equal(
+    route.href,
+    '#/game/cyberpunk-2077/mod/example?path=C%3A%2FGames%2FCP+2077&nxm=nxm-1',
+  );
+});
+
+test('an older release or a missing installation is refused with a message', () => {
+  const older = { ...RESOLUTION, matches: [RESOLUTION.matches[0]] };
+  assert.deepEqual(routeFor(older, [{ path: 'C:/g' }]), { code: 'NXM_OLDER_RELEASE' });
+  assert.deepEqual(routeFor(RESOLUTION, []), { code: 'NXM_NO_INSTALLATION' });
+  assert.equal(failureCode({ code: 'INVALID_ARGUMENTS' }), 'NXM_INVALID');
+  assert.equal(failureCode({ code: 'MOD_NOT_FOUND' }), 'NXM_UNMATCHED');
+  for (const code of ['NXM_INVALID', 'NXM_UNMATCHED', 'NXM_OLDER_RELEASE', 'NXM_NO_INSTALLATION']) {
+    assert.notEqual(messageFor(code), messageFor('UNKNOWN_CODE'), code);
+  }
+});
+
+function fakeApi(handles, resolve) {
+  const calls = { dismissed: [], listener: null };
+  const api = {
+    takeNxmLinks: async () => handles.splice(0),
+    resolveNxm: resolve,
+    listInstallations: async () => [{ path: 'C:/g' }],
+    dismissNxm: async ({ handle }) => calls.dismissed.push(handle),
+    onNxmLink: async (callback) => {
+      calls.listener = callback;
+    },
+  };
+  return { api, calls };
+}
+
+test('held links open at start and when a new link arrives', async () => {
+  const handles = ['nxm-1'];
+  const { api, calls } = fakeApi(handles, async ({ handle }) => ({ ...RESOLUTION, handle }));
+  const visited = [];
+  await startNxmRouting({ api, navigate: (href) => visited.push(href), toast: () => {} });
+  assert.equal(visited.length, 1);
+  assert.ok(calls.listener, 'the listener is registered before the first drain');
+  handles.push('nxm-2');
+  calls.listener();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(visited.length, 2);
+  assert.match(visited[1], /nxm=nxm-2$/);
+  assert.deepEqual(calls.dismissed, [], 'an opened link stays held for its install');
+});
+
+test('a link that fails to resolve is dismissed with a message', async () => {
+  const { api, calls } = fakeApi(['nxm-3'], async () => {
+    throw { code: 'INVALID_ARGUMENTS' };
+  });
+  const toasts = [];
+  await startNxmRouting({ api, navigate: () => assert.fail('no navigation'), toast: (m) => toasts.push(m) });
+  assert.deepEqual(toasts, [messageFor('NXM_INVALID')]);
+  assert.deepEqual(calls.dismissed, ['nxm-3']);
+});

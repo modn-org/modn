@@ -20,6 +20,7 @@ mod app {
     pub(crate) mod blocking;
     pub(crate) mod error;
     pub(crate) mod media;
+    pub(crate) mod nxm_links;
     pub(crate) mod state;
     pub(crate) mod theme_diagnostics;
 }

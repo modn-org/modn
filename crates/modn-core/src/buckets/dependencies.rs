@@ -20,6 +20,23 @@ pub fn install_order(
     selected: &BucketPackage,
     catalog: &[BucketPackage],
 ) -> Result<Vec<BucketPackage>> {
+    install_order_with(&[], selected, catalog)
+}
+
+/// Like [`install_order`], with `companions` and their dependencies placed
+/// before `selected`. Every companion shares the bucket and game of
+/// `selected`, and `selected` is last and no dependency of a companion.
+///
+/// # Errors
+///
+/// Returns an error for a companion of another bucket or game, a
+/// `selected` release that a companion needs, a cycle, an unpublished
+/// dependency, an unmet version requirement or two conflicting releases.
+pub fn install_order_with(
+    companions: &[BucketPackage],
+    selected: &BucketPackage,
+    catalog: &[BucketPackage],
+) -> Result<Vec<BucketPackage>> {
     let releases: BTreeMap<&str, &BucketPackage> = catalog
         .iter()
         .filter(|candidate| {
@@ -30,6 +47,28 @@ pub fn install_order(
     let mut visits = BTreeMap::new();
     let mut path = Vec::new();
     let mut order = Vec::new();
+    for companion in companions {
+        if companion.bucket != selected.bucket || companion.package.game != selected.package.game {
+            bail!(
+                "{}/{}/{} is not in the bucket and game of {}/{}/{}",
+                companion.bucket,
+                companion.package.game,
+                companion.package.id,
+                selected.bucket,
+                selected.package.game,
+                selected.package.id
+            );
+        }
+        visit(companion, &releases, &mut visits, &mut path, &mut order)?;
+    }
+    if visits.contains_key(selected.package.id.as_str()) {
+        bail!(
+            "{}/{}/{} must install after the other mods of this stack",
+            selected.bucket,
+            selected.package.game,
+            selected.package.id
+        );
+    }
     visit(selected, &releases, &mut visits, &mut path, &mut order)?;
     for release in &order {
         if let Some(conflict) = order

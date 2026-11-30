@@ -280,57 +280,26 @@ fn context_classes_in_code() -> Vec<String> {
         .collect()
 }
 
-const PROTECTED_CONTEXT_ELEMENTS: &[(&str, &str, &str)] = &[
-    ("modn-app", "ui/index.html", "class=\"modn-app\""),
-    ("modn-main", "ui/index.html", "class=\"modn-main\""),
-    (
-        "modn-view modn-details",
-        "ui/js/details.js",
-        "'modn-view modn-details'",
-    ),
-    (
-        "modn-details__ask",
-        "ui/js/details.js",
-        "'modn-details__ask'",
-    ),
-    (
-        "modn-view modn-library",
-        "ui/js/library.js",
-        "'modn-view modn-library'",
-    ),
-    (
-        "modn-library__ask",
-        "ui/js/library.js",
-        "'modn-library__ask'",
-    ),
-    ("modn-recent", "ui/js/library/recent.js", "'modn-recent'"),
-    (
-        "modn-recent__menu",
-        "ui/js/library/recent.js",
-        "'modn-recent__menu'",
-    ),
-    (
-        "modn-recent__entry",
-        "ui/js/library/recent.js",
-        "'modn-recent__entry'",
-    ),
-    (
-        "modn-recent__text",
-        "ui/js/library/recent.js",
-        "'modn-recent__text'",
-    ),
-];
+const PROTECTED_CONTEXT_ELEMENTS: &[(&str, &str, &str)] = &[(
+    "modn-prompt",
+    "ui/js/prompt.js",
+    "layer.className = 'modn-prompt'",
+)];
 
 #[test]
 fn every_context_element_is_a_context_hook() {
-    let index = read("ui/index.html");
+    let prompt = read("ui/js/prompt.js");
     assert!(
-        index.contains("<main class=\"modn-main\" id=\"modn-view\""),
-        "the router mounts every view inside .modn-main"
+        prompt.contains("document.body.append(layer)"),
+        "the prompt layer must be a child of <body>, outside .modn-app"
     );
     assert!(
-        read("ui/js/app.js").contains("getElementById('modn-view')"),
-        "app.js mounts the active view into #modn-view"
+        prompt.contains("showModal()"),
+        "the prompt layer must open in the top layer"
+    );
+    assert!(
+        !read("ui/index.html").contains("modn-prompt"),
+        "index.html must not place the prompt layer inside .modn-app"
     );
 
     let context = context_classes_in_code();

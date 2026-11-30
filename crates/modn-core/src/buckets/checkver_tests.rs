@@ -27,7 +27,7 @@ fn validate(checkver: Value) -> Result<()> {
 }
 
 #[test]
-fn checkver_parses_and_validates_all_three_kinds() {
+fn checkver_parses_and_validates_the_original_kinds() {
     let github = parse(json!({
         "kind": "github-release",
         "repository": "owner/repo",
@@ -41,6 +41,7 @@ fn checkver_parses_and_validates_all_three_kinds() {
             ref repository,
             ref asset_pattern,
             prerelease: true,
+            ..
         }) if repository == "owner/repo" && asset_pattern == "Mod-*.zip"
     ));
     github
@@ -76,6 +77,7 @@ fn checkver_parses_and_validates_all_three_kinds() {
             ref game_domain,
             mod_id: 6945,
             ref file_pattern,
+            ..
         }) if game_domain == "cyberpunk2077" && file_pattern == "Mod-?.7z"
     ));
     nexus

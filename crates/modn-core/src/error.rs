@@ -35,6 +35,8 @@ pub enum ErrorCode {
     CatalogRollback,
     /// A signed catalog reuses an accepted sequence number with a different digest.
     CatalogSequenceConflict,
+    /// No catalog collection matches the target.
+    CollectionNotFound,
     /// A declared or ownership conflict blocks the operation.
     Conflict,
     /// A dependency is not installed or not intact.
@@ -103,6 +105,9 @@ pub enum ErrorCode {
     PackageNotFound,
     /// The managed package is pinned.
     PackagePinned,
+    /// A published pack is unsigned, its signature is invalid, or its signer
+    /// differs from the first signer of its repository.
+    PackSignatureInvalid,
     /// An interrupted transaction must be recovered first.
     PendingTransaction,
     /// The installation plan has blockers.
@@ -185,6 +190,7 @@ impl ErrorCode {
         Self::Cancelled,
         Self::CatalogRollback,
         Self::CatalogSequenceConflict,
+        Self::CollectionNotFound,
         Self::Conflict,
         Self::DependencyMissing,
         Self::DetectFolderUnconfirmed,
@@ -219,6 +225,7 @@ impl ErrorCode {
         Self::PackageNeeded,
         Self::PackageNotFound,
         Self::PackagePinned,
+        Self::PackSignatureInvalid,
         Self::PendingTransaction,
         Self::PlanBlocked,
         Self::PlanStale,
@@ -268,6 +275,7 @@ impl ErrorCode {
             Self::Cancelled => "CANCELLED",
             Self::CatalogRollback => "CATALOG_ROLLBACK",
             Self::CatalogSequenceConflict => "CATALOG_SEQUENCE_CONFLICT",
+            Self::CollectionNotFound => "COLLECTION_NOT_FOUND",
             Self::Conflict => "CONFLICT",
             Self::DependencyMissing => "DEPENDENCY_MISSING",
             Self::DetectFolderUnconfirmed => "DETECT_FOLDER_UNCONFIRMED",
@@ -302,6 +310,7 @@ impl ErrorCode {
             Self::PackageNeeded => "PACKAGE_NEEDED",
             Self::PackageNotFound => "PACKAGE_NOT_FOUND",
             Self::PackagePinned => "PACKAGE_PINNED",
+            Self::PackSignatureInvalid => "PACK_SIGNATURE_INVALID",
             Self::PendingTransaction => "PENDING_TRANSACTION",
             Self::PlanBlocked => "PLAN_BLOCKED",
             Self::PlanStale => "PLAN_STALE",

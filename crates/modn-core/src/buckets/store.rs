@@ -10,7 +10,7 @@ use self::packages::{read_packages, Releases};
 use super::manifest::{valid_id, PackageManifest};
 use super::trust::ModuleTrustState;
 use super::trust_decision::ModuleSourceRegistrationFacts;
-use super::BucketSnapshot;
+use super::{BucketCollection, BucketSnapshot};
 use crate::manager_roots::ManagerRoots;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -437,7 +437,15 @@ impl BucketStore {
         }
         let mut current = Vec::new();
         let mut other = Vec::new();
+        let mut collections = Vec::new();
         for (bucket, releases) in sources {
+            collections.extend(
+                releases
+                    .collections
+                    .into_iter()
+                    .filter(|collection| game.is_none_or(|id| collection.game == id))
+                    .map(|collection| BucketCollection::new(bucket.clone(), collection)),
+            );
             let qualify = |package: PackageManifest| BucketPackage {
                 bucket: bucket.clone(),
                 package,
@@ -446,7 +454,7 @@ impl BucketStore {
             current.extend(releases.current.into_iter().filter(matches).map(qualify));
             other.extend(releases.other.into_iter().filter(matches).map(qualify));
         }
-        Ok(BucketSnapshot::new(current, other))
+        Ok(BucketSnapshot::new(current, other).with_collections(collections))
     }
 
     /// Every release that `bucket` publishes for one mod: the current release

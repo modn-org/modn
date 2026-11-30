@@ -7,8 +7,14 @@
  * @property {string} bucket
  * @property {boolean} nativeInjector
  * @property {boolean} hasUpdate
+ * @property {string[]} authors
+ * @property {string[]} tags
  * @property {Object|null} installedPackage
  */
+
+function strings(value) {
+  return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [];
+}
 
 function pickPackage(candidates, bucket) {
   return (
@@ -28,6 +34,8 @@ function packageModel(pkg, modId) {
     bucket: catalog ? catalog.bucket : '',
     nativeInjector: false,
     hasUpdate: false,
+    authors: [],
+    tags: [],
     installedPackage: pkg,
   };
 }
@@ -72,6 +80,8 @@ export function mergeLibrary(entries, packages) {
       bucket: entry.bucket || '',
       nativeInjector: Boolean(entry.native_injector),
       hasUpdate: Boolean(pkg && pkg.version && entry.version && pkg.version !== entry.version),
+      authors: strings(entry.authors),
+      tags: strings(entry.tags),
       installedPackage: pkg,
     };
   });
@@ -91,6 +101,8 @@ export function mergeLibrary(entries, packages) {
       bucket: '',
       nativeInjector: false,
       hasUpdate: false,
+      authors: [],
+      tags: [],
       installedPackage: pkg,
     });
   }
@@ -101,10 +113,11 @@ export function mergeLibrary(entries, packages) {
 /**
  * @param {LibraryModel[]} models
  * @param {'all'|'installed'|'available'} filter
- * @param {string} query
+ * @param {string} query matches the mod ID or the name
+ * @param {string} [tag] keeps only the models with this tag
  * @returns {LibraryModel[]}
  */
-export function visibleModels(models, filter, query) {
+export function visibleModels(models, filter, query, tag = '') {
   const needle = query.trim().toLowerCase();
   return models.filter((model) => {
     if (filter === 'installed' && !model.installedPackage) {
@@ -113,6 +126,54 @@ export function visibleModels(models, filter, query) {
     if (filter === 'available' && model.installedPackage) {
       return false;
     }
-    return !needle || model.name.toLowerCase().includes(needle);
+    if (tag && !model.tags.includes(tag)) {
+      return false;
+    }
+    return (
+      !needle ||
+      model.name.toLowerCase().includes(needle) ||
+      model.modId.toLowerCase().includes(needle)
+    );
   });
+}
+
+/**
+ * The tags of the catalog models, sorted and without repeats.
+ * @param {LibraryModel[]} models
+ * @returns {string[]}
+ */
+export function tagsOf(models) {
+  return [...new Set(models.flatMap((model) => model.tags))].sort((left, right) =>
+    left.localeCompare(right),
+  );
+}
+
+/**
+ * The models of one view. `featured` keeps the mods of the featured
+ * collection in its order; `name` keeps every model sorted by name.
+ * @param {LibraryModel[]} models sorted by name
+ * @param {'featured'|'name'} view
+ * @param {string[]} featured mod IDs of the featured collection
+ * @returns {LibraryModel[]}
+ */
+export function viewModels(models, view, featured) {
+  if (view !== 'featured') {
+    return models;
+  }
+  const rank = new Map(featured.map((id, index) => [id, index]));
+  return models
+    .filter((model) => rank.has(model.modId) && model.bucket === 'main')
+    .sort((left, right) => rank.get(left.modId) - rank.get(right.modId));
+}
+
+/**
+ * The installed packages that Update all updates: unpinned, with a newer
+ * catalog release.
+ * @param {LibraryModel[]} models
+ * @returns {LibraryModel[]}
+ */
+export function updatable(models) {
+  return models.filter(
+    (model) => model.hasUpdate && model.installedPackage && model.installedPackage.pinned !== true,
+  );
 }

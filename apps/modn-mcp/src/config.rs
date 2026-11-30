@@ -13,6 +13,9 @@ pub struct Options {
     roots: Vec<PathBuf>,
     #[arg(long)]
     pub allow_writes: bool,
+    /// A registered signed community bucket that catalog tools may use.
+    #[arg(long = "allow-bucket", value_name = "NAME")]
+    buckets: Vec<String>,
     #[arg(long, default_value = "30", value_parser = clap::value_parser!(u64).range(1..=300))]
     pub timeout_seconds: u64,
 }
@@ -22,6 +25,8 @@ pub struct Config {
     pub state: PathBuf,
     pub roots: Vec<PathBuf>,
     pub allow_writes: bool,
+    /// Community buckets the operator trusts for catalog tools; `main` is implied.
+    pub buckets: Vec<String>,
     pub timeout_seconds: u64,
 }
 
@@ -49,11 +54,19 @@ impl Config {
         if roots.len() > 8 || roots.iter().any(|root| !root.is_dir()) {
             bail!("provide one to eight directory roots");
         }
+        if options.buckets.len() > 8
+            || options.buckets.iter().any(|name| {
+                identifier(name).is_err() || name.contains(['/', '.']) || name == "main"
+            })
+        {
+            bail!("provide at most eight community bucket names; main is always allowed");
+        }
         let config = Self {
             backend,
             state,
             roots,
             allow_writes: options.allow_writes,
+            buckets: options.buckets,
             timeout_seconds: options.timeout_seconds,
         };
         config.check_state()?;
@@ -83,13 +96,54 @@ impl Config {
                 }
             }
         }
-        for relative in ["buckets/registrations", "game-modules"] {
-            let directory = self.state.join(relative);
-            if directory.exists() && std::fs::read_dir(directory)?.next().is_some() {
-                bail!("MVP requires a dedicated state without community bucket or module registrations");
+        let modules = self.state.join("game-modules");
+        if modules.exists() && std::fs::read_dir(modules)?.next().is_some() {
+            bail!("the MCP companion requires a state without registered game modules");
+        }
+        let registrations = self.state.join("buckets/registrations");
+        if registrations.exists() {
+            for entry in std::fs::read_dir(registrations)? {
+                self.check_registration(&entry?.path())?;
             }
         }
         Ok(())
+    }
+
+    /// Accept only a signed Git or ZIP registration of an allowed bucket that
+    /// grants no module trust.
+    fn check_registration(&self, path: &Path) -> Result<()> {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".json"))
+            .filter(|name| self.buckets.iter().any(|allowed| allowed == name))
+            .context("the state registers a bucket that --allow-bucket does not name")?;
+        let metadata = std::fs::symlink_metadata(path)?;
+        if !metadata.is_file() || metadata.len() > 65_536 {
+            bail!("bucket registration {name} is not a small regular file");
+        }
+        let registration: serde_json::Value = serde_json::from_slice(&std::fs::read(path)?)
+            .with_context(|| format!("bucket registration {name} is not JSON"))?;
+        let signed = |field: &str| {
+            registration
+                .get(field)
+                .is_some_and(|value| !value.is_null())
+        };
+        if !signed("git") && !signed("zip") {
+            bail!("bucket {name} is not a signed Git or ZIP catalog");
+        }
+        if registration
+            .get("module_trust")
+            .is_some_and(|trust| !trust.is_null())
+        {
+            bail!("bucket {name} has module trust; the MCP companion runs no community modules");
+        }
+        Ok(())
+    }
+
+    /// Whether catalog tools may resolve packages from `bucket`.
+    pub fn bucket_allowed(&self, bucket: &str) -> bool {
+        bucket == "main" || self.buckets.iter().any(|allowed| allowed == bucket)
     }
 
     pub fn input_path(&self, text: &str, directory: bool) -> Result<PathBuf> {

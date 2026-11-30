@@ -6,6 +6,7 @@
 
 use super::journal::{digest, restore_path, temp_path, JournalFile};
 use super::restore::PendingRestore;
+use super::witness::{file_matches, remove_witness};
 use crate::error::{coded, ErrorCode};
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, OptionalExtension, Transaction};
@@ -99,25 +100,6 @@ pub(super) fn recover_restore(
     }
     remove_witness(&temp)?;
     Ok(())
-}
-
-fn file_matches(path: &Path, expected: &str) -> Result<bool> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => {
-            Ok(digest(path)? == expected)
-        }
-        Ok(_) => Ok(false),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(error) => Err(error.into()),
-    }
-}
-
-fn remove_witness(path: &Path) -> Result<()> {
-    match fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
-    }
 }
 
 /// Move each restored path's winner row to its claimant at commit.

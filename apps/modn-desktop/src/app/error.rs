@@ -97,6 +97,10 @@ impl CommandError {
         Self::new("CLIPBOARD_FAILED")
     }
 
+    pub(crate) fn nxm_expired() -> Self {
+        Self::new("NXM_EXPIRED")
+    }
+
     pub(crate) fn log_open_failed() -> Self {
         Self::new("LOG_OPEN_FAILED")
     }
@@ -289,6 +293,7 @@ fn short_message(code: &str) -> &'static str {
         "CANCELLED" => "The operation was cancelled.",
         "CLIPBOARD_FAILED" => "Modn could not copy diagnostics to the clipboard.",
         "LOG_OPEN_FAILED" => "Modn could not open the diagnostics log folder.",
+        "NXM_EXPIRED" => "Modn no longer holds that Nexus link. Click it again on Nexus Mods.",
         _ => "The operation could not be completed.",
     }
 }

@@ -7,6 +7,7 @@ first-party Lua game modules. Modn embeds no bucket manifests or game modules.
 bucket.json
 mods/<game-id>/<package-id>.json           # current release
 mods/<game-id>/<package-id>@<version>.json # other release
+collections/<game-id>/<collection-id>.json # curated mod list
 games/<game-id>/module.json                # main and trusted catalogs only
 games/<game-id>/module.lua                 # main and trusted catalogs only
 catalog.sig                                # distributed catalogs
@@ -135,6 +136,36 @@ Bucket operations do not install mods or modify game files. `modn install` resol
 requirements and conflicts, and downloads `https` artifacts. Git-backed
 catalogs are registered with `modn bucket sync <name> --source <remote>
 --revision <ref>`; see [sources.md](../docs/sources.md).
+
+## Collections
+
+A collection is a curated list of mods at
+`collections/<game-id>/<collection-id>.json`:
+
+```json
+{
+  "schema_version": 1,
+  "id": "essentials",
+  "game": "balatro",
+  "name": "Essentials",
+  "summary": "The frameworks most Balatro mods need.",
+  "mods": ["lovely", "steamodded"],
+  "suggest_on_first_install": true
+}
+```
+
+- `schema_version` is 1. `id` and `game` match the file location.
+- `name` is one line of at most 128 characters. `summary` is one line of at
+  most 200 characters.
+- `mods` lists 1 to 64 unique mod IDs of the same bucket and game, in display
+  order.
+- `suggest_on_first_install` is optional. Modn honors it only in `main`. A
+  collection of another bucket is never suggested.
+
+A collection has no pins, files, config files or modules, and Modn refuses
+unknown fields. Each mod resolves to its current release through normal
+dependency resolution. A mod that the bucket does not publish is reported as
+missing. Modn refuses a bucket with a malformed collection.
 
 ## Themes
 

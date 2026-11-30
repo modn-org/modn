@@ -1,6 +1,7 @@
 import * as details from './details.js';
 import * as home from './home.js';
 import * as library from './library.js';
+import { startNxmRouting } from './nxm.js';
 import { showToast } from './toast.js';
 import { clearTheme, loadThemeForGame } from './theme/controller.js';
 import { createThemePanel } from './theme/panel.js';
@@ -44,7 +45,13 @@ function parseRoute() {
   if (segments[0] === 'game' && segments[2] === 'mod' && segments.length === 4) {
     return {
       module: details,
-      ctx: { view: 'details', gameId: segments[1], modId: segments[3], path },
+      ctx: {
+        view: 'details',
+        gameId: segments[1],
+        modId: segments[3],
+        path,
+        nxm: params.get('nxm'),
+      },
     };
   }
   return { module: null, ctx: {} };
@@ -85,3 +92,4 @@ window.addEventListener('hashchange', () => {
 
 applyThemeFor(null);
 void renderRoute();
+void startNxmRouting();

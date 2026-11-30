@@ -26,7 +26,7 @@ The webview runs under a strict content security policy. It allows only
 `http://modn-theme.localhost` and `http://modn-media.localhost`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
 frame and form sources are `'none'`.
 
-The main window capability grants `core:default` and the app's own 29 commands.
+The main window capability grants `core:default` and the app's own 38 commands.
 `build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
 and the command tests compare those lists. The app loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
@@ -63,6 +63,8 @@ Every configuration path must be absolute. `--backend` must name an existing
 optional `--data-dir` sets the backend's `LOCALAPPDATA` for the official
 bucket. The optional `--module-dir` selects a development module directory.
 The optional `--evidence-dir` records backend arguments, exit codes and output.
+`--register-nxm-handler` and `--unregister-nxm-handler` change the `nxm://`
+handler and exit; see [Nexus links](#nexus-links).
 Treat evidence as sensitive local data.
 
 ```powershell
@@ -101,15 +103,29 @@ installation and that every game file stays on disk.
 
 The Library shows one game installation. It lists bucket entries and managed
 packages in a grid. Each tile shows the mod name, its bucket and version, and
-its state. A native code mod also shows a `Native code` tag. The name opens Mod
-details.
+its state, the authors, and up to three tags of the catalog entry. A native
+code mod also shows a `Native code` tag. The name opens Mod details.
 
 **All**, **Installed** and **Available** filter the grid. The search field
-filters the grid at once and queries the bucket after a short pause. A selector
-appears when the game has several installations.
+matches the mod ID and the name. It filters the grid at once and queries the
+bucket after a short pause. **Tag** keeps the mods with one tag. **View** picks
+**Name**, all mods sorted by name, or **Featured**. Featured appears only when
+`main` publishes the `featured` collection for the game. It shows those mods in
+the collection order. A selector appears when the game has several
+installations.
+
+**Update all** updates each installed mod that has a newer release and no pin,
+one after another. It stops at the first refusal and names the mod. Update that
+mod from its tile, where an approval ask can cover native code or executables.
+The grid shows no thumbnails, because Modn downloads images only after a click
+in Mod details. The catalog has no release dates, so the grid has no Recently
+updated view.
 
 **Play** launches the selected installation. **Install archive** opens the
-native archive picker and installs the chosen ZIP or 7z file. **Recent** lists
+native archive picker and installs the chosen ZIP or 7z file. **Import pack** opens a picker for a pack lockfile and
+runs `modn pack import --yes` on it, so the missing packages install as one
+stack with one undo. A pack release with a manual source cannot import from the
+app, because the app supplies no archive files. **Recent** lists
 the operations of the game, newest first, each with **Undo**. A tile offers
 **Install**, **Update** or **Uninstall** for the state it shows.
 
@@ -120,6 +136,16 @@ A pin changes manager state only, so it asks for no confirmation.
 When a write or the Library load fails with `PENDING_TRANSACTION`, the Library
 shows **Recover**. One click runs `modn recover --yes`, which can roll back
 interrupted game changes. Then it reloads the Library.
+
+When the installation holds no managed package, the Library asks
+`modn collection suggest`. If `main` suggests a collection for the game, a
+sheet above the grid lists its mods that are not installed, each one checked.
+**Install selected** installs the checked mods as one stack through
+`modn collection install --skip`. Checking a mod with the `Native code` tag
+approves its native code. **Not now** runs `modn collection decline`. Either
+answer is remembered, so the sheet does not come back. The sheet does not yet
+detect mods that are present but unmanaged; Modn has no rule that maps a
+scanned file to a catalog mod.
 
 ### Mod details
 
@@ -206,6 +232,55 @@ confirmation.
 Errors show one short sentence, chosen from the stable code. Raw CLI text is
 never shown. An unknown code falls back to a generic sentence that points to
 Copy diagnostics.
+
+## Nexus links
+
+A Nexus "Mod Manager Download" link (`nxm://...`) opens in the desktop app.
+The app runs as one instance. A link that starts a second instance goes to the
+running window, and that window comes to the front. A link on the first
+launch also opens.
+
+The app keeps each link in Rust and gives the webview only an opaque handle,
+such as `nxm-1`. The key never reaches JavaScript, the DOM or a theme. The app
+holds at most 8 links; a new link drops the oldest.
+
+The app resolves the link with `modn nxm resolve`. When a current catalog
+release matches, the details screen of that release opens on the game's first
+installation. **Install** then passes the link to the CLI with `--nxm`, and the
+app forgets the link after the install commits. Each failure shows one
+message and forgets the link:
+
+| Code | Cause |
+| --- | --- |
+| `NXM_INVALID` | The link is malformed, expired or unsupported. |
+| `NXM_UNMATCHED` | No catalog release names the linked file. |
+| `NXM_OLDER_RELEASE` | Only an older release names the file; only the current release installs. |
+| `NXM_NO_INSTALLATION` | Modn knows no installation of the matched game. |
+| `NXM_EXPIRED` | The app no longer holds the link. Click it again on Nexus Mods. |
+
+### Register the handler
+
+The app does not register itself on its own. Launch it once with
+`--register-nxm-handler` and the usual configuration:
+
+```powershell
+& $app --backend $backend --state-dir C:\ModnDesktop\state --register-nxm-handler
+```
+
+The app writes the current user's `HKCU\Software\Classes\nxm` registration.
+The command replays the executable, `--backend`, `--state-dir` and each
+optional directory, then the link. The app shows the result in a dialog and
+exits without a window. A path that holds `"` or `%` is refused.
+
+`--unregister-nxm-handler` gives the scheme back. The app records the
+handler it replaced and restores it. When the app created the registration,
+it removes the whole key. When another program took the scheme after Modn,
+the app leaves that handler in place. The flag needs no other argument.
+
+A second run with the same configuration changes nothing. A run with another
+configuration rewrites the command and keeps the recorded previous handler.
+
+The app does not sign in to Nexus Mods.
 
 ## Progress, cancel and time limits
 

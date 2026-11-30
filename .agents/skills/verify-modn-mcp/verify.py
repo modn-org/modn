@@ -19,6 +19,11 @@ def snapshot(root):
             if p.is_file() else ('directory', None) for p in root.rglob('*')}
 
 
+def without_log(state):
+    """A snapshot without the diagnostics log, which a failed or cancelled command appends to (#189)."""
+    return {path: value for path, value in state.items() if Path(path).name != 'log.txt'}
+
+
 def alive(pid):
     if os.name == 'nt':
         import ctypes
@@ -186,7 +191,7 @@ def main():
         check('ping string ID preserved', client.request('ping', identifier='ping')['result'] == {})
         check('integer zero ID preserved', client.request('ping', identifier=0)['id'] == 0)
         tools = client.request('tools/list')['result']['tools']
-        check('five typed default tools', len(tools) == 5 and all(t['inputSchema']['additionalProperties'] is False for t in tools))
+        check('fifteen typed default tools', len(tools) == 15 and all(t['inputSchema']['additionalProperties'] is False for t in tools))
         check('conservative annotations', all(t['annotations']['readOnlyHint'] is False for t in tools))
         for name, args in [('catalog_search', {}), ('registered_games', {}),
                            ('inspect_archive', {'archive': str(archive)})]:
@@ -194,6 +199,19 @@ def main():
             check(name + ' real CLI success', not result['isError'])
             check(name + ' JSON content', isinstance(json.loads(result['content'][0]['text']), (dict, list)))
         install = {'archive': str(archive), 'game_path': str(game), 'game_id': 'cyberpunk-2077'}
+        target = {'game_path': str(game), 'game_id': 'cyberpunk-2077'}
+        for name, args in [('list_buckets', {}), ('history', {}), ('doctor', target),
+                           ('list_packages', target), ('scan', dict(target, match=[str(archive)])),
+                           ('profile_list', target), ('conflicts', target)]:
+            result = client.call(name, args)['result']
+            check(name + ' real CLI success', not result['isError'])
+        scanned = json.loads(client.call('scan', dict(target, match=[str(archive)]))['result']['content'][0]['text'])
+        check('scan reports adoption candidates', len(scanned.get('adoption_candidates', [])) == 1)
+        check('diagnostics preserve all state and game bytes', snapshot(root) == before)
+        missing = client.call('preview_profile_switch', dict(target, profile='absent'))['result']
+        check('unknown profile switch preview fails', missing['isError'])
+        check('failed switch preview preserves state except the log', without_log(snapshot(root)) == without_log(before))
+        before = snapshot(root)
         result = client.call('preview_install', install)['result']
         check('real install preview', not result['isError'])
         check('preview preserves all state and game bytes', snapshot(root) == before)
@@ -208,7 +226,17 @@ def main():
                            ('inspect_archive', {'archive': str(root.parent / 'outside.zip')}),
                            ('inspect_archive', {'archive': str(root / '..' / root.name / 'example.zip')}),
                            ('preview_install', dict(install, approved=True)),
-                           ('preview_install', dict(install, game_path=str(state)))]:
+                           ('preview_install', dict(install, game_path=str(state))),
+                           ('preview_catalog_install', dict(target, mod='other/cyberpunk-2077/example')),
+                           ('preview_catalog_install', dict(target, mod='main/other-game/example')),
+                           ('preview_undo', dict(target, approved=True)),
+                           ('undo_operation', dict(target, approved=True)),
+                           ('switch_profile', dict(target, profile='default', approved=True)),
+                           ('preview_profile_switch', dict(target, profile='--yes')),
+                           ('conflicts', dict(target, profile='a/b')),
+                           ('profile_list', dict(target, profile='default')),
+                           ('scan', dict(target, match=[str(root.parent / 'outside.zip')])),
+                           ('doctor', dict(target, game_path=str(root.parent)))]:
             check('refused ' + name + ' ' + str(args)[:70], client.call(name, args)['error']['code'] == -32602)
         client.raw(b'{bad json}\n')
         check('parse error', client.receive()['error']['code'] == -32700)
@@ -234,7 +262,7 @@ def main():
 
         client = Client(options.server, options.backend, state, root, True)
         client.initialize()
-        check('seven opt-in tools', len(client.request('tools/list')['result']['tools']) == 7)
+        check('twenty opt-in tools', len(client.request('tools/list')['result']['tools']) == 20)
         check('approval required', client.call('install_archive', install)['error']['code'] == -32602)
         installed = game / 'archive' / 'pc' / 'mod' / 'mcp-fixture.archive'
         installed.parent.mkdir(parents=True)
@@ -253,6 +281,11 @@ def main():
               events[-1]['params']['message'] == 'succeeded')
         installed = game / 'archive' / 'pc' / 'mod' / 'mcp-fixture.archive'
         check('installed content', installed.read_bytes() == b'fixture content')
+        before = snapshot(root)
+        result = client.call('preview_undo', target)['result']
+        check('real undo preview', not result['isError'])
+        check('undo preview preserves all state and game bytes', snapshot(root) == before)
+        check('undo approval required', client.call('undo_operation', target)['error']['code'] == -32602)
         listed = subprocess.run([str(options.backend), '--state-dir', str(state), '--json',
             'list', '--path', str(game)], env=environment, capture_output=True, timeout=15)
         check('independent real list exit 0', listed.returncode == 0)
@@ -269,6 +302,25 @@ def main():
         check('approved real uninstall', not client.call('uninstall_package', dict(uninstall, approved=True))['result']['isError'])
         check('owned file removed', not installed.exists())
         check('game marker survives', (game / 'bin' / 'x64' / 'Cyberpunk2077.exe').read_bytes() == b'disposable fixture')
+
+        check('reinstall for profiles', not client.call('install_archive', dict(install, approved=True))['result']['isError'])
+        created = subprocess.run([str(options.backend), '--state-dir', str(state), '--json', '--game', 'cyberpunk-2077',
+            'profile', 'create', 'empty', '--path', str(game)], env=environment, capture_output=True, timeout=15)
+        check('independent real profile create exit 0', created.returncode == 0)
+        profiles = json.loads(client.call('profile_list', target)['result']['content'][0]['text'])
+        check('profile_list names both profiles', sorted(p['name'] for p in profiles['profiles']) == ['default', 'empty'])
+        switch = dict(target, profile='empty')
+        before = snapshot(root)
+        preview = json.loads(client.call('preview_profile_switch', switch)['result']['content'][0]['text'])
+        check('switch preview lists the removal', preview.get('dry_run') is True and len(preview.get('remove', [])) == 1)
+        check('switch preview preserves state', snapshot(root) == before)
+        check('switch approval required', client.call('switch_profile', switch)['error']['code'] == -32602)
+        check('approved real switch', not client.call('switch_profile', dict(switch, approved=True))['result']['isError'])
+        check('switch removed the package file', not installed.exists())
+        before = snapshot(root)
+        back = client.call('switch_profile', dict(target, profile='default', approved=True))['result']
+        check('switch back without a cached archive fails closed', back['isError'])
+        check('refused switch back changes nothing but the log', without_log(snapshot(root)) == without_log(before))
 
         cancel_game = root / 'cancel-game'
         (cancel_game / 'bin' / 'x64').mkdir(parents=True)
@@ -290,7 +342,7 @@ def main():
         response = client.receive()
         check('cancel before commit sends no response', response.get('id') == 'after-cancel' and
               response.get('result') == {})
-        check('cancel before commit preserves game, state and ownership', snapshot(root) == cancel_before)
+        check('cancel before commit preserves game, state and ownership', without_log(snapshot(root)) == without_log(cancel_before))
         client.close()
         transcripts.extend(client.trace)
 

@@ -182,6 +182,91 @@ pub(super) fn recover(game_id: &str) -> Result<Vec<OsString>, CommandError> {
     ])
 }
 
+fn collection_reference(
+    game_id: &str,
+    bucket: &str,
+    collection: &str,
+) -> Result<String, CommandError> {
+    Ok(format!(
+        "{}/{}/{}",
+        checked_id(bucket)?,
+        checked_id(game_id)?,
+        checked_id(collection)?
+    ))
+}
+
+pub(super) fn collection_suggest(game: &Game) -> Result<Vec<OsString>, CommandError> {
+    let args = vec![
+        "--game".into(),
+        checked_id(&game.game_id)?.into(),
+        "collection".into(),
+        "suggest".into(),
+    ];
+    Ok(with_path(args, &game.path))
+}
+
+pub(super) fn featured_collection(game_id: &str) -> Result<Vec<OsString>, CommandError> {
+    let game_id = checked_id(game_id)?;
+    Ok(vec![
+        "--game".into(),
+        game_id.into(),
+        "collection".into(),
+        "show".into(),
+        format!("main/{game_id}/featured").into(),
+    ])
+}
+
+pub(super) fn collection_decline(
+    game_id: &str,
+    bucket: &str,
+    collection: &str,
+) -> Result<Vec<OsString>, CommandError> {
+    Ok(vec![
+        "collection".into(),
+        "decline".into(),
+        collection_reference(game_id, bucket, collection)?.into(),
+    ])
+}
+
+pub(super) fn collection_install(
+    game: &Game,
+    bucket: &str,
+    collection: &str,
+    skip: &[String],
+    allow_native_injector: bool,
+    executables: &[String],
+) -> Result<Vec<OsString>, CommandError> {
+    let mut args = selected(game);
+    args.push("collection".into());
+    args.push("install".into());
+    args.push(collection_reference(&game.game_id, bucket, collection)?.into());
+    args.push("--yes".into());
+    let mut args = with_native_injector(with_path(args, &game.path), allow_native_injector);
+    for id in skip {
+        args.push("--skip".into());
+        args.push(checked_id(id)?.into());
+    }
+    with_executables(args, executables)
+}
+
+pub(super) fn pack_import(
+    game: &Game,
+    pack: &Path,
+    allow_native_injector: bool,
+    executables: &[String],
+) -> Result<Vec<OsString>, CommandError> {
+    if !pack.is_absolute() {
+        return Err(CommandError::invalid_id());
+    }
+    let mut args = selected(game);
+    args.push("pack".into());
+    args.push("import".into());
+    args.push(pack.as_os_str().to_os_string());
+    args.push("--yes".into());
+    let args = with_native_injector(with_path(args, &game.path), allow_native_injector);
+    with_executables(args, executables)
+}
+
 pub(super) fn uninstall(game: &Game, package_id: &str) -> Vec<OsString> {
     let mut args = selected(game);
     args.push("uninstall".into());
@@ -326,6 +411,9 @@ pub(super) fn theme_register(directory: &Path) -> Vec<OsString> {
     ]
 }
 
+#[cfg(test)]
+#[path = "args/collection_tests.rs"]
+mod collection_tests;
 #[cfg(test)]
 #[path = "args/tests.rs"]
 mod tests;

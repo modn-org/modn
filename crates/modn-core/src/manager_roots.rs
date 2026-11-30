@@ -119,6 +119,8 @@ impl ManagerRoots {
                 .join(".bucket-entry.json"),
             self.bucket_registrations().join("main.json"),
             self.module_registry().join("registry.lock"),
+            self.profile.join(crate::buckets::SUGGESTION_ANSWERS_FILE),
+            self.profile.join(crate::buckets::PACK_TRUST_FILE),
         ]
     }
 
@@ -234,6 +236,8 @@ mod tests {
                         .join(".bucket-entry.json"),
                     profile.join("buckets").join("main.json"),
                     profile.join("game-modules").join("registry.lock"),
+                    profile.join("collection-answers.json"),
+                    profile.join("pack-trust.json"),
                 ]
             );
         }

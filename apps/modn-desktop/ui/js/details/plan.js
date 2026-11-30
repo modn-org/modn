@@ -1,5 +1,6 @@
 import { planInstall } from '../api.js';
 import { messageFor } from '../messages.js';
+import { closePrompt, openPrompt } from '../prompt.js';
 import { element } from './dom.js';
 
 const BLOCKED_TEXT = 'Modn blocked this plan.';
@@ -94,17 +95,22 @@ function renderPlan(plan, blockers, needs, status, list, note) {
 }
 
 /**
- * Collapsed file plan. It reads the plan only when the reader opens the
- * section, and it never blocks or confirms the one-click operation.
+ * File plan button. It opens the install review in the protected prompt
+ * layer and reads the plan on the first open. It never blocks or confirms
+ * the one-click operation.
  * @param {{gameId: string, modId: string, path: string}} ctx
- * @returns {HTMLDetailsElement}
+ * @returns {HTMLButtonElement}
  */
 export function createPlanSection(ctx) {
-  const section = document.createElement('details');
+  const opener = element('button', 'modn-button modn-button--secondary', 'Details');
+  opener.type = 'button';
+  opener.dataset.testid = 'details-plan';
+  opener.setAttribute('aria-haspopup', 'dialog');
+
+  const section = document.createElement('section');
   section.className = 'modn-review';
   section.setAttribute('data-modn-protected', 'install-review');
-  section.dataset.testid = 'details-plan';
-  const summary = element('summary', 'modn-review__summary', 'Details');
+  const summary = element('h2', 'modn-review__summary', 'Details');
   const body = element('div', 'modn-review__body');
   const status = element('p', 'modn-review__status');
   status.setAttribute('role', 'status');
@@ -112,8 +118,12 @@ export function createPlanSection(ctx) {
   list.setAttribute('aria-label', 'File plan');
   const note = element('p', 'modn-review__muted modn-review__approval');
   note.dataset.testid = 'details-plan-approval';
+  const close = element('button', 'modn-review__close', 'Close');
+  close.type = 'button';
+  close.dataset.testid = 'details-plan-close';
+  close.addEventListener('click', closePrompt);
   body.append(status, list, note);
-  section.append(summary, body);
+  section.append(summary, body, close);
 
   let loading = false;
   let loaded = false;
@@ -147,11 +157,10 @@ export function createPlanSection(ctx) {
     }
   }
 
-  section.addEventListener('toggle', () => {
-    if (section.open) {
-      void loadPlan();
-    }
+  opener.addEventListener('click', () => {
+    void loadPlan();
+    openPrompt(section, { label: 'File plan' });
   });
 
-  return section;
+  return opener;
 }

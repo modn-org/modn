@@ -18,18 +18,23 @@ pub(super) fn run(
     let selected = ManagerState::load(roots)?
         .for_installation(roots, args.path.clone(), requested)?
         .open(InstallationAccess::ArchivePreview)?;
+    let archive = match (&args.archive, &args.catalog) {
+        (Some(path), _) => path.clone(),
+        (None, Some(target)) => {
+            crate::catalog_match::catalog_archive(roots, &selected.game_id, target, json)?
+        }
+        (None, None) => bail!("name an archive or --catalog <mod>"),
+    };
     let appdata = content_root_appdata(roots, &selected.game_id)?;
     let plan = match &appdata {
         Some(appdata) => planning::preview_adoption_with_appdata(
             roots,
             &selected.game_id,
             &selected.root,
-            &args.archive,
+            &archive,
             appdata,
         )?,
-        None => {
-            planning::preview_adoption(roots, &selected.game_id, &selected.root, &args.archive)?
-        }
+        None => planning::preview_adoption(roots, &selected.game_id, &selected.root, &archive)?,
     };
     if args.dry_run {
         let status = if plan.status == PlanStatus::Blocked {
@@ -88,7 +93,7 @@ pub(super) fn run(
             roots,
             &game_id,
             &game,
-            &args.archive,
+            &archive,
             &plan.archive_blake3,
             AdoptionApproval::Acknowledged,
             appdata,
@@ -97,7 +102,7 @@ pub(super) fn run(
             roots,
             &game_id,
             &game,
-            &args.archive,
+            &archive,
             &plan.archive_blake3,
             AdoptionApproval::Acknowledged,
         )?,

@@ -194,13 +194,21 @@ pub(crate) async fn install_mod(
     mod_id: String,
     allow_native_injector: bool,
     allow_executables: Vec<String>,
+    nxm: Option<String>,
     run_id: String,
 ) -> Result<Value, CommandError> {
     let run = state.runs.start(&run_id)?;
     let game = installation(game_id, path);
-    let commit =
+    let mut commit =
         args::install_mod_commit(&game, &mod_id, allow_native_injector, &allow_executables)?;
-    run_write(&app, &state, run, commit).await
+    commit.extend(super::nxm::install_args(&state, nxm.as_deref())?);
+    let result = run_write(&app, &state, run, commit).await;
+    if result.is_ok()
+        && let Some(handle) = nxm
+    {
+        state.nxm.remove(&handle);
+    }
+    result
 }
 
 #[tauri::command]

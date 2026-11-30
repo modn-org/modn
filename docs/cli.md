@@ -46,6 +46,10 @@ modn theme resolve --game cyberpunk-2077
 modn search cet
 modn search --game cyberpunk-2077
 modn media cet --json
+modn collection list --game balatro
+modn collection show main/balatro/essentials --json
+modn --game balatro pack export --output setup.pack.json
+modn pack import setup.pack.json --dry-run
 modn media cet --index 0
 modn install cet --file "/path/to/CET.zip" --dry-run
 modn install redscript --file "/path/to/redscript.zip"
@@ -55,6 +59,9 @@ modn install main/cyberpunk-2077/example --nxm "nxm://cyberpunk2077/mods/6945/fi
 modn install "./unlisted-mod.zip" --dry-run
 modn install "./unlisted-mod.zip" --yes
 modn install "./unlisted-mod.zip" --yes --review <review_identity>
+modn fomod show "./fomod-mod.zip" --json
+modn install "./fomod-mod.zip" --dry-run --fomod
+modn install "./fomod-mod.zip" --yes --fomod=choices.json --review <review_identity>
 modn install <mod> --allow-native-injector --yes
 modn update cet --dry-run
 modn update cet --yes
@@ -78,6 +85,74 @@ modn uninstall red4ext --cascade --yes
 mod IDs; noninteractive invocations return candidates (structured JSON errors
 under `--json`). `modn search` matches mod ID or display name and accepts
 global `--game`.
+
+## FOMOD installers
+
+`--fomod` installs a standalone archive through its `fomod/ModuleConfig.xml`
+installer. The archive must hold exactly one installer, at its root or in one
+top-level folder. Modn reads the XML as untrusted metadata and never runs
+installer scripts.
+
+Bare `--fomod` takes the default options. A group's defaults are its required
+and recommended options. A group that needs an option and has no
+recommendation takes its first usable option. `--fomod=FILE` takes the
+options that a JSON selections file names:
+
+```json
+{"steps": {"Main": {"Size": ["Small"]}, "Patches": {"Patch": []}}}
+```
+
+Each key names a step, then a group, then the chosen options. A group that the
+file omits takes its defaults. Modn refuses these selections with
+`INVALID_ARGUMENTS`:
+
+- a selection that breaks the group rule (exactly one, at most one, at least one, or all);
+- an unknown step, group or option, or a name that the installer uses twice;
+- a `NotUsable` option, an omitted `Required` option, or an option chosen twice;
+- a selection for a step that earlier choices hide.
+
+Modn evaluates steps, groups and options in the installer's `order`. Flags
+that a step sets apply to the steps after it and to the conditional installs.
+A higher `priority` replaces a lower one at the same destination; at equal
+priority, the later item wins. Modn refuses an installer that uses a condition
+other than `flagDependency`, such as `fileDependency` or `gameDependency`. It
+also refuses an installer that copies one archive file to two destinations,
+or whose paths leave the archive.
+
+The selected game module then plans the installer output as an ordinary
+archive layout. Each planned source names the real archive entry, so install,
+ownership, conflicts, rollback, recovery and undo work as for any archive.
+`--dry-run` prints the choices; under `--json` they are in `fomod_choices`
+beside the plan document. Use the plan's review identity with `--review`.
+`--fomod` refuses `--allow-executable`, and any executable member in the
+archive blocks the plan. Catalog installs, updates and the desktop do not
+show FOMOD choices yet.
+
+`modn fomod show <archive>` describes the installer for an option wizard. It
+reads the archive and writes nothing. Its JSON has `installer` (the config
+entry), `steps`, `defaults` and `defaults_error`:
+
+- Each step has `name`, `visible` and `groups`. `visible` is null for a step
+  that always shows. Otherwise it is a condition.
+- Each group has `name`, `rule` and `options`. `rule` is `exactly_one`,
+  `at_most_one`, `at_least_one`, `all` or `any`.
+- Each option has `name`, `default_type`, `type_patterns`, `flags` and
+  `files`. A type is `required`, `recommended`, `optional`,
+  `could_be_usable` or `not_usable`. Each pattern has a `condition` and a
+  `type`; the first pattern that holds sets the type. `flags` lists the
+  `name` and `value` that the option sets. `files` counts its file and folder
+  items.
+- A condition is `{"flag":{"name","value"}}`, `{"all":[...]}`,
+  `{"any":[...]}` or `{"unsupported":"<kind>"}`. An empty flag value means
+  that the flag is not set.
+- `defaults` lists the choices that bare `--fomod` makes, as `step`, `group`
+  and `plugins`. When the defaults cannot install, `defaults` is null and
+  `defaults_error` gives the reason, such as an unsupported condition.
+
+A wizard builds the `--fomod=FILE` selections from this schema, then checks
+them with `modn install <archive> --fomod=FILE --dry-run`. An archive without
+an installer fails with `INVALID_ARGUMENTS`; other failures use
+`INSPECT_FAILED`.
 
 ## Progress events and cancellation
 
@@ -723,9 +798,152 @@ modn update example --nxm "nxm://cyberpunk2077/mods/6945/files/123457?key=...&ex
 `--nxm` is repeatable on `install` and `update`.
 Modn matches each link to a package by game domain, mod ID and file ID.
 An unmatched link is an error.
+
+`modn nxm resolve <link>` validates one link and lists the catalog releases whose
+Nexus source names the linked file. It reads the local buckets and makes no request.
+Each JSON match has `selector` (`bucket/game/mod`), `bucket`, `game`, `mod`,
+`version` and `current`. Only a `current` release installs with `modn install`.
+The output names the game domain, mod ID and file ID, but never the key or the expiry.
+A malformed, expired or unsupported link fails with `INVALID_ARGUMENTS`.
+A link that no catalog release names fails with `MOD_NOT_FOUND`.
 The link expires quickly and may remain in shell history.
-Modn does not register as the `nxm://` handler.
+The desktop app opens clicked links; see [desktop.md](desktop.md#nexus-links).
 See [sources.md](sources.md) for transport and secrecy guarantees.
+
+## Collections
+
+`modn collection list` lists the collections of every bucket. `--game` limits
+the list to one game. Each JSON entry has `bucket`, `game`, `id`, `name`,
+`summary`, `mods` and `suggested`. `suggested` is true only for a `main`
+collection that sets `suggest_on_first_install`.
+
+`modn collection show <collection>` accepts `collection`, `game/collection` or
+`bucket/game/collection`. Its JSON lists the current release of each mod under
+`mods` (`id`, `name`, `version`, `native_injector`) and the IDs that the bucket
+does not publish under `missing`. An unknown collection is
+`COLLECTION_NOT_FOUND`, and a name that matches several is `AMBIGUOUS_TARGET`.
+
+`modn collection install <collection>` installs the collection mods that the
+selected installation does not hold, with their dependencies, as one stack. The
+stack is one transaction and one history operation, so one `modn undo` removes
+it. It takes the flags of `modn install`, except `--review`. A mod that is
+already installed is skipped. When every mod is installed, the command fails
+with `ALREADY_INSTALLED`. When the bucket does not publish a mod of the
+collection, the command fails with `MOD_NOT_FOUND` and changes nothing. Each
+`--file` archive must match a release that the stack installs.
+`--skip <mod>` leaves one collection mod out; repeat it for more mods. A
+`--skip` that names no mod of the collection fails with `MOD_NOT_FOUND`.
+
+`modn --game <game> collection suggest` prints `{"suggestion": ...}` under
+`--json`. The value is the `main` collection that sets
+`suggest_on_first_install` for the game, with an `installed` flag on each mod.
+The value is `null` when no such collection exists, when the installation
+already holds a managed package, or when Modn remembers an answer for the game.
+`modn collection install` of a suggested collection remembers the answer
+`installed`. `modn collection decline <collection>` remembers the answer
+`declined`; it fails with `COLLECTION_NOT_FOUND` for a collection that Modn
+does not suggest. The answers live in `collection-answers.json` in the manager
+profile.
+
+## Packs
+
+A pack lockfile records the catalog packages of one installation. Each entry
+has the bucket, mod ID, exact version and archive BLAKE3 pin.
+
+```text
+modn --game test-game pack export --output setup.pack.json
+modn pack import setup.pack.json --file ./base.zip --file ./loader.zip --yes
+```
+
+`modn pack export` writes the pack to `--output`, or to standard output.
+Under `--json` it prints `{"pack", "output", "left_out"}`.
+`left_out` names the managed packages without a catalog release, such as a
+standalone archive. The pack does not include them.
+
+`modn pack import <file>` takes the install options of `modn install`. Without
+`--yes` it shows the plan and asks before it changes files; `--dry-run` only
+shows the plan. The import installs every package that is not installed yet as
+one stack: one transaction, newest-first rollback and one undo. A failed
+import leaves the previous state. Each archive comes from the sources of its
+bucket release, and a Nexus source uses your own Nexus access.
+
+Modn treats a pack as untrusted input:
+
+- It reads at most 1 MiB and refuses an unknown field or schema version.
+- It refuses a mod that no bucket publishes at the pinned version, with
+  `MOD_NOT_FOUND`.
+- It refuses a pin that differs from the bucket's pin, with
+  `DIGEST_MISMATCH`. For a release without a bucket pin, the archive must
+  match the pack pin.
+- It refuses `ALREADY_INSTALLED` when every package is installed.
+
+### Publish a pack on GitHub
+
+```text
+GITHUB_TOKEN=... modn --game test-game pack publish --github owner/repo --tag v1 --key ./keys/author.key
+modn pack import github:owner/repo@v1 --yes
+```
+
+`modn pack publish` signs a pack of the selected installation with a minisign
+key from `modn catalog keygen`. It creates the GitHub release `--tag` in
+`--github` and uploads `pack.json`, `pack.json.minisig`, `pack.pub` and the
+archives. `--password-env` names the variable that holds the password of an
+encrypted key. The token comes from `GITHUB_TOKEN` and must be able to create
+releases.
+
+By default the release uploads the archive of every package. Modn takes each
+archive from a `--file` that matches its BLAKE3 pin, or from the download
+cache. `--reference-origins` uploads only the packages that have no download
+source; the others keep their bucket source. The pack records the origin of
+each uploaded archive: the catalog package, its download URL and its authors.
+
+You are responsible for the right to redistribute what you upload. Modn does
+not check licences. Before the first upload to a repository, Modn asks you to
+confirm that right and records your answer. Without a terminal, pass `--yes`.
+Under `--json` publish prints `{"reference", "signer", "packages", "uploaded",
+"left_out"}`.
+
+`modn pack import github:<owner>/<repo>@<tag>` reads the public release
+without a token. It verifies the signature of `pack.json` with `pack.pub` and
+then applies trust on first use: the first import from a repository records
+its signer in the profile file `pack-trust.json`. A later import from that
+repository refuses a different signer. A bad signature or a changed signer is
+refused with `PACK_SIGNATURE_INVALID` before Modn reads the pack. An unsigned
+release is refused with `PACK_SIGNATURE_INVALID` unless you pass
+`--allow-unsigned`. The uploaded archives install through the same pins and
+transaction as a local pack.
+
+### Game modules in a pack
+
+`modn pack publish --include-module` also uploads the active module release
+of the game as `module.json` and `module-<entrypoint>`. The pack pins the
+module version, its BLAKE3 digest and its entrypoint in the `module` field.
+Publish refuses a game that `main` supplies, because the official module
+always wins.
+
+On import, Modn reads a pack module only from a signed `github:` release. A
+local pack file that names a module is refused with `INVALID_ARGUMENTS`. An
+unsigned release with a module is refused with `PACK_SIGNATURE_INVALID`, also
+with `--allow-unsigned`. Then:
+
+- When `main` supplies the game, Modn prints a note, keeps the official
+  module and installs the packages.
+- Modn checks the module files against the pack pin and the `module.json`
+  identity, with `DIGEST_MISMATCH` on a difference.
+- A module runs publisher code, so the import needs `--trust-modules`.
+  Without it the import is refused with `APPROVAL_REQUIRED` and changes
+  nothing.
+- The module enters the registry with the rules of
+  [module releases](#module-releases-and-trust): a newer release becomes
+  active, a pinned module keeps its release and an older one is retained.
+  The release records the pack signer and counts as a local registration, so
+  `module update` does not apply to it.
+- When the package install fails or you decline it, Modn restores the module
+  release that was active before, or removes the new one.
+- `--dry-run` reports the module without importing it.
+
+Current limits: a pack names packages of one bucket and at most one game
+module, and it carries no config files.
 
 ## Catalog media
 
@@ -792,6 +1010,7 @@ otherwise the command's default code is used. No command reports a generic
 | `CANCELLED` | The operation was cancelled before its commit point by a `cancel` line or an interrupt. |
 | `CATALOG_ROLLBACK` | A signed catalog, relocation or key statement goes back to an older or dropped sequence number. |
 | `CATALOG_SEQUENCE_CONFLICT` | A signed catalog reuses an accepted sequence number with a different digest. |
+| `COLLECTION_NOT_FOUND` | No catalog collection matches the target. |
 | `CONFLICT` | A declared or ownership conflict blocks the operation. |
 | `DEPENDENCY_MISSING` | A dependency is not installed or not intact. |
 | `DETECT_FOLDER_UNCONFIRMED` | The game module did not confirm a folder that matched its store identity. |
@@ -826,6 +1045,7 @@ otherwise the command's default code is used. No command reports a generic
 | `PACKAGE_NEEDED` | Another installed package needs the selected package. |
 | `PACKAGE_NOT_FOUND` | No managed package matches the selector. |
 | `PACKAGE_PINNED` | The managed package is pinned. |
+| `PACK_SIGNATURE_INVALID` | A published pack is unsigned, badly signed or signed by a new key. |
 | `PENDING_TRANSACTION` | An interrupted transaction must be recovered first. |
 | `PLAN_BLOCKED` | The installation plan has blockers. |
 | `PLAN_STALE` | The plan changed since it was made; run the command again. |
@@ -870,7 +1090,9 @@ otherwise the command's default code is used. No command reports a generic
 - `modn bucket sync <name> --source <url>.zip` registers a signed ZIP catalog. Modn verifies it in staging before publication, and `--revision` is refused. The source must be `https://`, or an absolute local ZIP path for offline testing. See [buckets.md](buckets.md#community-catalog-sources).
 - `modn bucket sync` and `modn update` try the registered primary and then the mirrors that the latest verified revision lists. A signed `relocation.json` moves the registered primary. See [buckets.md](buckets.md#mirrors-and-relocation).
 - `modn bucket list --json` reports `source_kind` as `git` or `zip` for a registered catalog, `primary` as `{"kind":"git","remote":...,"revision":...}` or `{"kind":"zip","url":...}`, and `mirrors` as the ordered tagged list. Text output shows the primary and the mirror count. The existing keys stay. A signed catalog also reports `signer_key_id`, `revocation_key_id` when it pinned an offline revocation key, plus `previous_signers` and `revoked_signers` arrays when non-empty.
-- `modn adopt <archive> --dry-run` previews manual adoption. Commit requires `--acknowledge --yes`.
+- `modn scan --match <archive>`, `modn scan --match-cache` and `modn scan --match-catalog <mod>` rank adoption candidates for unmanaged files with per-file evidence. They write nothing to the game; `--match-catalog` may add the release to the archive cache. See [lifecycle.md](lifecycle.md#finding-adoption-candidates).
+- `modn scan --cluster` groups unmanaged files by folder and modification time, and writes nothing. See [lifecycle.md](lifecycle.md#group-unmanaged-files).
+- `modn adopt <archive> --dry-run` previews manual adoption. Commit requires `--acknowledge --yes`. `modn adopt --catalog <mod>` uses the verified catalog release in place of an archive.
 - `modn uninstall <package> --force --yes` approves cleanup of modified owned files.
 
 [lifecycle.md](lifecycle.md) defines adoption and cleanup authority, refusals and recovery.

@@ -44,12 +44,6 @@
   align-items: flex-start;
 }
 
-.modn-details__ask {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-}
-
 .modn-details__heading {
   font-size: var(--modn-font-size-heading-s);
   line-height: var(--modn-font-line-heading-s);
@@ -57,10 +51,23 @@
 
 .modn-review__summary {
   color: var(--modn-color-text);
+}
+
+.modn-review__close {
+  align-self: flex-end;
+  border: none;
+  border-radius: var(--modn-radius-s);
+  background: transparent;
+  color: var(--modn-color-primary);
+  font: inherit;
   cursor: pointer;
 }
 
-.modn-review__summary:focus-visible {
+.modn-review__close:hover {
+  background: var(--modn-color-surface);
+}
+
+.modn-review__close:focus-visible {
   outline: var(--modn-space-2xs) solid var(--modn-color-primary);
   outline-offset: var(--modn-space-2xs);
 }

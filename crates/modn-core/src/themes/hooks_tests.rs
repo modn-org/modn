@@ -52,7 +52,7 @@ fn stable_classes_match_the_document() {
         .into_iter()
         .map(|name| name.trim_start_matches('.').to_string())
         .collect();
-    assert_eq!(doc.len(), 133, "classes table should hold 133 rows");
+    assert_eq!(doc.len(), 136, "classes table should hold 136 rows");
     assert_same(&doc, STABLE_CLASSES, "STABLE_CLASSES");
 }
 
@@ -153,6 +153,7 @@ fn helpers_recognise_only_listed_hooks() {
     assert_eq!(PROTECTED_REGION_ATTRIBUTE, "data-modn-protected");
     assert!(is_protected_reachable_attribute("data-testid"));
     assert!(!is_protected_reachable_attribute("data-theme"));
-    assert!(is_protected_context_class("modn-app"));
+    assert!(is_protected_context_class("modn-prompt"));
+    assert!(!is_protected_context_class("modn-main"));
     assert!(!is_protected_context_class("modn-card"));
 }

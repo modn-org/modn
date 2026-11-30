@@ -29,6 +29,8 @@ pub mod diagnostics_log;
 /// Validate game installations with the selected game module.
 pub mod discovery;
 pub mod error;
+/// Deterministic FOMOD installer resolution into ordinary install plans.
+pub mod fomod;
 /// Local, sandboxed Lua game module inspection without host filesystem capabilities.
 pub mod game_modules;
 mod git;
@@ -45,6 +47,7 @@ pub mod media;
 /// The read-only installation plan document and its review identity.
 pub mod plan_document;
 pub mod planning;
+mod profile_priority;
 /// Named per-game profiles and their package priority order.
 pub mod profiles;
 pub mod progress;

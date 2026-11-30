@@ -1,5 +1,7 @@
+use crate::collections::CollectionCommand;
 use crate::conflicts::ConflictsArgs;
 use crate::nxm::NxmLink;
+use crate::pack::PackCommand;
 use crate::profile::ProfileCommand;
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
@@ -60,6 +62,16 @@ pub(super) enum Command {
         #[arg(long)]
         index: Option<usize>,
     },
+    /// List and show the curated mod collections of the buckets.
+    Collection {
+        #[command(subcommand)]
+        command: CollectionCommand,
+    },
+    /// Export and import pack lockfiles of exact package releases.
+    Pack {
+        #[command(subcommand)]
+        command: PackCommand,
+    },
     /// Show or remove verified archives in the download cache.
     Cache {
         #[command(subcommand)]
@@ -79,6 +91,16 @@ pub(super) enum Command {
     Theme {
         #[command(subcommand)]
         command: ThemeCommand,
+    },
+    /// Describe an archive's FOMOD installer for an option wizard.
+    Fomod {
+        #[command(subcommand)]
+        command: crate::fomod_show::FomodCommand,
+    },
+    /// Match a Nexus Mods `nxm://` link to the catalog release it downloads.
+    Nxm {
+        #[command(subcommand)]
+        command: crate::nxm::NxmCommand,
     },
     /// List and manage named profiles and the priority of their packages.
     Profile {
@@ -133,10 +155,7 @@ pub(super) enum Command {
         path: Option<PathBuf>,
     },
     /// Inspect known mod directories without modifying game files.
-    Scan {
-        #[arg(long)]
-        path: Option<PathBuf>,
-    },
+    Scan(crate::inventory::ScanArgs),
     /// Run the selected game module's diagnostics and report managed-file drift.
     Doctor {
         #[arg(long)]
@@ -320,8 +339,23 @@ pub(super) struct InstallArgs {
     /// review identity from `--dry-run --json`.
     #[arg(long, value_name = "IDENTITY", conflicts_with = "dry_run")]
     pub(super) review: Option<String>,
+    /// Install a standalone archive through its FOMOD installer. Bare
+    /// `--fomod` takes the installer's default options; `--fomod=FILE` takes
+    /// the options a JSON selections file names.
+    #[arg(
+        long,
+        value_name = "SELECTIONS",
+        num_args = 0..=1,
+        require_equals = true,
+        conflicts_with = "allow_executable"
+    )]
+    pub(super) fomod: Option<Option<PathBuf>>,
     #[arg(skip)]
     pub(super) nxm_links: Vec<NxmLink>,
+    /// Releases that install before the target in the same stack: the other
+    /// missing mods of a collection.
+    #[arg(skip)]
+    pub(super) companions: Vec<modn_core::buckets::BucketPackage>,
 }
 
 /// Options for reversing one committed operation.
@@ -440,7 +474,11 @@ pub(super) struct UninstallArgs {
 /// Explicit approval to claim individual manual files from a local archive.
 #[derive(Args)]
 pub(super) struct AdoptArgs {
-    pub(super) archive: PathBuf,
+    #[arg(required_unless_present = "catalog")]
+    pub(super) archive: Option<PathBuf>,
+    /// Adopt with the verified catalog release of this mod instead of an archive.
+    #[arg(long, value_name = "MOD", conflicts_with = "archive")]
+    pub(super) catalog: Option<String>,
     #[arg(long)]
     pub(super) path: Option<PathBuf>,
     /// Preview metadata only; byte matching and ownership checks remain pending.

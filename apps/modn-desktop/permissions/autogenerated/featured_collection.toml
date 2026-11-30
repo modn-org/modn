@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-featured-collection"
+description = "Enables the featured_collection command without any pre-configured scope."
+commands.allow = ["featured_collection"]
+
+[[permission]]
+identifier = "deny-featured-collection"
+description = "Denies the featured_collection command without any pre-configured scope."
+commands.deny = ["featured_collection"]

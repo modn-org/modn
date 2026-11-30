@@ -72,7 +72,7 @@ function showUndoToast(message, onUndo) {
  *     operationId?: string}) => Promise<unknown>,
  *   prepare?: () => Promise<Object|null>,
  *   plan?: () => Promise<Object|null>,
- *   askHost?: HTMLElement|null,
+ *   ask?: boolean,
  *   runUndo?: (args: {runId: string, operationId: string,
  *     approvals: {native: boolean, executables: string[]}}) => Promise<unknown>,
  *   launchUndo?: ((operationId: string) => void)|null,
@@ -100,7 +100,7 @@ export function createOperationButton(options) {
     run,
     prepare = null,
     plan = null,
-    askHost = null,
+    ask = false,
     runUndo = null,
     launchUndo = null,
     onSettled = null,
@@ -139,6 +139,7 @@ export function createOperationButton(options) {
   let cancelRequested = false;
   let writeStarted = false;
   let settled = false;
+  let closeAsk = null;
 
   function setProgress(percent) {
     bar.style.setProperty('--op-progress', `${Math.min(100, Math.max(0, percent))}%`);
@@ -322,7 +323,7 @@ export function createOperationButton(options) {
         const refused = await approvalsFrom(
           error,
           code,
-          askHost && !active.operationId ? plan : null,
+          ask && !active.operationId ? plan : null,
         );
         if (generationAtStart !== generation || destroyed) {
           return;
@@ -335,13 +336,12 @@ export function createOperationButton(options) {
         };
         approvals = mergeApprovals(previous, refused);
         setIdle(active.idleLabel);
-        if (askHost) {
+        if (ask) {
           const granted = {
             native: approvals.native,
             executables: [...approvals.executables],
           };
-          renderAsk(
-            askHost,
+          closeAsk = renderAsk(
             added,
             () => {
               void start({
@@ -428,8 +428,9 @@ export function createOperationButton(options) {
         discardProgressListener(unlisten);
         unlisten = null;
       }
-      if (askHost) {
-        askHost.replaceChildren();
+      if (closeAsk) {
+        closeAsk();
+        closeAsk = null;
       }
       wrapper.remove();
     },

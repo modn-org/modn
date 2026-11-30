@@ -6,6 +6,7 @@ use std::sync::{Arc, Mutex};
 
 use super::error::CommandError;
 use super::media::MediaFiles;
+use super::nxm_links::NxmLinks;
 
 pub(crate) struct AppState {
     backend: Option<Backend>,
@@ -15,6 +16,7 @@ pub(crate) struct AppState {
     pub(crate) busy: Arc<Busy>,
     pub(crate) runs: Arc<Runs>,
     pub(crate) media: MediaFiles,
+    pub(crate) nxm: NxmLinks,
 }
 
 impl AppState {
@@ -27,6 +29,7 @@ impl AppState {
             busy: Arc::new(Busy::default()),
             runs: Arc::new(Runs::default()),
             media: MediaFiles::default(),
+            nxm: NxmLinks::default(),
         }
     }
 

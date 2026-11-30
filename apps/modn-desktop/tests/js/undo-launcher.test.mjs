@@ -124,8 +124,8 @@ test('a declined ask removes its row and a retry keeps the operation ID', async 
 
   const undo = findByTestId(host, 'toast-undo-button');
   assert.ok(undo, 'the temporary row offers an Undo button');
-  assert.ok(findByTestId(host, 'ask-decline'), 'the approval prompt waits for a decision');
-  findByTestId(host, 'ask-decline').click();
+  assert.ok(findByTestId(document.body, 'ask-decline'), 'the approval prompt waits for a decision');
+  findByTestId(document.body, 'ask-decline').click();
   await flush();
 
   assert.equal(calls.length, 1, 'a declined ask does not run the write');

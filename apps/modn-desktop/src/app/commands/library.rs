@@ -120,6 +120,11 @@ fn file_sink(path: Option<std::ffi::OsString>, text: &str) -> Result<(), ()> {
     std::fs::write(path, text).map_err(|_| ())
 }
 
+// Verification builds write the clipboard text to a file instead; this keeps
+// Cargo's unused_dependencies lint quiet for `--all-features` builds.
+#[cfg(feature = "verification")]
+use clipboard_win as _;
+
 #[cfg(not(feature = "verification"))]
 fn destination(text: &str) -> Result<(), ()> {
     system_clipboard(text)
@@ -140,11 +145,32 @@ async fn doctor_report(state: &AppState) -> Result<String, CommandError> {
 
 #[tauri::command]
 pub(crate) async fn pick_archive(app: tauri::AppHandle) -> Result<Option<String>, CommandError> {
+    pick_file(
+        &app,
+        "Choose a local ZIP or 7z archive",
+        "Mod archives",
+        &["zip", "7z"],
+    )
+    .await
+}
+
+/// Open the native picker for a pack lockfile.
+#[tauri::command]
+pub(crate) async fn pick_pack(app: tauri::AppHandle) -> Result<Option<String>, CommandError> {
+    pick_file(&app, "Choose a pack lockfile", "Pack lockfiles", &["json"]).await
+}
+
+async fn pick_file(
+    app: &tauri::AppHandle,
+    title: &str,
+    filter: &str,
+    extensions: &[&str],
+) -> Result<Option<String>, CommandError> {
     let (sender, receiver) = std::sync::mpsc::channel();
     app.dialog()
         .file()
-        .set_title("Choose a local ZIP or 7z archive")
-        .add_filter("Mod archives", &["zip", "7z"])
+        .set_title(title)
+        .add_filter(filter, extensions)
         .pick_file(move |file| {
             let _ = sender.send(file);
         });

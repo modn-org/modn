@@ -126,6 +126,34 @@ export async function pickArchive() {
   return invoke('pick_archive', {});
 }
 
+/** @returns {Promise<string|null>} chosen pack lockfile path; null on cancel. */
+export async function pickPack() {
+  return invoke('pick_pack', {});
+}
+
+/**
+ * Installs the packages of a pack lockfile as one stack.
+ * @param {{gameId: string, path: string, pack: string,
+ *   allowNativeInjector: boolean, allowExecutables?: string[], runId: string}} args
+ */
+export async function importPack({
+  gameId,
+  path,
+  pack,
+  allowNativeInjector,
+  allowExecutables = [],
+  runId,
+}) {
+  return invoke('import_pack', {
+    gameId,
+    path,
+    pack,
+    allowNativeInjector,
+    allowExecutables,
+    runId,
+  });
+}
+
 /**
  * One-click install of a local archive. Runs the dry run and rechecks internally.
  * @param {{gameId: string, path: string, archive: string,
@@ -160,9 +188,11 @@ export async function uninstall({ gameId, path, packageId, runId }) {
 }
 
 /**
- * Catalog install by mod id.
+ * Catalog install by mod id. `nxm` is the handle of a clicked Nexus link;
+ * the link itself stays in Rust.
  * @param {{gameId: string, path: string, modId: string,
- *   allowNativeInjector: boolean, allowExecutables: string[], runId: string}} args
+ *   allowNativeInjector: boolean, allowExecutables: string[], nxm?: string|null,
+ *   runId: string}} args
  * @returns {Promise<{package: string, installed: ManagedPackage}>}
  */
 export async function installMod({
@@ -171,6 +201,7 @@ export async function installMod({
   modId,
   allowNativeInjector,
   allowExecutables = [],
+  nxm = null,
   runId,
 }) {
   return invoke('install_mod', {
@@ -179,6 +210,7 @@ export async function installMod({
     modId,
     allowNativeInjector,
     allowExecutables,
+    nxm,
     runId,
   });
 }
@@ -199,6 +231,61 @@ export async function setPin({ gameId, path, packageId, pinned }) {
  */
 export async function recover({ gameId }) {
   return invoke('recover', { gameId });
+}
+
+/**
+ * The collection that Modn suggests for a game's first install.
+ * @param {{gameId: string, path: string}} args
+ * @returns {Promise<{suggestion: Object|null}>}
+ */
+export async function collectionSuggestion({ gameId, path }) {
+  return invoke('collection_suggestion', { gameId, path });
+}
+
+/**
+ * The `featured` collection of `main` for a game; rejects with
+ * COLLECTION_NOT_FOUND when the game has none.
+ * @param {{gameId: string}} args
+ * @returns {Promise<{mods: {id: string}[]}>}
+ */
+export async function featuredCollection({ gameId }) {
+  return invoke('featured_collection', { gameId });
+}
+
+/**
+ * Remember that the user declined a suggested collection.
+ * @param {{gameId: string, bucket: string, collection: string}} args
+ */
+export async function declineCollection({ gameId, bucket, collection }) {
+  return invoke('decline_collection', { gameId, bucket, collection });
+}
+
+/**
+ * Install the chosen mods of a collection as one stack.
+ * @param {{gameId: string, path: string, bucket: string, collection: string,
+ *   skip: string[], allowNativeInjector: boolean, allowExecutables: string[],
+ *   runId: string}} args
+ */
+export async function installCollection({
+  gameId,
+  path,
+  bucket,
+  collection,
+  skip = [],
+  allowNativeInjector,
+  allowExecutables = [],
+  runId,
+}) {
+  return invoke('install_collection', {
+    gameId,
+    path,
+    bucket,
+    collection,
+    skip,
+    allowNativeInjector,
+    allowExecutables,
+    runId,
+  });
 }
 
 export async function planInstall({ gameId, path, modId }) {
@@ -379,4 +466,31 @@ export async function onProgress(runId, callback) {
       callback(payload.event);
     }
   });
+}
+
+/**
+ * Handles of clicked `nxm://` links that arrived since the last call.
+ * @returns {Promise<string[]>}
+ */
+export async function takeNxmLinks() {
+  return invoke('take_nxm_links', {});
+}
+
+/**
+ * The catalog releases that one held link downloads, without its key.
+ * @param {{handle: string}} args
+ * @returns {Promise<{handle: string, game_domain: string, mod_id: number, file_id: number,
+ *   matches: {selector: string, bucket: string, game: string, mod: string,
+ *   version: string, current: boolean}[]}>}
+ */
+export async function resolveNxm({ handle }) {
+  return invoke('resolve_nxm', { handle });
+}
+
+export async function dismissNxm({ handle }) {
+  return invoke('dismiss_nxm', { handle });
+}
+
+export async function onNxmLink(callback) {
+  return window.__TAURI__.event.listen('modn://nxm', () => callback());
 }
