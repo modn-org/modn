@@ -128,6 +128,31 @@ def checks():
         else:
             results["diagnostics_fails_on_a_clipboard_failure"] = False
 
+        profile = root / "profile"
+        profile.mkdir()
+        results["log_entries_treats_a_missing_log_as_empty"] = (
+            journeys_core.log_entries(profile) == []
+        )
+        entry = {
+            "time": "2026-11-28T14:00:00Z",
+            "source": "desktop",
+            "code": "BACKEND_FAILED",
+            "operation": "game",
+            "details": "Backend refused (exit code: 1)",
+        }
+        (profile / "log.txt").write_text(json.dumps(entry) + "\n", encoding="utf-8")
+        results["log_entries_reads_json_lines"] = journeys_core.log_entries(profile) == [entry]
+        rejected = []
+        for text in ["not json\n", json.dumps({"time": "t"}) + "\n"]:
+            (profile / "log.txt").write_text(text, encoding="utf-8")
+            try:
+                journeys_core.log_entries(profile)
+            except uia.Failure as error:
+                rejected.append("log.txt" in str(error))
+            else:
+                rejected.append(False)
+        results["log_entries_rejects_malformed_lines"] = rejected == [True, True]
+
     results["diagnostics_report_rejects_other_json"] = (
         journeys_core.diagnostics_report('{"scan": {}}') is None
         and journeys_core.diagnostics_report("[]") is None

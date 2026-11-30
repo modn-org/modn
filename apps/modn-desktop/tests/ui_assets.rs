@@ -3,8 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 const ROOT: &str = env!("CARGO_MANIFEST_DIR");
-const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: http://modn-theme.localhost; font-src 'self' http://modn-theme.localhost; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: http://modn-theme.localhost http://modn-media.localhost; font-src 'self' http://modn-theme.localhost; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 const THEME_ORIGIN: &str = "http://modn-theme.localhost";
+const MEDIA_ORIGIN: &str = "http://modn-media.localhost";
 
 fn read(relative: &str) -> String {
     let path = Path::new(ROOT).join(relative);
@@ -87,8 +88,8 @@ fn csp_allows_the_theme_origin_for_images_and_fonts_only() {
     let directives = csp_directives(csp);
     assert_eq!(
         directive(&directives, "img-src"),
-        ["'self'", "data:", THEME_ORIGIN],
-        "img-src must add exactly the theme origin"
+        ["'self'", "data:", THEME_ORIGIN, MEDIA_ORIGIN],
+        "img-src must add exactly the theme and media origins"
     );
     assert_eq!(
         directive(&directives, "font-src"),
@@ -121,6 +122,12 @@ fn csp_allows_the_theme_origin_for_images_and_fonts_only() {
         !directive(&directives, "connect-src").contains(&THEME_ORIGIN),
         "the webview must not connect to the theme origin"
     );
+    let media: Vec<&str> = directives
+        .iter()
+        .filter(|(_, values)| values.iter().any(|value| value == MEDIA_ORIGIN))
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(media, ["img-src"], "the media origin serves images only");
 }
 
 #[test]

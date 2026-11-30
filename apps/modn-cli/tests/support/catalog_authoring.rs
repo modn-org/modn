@@ -75,6 +75,14 @@ pub fn prepare_catalog(root: &Path, name: &str) -> PathBuf {
     target
 }
 
+/// A snapshot of a manager profile without its diagnostics log.
+pub fn state_snapshot(root: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut files = snapshot(root);
+    files
+        .retain(|(relative, _)| !crate::main_bucket::is_diagnostics_log(root, Path::new(relative)));
+    files
+}
+
 pub fn snapshot(root: &Path) -> Vec<(String, Vec<u8>)> {
     fn collect(root: &Path, directory: &Path, output: &mut Vec<(String, Vec<u8>)>) {
         for entry in fs::read_dir(directory).expect("snapshot entries") {

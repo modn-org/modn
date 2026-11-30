@@ -132,6 +132,7 @@ class Fixture:
         self.steam = self.root / "steam"
         self.archives = self.root / "archives"
         self.clipboard_file = self.evidence / "clipboard-report.txt"
+        self.open_file = self.evidence / "open-log-folder.txt"
         for folder in (self.state, self.data, self.modules, self.archives, self.root / "appdata"):
             folder.mkdir(parents=True, exist_ok=True)
         self.evidence.mkdir(exist_ok=True)
@@ -146,13 +147,22 @@ class Fixture:
         env["MODN_STORE_LIBRARIES"] = str(stores)
         env["MODN_APPDATA"] = str(self.root / "appdata")
         env["MODN_VERIFY_CLIPBOARD_FILE"] = str(self.clipboard_file)
+        env["MODN_VERIFY_OPEN_FILE"] = str(self.open_file)
         env.pop("MODN_GAME_MODULES_DIR", None)
         return env
 
+    @property
+    def main_bucket_dir(self):
+        """The official `main` copy that `modn --state-dir <state>` loads.
+
+        The CLI keeps the official copy inside the selected profile
+        (`ManagerRoots::official_main`), not below `LOCALAPPDATA`.
+        """
+        return self.state / "buckets" / "main"
+
     def main_bucket(self):
         """Writes the fixture's own bucket contract v2 `main` catalog."""
-        target = self.data / "modn" / "buckets" / "main"
-        return write_main_bucket(target)
+        return write_main_bucket(self.main_bucket_dir)
 
     def steam_library(self, app_id, folder, marker, source=MARKER_SOURCE):
         """Writes a fake Steam root that lists one installed game."""

@@ -452,7 +452,7 @@ def journey_themes(runner):
     """13. Theme control: official fallback, variant, local and bucket themes, diagnostics."""
     fx = Fixture()
     runner.cleanup.append(fx.remove)
-    main = build_main_with_official(fx.data / "modn" / "buckets" / "main")
+    main = build_main_with_official(fx.main_bucket_dir)
     runner.check(main.is_dir(), "The official fixture bucket was not written")
     community = build_community_bucket(fx.root / "community")
     local = build_local_theme(fx.root / "themes")

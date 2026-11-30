@@ -2,6 +2,7 @@ pub(crate) mod games;
 pub(crate) mod history;
 pub(crate) mod library;
 pub(crate) mod operations;
+pub(crate) mod packages;
 pub(crate) mod themes;
 
 mod args;
@@ -29,6 +30,9 @@ pub(crate) const COMMANDS: &[&str] = &[
     "uninstall",
     "install_mod",
     "plan_install",
+    "load_media",
+    "set_pin",
+    "recover",
     "update",
     "history",
     "undo",
@@ -39,6 +43,7 @@ pub(crate) const COMMANDS: &[&str] = &[
     "play",
     "diagnostics",
     "copy_diagnostics",
+    "open_log_folder",
     "cancel_run",
     "list_themes",
     "resolve_theme",

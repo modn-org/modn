@@ -20,6 +20,7 @@ mod inventory;
 mod main_key;
 mod main_release;
 mod managed;
+mod media;
 mod module_releases;
 mod modules;
 mod nexus_auth;
@@ -39,9 +40,10 @@ mod update;
 mod update_refresh;
 mod update_report;
 use anyhow::{bail, Context, Result};
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches};
 use commands::{Cli, Command};
 use modn_core::archive::inspect;
+use modn_core::diagnostics_log::{self, LogEntry};
 use modn_core::error::{code_of, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::transactions::NativeInjectorNotAllowed;
@@ -108,14 +110,15 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Asset { command } => assets::run(&command, json),
         Command::Bucket { command } => buckets::run(command, roots, json, requested),
         Command::Cache { command } => download::run(command, roots, json),
+        Command::Media { target, index } => media::run(&target, index, roots, requested, json),
         Command::Module { command } => modules::run(command, roots, json),
         Command::Auth { command } => nexus_auth::run(&command, json),
         Command::Search { query } => buckets::search(query.as_deref(), roots, json, requested),
         Command::Install(args) => install::run(&args, roots, requested, json, progress),
         Command::Adopt(args) => adoption::run(&args, roots, requested, json),
         Command::Update(args) => update::run(&args, roots, requested, json, progress),
-        Command::Pin(args) => managed::pin(&args, roots, requested, true),
-        Command::Unpin(args) => managed::pin(&args, roots, requested, false),
+        Command::Pin(args) => managed::pin(&args, roots, requested, true, json),
+        Command::Unpin(args) => managed::pin(&args, roots, requested, false, json),
         Command::Inspect { archive } => inspect_archive(&archive, json),
         Command::Game { command } => games::run(command, roots, requested, json),
         Command::Play { game, path } => play::run(&game, path, roots, requested, json),
@@ -159,6 +162,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Pin(_) | Command::Unpin(_) => ErrorCode::PinFailed,
         Command::Search { .. } => ErrorCode::SearchFailed,
         Command::Cache { .. } => ErrorCode::CacheFailed,
+        Command::Media { .. } => ErrorCode::DownloadFailed,
         Command::Bucket { .. } => ErrorCode::BucketFailed,
         Command::Catalog { .. } => ErrorCode::BucketFailed,
         Command::Profile { .. } => ErrorCode::ProfileFailed,
@@ -198,7 +202,12 @@ fn main() {
         eprintln!("error: {error:#}");
         std::process::exit(1);
     }
-    let cli = Cli::parse();
+    let matches = Cli::command().get_matches();
+    let operation = matches.subcommand_name().unwrap_or("modn").to_owned();
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    let log_profile = ManagerRoots::from_environment(cli.state_dir.as_deref())
+        .ok()
+        .map(|roots| roots.profile().to_path_buf());
     let json = cli.json;
     let fallback = default_code(&cli.command);
     let progress = Progress::start(cli.progress.filter(|_| reports_progress(&cli.command)));
@@ -213,6 +222,15 @@ fn main() {
             code_of(&error).unwrap_or(fallback)
         };
         progress.finish_error(code);
+        if let Some(profile) = &log_profile {
+            let entry = LogEntry::now("cli", code.as_str(), &operation, &format!("{error:#}"));
+            if let Err(log_error) = diagnostics_log::append(profile, &entry) {
+                eprintln!(
+                    "warning: cannot write {}: {log_error}",
+                    diagnostics_log::LOG_FILE
+                );
+            }
+        }
         if let Some(ambiguous) = error.downcast_ref::<catalog_install::AmbiguousTarget>() {
             if ambiguous.json || progress.enabled() {
                 eprintln!("{}", ambiguous.as_json());

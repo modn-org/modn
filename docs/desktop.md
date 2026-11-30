@@ -14,7 +14,7 @@ Windows targets only. `cargo build -p modn-desktop --locked` builds
 `tauri.conf.json` sets `frontendDist` to `ui`, so the executable embeds the
 frontend. The UI is plain HTML, CSS and ES modules in `apps/modn-desktop/ui/`.
 It uses no bundler, no package manager and no Node toolchain. `build.rs`
-declares the 20 commands to `tauri-build`.
+declares the 29 commands to `tauri-build`.
 
 On other platforms the entry point prints that Modn Desktop requires Windows
 and exits 1. Linux builds compile no webview library.
@@ -22,11 +22,11 @@ and exits 1. Linux builds compile no webview library.
 ## Security
 
 The webview runs under a strict content security policy. It allows only
-`'self'` for scripts, styles and fonts. It allows images from `'self'` and
-`data:`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
+`'self'` for scripts, styles and fonts. It allows images from `'self'`, `data:`,
+`http://modn-theme.localhost` and `http://modn-media.localhost`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
 frame and form sources are `'none'`.
 
-The main window capability grants `core:default` and the app's own 20 commands.
+The main window capability grants `core:default` and the app's own 29 commands.
 `build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
 and the command tests compare those lists. The app loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
@@ -113,10 +113,26 @@ native archive picker and installs the chosen ZIP or 7z file. **Recent** lists
 the operations of the game, newest first, each with **Undo**. A tile offers
 **Install**, **Update** or **Uninstall** for the state it shows.
 
+An installed tile also offers **Pin** or **Unpin**, which run `modn pin` and
+`modn unpin`. A pinned package shows a `Pinned` tag, and an update skips it.
+A pin changes manager state only, so it asks for no confirmation.
+
+When a write or the Library load fails with `PENDING_TRANSACTION`, the Library
+shows **Recover**. One click runs `modn recover --yes`, which can roll back
+interrupted game changes. Then it reloads the Library.
+
 ### Mod details
 
 Mod details shows one mod of one installation. The header shows the name, the
-version and bucket, the description and the state.
+version and bucket, the description, the authors and tags, and the state.
+
+When the catalog entry pins images in `media`, the view shows **Show images**.
+Modn downloads no image before that click. The click runs `modn media` through
+the backend, which downloads and verifies each file into the cache. The webview
+then reads each file from the `modn-media` protocol. The protocol serves only
+the files that the CLI returned. It checks the size, the BLAKE3 pin and the
+image signature again before it serves a file, and it answers 404 otherwise.
+The webview never requests a media URL.
 
 The main action is the one that fits the state: **Install**, **Update** or
 **Uninstall**. Without an installation, or without a bucket entry for an
@@ -136,6 +152,17 @@ A build with the `verification` feature writes the report to the file named by
 clipboard. An unset, empty or unwritable path returns `CLIPBOARD_FAILED`. The
 desktop verifier uses that file, deletes it before the click and checks that it
 holds the doctor report.
+
+**Open log folder** opens the manager profile folder in Explorer. The folder
+holds `log.txt`, the diagnostics log that [cli.md](cli.md#diagnostics-log)
+describes. The CLI logs each failure it reports with an error code. The
+desktop logs the failures the CLI cannot report: a timeout, a backend that
+does not start, invalid JSON, lost output or a refusal without an error code.
+Desktop entries have `"source":"desktop"` and the CLI operation, and their
+details can hold the backend stderr that the window never shows. A cancel is
+not logged. A build with the `verification` feature writes the folder path to
+the file named by `MODN_VERIFY_OPEN_FILE` instead of opening Explorer, and an
+unset or unwritable path returns `LOG_OPEN_FAILED`.
 
 ## Themes
 A game can carry a theme for the app. A theme changes colours, typography, spacing and layout through the stable hooks in [themes.md](themes.md).

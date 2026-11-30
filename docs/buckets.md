@@ -594,7 +594,11 @@ has schema_version: 2, id, game, name, version, sources (`manual` with filename,
 `https` with URL, `github-release`, `git` with repository and commit, or `nexus`
 with game_domain, mod_id, file_id and file_name), optional redistributable,
 upstream_sha256, dependencies (same-game IDs), dependency_versions, conflicts,
-executables, native_injector, homepage and checkver.
+executables, native_injector, homepage, checkver, summary, description,
+authors, tags and media. The presentation fields (summary, description,
+authors, tags and media) and their limits are described in
+[the bucket contract](../buckets/README.md). Each `media` entry pins one image
+with `url`, `blake3` and `size`.
 `sources` is an ordered, non-empty list. Modn tries each fetchable source in
 order and uses the first one whose bytes match the `blake3` pin. It moves on
 after a timeout, a network or HTTP failure, or a digest mismatch. A `manual`

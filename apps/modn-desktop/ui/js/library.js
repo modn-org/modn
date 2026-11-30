@@ -1,4 +1,12 @@
-import { catalog, installArchive, listInstallations, listPackages, pickArchive, play } from './api.js';
+import {
+  catalog,
+  installArchive,
+  listInstallations,
+  listPackages,
+  pickArchive,
+  play,
+  recover,
+} from './api.js';
 import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { showToast } from './toast.js';
@@ -84,6 +92,8 @@ export async function render(root, ctx) {
   status.setAttribute('role', 'status');
   const hooks = undoHooks(ctx.gameId);
   const archiveAsk = element('div', 'modn-library__ask');
+  const recoverHost = element('div', 'modn-actions');
+  recoverHost.hidden = true;
   const undoHost = element('div', 'modn-library__ask');
   const installButton = createOperationButton({
     ...hooks,
@@ -111,6 +121,11 @@ export async function render(root, ctx) {
     onError(message) {
       status.textContent = message;
       status.classList.add('modn-status--error');
+    },
+    onBlocked: (_reason, code) => {
+      if (code === 'PENDING_TRANSACTION') {
+        showRecover();
+      }
     },
   });
   actions.append(playButton, installButton.element);
@@ -177,7 +192,7 @@ export async function render(root, ctx) {
   back.href = '#/';
   back.dataset.testid = 'back-to-home';
 
-  view.append(header, status, archiveAsk, undoHost);
+  view.append(header, status, recoverHost, archiveAsk, undoHost);
 
   if (!ctx.path) {
     status.textContent = 'Choose an installation first.';
@@ -224,8 +239,9 @@ export async function render(root, ctx) {
       grid.append(empty);
       return;
     }
+    const tileOptions = { onChanged: refresh, operations, undoHost, onPending: showRecover };
     for (const model of visible) {
-      grid.append(createTile(model, ctx, { onChanged: refresh, operations, undoHost }));
+      grid.append(createTile(model, ctx, tileOptions));
     }
   }
 
@@ -262,9 +278,36 @@ export async function render(root, ctx) {
       }
       status.textContent = messageFor(error);
       status.classList.add('modn-status--error');
+      if (error && error.code === 'PENDING_TRANSACTION') {
+        showRecover();
+      }
     }
   }
 
+  function showRecover() {
+    const button = element('button', 'modn-button', 'Recover');
+    button.type = 'button';
+    button.dataset.testid = 'library-recover';
+    button.setAttribute('aria-label', 'Recover the interrupted operation');
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        const result = await recover({ gameId: ctx.gameId });
+        recoverHost.hidden = true;
+        recoverHost.replaceChildren();
+        showToast(`Recovered ${result?.recovered ?? 0} interrupted operations`);
+        await refresh();
+      } catch (error) {
+        button.disabled = false;
+        showToast(messageFor(error));
+      }
+    });
+    recoverHost.replaceChildren(
+      element('p', 'modn-muted', messageFor('PENDING_TRANSACTION')),
+      button,
+    );
+    recoverHost.hidden = false;
+  }
   await refresh();
 }
 

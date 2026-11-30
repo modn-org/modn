@@ -97,6 +97,10 @@ impl CommandError {
         Self::new("CLIPBOARD_FAILED")
     }
 
+    pub(crate) fn log_open_failed() -> Self {
+        Self::new("LOG_OPEN_FAILED")
+    }
+
     pub(crate) fn cancelled() -> Self {
         Self::new("CANCELLED")
     }
@@ -284,6 +288,7 @@ fn short_message(code: &str) -> &'static str {
         "STATE_ERROR" | "IO_ERROR" => "Modn could not read or write its files.",
         "CANCELLED" => "The operation was cancelled.",
         "CLIPBOARD_FAILED" => "Modn could not copy diagnostics to the clipboard.",
+        "LOG_OPEN_FAILED" => "Modn could not open the diagnostics log folder.",
         _ => "The operation could not be completed.",
     }
 }

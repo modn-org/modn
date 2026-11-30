@@ -52,6 +52,14 @@ pub(super) enum Command {
         /// Match mod ID or display name (omit to list all).
         query: Option<String>,
     },
+    /// Download the pinned media of a cataloged mod into the cache.
+    Media {
+        /// Catalog mod ID or display name.
+        target: String,
+        /// Fetch only the media entry at this zero-based index.
+        #[arg(long)]
+        index: Option<usize>,
+    },
     /// Show or remove verified archives in the download cache.
     Cache {
         #[command(subcommand)]

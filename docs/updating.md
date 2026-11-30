@@ -4,6 +4,7 @@
 `modn unpin <selector>` allows updates again. Both commands accept the
 managed package ID, `mod`, `game/mod` or `bucket/game/mod`, as uninstall does.
 Repeating either command succeeds without changing the pin.
+With `--json`, both commands print `package`, `pinned` and `changed`.
 `modn list` marks pinned packages; JSON includes a boolean `pinned` field.
 Uninstall removes a pinned package and its pin normally.
 

@@ -132,6 +132,9 @@ registered again.
 | `upstream_sha256` | Original upstream SHA-256, when known. Provenance only; Modn never verifies it. |
 | `dependencies` | Documented required/optional/conflicting relations. |
 | `native_injector` | True when the release loads native code into the game process; the caller must opt in. |
+| `summary`, `description` | Optional one-line summary and plain-text description for a catalog browser. |
+| `authors`, `tags` | Optional author names and lowercase tag ids for a catalog browser. |
+| `media` | Optional pinned images: an HTTPS `url`, a BLAKE3 pin and a `size`. At most 8 MiB per file and 32 MiB per release. |
 | `compatibility` | Verified known game/framework requirements, if any. |
 
 Contract v2 records live at `mods/<game-id>/<mod-id>.json` and

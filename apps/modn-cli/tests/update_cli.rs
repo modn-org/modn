@@ -113,7 +113,7 @@ fn tree_bytes(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
             let path = entry.expect("entry").path();
             if path.is_dir() {
                 visit(root, &path, out);
-            } else {
+            } else if !main_bucket::is_diagnostics_log(&root.join("manager"), &path) {
                 out.push((
                     path.strip_prefix(root).expect("relative").to_path_buf(),
                     fs::read(&path).expect("bytes"),
@@ -152,6 +152,13 @@ fn pins_use_managed_selectors_and_skip_updates_without_writes() {
     assert!(repeat.status.success());
     assert!(String::from_utf8_lossy(&repeat.stdout).contains("unchanged"));
     assert_eq!(tree_bytes(fixture.temp.path()), before_repeat);
+    let unpinned = json_of(&fixture.run(&["--json", "unpin", "base"]));
+    assert_eq!(unpinned["package"], base);
+    assert_eq!(unpinned["pinned"], false);
+    assert_eq!(unpinned["changed"], true);
+    let pinned = json_of(&fixture.run(&["--json", "pin", "base"]));
+    assert_eq!(pinned["pinned"], true);
+    assert_eq!(pinned["changed"], true);
     let packages = json_of(&fixture.run(&["list", "--json"]));
     assert_eq!(
         packages

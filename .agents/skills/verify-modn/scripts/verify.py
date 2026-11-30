@@ -18,6 +18,7 @@ REPO = Path(__file__).resolve().parents[4]
 FIXTURE = REPO / "tests" / "fixtures" / "test-game"
 PAYLOAD = b"fixture-owned-archive"
 UNMANAGED = b"do-not-touch"
+LOG_FILES = ("log.txt", "log.1.txt", "log.2.txt", "log.3.txt")
 
 
 def require(condition, message):
@@ -26,10 +27,26 @@ def require(condition, message):
 
 
 def state_untouched(root):
-    """True when the selected state holds only the seeded official main copy."""
+    """True when the selected state holds only the seeded main copy.
+
+    A failed command appends `log.txt` to the manager profile, so the
+    diagnostics log is not manager state and the seed may carry it.
+    """
     state = root / "state"
-    return (sorted(p.name for p in state.iterdir()) == ["buckets"]
+    return (sorted(p.name for p in state.iterdir()
+                   if p.name not in LOG_FILES) == ["buckets"]
             and sorted(p.name for p in (state / "buckets").iterdir()) == ["main"])
+
+
+def state_snapshot(root):
+    """The state files, without the diagnostics log that failures append."""
+    state = root / "state"
+    return {
+        path.relative_to(state).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in state.rglob("*")
+        if path.is_file()
+        and not (path.parent == state and path.name in LOG_FILES)
+    }
 
 
 def snapshot(folder):
@@ -137,6 +154,11 @@ def verify(driver):
     driver.json("no-default-game", ["install", test_zip, "--dry-run", "--path", game],
                 success=False)
     require(state_untouched(root), "unselected dry run created state")
+    log_path = root / "state/log.txt"
+    require(log_path.is_file(), "failed dry run did not append the diagnostics log")
+    log_line = json.loads(log_path.read_text(encoding="utf-8").splitlines()[-1])
+    require(log_line["code"] == "GAME_NOT_SELECTED" and log_line["operation"] == "install",
+            "diagnostics log entry names the wrong failure")
     driver.run("selectorless-list-no-state",
                ["--state-dir", game / "selectorless-state", "game", "list"])
     require(not (game / "selectorless-state").exists(),
@@ -182,7 +204,7 @@ def verify(driver):
     require(any(x["game_id"] == "test-game"
                 for x in driver.json("list-games", ["game", "list"])),
             "registered game missing")
-    state_before = snapshot(root / "state")
+    state_before = state_snapshot(root)
     same = driver.json("registered-game-read-only-preview",
                        ["install", test_zip, "--dry-run", "--path", game])
     require(same["status"] == "reviewable" and
@@ -196,7 +218,7 @@ def verify(driver):
     driver.json("registered-game-conflicting-preview-blocked",
                 ["--game", "cyberpunk-2077", "install", test_zip,
                  "--dry-run", "--path", game], success=False)
-    require(snapshot(root / "state") == state_before and snapshot(game) == before,
+    require(state_snapshot(root) == state_before and snapshot(game) == before,
             "registered preview modified game or database")
     installed = driver.json("install-test-game",
                             ["install", test_zip, "--yes", "--path", game])

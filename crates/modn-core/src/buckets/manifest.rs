@@ -3,7 +3,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 mod nexus;
+mod presentation;
 mod validation;
+
+pub use presentation::{Media, MEDIA_COUNT_LIMIT, MEDIA_FILE_LIMIT, MEDIA_MOD_LIMIT};
 
 /// One immutable package version, independent of installer policy.
 #[expect(
@@ -40,6 +43,20 @@ pub struct PackageManifest {
     pub dependencies: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub homepage: Option<String>,
+    /// One line that a catalog browser shows under the name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary: Option<String>,
+    /// Longer plain text for the package page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub authors: Vec<String>,
+    /// Lowercase ids that a catalog browser filters by.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// Pinned images. Modn downloads them only on request.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub media: Vec<Media>,
     /// Game-relative tool executables the archive installs. A declaration
     /// lets Modn name them in its confirmation prompt; it never approves them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

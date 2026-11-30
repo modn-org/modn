@@ -24,7 +24,10 @@ pub use checkver::Checkver;
 pub use dependencies::install_order;
 pub use git::{CatalogSigner, GitCatalogRevision, GitCatalogSource, GitCatalogSync};
 pub use known::{KnownBucket, KnownBuckets, KnownSourceKind};
-pub use manifest::{ArchiveFormat, PackageManifest, PackageSource};
+pub use manifest::{
+    ArchiveFormat, Media, PackageManifest, PackageSource, MEDIA_COUNT_LIMIT, MEDIA_FILE_LIMIT,
+    MEDIA_MOD_LIMIT,
+};
 pub use mirrors::{CatalogHost, CatalogSyncTrace, MAX_CATALOG_MIRRORS};
 pub use rotation::{
     key_statement_bytes, revocation_statement, revocation_statement_with_sequence,
