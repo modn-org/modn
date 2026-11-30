@@ -102,21 +102,34 @@ impl CatalogHost {
         }
     }
 
+    /// Validate this host with the source rules that a sync applies before
+    /// it fetches.
+    ///
+    /// An absolute local path is accepted, as a `--source` value is. This
+    /// check covers every host of a signed record before the sync uses it.
+    pub(super) fn validate_source(&self) -> Result<()> {
+        match self {
+            Self::Zip { url } => ZipCatalogSource::new(url.clone()).validate(),
+            Self::Git { remote, revision } => {
+                GitCatalogSource::new(remote.clone(), revision.clone()).validate()
+            }
+        }
+    }
+
     fn validate_declared(&self) -> Result<()> {
         match self {
             Self::Zip { url } => {
                 if !url.starts_with("https://") {
                     bail!("a declared ZIP source must use an https:// URL");
                 }
-                ZipCatalogSource::new(url.clone()).validate()
             }
-            Self::Git { remote, revision } => {
+            Self::Git { remote, .. } => {
                 if !remote.starts_with("https://") {
                     bail!("a declared Git source must use an https:// remote");
                 }
-                GitCatalogSource::new(remote.clone(), revision.clone()).validate()
             }
         }
+        self.validate_source()
     }
 }
 

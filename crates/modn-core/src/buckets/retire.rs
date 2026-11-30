@@ -155,6 +155,19 @@ impl BucketStore {
             LOCK_WAIT,
         )?;
         let registration = self.registration(name)?;
+        // Remove the registration first: a failed removal keeps the followed
+        // key, so the bucket never stays registered without its key.
+        self.remove_registration_file(name)?;
+        self.forget_followed_catalog(name)?;
+        self.remove_bucket_catalog_trees(name, &registration);
+        Ok(())
+    }
+
+    /// Delete one registration file.
+    ///
+    /// The test seam fails the removal before any file changes, after the
+    /// caller has read the registration.
+    fn remove_registration_file(&self, name: &str) -> Result<()> {
         #[cfg(test)]
         if self
             .fail_next_registration_remove
@@ -162,10 +175,7 @@ impl BucketStore {
         {
             bail!("injected registration removal failure");
         }
-        let file = self.root.join("registrations").join(format!("{name}.json"));
-        self.forget_followed_catalog(name)?;
-        fs::remove_file(file)?;
-        self.remove_bucket_catalog_trees(name, &registration);
+        fs::remove_file(self.root.join("registrations").join(format!("{name}.json")))?;
         Ok(())
     }
 

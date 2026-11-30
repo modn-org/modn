@@ -158,6 +158,11 @@ impl CatalogRecord {
         let digest = digest.ok_or_else(|| anyhow!("the record names no digest"))?;
         check_digest(&digest)?;
         check_origin_count(origins.len())?;
+        for origin in &origins {
+            origin
+                .validate_source()
+                .with_context(|| format!("invalid catalog host {}", origin.label()))?;
+        }
         Ok(Self {
             digest,
             origins,

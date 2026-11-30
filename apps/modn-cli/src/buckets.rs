@@ -2,15 +2,17 @@ use crate::commands::BucketCommand;
 use crate::state_access::validate_write_targets;
 use anyhow::{anyhow, bail, Context, Result};
 use modn_core::buckets::{
-    local_bucket_module_refusal, BucketStore, CatalogExpectation, CatalogKeyId, GitCatalogSource,
-    KnownBucket, KnownSourceKind, ModuleTrustAck, ModuleTrustState, ZipCatalogSource,
+    local_bucket_module_refusal, BucketStore, CatalogExpectation, CatalogHost, CatalogKeyId,
+    GitCatalogSource, KnownBucket, KnownSourceKind, ModuleTrustAck, ModuleTrustState,
+    ZipCatalogSource,
 };
 use modn_core::manager_roots::ManagerRoots;
 use serde_json::Value;
 
 pub(crate) use self::report::{catalog as catalog_report, CatalogReport};
 pub(super) use self::sync::{
-    emit_report, print_git_sync, print_zip_sync, sync_catalog, sync_zip_catalog,
+    emit_report, print_git_sync, print_zip_sync, sync_catalog, sync_catalog_from_hosts,
+    sync_zip_catalog, sync_zip_catalog_from_hosts,
 };
 
 mod follow;
@@ -97,24 +99,45 @@ fn classify_source(
 }
 
 /// Sync catalog `name` from `kind` and describe the result.
+///
+/// `hosts` replaces the registered hosts with the hosts of a signed
+/// followed-key record. The sync then publishes a registration only after the
+/// fetched catalog matches the record digest and verifies.
 fn sync_value(
     store: &BucketStore,
     roots: &ManagerRoots,
     name: &str,
     kind: CatalogKind,
     expected: Option<&CatalogExpectation>,
+    hosts: Option<&[CatalogHost]>,
     json_output: bool,
 ) -> Result<Value> {
     let (mut value, warnings) = match kind {
         CatalogKind::Git(source) => {
-            let synced = sync_catalog(store, roots, name, source, expected, json_output)?;
+            let synced = match (hosts, expected) {
+                (Some(hosts), Some(expected)) => {
+                    sync_catalog_from_hosts(store, roots, name, hosts, expected, json_output)?
+                }
+                (Some(_), None) => {
+                    bail!("a followed catalog sync needs a signer key expectation")
+                }
+                (None, _) => sync_catalog(store, roots, name, source, expected, json_output)?,
+            };
             if !json_output {
                 print_git_sync(name, &synced);
             }
             (serde_json::to_value(&synced)?, synced.warnings)
         }
         CatalogKind::Zip(source) => {
-            let synced = sync_zip_catalog(store, roots, name, source, expected, json_output)?;
+            let synced = match (hosts, expected) {
+                (Some(hosts), Some(expected)) => {
+                    sync_zip_catalog_from_hosts(store, roots, name, hosts, expected, json_output)?
+                }
+                (Some(_), None) => {
+                    bail!("a followed catalog sync needs a signer key expectation")
+                }
+                (None, _) => sync_zip_catalog(store, roots, name, source, expected, json_output)?,
+            };
             if !json_output {
                 print_zip_sync(name, &synced);
             }
@@ -289,6 +312,7 @@ pub(super) fn run(
                     &name,
                     request.kind,
                     expected.as_ref(),
+                    None,
                     json_output,
                 )?;
                 if expected.is_some() {

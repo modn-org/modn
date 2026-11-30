@@ -95,6 +95,40 @@ fn a_record_from_the_future_is_refused() {
 }
 
 #[test]
+fn a_record_with_an_invalid_fallback_host_is_refused() {
+    let author = author();
+    let now = SystemTime::now();
+    let option_like = vec![
+        CatalogHost::zip("https://primary.example.test/catalog.zip".to_owned()),
+        CatalogHost::git(
+            "https://mirror.example.test/catalog.git".to_owned(),
+            "-upload-pack".to_owned(),
+        ),
+    ];
+    let record = CatalogRecord::sign(&author.seed, DIGEST, &option_like, now).expect("sign");
+    let error = CatalogRecord::verify(record.bytes(), &author.key, now)
+        .expect_err("an option-like Git revision is invalid");
+    assert_eq!(code_of(&error), Some(ErrorCode::CatalogRecordInvalid));
+    assert!(
+        format!("{error:#}").contains("invalid Git catalog remote or revision"),
+        "{error:#}"
+    );
+
+    let insecure = vec![
+        CatalogHost::zip("https://primary.example.test/catalog.zip".to_owned()),
+        CatalogHost::zip("http://mirror.example.test/catalog.zip".to_owned()),
+    ];
+    let record = CatalogRecord::sign(&author.seed, DIGEST, &insecure, now).expect("sign");
+    let error = CatalogRecord::verify(record.bytes(), &author.key, now)
+        .expect_err("a plain HTTP mirror is invalid");
+    assert_eq!(code_of(&error), Some(ErrorCode::CatalogRecordInvalid));
+    assert!(
+        format!("{error:#}").contains("must use https://"),
+        "{error:#}"
+    );
+}
+
+#[test]
 fn a_record_needs_a_valid_digest_and_one_to_eight_hosts() {
     let author = author();
     let now = SystemTime::now();
