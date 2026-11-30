@@ -152,6 +152,7 @@ function policy.scan(limit)
         { "ArchiveXL", "red4ext/plugins/ArchiveXL", "directory" },
         { "redscript compiler", "engine/tools/scc.exe", "file" },
         { "TweakXL", "red4ext/plugins/TweakXL/TweakXL.dll", "file" }, { "Input Loader", "red4ext/plugins/input_loader/input_loader.dll", "file" },
+        { "Codeware", "red4ext/plugins/Codeware/Codeware.dll", "file" },
     }
     for _, entry in ipairs(candidates) do
         if present(entry[2], entry[3]) then
@@ -198,9 +199,11 @@ function policy.doctor(report)
     local unmanaged = false
     local redmod_content = false
     local needs_redscript, needs_archivexl, needs_tweakxl = false, false, false
-    local needs_input_loader = false
+    local needs_input_loader, needs_red4ext, needs_cet = false, false, false
     for _, item in ipairs(report.mods) do
         if item.kind == "input-xml" then needs_input_loader = true end
+        if item.kind == "red4ext-plugin" then needs_red4ext = true end
+        if item.kind == "cet-mod" then needs_cet = true end
         if item.kind == "redscript" or item.kind == "redscript-hint" then
             needs_redscript = true
         elseif item.kind == "archive-xl" then
@@ -216,6 +219,12 @@ function policy.doctor(report)
             if signal.relative_path == relative then return true end
         end
         return false
+    end
+    if needs_red4ext and not has_signal("red4ext/RED4ext.dll") then
+        add("RED4EXT_NOT_INSTALLED", "warning", "RED4ext loader not detected; RED4ext plugins such as ArchiveXL, TweakXL and Codeware will not load.")
+    end
+    if needs_cet and not has_signal("bin/x64/plugins/cyber_engine_tweaks.asi") then
+        add("CET_NOT_INSTALLED", "warning", "Cyber Engine Tweaks not detected; CET mods will not load.")
     end
     if needs_input_loader and not has_signal("red4ext/plugins/input_loader/input_loader.dll") then
         add("INPUT_LOADER_NOT_INSTALLED", "warning", "Input Loader is required for r6/input XML.")
