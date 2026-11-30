@@ -85,8 +85,9 @@ def resolve(spec):
 
 
 class _FakeWindow:
-    def __init__(self, name):
+    def __init__(self, name, class_name="#32770"):
         self.Name = name
+        self.ClassName = class_name
 
 
 class _FakeSession:
@@ -136,6 +137,9 @@ def selftest():
     results["ignores_untitled"] = (
         uia.dialog_for(_FakeSession(["", "Modn"]), timeout=0.5).Name == "Modn"
     )
+    results["skips_single_instance_window"] = uia.single_instance_window(
+        _FakeWindow("org.modn.desktop-siw", "org.modn.desktop-sic")
+    ) and not uia.single_instance_window(_FakeWindow("Modn"))
     results["returns_first_of_two"] = (
         uia.dialog_for(_FakeSession(["Modn", "Second"]), timeout=0.5).Name == "Modn"
     )

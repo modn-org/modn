@@ -38,6 +38,14 @@ def _title_of(hwnd):
     return buffer.value
 
 
+def single_instance_window(window):
+    """Whether `window` is the tauri-plugin-single-instance message window.
+
+    The plugin names its window class `<identifier>-sic`.
+    """
+    return (window.ClassName or "").endswith("-sic")
+
+
 class Failure(AssertionError):
     """An assertion about the user interface failed."""
 
@@ -80,14 +88,20 @@ class Session:
         return windows
 
     def extra_windows(self):
-        """Visible top-level windows of this process other than the Modn window."""
+        """Visible top-level windows of this process other than the Modn window.
+
+        The message window of tauri-plugin-single-instance is left out: Windows
+        can report it as visible although it never shows.
+        """
         main = self.window.NativeWindowHandle
         windows = []
         for hwnd in _visible_windows(self.pid):
             if hwnd == main:
                 continue
             try:
-                windows.append(auto.ControlFromHandle(hwnd))
+                window = auto.ControlFromHandle(hwnd)
+                if not single_instance_window(window):
+                    windows.append(window)
             except Exception:
                 continue
         return windows

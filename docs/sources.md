@@ -249,6 +249,7 @@ The source rejects credential fields such as `key`, `expires`, `user_id` and `ap
 ### Credentials
 
 Run `modn auth nexus set` and pipe the API key as the first line of stdin.
+Or run `modn auth nexus login` to sign in with Nexus SSO in the browser; Modn stores the key that Nexus sends.
 Modn stores the key in the operating system credential store, Windows Credential Manager on Windows.
 `modn auth nexus status` reports whether a key is available and from which source.
 `modn auth nexus clear` removes the stored key.

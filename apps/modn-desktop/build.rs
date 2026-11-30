@@ -40,6 +40,11 @@ const COMMANDS: &[&str] = &[
     "take_nxm_links",
     "resolve_nxm",
     "dismiss_nxm",
+    "fomod_installer",
+    "install_fomod",
+    "adopt_catalog",
+    "nxm_handler_status",
+    "set_nxm_handler",
 ];
 
 #[cfg(windows)]

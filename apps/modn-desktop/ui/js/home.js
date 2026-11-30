@@ -4,6 +4,7 @@ import { buildCard, clearCardError, setCardBusy, showCardError } from './home/ca
 import { gameLabel, loadHome, supportedGameIds, supportedSentence } from './home/data.js';
 import { button, element, setStatus, statusLine } from './home/dom.js';
 import { createAddMenu } from './home/menu.js';
+import { createNxmSetting } from './home/nxm-setting.js';
 
 const SCAN_MESSAGE = 'Scanning this PC for supported games…';
 
@@ -70,7 +71,7 @@ export async function render(root) {
   const status = statusLine();
   const grid = element('div', 'modn-grid modn-home__grid');
   grid.dataset.testid = 'game-grid';
-  view.append(header, status, grid);
+  view.append(header, status, grid, createNxmSetting());
   root.append(view);
 
   let entries = [];

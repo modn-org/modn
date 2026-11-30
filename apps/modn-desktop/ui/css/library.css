@@ -324,4 +324,32 @@
   font-size: var(--modn-font-size-label-m);
   line-height: var(--modn-font-line-label-m);
 }
+
+.modn-fomod {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-m);
+}
+
+.modn-fomod__steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-m);
+}
+
+.modn-fomod__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-xs);
+}
+
+.modn-fomod__option {
+  display: flex;
+  align-items: center;
+  gap: var(--modn-space-s);
+}
+
+.modn-fomod__problems {
+  margin: 0;
+}
 }

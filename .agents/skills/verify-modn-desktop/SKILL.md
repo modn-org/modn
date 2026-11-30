@@ -99,7 +99,9 @@ Each result carries the same `evidence` paths as a list.
 
 Journey 7 proves the policy of issue #152. A native-code or executable mod asks
 once per mod. A new release that adds native code asks again.
-Adoption and forced cleanup are not offered by the app.
+Forced cleanup is not offered by the app. Catalog adoption, the FOMOD wizard and
+the nxm handler setting have JS and Rust tests but no journey yet; a journey for
+the nxm setting would write the real `HKCU\Software\Classes\nxm` key.
 Journey 12 proves the executable ask on the content-root Balatro fixture, where
 the release writes into `appdata/Balatro/Mods` and the approval lives in
 manager state. Journey 7 keeps the native-code and tools-game cases.

@@ -252,7 +252,7 @@ They are not CSS rule ids.
 ## Stable hooks
 
 Paths in these tables are relative to `apps/modn-desktop/ui/`; files outside that directory have a `../` prefix.
-The UI has 22 shell classes, 17 home classes, 32 library classes, 14 details classes, 13 install-review classes, 7 approval classes, 4 toast classes, 2 message classes, 18 theme-control classes, 12 `data-*` attributes and 43 `--modn-*` custom properties.
+The UI has 22 shell classes, 19 home classes, 37 library classes, 14 details classes, 13 install-review classes, 7 approval classes, 4 toast classes, 2 message classes, 18 theme-control classes, 12 `data-*` attributes and 43 `--modn-*` custom properties.
 
 A selector may use only hooks listed on this page. An unlisted `.modn-*` class is the rule `unknown-hook`.
 An unlisted `data-*` attribute has the same rule.
@@ -298,6 +298,8 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-home__actions` | Home | `css/home.css` | `js/home.js` | Home header action row |
 | `.modn-home__empty` | Home | `css/home.css` | `js/home.js` | Home empty-state panel |
 | `.modn-home__grid` | Home | `css/home.css` | `js/home.js` | Detected game card grid |
+| `.modn-home__setting` | Home | `css/home.css` | `js/home/nxm-setting.js` | The nxm link handler setting panel |
+| `.modn-home__toggle` | Home | `css/home.css` | `js/home/nxm-setting.js` | The nxm link handler checkbox and its label |
 | `.modn-menu` | Home | `css/home.css` | `js/home/menu.js` | Card overflow menu |
 | `.modn-menu__item` | Home | `css/home.css` | `js/home/menu.js` | Overflow menu item |
 | `.modn-input` | Library | `css/library.css` | `js/library.js` | Text input field |
@@ -312,6 +314,11 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-library__search` | Library | `css/library.css` | `js/library.js` | Search input wrapper |
 | `.modn-library__title` | Library | `css/library.css` | `js/library.js` | Game title heading |
 | `.modn-library__toolbar` | Library | `css/library.css` | `js/library.js` | Tabs and search toolbar |
+| `.modn-fomod` | Library | `css/library.css` | `js/library/fomod.js` | FOMOD installer option wizard sheet |
+| `.modn-fomod__steps` | Library | `css/library.css` | `js/library/fomod.js` | Visible wizard steps |
+| `.modn-fomod__group` | Library | `css/library.css` | `js/library/fomod.js` | One option group with its selection rule |
+| `.modn-fomod__option` | Library | `css/library.css` | `js/library/fomod.js` | One installer option with its control and type |
+| `.modn-fomod__problems` | Library | `css/library.css` | `js/library/fomod.js` | Choices that the installer would refuse |
 | `.modn-suggestion` | Library | `css/library.css` | `js/library/suggestion.js` | First-install collection suggestion sheet |
 | `.modn-suggestion__list` | Library | `css/library.css` | `js/library/suggestion.js` | Suggested mods list |
 | `.modn-suggestion__item` | Library | `css/library.css` | `js/library/suggestion.js` | One suggested mod with its checkbox |

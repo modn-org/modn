@@ -24,7 +24,9 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 semver = "1"
 tempfile = "3"
+tungstenite = { version = "0.27", default-features = false, features = ["handshake", "rustls-tls-webpki-roots"] }
 ureq = "3"
+uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
 modn-core = { path = "../../crates/modn-core", features = ["test-checkver-endpoints", "test-instruction-budget", "test-known-source-redirect", "test-main-bucket-releases", "test-main-key", "test-pack-github"] }

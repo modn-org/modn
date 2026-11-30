@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-nxm-handler"
+description = "Enables the set_nxm_handler command without any pre-configured scope."
+commands.allow = ["set_nxm_handler"]
+
+[[permission]]
+identifier = "deny-set-nxm-handler"
+description = "Denies the set_nxm_handler command without any pre-configured scope."
+commands.deny = ["set_nxm_handler"]

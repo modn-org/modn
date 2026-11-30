@@ -195,4 +195,21 @@ fn fomod_show_describes_the_installer_and_its_defaults_without_writing() {
         .expect("real CLI process");
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("INVALID_ARGUMENTS"));
+    let output = main_bucket::command(env!("CARGO_BIN_EXE_modn"))
+        .arg("--state-dir")
+        .arg(&state)
+        .args(["--json", "fomod", "show", "--if-present"])
+        .arg(&plain)
+        .output()
+        .expect("real CLI process");
+    assert_eq!(success(&output).trim(), "null");
+    let output = main_bucket::command(env!("CARGO_BIN_EXE_modn"))
+        .arg("--state-dir")
+        .arg(&state)
+        .args(["--json", "fomod", "show", "--if-present"])
+        .arg(&archive)
+        .output()
+        .expect("real CLI process");
+    let value: Value = serde_json::from_str(&success(&output)).expect("schema JSON");
+    assert_eq!(value["installer"], "fomod/ModuleConfig.xml");
 }

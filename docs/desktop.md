@@ -26,7 +26,7 @@ The webview runs under a strict content security policy. It allows only
 `http://modn-theme.localhost` and `http://modn-media.localhost`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
 frame and form sources are `'none'`.
 
-The main window capability grants `core:default` and the app's own 38 commands.
+The main window capability grants `core:default` and the app's own 43 commands.
 `build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
 and the command tests compare those lists. The app loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
@@ -225,9 +225,34 @@ The CLI stores an approval per game installation, bucket and mod, and only
 after the write commits. A later release that adds native code or an executable
 path is uncovered again, so the app asks again.
 
-Adoption and owned cleanup are not offered in one click. The argument builders
-emit no adoption flag and no `--force`. These CLI commands keep their own
-confirmation.
+Owned cleanup is not offered in one click. The argument builders emit no
+`--force`; that CLI command keeps its own confirmation.
+
+### Adopt existing files
+
+Mod details show **Adopt existing files** for a catalog mod that Modn does not
+manage. One click runs `modn adopt --catalog <mod> --dry-run`. When the preview
+has no blockers, the app runs `modn adopt --catalog <mod> --acknowledge --yes`.
+The CLI acquires the verified catalog release, checks the size and BLAKE3
+digest of every file in the game and records ownership. Game files never
+change. A file that does not match refuses the adoption and records nothing.
+
+### FOMOD options
+
+**Install archive** asks `modn fomod show --if-present` about the chosen
+archive. An archive without a FOMOD installer installs as before. For an
+archive with one, the library shows a wizard with each visible step, group and
+option. The wizard starts with the installer's defaults. It evaluates step
+visibility and option types from the flags that earlier choices set, as the
+CLI does. It marks required options as chosen and not-usable options as
+unavailable. It names each group whose choices break the group rule and keeps
+**Install with these options** disabled until no problem is left.
+
+Install passes the choices to Rust, which accepts only the selections shape,
+writes it to a temporary file and runs `install <archive> --fomod=FILE
+--dry-run`. When the plan is reviewable, the app runs the install with
+`--yes` and the plan's `--review` identity, then removes the file. **Cancel**
+closes the wizard without a change.
 
 Errors show one short sentence, chosen from the stable code. Raw CLI text is
 never shown. An unknown code falls back to a generic sentence that points to
@@ -260,8 +285,15 @@ message and forgets the link:
 
 ### Register the handler
 
-The app does not register itself on its own. Launch it once with
-`--register-nxm-handler` and the usual configuration:
+The Games screen has the setting **Open nxm:// links from Nexus Mods in
+Modn**. The checkbox shows whether the current command of the registration is
+the one Modn wrote. Checking it registers the app with its current backend
+configuration; clearing it gives the scheme back, as `--unregister-nxm-handler`
+does. The note under the checkbox reports the result, or that another program
+opens the links now.
+
+The app does not register itself on its own. To register without the window,
+launch it once with `--register-nxm-handler` and the usual configuration:
 
 ```powershell
 & $app --backend $backend --state-dir C:\ModnDesktop\state --register-nxm-handler
@@ -280,7 +312,8 @@ the app leaves that handler in place. The flag needs no other argument.
 A second run with the same configuration changes nothing. A run with another
 configuration rewrites the command and keeps the recorded previous handler.
 
-The app does not sign in to Nexus Mods.
+The app does not sign in to Nexus Mods. Run `modn auth nexus login` to sign
+in with Nexus SSO, or `modn auth nexus set` to store an API key.
 
 ## Progress, cancel and time limits
 
@@ -386,7 +419,7 @@ not cover a real game, Windows 10 hardware or a real store client.
 
 ## Limits
 
-The app does not offer adoption, forced cleanup, recovery, pin or unpin, bucket
+The app does not offer adoption from a local archive, forced cleanup, recovery, pin or unpin, bucket
 update, module management, Nexus authentication or cache commands. Use the CLI
 for each of them.
 

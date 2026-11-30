@@ -161,15 +161,22 @@ pub(crate) fn read_config(
 /// The result lists every step, group and option with its conditions, and the
 /// choices that the defaults make. It reads the archive and writes nothing.
 pub fn installer_schema(archive: &Path) -> Result<InstallerSchema> {
-    let inspection = crate::archive::inspect(archive)?;
-    let entry = locate(&inspection)?.ok_or_else(|| {
+    find_installer_schema(archive)?.ok_or_else(|| {
         coded(
             ErrorCode::InvalidArguments,
             "the archive has no FOMOD installer (fomod/ModuleConfig.xml)",
         )
-    })?;
+    })
+}
+
+/// Like [`installer_schema`], but `None` when `archive` has no installer.
+pub fn find_installer_schema(archive: &Path) -> Result<Option<InstallerSchema>> {
+    let inspection = crate::archive::inspect(archive)?;
+    let Some(entry) = locate(&inspection)? else {
+        return Ok(None);
+    };
     let bytes = read_config(archive, &inspection, entry)?;
-    schema_of(&inspection, entry, &bytes)
+    schema_of(&inspection, entry, &bytes).map(Some)
 }
 
 fn schema_of(
