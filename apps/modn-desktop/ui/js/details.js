@@ -2,6 +2,7 @@ import { catalog, copyDiagnostics, installMod, openLogFolder, listPackages, plan
 import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { showToast } from './toast.js';
+import { canAdopt, createAdoptButton } from './details/adopt.js';
 import { element } from './details/dom.js';
 import { createHistorySection, undoHooks } from './details/history.js';
 import {
@@ -159,6 +160,7 @@ export async function render(root, ctx) {
   root.append(view);
 
   let operation = null;
+  let adoption = null;
 
   async function copyReport(button) {
     button.disabled = true;
@@ -208,6 +210,14 @@ export async function render(root, ctx) {
       operation.setBlocked(choice.blocked);
     }
     actions.replaceChildren(operation.element);
+    if (adoption) {
+      adoption.destroy();
+      adoption = null;
+    }
+    if (canAdopt(model)) {
+      adoption = createAdoptButton(ctx, { onSettled: reload, onError: showError });
+      actions.append(adoption.element);
+    }
   }
 
   async function apply() {

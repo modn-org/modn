@@ -1,10 +1,41 @@
-use crate::commands::{AuthCommand, NexusAuthCommand};
 use anyhow::{bail, Context, Result};
+use clap::Subcommand;
 use modn_core::acquisition::NexusApiKey;
 use std::env;
 use std::io::{self, BufRead};
 #[cfg(test)]
 use std::sync::Mutex;
+
+#[derive(Subcommand)]
+pub(super) enum AuthCommand {
+    /// Store, clear or report the Nexus Mods API key.
+    Nexus {
+        #[command(subcommand)]
+        command: NexusAuthCommand,
+    },
+}
+
+#[derive(Subcommand)]
+pub(super) enum NexusAuthCommand {
+    /// Read a Nexus API key from stdin and save it in the OS credential store.
+    Set,
+    /// Remove the saved Nexus API key from the OS credential store.
+    Clear,
+    /// Report whether a Nexus API key is available.
+    Status,
+    /// Sign in to Nexus Mods in the browser and save the API key it gives.
+    Login {
+        /// Print the approval page instead of opening a browser.
+        #[arg(long)]
+        no_browser: bool,
+        /// The application slug that Nexus Mods registered for Modn.
+        #[arg(long, value_name = "SLUG", default_value = "modn")]
+        application: String,
+        /// Seconds to wait for the approval.
+        #[arg(long, value_name = "SECONDS", default_value_t = 300)]
+        timeout: u64,
+    },
+}
 
 pub(super) const ENV_VAR: &str = "MODN_NEXUS_API_KEY";
 const SERVICE: &str = "modn";

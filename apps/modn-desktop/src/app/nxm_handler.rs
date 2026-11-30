@@ -50,6 +50,15 @@ impl Outcome {
     }
 }
 
+/// The program that opens `nxm://` links now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Status {
+    Modn,
+    OtherProgram,
+    Unset,
+}
+
 /// The handler flag in the launch arguments, if any.
 pub(crate) fn action_in(args: &[OsString]) -> Option<Action> {
     let [register, unregister] = NXM_HANDLER_FLAGS;
@@ -111,6 +120,22 @@ impl<'a> Handler<'a> {
     #[cfg(test)]
     pub(crate) fn at(root: &'a Key, path: String) -> Self {
         Self { root, path }
+    }
+
+    /// Who opens `nxm://` links: Modn when the current command is the one
+    /// Modn wrote.
+    pub(crate) fn status(&self) -> Status {
+        let Ok(key) = self.root.open(&self.path) else {
+            return Status::Unset;
+        };
+        let Some(current) = current_command(&key) else {
+            return Status::Unset;
+        };
+        if key.get_string(MODN_COMMAND).ok().as_deref() == Some(current.as_str()) {
+            Status::Modn
+        } else {
+            Status::OtherProgram
+        }
     }
 
     /// Run `action`; registration writes `command`.
