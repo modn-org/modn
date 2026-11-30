@@ -97,14 +97,21 @@ Argument and scope errors use JSON-RPC error `-32602`.
 | `scan` | `game_path`, `game_id`; optional `match` | Runs `modn scan`; each `match` archive becomes `--match`. |
 | `list_packages` | `game_path`, `game_id` | Runs `modn list`. |
 | `history` | None; optional `game_id` | Runs `modn history`. |
+| `profile_list` | `game_path`, `game_id` | Runs `modn profile list`. |
+| `conflicts` | `game_path`, `game_id`; optional `profile` | Runs `modn conflicts`, with `--profile` when given. |
+| `preview_profile_switch` | `profile`, `game_path`, `game_id` | Runs `modn profile switch` with `--dry-run`. |
 | `install_archive` | `archive`, `game_path`, `game_id`, `approved: true`; optional `review` | Available only with server `--allow-writes`; invokes CLI `--yes`, and `--review` when given. |
 | `install_catalog` | `mod`, `game_path`, `game_id`, `approved: true` | Available only with server `--allow-writes`; invokes CLI `--yes`. The CLI can download the verified release. |
 | `uninstall_package` | `package`, `game_path`, `game_id`, `approved: true` | Available only with server `--allow-writes`; invokes CLI `--yes`. |
 | `undo_operation` | `game_path`, `game_id`, `approved: true`; optional `operation` | Available only with server `--allow-writes`; invokes CLI `--yes`. |
+| `switch_profile` | `profile`, `game_path`, `game_id`, `approved: true` | Available only with server `--allow-writes`; invokes CLI `--yes`. The switch is one recoverable transaction. |
 
 Read and preview tools refuse an `approved` field. Each tool refuses the optional fields of other tools.
 `mod` is a qualified `bucket/game/mod` selector. Its game must equal `game_id`, and its bucket must be `main` or an allowed community bucket.
 `operation` is one ID from `history`. `match` holds at most eight archives.
+`profile` is one profile name from `profile_list`. It cannot hold `/` or `.`, or start with `-`.
+Preview a switch with `preview_profile_switch`, then ask the user before `switch_profile`.
+A switch that needs an archive outside the verified cache fails with `PROFILE_ARCHIVE_MISSING` and changes nothing.
 `review` is the review identity that `preview_install` reports. With it, the CLI installs only an unchanged plan.
 `game_id` is one game identifier. `package` is a managed package ID or qualified catalog selector.
 Search queries have a 200-byte limit and cannot start with `-` or contain control characters.
@@ -219,4 +226,4 @@ Follow [.agents/skills/verify-modn-mcp/SKILL.md](../.agents/skills/verify-modn-m
 The Python driver creates disposable game, archive, bucket, and manager fixtures.
 It preserves protocol transcripts and a nonzero check count outside the fixtures.
 It verifies default write refusal, preview byte preservation, explicit approval, core drift protection, progress notifications, and cancellation before and after the commit point.
-It also runs the diagnostic, scan, history and undo preview tools against the real CLI, and checks bucket and root refusals.
+It also runs the diagnostic, scan, history, profile, conflict and undo preview tools against the real CLI, and checks bucket and root refusals.

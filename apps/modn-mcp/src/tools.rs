@@ -8,7 +8,7 @@ use std::ffi::OsString;
 pub use args::arguments;
 
 /// Tools that run the CLI without `--yes`; none of them writes game files.
-const READ_TOOLS: [&str; 12] = [
+const READ_TOOLS: [&str; 15] = [
     "catalog_search",
     "registered_games",
     "list_buckets",
@@ -21,14 +21,18 @@ const READ_TOOLS: [&str; 12] = [
     "scan",
     "list_packages",
     "history",
+    "profile_list",
+    "conflicts",
+    "preview_profile_switch",
 ];
 
 /// Tools that change game files. They exist only with `--allow-writes`.
-const WRITE_TOOLS: [&str; 4] = [
+const WRITE_TOOLS: [&str; 5] = [
     "install_archive",
     "install_catalog",
     "uninstall_package",
     "undo_operation",
+    "switch_profile",
 ];
 
 fn schema(properties: Value, required: &[&str]) -> Value {
@@ -112,6 +116,21 @@ pub fn list(allow_writes: bool) -> Value {
             "List committed operations, newest first.",
             schema(json!({"game_id":string}), &[]),
         ),
+        (
+            "profile_list",
+            "List the installation's profiles with each package's rank, priority and shadowed files.",
+            game(json!({}), &[]),
+        ),
+        (
+            "conflicts",
+            "List paths that two or more enabled packages claim, with the priority winner. Defaults to the active profile.",
+            game(json!({"profile":string}), &[]),
+        ),
+        (
+            "preview_profile_switch",
+            "Preview the files a profile switch removes and writes. No game writes.",
+            game(json!({"profile":string}), &["profile"]),
+        ),
     ];
     if allow_writes {
         tools.extend([
@@ -142,6 +161,14 @@ pub fn list(allow_writes: bool) -> Value {
                 game(
                     json!({"operation":string,"approved":approved}),
                     &["approved"],
+                ),
+            ),
+            (
+                "switch_profile",
+                "Switch to another profile in one recoverable transaction, only with approved=true.",
+                game(
+                    json!({"profile":string,"approved":approved}),
+                    &["profile", "approved"],
                 ),
             ),
         ]);
