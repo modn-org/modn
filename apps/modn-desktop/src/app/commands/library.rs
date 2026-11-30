@@ -120,6 +120,11 @@ fn file_sink(path: Option<std::ffi::OsString>, text: &str) -> Result<(), ()> {
     std::fs::write(path, text).map_err(|_| ())
 }
 
+// Verification builds write the clipboard text to a file instead; this keeps
+// Cargo's unused_dependencies lint quiet for `--all-features` builds.
+#[cfg(feature = "verification")]
+use clipboard_win as _;
+
 #[cfg(not(feature = "verification"))]
 fn destination(text: &str) -> Result<(), ()> {
     system_clipboard(text)
