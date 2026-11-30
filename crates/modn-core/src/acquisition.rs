@@ -35,7 +35,7 @@ pub use nexus::{
 };
 pub use plan::{plan_sources, source_cache_url, PlannedAction, PlannedSource};
 pub use provider::GithubReleaseAsset;
-pub use release::{recorded_release, ReleaseAcquired, ReleaseResolver};
+pub use release::{recorded_release, PeerFetch, ReleaseAcquired, ReleaseResolver};
 pub use release_digest::{ArchiveDigest, ReleaseDigest};
 pub use sources::{
     FetchError, SourceAttempt, SourceBody, SourceCandidate, SourceFailure, SourcePolicy,

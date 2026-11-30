@@ -23,6 +23,17 @@ pub(super) struct ReportInput<'a> {
     pub(super) version: &'a str,
     pub(super) sources: &'a [PackageSource],
     pub(super) primary: &'a PackageSource,
+    /// The pin that peers serve when every source fails, for a
+    /// redistributable release.
+    pub(super) peer_pin: Option<&'a str>,
+}
+
+impl ReportInput<'_> {
+    fn source_labels(&self) -> Vec<String> {
+        let mut labels = source_labels(self.sources);
+        labels.extend(self.peer_pin.map(crate::seed::fetch::lookup_label));
+        labels
+    }
 }
 
 /// Print the dry-run report of `plan`.
@@ -45,6 +56,11 @@ pub(super) fn print(
         version: &selected.package.package.version,
         sources: &selected.package.package.sources,
         primary: selected.package.package.primary_source(),
+        peer_pin: selected
+            .package
+            .package
+            .pin()
+            .filter(|_| selected.package.package.redistributable),
     };
     if json {
         println!(
@@ -98,7 +114,7 @@ fn report_json(
         "package": report.reference,
         "version": report.version,
         "source": planned_source(report.sources, report.primary).clone(),
-        "sources": source_labels(report.sources),
+        "sources": report.source_labels(),
         "plan": archive.as_ref().map(|archive| &archive.preview.plan),
         "archive_needed": archive
             .is_none()
@@ -140,7 +156,7 @@ fn report_text(
             None => "then add --file <archive>",
         };
         let _ = writeln!(out, "Sources, in order:");
-        for label in source_labels(report.sources) {
+        for label in report.source_labels() {
             let _ = writeln!(out, "  {label}");
         }
         let _ = writeln!(
@@ -239,6 +255,7 @@ mod tests {
             version: "1.0",
             sources: &sources,
             primary: &sources[0],
+            peer_pin: None,
         };
         let value = report_json(&report, None, &[], &[], None, &[attempt()]).expect("report");
         assert_eq!(value["downloads"][0]["attempt"], 2);
@@ -266,6 +283,7 @@ mod tests {
             version: "1.0",
             sources: &sources,
             primary: &sources[0],
+            peer_pin: None,
         };
         let value = report_json(&report, None, &[], &[], None, &[]).expect("report");
         let needed = value["archive_needed"].as_str().expect("archive needed");
@@ -276,5 +294,28 @@ mod tests {
         let text = report_text(&report, None, &[], &[], None, &[]);
         assert!(text.contains("when you install it"), "{text}");
         assert!(!text.contains("then add --file <archive>"), "{text}");
+    }
+
+    #[test]
+    fn a_redistributable_report_lists_peers_last() {
+        let sources = sources();
+        let report = ReportInput {
+            reference: "community/test-game/example",
+            version: "1.0",
+            sources: &sources,
+            primary: &sources[0],
+            peer_pin: Some("ab"),
+        };
+        let value = report_json(&report, None, &[], &[], None, &[]).expect("report");
+        let labels = value["sources"].as_array().expect("sources");
+        assert_eq!(labels.last().expect("label"), "peers by BLAKE3 ab");
+        let text = report_text(&report, None, &[], &[], None, &[]);
+        assert!(
+            text.contains(
+                "  peers by BLAKE3 ab
+"
+            ),
+            "{text}"
+        );
     }
 }
