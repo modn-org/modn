@@ -87,12 +87,14 @@ modn scan --game <game-id> --path <game> --match <archive> --match-cache --json
 modn scan --game <game-id> --path <game> --match-catalog <mod> --json
 modn adopt <archive> --game <game-id> --path <game> --dry-run --json
 modn adopt <archive> --game <game-id> --path <game> --acknowledge --yes
+modn adopt --catalog <mod> --game <game-id> --path <game> --acknowledge --yes
 modn uninstall <package-id> --path <game> --force --yes
 ```
 
 Resolve one installation through the existing selection API before either action.
 Adoption dry runs call `preview_adoption`. Execution passes the reviewed archive digest to `adopt_archive`.
 The CLI must require both explicit acknowledgement and mutation approval for adoption.
+`modn adopt --catalog <mod>` acquires the catalog release like `--match-catalog`, then adopts that verified cache entry. It replaces the archive argument and keeps the same approvals.
 Force cleanup requires `--force` and mutation approval, then calls `cleanup_owned`.
 Without `--force`, keep the normal uninstall path.
 Never infer either approval from Lua labels, archive contents, scan results, or unmanaged detection.

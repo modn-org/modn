@@ -1092,7 +1092,7 @@ otherwise the command's default code is used. No command reports a generic
 - `modn bucket list --json` reports `source_kind` as `git` or `zip` for a registered catalog, `primary` as `{"kind":"git","remote":...,"revision":...}` or `{"kind":"zip","url":...}`, and `mirrors` as the ordered tagged list. Text output shows the primary and the mirror count. The existing keys stay. A signed catalog also reports `signer_key_id`, `revocation_key_id` when it pinned an offline revocation key, plus `previous_signers` and `revoked_signers` arrays when non-empty.
 - `modn scan --match <archive>`, `modn scan --match-cache` and `modn scan --match-catalog <mod>` rank adoption candidates for unmanaged files with per-file evidence. They write nothing to the game; `--match-catalog` may add the release to the archive cache. See [lifecycle.md](lifecycle.md#finding-adoption-candidates).
 - `modn scan --cluster` groups unmanaged files by folder and modification time, and writes nothing. See [lifecycle.md](lifecycle.md#group-unmanaged-files).
-- `modn adopt <archive> --dry-run` previews manual adoption. Commit requires `--acknowledge --yes`.
+- `modn adopt <archive> --dry-run` previews manual adoption. Commit requires `--acknowledge --yes`. `modn adopt --catalog <mod>` uses the verified catalog release in place of an archive.
 - `modn uninstall <package> --force --yes` approves cleanup of modified owned files.
 
 [lifecycle.md](lifecycle.md) defines adoption and cleanup authority, refusals and recovery.

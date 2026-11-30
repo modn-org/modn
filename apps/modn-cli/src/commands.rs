@@ -474,7 +474,11 @@ pub(super) struct UninstallArgs {
 /// Explicit approval to claim individual manual files from a local archive.
 #[derive(Args)]
 pub(super) struct AdoptArgs {
-    pub(super) archive: PathBuf,
+    #[arg(required_unless_present = "catalog")]
+    pub(super) archive: Option<PathBuf>,
+    /// Adopt with the verified catalog release of this mod instead of an archive.
+    #[arg(long, value_name = "MOD", conflicts_with = "archive")]
+    pub(super) catalog: Option<String>,
     #[arg(long)]
     pub(super) path: Option<PathBuf>,
     /// Preview metadata only; byte matching and ownership checks remain pending.

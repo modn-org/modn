@@ -146,3 +146,61 @@ fn scan_match_catalog_finds_an_exact_candidate_from_the_catalog_release() {
         String::from_utf8_lossy(&missing.stderr)
     );
 }
+
+#[test]
+fn adopt_catalog_records_ownership_from_the_catalog_release() {
+    let fixture = fixture();
+    let archive = fixture.root.join("release.zip");
+    let hash = release_archive(&archive);
+    add_bucket(&fixture, &hash);
+    fs::create_dir_all(&fixture.cache).expect("cache");
+    let entry = fixture.cache.join(format!(
+        "cyberpunk-2077#manual-pack#1.0#{}.zip",
+        &pin(URL.as_bytes())[..7]
+    ));
+    fs::copy(&archive, &entry).expect("seed cache");
+    let path = fixture.game.to_str().expect("game");
+
+    let neither = cli(&fixture, &["adopt", "--path", path, "--dry-run"]);
+    assert!(
+        !neither.status.success(),
+        "an archive or --catalog is required"
+    );
+
+    let preview = json(&cli(
+        &fixture,
+        &[
+            "adopt",
+            "--catalog",
+            "manual-pack",
+            "--path",
+            path,
+            "--dry-run",
+        ],
+    ));
+    assert_eq!(preview["plan"]["archive_blake3"], hash, "{preview}");
+
+    let adopted = json(&cli(
+        &fixture,
+        &[
+            "adopt",
+            "--catalog",
+            "manual-pack",
+            "--path",
+            path,
+            "--acknowledge",
+            "--yes",
+        ],
+    ));
+    assert_eq!(
+        adopted["files"].as_array().map(Vec::len),
+        Some(2),
+        "{adopted}"
+    );
+    let listed = json(&cli(&fixture, &["list", "--path", path])).to_string();
+    assert!(
+        listed.contains(adopted["id"].as_str().expect("id")),
+        "{listed}"
+    );
+    assert_eq!(fs::read(fixture.game.join(A)).expect("file"), b"alpha");
+}
