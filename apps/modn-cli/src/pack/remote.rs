@@ -13,6 +13,7 @@ use modn_core::buckets::{
 };
 use modn_core::error::{coded, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
+use modn_core::progress::{interrupt_token, OperationControl};
 use std::path::PathBuf;
 use tempfile::TempDir;
 
@@ -65,6 +66,7 @@ pub(super) fn fetch(
     relays: &[String],
     allow_unsigned: bool,
     roots: &ManagerRoots,
+    control: &OperationControl,
 ) -> Result<Fetched> {
     match remote {
         Remote::GitHub { repository, tag } => {
@@ -75,7 +77,8 @@ pub(super) fn fetch(
             fetch_from(&mut source, &reference, repository, allow_unsigned, roots)
         }
         Remote::Peer(ticket) => {
-            let mut source = PeerAssets::connect(ticket, &Network::new(relays)?)?;
+            let mut source =
+                PeerAssets::connect(ticket, &Network::new(relays)?, control, interrupt_token())?;
             let publisher = format!("iroh:{}", ticket.addr().id);
             let reference = format!("shared by {publisher}");
             fetch_from(&mut source, &reference, &publisher, allow_unsigned, roots)

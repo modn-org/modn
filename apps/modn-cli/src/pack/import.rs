@@ -42,6 +42,7 @@ pub(super) fn run(
             &trust.relays,
             trust.allow_unsigned,
             roots,
+            progress.control(),
         )?),
         None => None,
     };

@@ -36,7 +36,7 @@ pub(super) enum PackCommand {
         /// `modn pack share`, given as the target.
         #[command(flatten)]
         args: InstallArgs,
-        /// Import a `github:` pack that carries no signature.
+        /// Import an unsigned pack, from `github:` or a peer ticket.
         #[arg(long)]
         allow_unsigned: bool,
         /// Accept the game module of a signed pack, which runs publisher code.
