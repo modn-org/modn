@@ -44,6 +44,7 @@ struct GameCall {
     review: Option<String>,
     #[serde(rename = "match")]
     archives: Option<Vec<String>>,
+    profile: Option<String>,
     #[serde(default)]
     approved: bool,
 }
@@ -57,6 +58,7 @@ impl GameCall {
             "preview_catalog_install" | "install_catalog" => &["mod"],
             "preview_undo" | "undo_operation" => &["operation"],
             "scan" => &["match"],
+            "conflicts" | "preview_profile_switch" | "switch_profile" => &["profile"],
             _ => &[],
         };
         let present = [
@@ -66,6 +68,7 @@ impl GameCall {
             ("operation", self.operation.is_some()),
             ("review", self.review.is_some()),
             ("match", self.archives.is_some()),
+            ("profile", self.profile.is_some()),
         ];
         if let Some((field, _)) = present
             .iter()
@@ -184,6 +187,21 @@ fn game_arguments(
             }
         }
         "doctor" => args.push("doctor".into()),
+        "profile_list" => args.extend(["profile".into(), "list".into()]),
+        "conflicts" => {
+            args.push("conflicts".into());
+            if let Some(profile) = call.profile {
+                flags.extend(["--profile".into(), profile_name(&profile)?.into()]);
+            }
+        }
+        "preview_profile_switch" | "switch_profile" => {
+            let profile = required(call.profile, "profile")?;
+            args.extend([
+                "profile".into(),
+                "switch".into(),
+                profile_name(&profile)?.into(),
+            ]);
+        }
         "list_packages" => args.push("list".into()),
         "scan" => {
             args.push("scan".into());
@@ -202,10 +220,22 @@ fn game_arguments(
     }
     args.extend(["--path".into(), game.into_os_string()]);
     args.extend(flags);
-    if !matches!(name, "doctor" | "list_packages" | "scan") {
+    if !matches!(
+        name,
+        "doctor" | "list_packages" | "scan" | "profile_list" | "conflicts"
+    ) {
         args.push(if write { "--yes" } else { "--dry-run" }.into());
     }
     Ok(args)
+}
+
+/// A profile name is one identifier segment; it never becomes a flag or a path.
+fn profile_name(value: &str) -> Result<&str> {
+    identifier(value)?;
+    if value.contains(['/', '.']) {
+        bail!("profile must be a single profile name");
+    }
+    Ok(value)
 }
 
 fn game_identifier(value: &str) -> Result<()> {

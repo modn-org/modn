@@ -84,6 +84,7 @@ fn every_write_needs_server_opt_in_and_approval() {
         ("install_catalog", json!({"mod":"main/sample-game/example"})),
         ("uninstall_package", json!({"package":"example"})),
         ("undo_operation", json!({})),
+        ("switch_profile", json!({"profile":"modded"})),
     ] {
         let input = fixture.input(extra);
         assert!(
@@ -103,7 +104,7 @@ fn every_write_needs_server_opt_in_and_approval() {
     }
     assert_eq!(
         tools::list(true)["tools"].as_array().expect("tools").len(),
-        16
+        20
     );
 }
 
@@ -121,6 +122,13 @@ fn previews_and_diagnostics_never_write_or_take_approval() {
         ("doctor", json!({}), "--path"),
         ("list_packages", json!({}), "--path"),
         ("scan", json!({"match":[fixture.archive]}), "--match"),
+        ("profile_list", json!({}), "--path"),
+        ("conflicts", json!({"profile":"modded"}), "--profile"),
+        (
+            "preview_profile_switch",
+            json!({"profile":"modded"}),
+            "--dry-run",
+        ),
     ] {
         let input = fixture.input(extra);
         let args = strings(&tools::arguments(&config, name, input.clone()).expect(name));
@@ -225,4 +233,42 @@ fn state_accepts_only_allowed_signed_registrations_without_module_trust() {
     std::fs::create_dir_all(modules.join("x")).expect("modules");
     assert!(fixture.config(&["--allow-bucket", "community"]).is_err());
     assert!(Path::new(&modules).exists());
+}
+
+#[test]
+fn profile_tools_pass_one_profile_name_and_refuse_flags() {
+    let fixture = Fixture::new();
+    let config = fixture.config(&["--allow-writes"]).expect("config");
+    let switch = tools::arguments(
+        &config,
+        "preview_profile_switch",
+        fixture.input(json!({"profile":"modded"})),
+    )
+    .expect("preview");
+    let switch = strings(&switch);
+    assert_eq!(switch[..5], ["--game", GAME, "profile", "switch", "modded"]);
+    let conflicts = strings(
+        &tools::arguments(&config, "conflicts", fixture.input(json!({}))).expect("conflicts"),
+    );
+    assert!(!conflicts
+        .iter()
+        .any(|arg| arg == "--profile" || arg == "--dry-run"));
+    for bad in ["--yes", "a/b", "a.b", ""] {
+        let input = fixture.input(json!({"profile":bad}));
+        assert!(
+            tools::arguments(&config, "preview_profile_switch", input.clone()).is_err(),
+            "{bad}"
+        );
+        assert!(
+            tools::arguments(&config, "conflicts", input).is_err(),
+            "{bad}"
+        );
+    }
+    assert!(tools::arguments(&config, "preview_profile_switch", fixture.input(json!({}))).is_err());
+    assert!(tools::arguments(
+        &config,
+        "profile_list",
+        fixture.input(json!({"profile":"modded"}))
+    )
+    .is_err());
 }
