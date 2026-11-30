@@ -14,6 +14,7 @@ import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { showToast } from './toast.js';
 import { createBrowseControls } from './library/browse.js';
+import { createCollectionsCard } from './library/collections.js';
 import { createFomodSheet } from './library/fomod.js';
 import { mergeLibrary, tagsOf, viewModels, visibleModels } from './library/data.js';
 import { element } from './library/dom.js';
@@ -252,7 +253,16 @@ export async function render(root, ctx) {
   }
 
   const suggestionHost = element('div');
-  view.append(toolbar, fomodHost, suggestionHost, grid, back);
+  const collections = createCollectionsCard(ctx, {
+    hooks,
+    launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
+    onSettled: refresh,
+    onError(message) {
+      status.textContent = message;
+      status.classList.add('modn-status--error');
+    },
+  });
+  view.append(toolbar, fomodHost, suggestionHost, collections.element, grid, back);
   root.append(view);
   setFilter('all');
 
@@ -400,6 +410,7 @@ export async function render(root, ctx) {
     .catch(() => browse.setFeatured([]));
   await refresh();
   await checkSuggestion();
+  await collections.load();
 }
 
 function installationList(installations, ctx) {

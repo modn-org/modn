@@ -51,6 +51,7 @@ pub(crate) fn run() {
         commands::library::plan_install,
         commands::library::load_media,
         commands::collections::collection_suggestion,
+        commands::collections::list_collections,
         commands::collections::featured_collection,
         commands::collections::decline_collection,
         commands::collections::install_collection,

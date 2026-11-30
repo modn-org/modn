@@ -52,7 +52,7 @@ fn stable_classes_match_the_document() {
         .into_iter()
         .map(|name| name.trim_start_matches('.').to_string())
         .collect();
-    assert_eq!(doc.len(), 143, "classes table should hold 143 rows");
+    assert_eq!(doc.len(), 147, "classes table should hold 147 rows");
     assert_same(&doc, STABLE_CLASSES, "STABLE_CLASSES");
 }
 
