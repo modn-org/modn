@@ -43,6 +43,18 @@ pub enum CatalogHost {
 }
 
 impl CatalogHost {
+    /// A host that serves the catalog as a signed ZIP.
+    #[must_use]
+    pub fn zip(url: String) -> Self {
+        Self::Zip { url }
+    }
+
+    /// A host that serves the catalog from a Git remote at `revision`.
+    #[must_use]
+    pub fn git(remote: String, revision: String) -> Self {
+        Self::Git { remote, revision }
+    }
+
     /// Human-readable source label used in sync messages.
     #[must_use]
     pub fn label(&self) -> String {
@@ -72,7 +84,7 @@ impl CatalogHost {
 
     /// ZIP view of this host, when it names a ZIP source.
     #[must_use]
-    pub(super) fn zip_source(&self) -> Option<ZipCatalogSource> {
+    pub fn zip_source(&self) -> Option<ZipCatalogSource> {
         match self {
             Self::Zip { url } => Some(ZipCatalogSource::new(url.clone())),
             Self::Git { .. } => None,
@@ -81,7 +93,7 @@ impl CatalogHost {
 
     /// Git view of this host, when it names a Git source.
     #[must_use]
-    pub(super) fn git_source(&self) -> Option<GitCatalogSource> {
+    pub fn git_source(&self) -> Option<GitCatalogSource> {
         match self {
             Self::Git { remote, revision } => {
                 Some(GitCatalogSource::new(remote.clone(), revision.clone()))

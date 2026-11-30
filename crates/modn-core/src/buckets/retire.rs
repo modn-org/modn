@@ -163,6 +163,7 @@ impl BucketStore {
             bail!("injected registration removal failure");
         }
         let file = self.root.join("registrations").join(format!("{name}.json"));
+        self.forget_followed_catalog(name)?;
         fs::remove_file(file)?;
         self.remove_bucket_catalog_trees(name, &registration);
         Ok(())

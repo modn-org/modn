@@ -251,6 +251,18 @@ pub(super) enum BucketCommand {
         source: Option<String>,
         #[arg(long)]
         revision: Option<String>,
+        /// Follow the catalog signer key: a bare minisign key line or a
+        /// `.pub` file. Modn finds the catalog hosts in the key's signed
+        /// record on the Mainline DHT when the registered hosts fail.
+        #[arg(long)]
+        key: Option<String>,
+        /// Store the signed record of the followed key on the DHT again
+        /// during each sync. Off by default; Modn remembers the choice.
+        #[arg(long, conflicts_with = "no_republish")]
+        republish: bool,
+        /// Stop storing the signed record again.
+        #[arg(long)]
+        no_republish: bool,
     },
     /// List community buckets that the official main bucket lists by name.
     Known,
