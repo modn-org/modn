@@ -111,6 +111,21 @@ impl CatalogPublicKey {
         self.key_id
     }
 
+    /// The bare minisign key line, `RW` and base64.
+    #[must_use]
+    pub fn to_line(&self) -> String {
+        STANDARD.encode(self.key_bytes)
+    }
+
+    /// The Ed25519 public key inside the minisign key. A pkarr record of the
+    /// catalog lives at this key.
+    #[must_use]
+    pub fn ed25519(&self) -> [u8; 32] {
+        let mut key = [0; 32];
+        key.copy_from_slice(&self.key_bytes[CATALOG_KEY_BYTES - 32..]);
+        key
+    }
+
     /// Verify a detached signature over domain-separated statement bytes.
     pub(crate) fn verify_statement(
         &self,

@@ -1,6 +1,10 @@
+mod catalog_record;
 mod checkver;
 mod collection;
 mod dependencies;
+mod dht_endpoint;
+mod expectation;
+mod followed;
 mod git;
 mod known;
 mod lock;
@@ -25,11 +29,15 @@ mod zip_source;
 
 pub use crate::bucket_digest::CatalogDigest;
 pub use crate::game_modules::{CatalogModuleReport, IgnoredModule, ModuleIgnoreReason};
+pub use catalog_record::{CatalogRecord, MAX_RECORD_ORIGINS, RECORD_LIFETIME, RECORD_NAME};
 pub use checkver::Checkver;
 pub use collection::{
     BucketCollection, Collection, COLLECTION_MOD_LIMIT, COLLECTION_SCHEMA_VERSION,
 };
 pub use dependencies::{install_order, install_order_with};
+pub use dht_endpoint::catalog_dht_bootstrap;
+pub use expectation::CatalogExpectation;
+pub use followed::{FollowedCatalog, OriginSource};
 pub use git::{CatalogSigner, GitCatalogRevision, GitCatalogSource, GitCatalogSync};
 pub use known::{KnownBucket, KnownBuckets, KnownSourceKind};
 pub use manifest::{

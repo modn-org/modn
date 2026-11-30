@@ -5,7 +5,7 @@ use crate::commands::UpdateArgs;
 use crate::main_release::UnsupportedRelease;
 use crate::state_access::validate_write_targets;
 use anyhow::{bail, Result};
-use modn_core::buckets::{BucketStore, CatalogKeyChange};
+use modn_core::buckets::{BucketStore, CatalogExpectation, CatalogKeyChange};
 use modn_core::error::code_of;
 use modn_core::manager_roots::ManagerRoots;
 use serde_json::{json, Value};
@@ -220,13 +220,26 @@ fn main_refresh(roots: &ManagerRoots) -> Refresh {
     }
 }
 
+/// The signer key that the user follows for `name`, which a refresh must
+/// keep.
+fn followed(store: &BucketStore, name: &str) -> Result<Option<CatalogExpectation>> {
+    Ok(store
+        .followed_catalog(name)?
+        .map(|followed| CatalogExpectation::FollowedKey {
+            key: followed.key,
+            digest: None,
+        }))
+}
+
 fn git_refresh(store: &BucketStore, roots: &ManagerRoots, name: &str, json: bool) -> Refresh {
     let previous = store
         .git_revision(name)
         .ok()
         .flatten()
         .map(|revision| revision.commit);
-    match buckets::sync_catalog(store, roots, name, None, None, json) {
+    match followed(store, name).and_then(|expected| {
+        buckets::sync_catalog(store, roots, name, None, expected.as_ref(), json)
+    }) {
         Ok(synced) => {
             let report = buckets::catalog_report(roots, name, &synced.warnings);
             let commit = synced.revision.commit.clone();
@@ -257,7 +270,9 @@ fn zip_refresh(store: &BucketStore, roots: &ManagerRoots, name: &str, json: bool
         .ok()
         .flatten()
         .map(|revision| revision.digest);
-    match buckets::sync_zip_catalog(store, roots, name, None, None, json) {
+    match followed(store, name).and_then(|expected| {
+        buckets::sync_zip_catalog(store, roots, name, None, expected.as_ref(), json)
+    }) {
         Ok(synced) => {
             let report = buckets::catalog_report(roots, name, &synced.warnings);
             let digest = synced.revision.digest.clone();

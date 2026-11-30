@@ -3,7 +3,10 @@
 //! The ZIP root holds the same files as a Git catalog. Modn inspects the
 //! archive, extracts it into staging, verifies the signature and the contract
 //! v2 layout, then publishes the catalog and updates one registration.
-use super::git::{catalog_source_error, validate_tree, verify_catalog_tree, CatalogSigner};
+use super::expectation::CatalogExpectation;
+use super::git::{
+    catalog_source_error, unreachable_catalog, validate_tree, verify_catalog_tree, CatalogSigner,
+};
 use super::lock::{acquire_lock, LOCK_WAIT};
 use super::manifest::valid_id;
 use super::mirrors::{
@@ -13,15 +16,21 @@ use super::rotation::{CatalogKeyChange, KeyChangeKind};
 use super::signature::CatalogKeyId;
 use super::store::{bounded_json, BucketStore, Registration};
 use super::trust::ModuleTrustState;
+use crate::bucket_digest;
 use crate::game_modules::{ignored_catalog_modules, stage_catalog_modules_at, CatalogModuleReport};
-use crate::{archive, bucket_digest};
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read};
-use std::path::{Path, PathBuf};
+use std::fs;
+use std::io::Read;
+use std::path::PathBuf;
 
+mod candidates;
+mod fetch;
 mod publish;
+
+use self::candidates::ZipCandidates;
+use self::fetch::{download_to, extract_catalog};
+
 /// Largest accepted catalog ZIP body.
 pub const MAX_CATALOG_ZIP_BYTES: u64 = 256 * 1024 * 1024;
 /// Largest accepted uncompressed size of one catalog entry.
@@ -133,70 +142,6 @@ impl From<ZipCatalogRevision> for StoredZipCatalogRevision {
         }
     }
 }
-fn download_to(path: &Path, mut reader: impl Read) -> Result<()> {
-    let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
-    let copied = io::copy(
-        &mut reader.by_ref().take(MAX_CATALOG_ZIP_BYTES + 1),
-        &mut file,
-    )?;
-    if copied > MAX_CATALOG_ZIP_BYTES {
-        bail!("catalog ZIP download exceeds the 256 MiB size limit");
-    }
-    file.sync_all()?;
-    Ok(())
-}
-fn check_entry_limits(path: &Path) -> Result<()> {
-    let inspection = archive::inspect(path)?;
-    if inspection.total_uncompressed_bytes > MAX_CATALOG_UNCOMPRESSED_BYTES {
-        bail!("catalog ZIP exceeds the 1 GiB uncompressed size limit");
-    }
-    let mut zip = zip::ZipArchive::new(File::open(path)?).context("invalid ZIP catalog")?;
-    for file in &inspection.files {
-        if file.bytes > MAX_CATALOG_ENTRY_BYTES {
-            bail!(
-                "catalog ZIP entry exceeds the 64 MiB size limit: {}",
-                file.entry
-            );
-        }
-        let name = file.original_entry.as_deref().unwrap_or(&file.entry);
-        if name.contains('\\') {
-            bail!("catalog ZIP entry uses a backslash separator: {name:?}");
-        }
-        let entry = zip
-            .by_name(name)
-            .with_context(|| format!("cannot read catalog ZIP entry {name}"))?;
-        let compressed = entry.compressed_size();
-        let ratio = file.bytes / compressed.max(1);
-        if file.bytes > 0 && ratio > MAX_CATALOG_EXPANSION_RATIO {
-            bail!(
-                "catalog ZIP entry exceeds the expansion ratio limit: {}",
-                file.entry
-            );
-        }
-    }
-    Ok(())
-}
-fn extract_catalog(path: &Path, stage: &Path) -> Result<()> {
-    check_entry_limits(path)?;
-    let inspection = archive::inspect(path)?;
-    fs::create_dir(stage)?;
-    let mut zip = zip::ZipArchive::new(File::open(path)?).context("invalid ZIP catalog")?;
-    for file in inspection.files {
-        let target = stage.join(&file.entry);
-        fs::create_dir_all(target.parent().context("missing catalog entry parent")?)?;
-        let mut input = zip.by_name(file.original_entry.as_deref().unwrap_or(&file.entry))?;
-        let mut output = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&target)?;
-        let copied = io::copy(&mut input.by_ref().take(file.bytes + 1), &mut output)?;
-        if copied != file.bytes {
-            bail!("catalog ZIP extraction size mismatch: {}", file.entry);
-        }
-        output.sync_all()?;
-    }
-    Ok(())
-}
 impl BucketStore {
     /// Pinned signer of one registered catalog, whatever its source kind.
     pub fn catalog_signer(&self, name: &str) -> Result<Option<super::CatalogSigner>> {
@@ -240,6 +185,51 @@ impl BucketStore {
         name: &str,
         source: Option<ZipCatalogSource>,
         expected_fingerprint: Option<&CatalogKeyId>,
+        open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
+    ) -> Result<ZipCatalogSync> {
+        let expected = expected_fingerprint
+            .copied()
+            .map(CatalogExpectation::KnownFingerprint);
+        self.sync_zip_bounded(name, source, expected.as_ref(), open)
+    }
+
+    pub(in crate::buckets) fn sync_zip_bounded(
+        &self,
+        name: &str,
+        source: Option<ZipCatalogSource>,
+        expected: Option<&CatalogExpectation>,
+        open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
+    ) -> Result<ZipCatalogSync> {
+        self.sync_zip_from_sources(name, source, expected, None, open)
+    }
+
+    /// Sync a registered catalog from the hosts of one signed followed-key
+    /// record, without changing the registration first.
+    ///
+    /// The registration moves to the record's primary host only after the
+    /// downloaded catalog matches the record digest and verifies. A failed
+    /// sync therefore leaves the live registration untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the bucket is not registered, a record host is
+    /// invalid, or the downloaded catalog fails its expectation.
+    pub fn sync_zip_from_hosts(
+        &self,
+        name: &str,
+        hosts: &[CatalogHost],
+        expected: &CatalogExpectation,
+        open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
+    ) -> Result<ZipCatalogSync> {
+        self.sync_zip_from_sources(name, None, Some(expected), Some(hosts), open)
+    }
+
+    fn sync_zip_from_sources(
+        &self,
+        name: &str,
+        source: Option<ZipCatalogSource>,
+        expected: Option<&CatalogExpectation>,
+        hosts: Option<&[CatalogHost]>,
         mut open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
     ) -> Result<ZipCatalogSync> {
         Self::check_registry_root(&self.root)?;
@@ -272,28 +262,21 @@ impl BucketStore {
                 bail!("provide a source for registration; changing a registered source is refused")
             }
         };
-        let source = expected_fingerprint
+        let source = expected
+            .filter(|expected| expected.is_known_bucket())
             .and_then(|_| super::test_hooks::known_source_redirect(&source.url))
             .map_or(source.clone(), ZipCatalogSource::new);
-        source.validate()?;
-        let primary = CatalogHost::from(&source);
-        let mut candidates = vec![source.clone()];
-        if previous.is_some() {
-            for mirror in self.stored_mirrors(name)? {
-                let Some(candidate) = mirror.zip_source() else {
-                    continue;
-                };
-                if !candidates.contains(&candidate) {
-                    candidates.push(candidate);
-                }
-            }
-        }
+        let ZipCandidates {
+            primary,
+            sources,
+            failures,
+        } = self.zip_candidates(name, source, previous.is_some(), hosts)?;
+        let mut failed_sources = failures;
         let stage = tempfile::Builder::new()
             .prefix("zip-catalog-")
             .tempdir_in(&self.root)?;
-        let mut failed_sources = Vec::new();
         let mut served = None;
-        for (index, candidate) in candidates.iter().enumerate() {
+        for (index, candidate) in sources.iter().enumerate() {
             let attempt = stage.path().join(format!("source-{index}"));
             fs::create_dir_all(&attempt)?;
             let zip_path = attempt.join("catalog.zip");
@@ -317,10 +300,7 @@ impl BucketStore {
             }
         }
         let Some((catalog, served_source)) = served else {
-            bail!(
-                "catalog {name} could not be fetched from any source:\n{}",
-                failed_sources.join("\n")
-            );
+            return Err(unreachable_catalog(name, &failed_sources));
         };
         let served_by = CatalogHost::from(&served_source);
         let label = format!("ZIP catalog {name} at {}", served_source.label());
@@ -330,7 +310,7 @@ impl BucketStore {
             name,
             &label,
             previous.as_ref().map(|revision| &revision.signer),
-            expected_fingerprint,
+            expected,
             stored_sequence.as_ref(),
             self.clock_seconds(),
         )
@@ -355,7 +335,10 @@ impl BucketStore {
             Some(host) => host
                 .zip_source()
                 .context("relocation must name a ZIP source")?,
-            None => source,
+            None => sources
+                .first()
+                .cloned()
+                .context("catalog sync has no ZIP source")?,
         };
         let revision = ZipCatalogRevision {
             source: published_source,

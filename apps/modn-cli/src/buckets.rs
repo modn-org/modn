@@ -2,17 +2,20 @@ use crate::commands::BucketCommand;
 use crate::state_access::validate_write_targets;
 use anyhow::{anyhow, bail, Context, Result};
 use modn_core::buckets::{
-    local_bucket_module_refusal, BucketStore, CatalogKeyId, GitCatalogSource, KnownBucket,
-    KnownSourceKind, ModuleTrustAck, ModuleTrustState, ZipCatalogSource,
+    local_bucket_module_refusal, BucketStore, CatalogExpectation, CatalogHost, CatalogKeyId,
+    GitCatalogSource, KnownBucket, KnownSourceKind, ModuleTrustAck, ModuleTrustState,
+    ZipCatalogSource,
 };
 use modn_core::manager_roots::ManagerRoots;
 use serde_json::Value;
 
 pub(crate) use self::report::{catalog as catalog_report, CatalogReport};
 pub(super) use self::sync::{
-    emit_report, print_git_sync, print_zip_sync, sync_catalog, sync_zip_catalog,
+    emit_report, print_git_sync, print_zip_sync, sync_catalog, sync_catalog_from_hosts,
+    sync_zip_catalog, sync_zip_catalog_from_hosts,
 };
 
+mod follow;
 mod known;
 mod report;
 mod sync;
@@ -93,6 +96,58 @@ fn classify_source(
             known_request(entry)
         }
     }
+}
+
+/// Sync catalog `name` from `kind` and describe the result.
+///
+/// `hosts` replaces the registered hosts with the hosts of a signed
+/// followed-key record. The sync then publishes a registration only after the
+/// fetched catalog matches the record digest and verifies.
+fn sync_value(
+    store: &BucketStore,
+    roots: &ManagerRoots,
+    name: &str,
+    kind: CatalogKind,
+    expected: Option<&CatalogExpectation>,
+    hosts: Option<&[CatalogHost]>,
+    json_output: bool,
+) -> Result<Value> {
+    let (mut value, warnings) = match kind {
+        CatalogKind::Git(source) => {
+            let synced = match (hosts, expected) {
+                (Some(hosts), Some(expected)) => {
+                    sync_catalog_from_hosts(store, roots, name, hosts, expected, json_output)?
+                }
+                (Some(_), None) => {
+                    bail!("a followed catalog sync needs a signer key expectation")
+                }
+                (None, _) => sync_catalog(store, roots, name, source, expected, json_output)?,
+            };
+            if !json_output {
+                print_git_sync(name, &synced);
+            }
+            (serde_json::to_value(&synced)?, synced.warnings)
+        }
+        CatalogKind::Zip(source) => {
+            let synced = match (hosts, expected) {
+                (Some(hosts), Some(expected)) => {
+                    sync_zip_catalog_from_hosts(store, roots, name, hosts, expected, json_output)?
+                }
+                (Some(_), None) => {
+                    bail!("a followed catalog sync needs a signer key expectation")
+                }
+                (None, _) => sync_zip_catalog(store, roots, name, source, expected, json_output)?,
+            };
+            if !json_output {
+                print_zip_sync(name, &synced);
+            }
+            (serde_json::to_value(&synced)?, synced.warnings)
+        }
+    };
+    if let Some(sequence) = catalog_report(roots, name, &warnings).sequence {
+        value["sequence"] = serde_json::json!(sequence);
+    }
+    Ok(value)
 }
 
 fn known_request(entry: &KnownBucket) -> Result<CatalogRequest> {
@@ -224,58 +279,52 @@ pub(super) fn run(
             name,
             source,
             revision,
+            key,
+            republish,
+            no_republish,
         } => {
-            let request = classify_source(&store, &name, source.as_deref(), revision.as_deref())?;
-            let known_sync = request.expected_fingerprint.is_some();
-            let value = match request.kind {
-                CatalogKind::Git(source) => {
-                    let synced = sync_catalog(
-                        &store,
-                        roots,
-                        &name,
-                        source,
-                        request.expected_fingerprint.as_ref(),
-                        json_output,
-                    )?;
-                    if !json_output {
-                        print_git_sync(&name, &synced);
-                    }
-                    let mut value = serde_json::to_value(&synced)?;
-                    if let Some(sequence) = catalog_report(roots, &name, &synced.warnings).sequence
-                    {
-                        value["sequence"] = serde_json::json!(sequence);
-                    }
-                    value
-                }
-                CatalogKind::Zip(source) => {
-                    let synced = sync_zip_catalog(
-                        &store,
-                        roots,
-                        &name,
-                        source,
-                        request.expected_fingerprint.as_ref(),
-                        json_output,
-                    )?;
-                    if !json_output {
-                        print_zip_sync(&name, &synced);
-                    }
-                    let mut value = serde_json::to_value(&synced)?;
-                    if let Some(sequence) = catalog_report(roots, &name, &synced.warnings).sequence
-                    {
-                        value["sequence"] = serde_json::json!(sequence);
-                    }
-                    value
-                }
-            };
-            if known_sync {
-                emit_report(
-                    &format!(
-                        "Synced known bucket {name}; module trust was not granted. Run `modn bucket trust-modules {name}` to trust its modules."
-                    ),
+            let republish = (republish || no_republish).then_some(republish);
+            if key.is_some() || store.followed_catalog(&name)?.is_some() {
+                follow::sync(
+                    &store,
+                    roots,
+                    &follow::Request {
+                        name: &name,
+                        source: source.as_deref(),
+                        revision: revision.as_deref(),
+                        key: key.as_deref(),
+                        republish,
+                    },
                     json_output,
-                );
+                )?
+            } else {
+                if republish.is_some() {
+                    bail!("--republish needs a catalog that you follow with --key");
+                }
+                let request =
+                    classify_source(&store, &name, source.as_deref(), revision.as_deref())?;
+                let expected = request
+                    .expected_fingerprint
+                    .map(CatalogExpectation::KnownFingerprint);
+                let value = sync_value(
+                    &store,
+                    roots,
+                    &name,
+                    request.kind,
+                    expected.as_ref(),
+                    None,
+                    json_output,
+                )?;
+                if expected.is_some() {
+                    emit_report(
+                        &format!(
+                            "Synced known bucket {name}; module trust was not granted. Run `modn bucket trust-modules {name}` to trust its modules."
+                        ),
+                        json_output,
+                    );
+                }
+                value
             }
-            value
         }
         BucketCommand::Known => {
             return known::run(roots, json_output);
