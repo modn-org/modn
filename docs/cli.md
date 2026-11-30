@@ -953,8 +953,14 @@ trust-on-first-use checks apply. The trust store keys the signer by
   an archive, it compares the hash that the sharing PC serves with the pin in
   the pack, and refuses a difference with `DIGEST_MISMATCH`. Modn never takes
   a pin from the ticket. iroh-blobs verifies the bytes while they stream.
-- Modn saves the endpoint secret key as `peer-secret.key` in the profile folder,
-  so the endpoint ID stays the same after a restart. Your answer to the
+- Before a transfer, Modn asks the sharing PC for the BLAKE3-verified size of
+  the file. It refuses an archive over the pack limit, and a share index or
+  collection over 1 MiB, without downloading it. Cancelling a `--progress
+  json` operation or pressing Ctrl-C stops a connect or a transfer, and one
+  asset may take at most 30 minutes.
+- Modn creates the endpoint secret key `peer-secret.key` in the profile folder
+  without overwriting an existing key, and readable only by you on Unix. The
+  key keeps the endpoint ID the same after a restart. Your answer to the
   redistribution question applies to that endpoint ID.
 - A ticket carries the endpoint ID and the relay URL, never direct addresses.
   The importer finds direct addresses through discovery, and falls back to the
