@@ -43,6 +43,18 @@ pub enum CatalogHost {
 }
 
 impl CatalogHost {
+    /// A host that serves the catalog as a signed ZIP.
+    #[must_use]
+    pub fn zip(url: String) -> Self {
+        Self::Zip { url }
+    }
+
+    /// A host that serves the catalog from a Git remote at `revision`.
+    #[must_use]
+    pub fn git(remote: String, revision: String) -> Self {
+        Self::Git { remote, revision }
+    }
+
     /// Human-readable source label used in sync messages.
     #[must_use]
     pub fn label(&self) -> String {
@@ -72,7 +84,7 @@ impl CatalogHost {
 
     /// ZIP view of this host, when it names a ZIP source.
     #[must_use]
-    pub(super) fn zip_source(&self) -> Option<ZipCatalogSource> {
+    pub fn zip_source(&self) -> Option<ZipCatalogSource> {
         match self {
             Self::Zip { url } => Some(ZipCatalogSource::new(url.clone())),
             Self::Git { .. } => None,
@@ -81,12 +93,26 @@ impl CatalogHost {
 
     /// Git view of this host, when it names a Git source.
     #[must_use]
-    pub(super) fn git_source(&self) -> Option<GitCatalogSource> {
+    pub fn git_source(&self) -> Option<GitCatalogSource> {
         match self {
             Self::Git { remote, revision } => {
                 Some(GitCatalogSource::new(remote.clone(), revision.clone()))
             }
             Self::Zip { .. } => None,
+        }
+    }
+
+    /// Validate this host with the source rules that a sync applies before
+    /// it fetches.
+    ///
+    /// An absolute local path is accepted, as a `--source` value is. This
+    /// check covers every host of a signed record before the sync uses it.
+    pub(super) fn validate_source(&self) -> Result<()> {
+        match self {
+            Self::Zip { url } => ZipCatalogSource::new(url.clone()).validate(),
+            Self::Git { remote, revision } => {
+                GitCatalogSource::new(remote.clone(), revision.clone()).validate()
+            }
         }
     }
 
@@ -96,15 +122,14 @@ impl CatalogHost {
                 if !url.starts_with("https://") {
                     bail!("a declared ZIP source must use an https:// URL");
                 }
-                ZipCatalogSource::new(url.clone()).validate()
             }
-            Self::Git { remote, revision } => {
+            Self::Git { remote, .. } => {
                 if !remote.starts_with("https://") {
                     bail!("a declared Git source must use an https:// remote");
                 }
-                GitCatalogSource::new(remote.clone(), revision.clone()).validate()
             }
         }
+        self.validate_source()
     }
 }
 

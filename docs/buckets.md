@@ -183,6 +183,87 @@ registration's primary in one atomic registration write. The output says
 and a relocation to the same primary is ignored. The next sync contacts the new
 primary first.
 
+### Follow a catalog by its signer key
+
+A catalog URL ties users to one host. A user can follow the catalog signer key
+instead:
+
+```sh
+modn bucket sync <name> --key <RW...|catalog.pub> [--republish | --no-republish]
+```
+
+`--key` takes a bare minisign key line or a `.pub` file. Modn stores the
+followed key in `<profile>/buckets/followed/<name>.json`. `bucket remove`
+deletes that file. A later `bucket sync <name>` uses the stored key; you need
+not pass `--key` again. Modn refuses `--key` with another key than the stored
+one.
+
+The author announces where the catalog lives:
+
+```sh
+modn catalog announce <dir> --key <secret-key-file> --origin <host> [--origin <host> ...] [--password-env <VAR>]
+```
+
+A host is a catalog ZIP (an HTTPS URL or an absolute path that ends in `.zip`)
+or a Git remote and revision as `<remote>#<revision>`. The first host is the
+primary host. A record names 1 to 8 hosts. Announce first verifies the catalog
+with the key, so a record always names a signed catalog. It then signs a pkarr
+record with the Ed25519 key inside the minisign key and stores it on the
+Mainline DHT under that key. Modn uses no pkarr relay.
+
+The record is one TXT resource record named `_modn`. Its strings are `v=1`,
+`digest=blake3:<hex>` (the [catalog digest](#catalog-digest)) and one
+`zip=<url>` or `git=<remote>#<revision>` string per host. The whole signed
+record must fit in 1000 bytes.
+
+Sync of a followed catalog is offline-first:
+
+1. Sync tries the registered primary and the stored mirrors. Each revision must
+   carry the followed key in `catalog.pub`; another key fails with
+   `BUCKET_FINGERPRINT_MISMATCH`.
+2. Only when every registered host has a transport failure
+   (`CATALOG_UNREACHABLE`) does sync look up the record of the key on the
+   DHT. A trust failure stops the sync and never reaches the DHT.
+3. Modn verifies the record: the followed key must sign it, its signature must
+   be valid, and it must not be expired. Every host in the record must pass the
+   same source checks as a `--source` value, so one invalid fallback host
+   refuses the whole record with `CATALOG_RECORD_INVALID`.
+4. Modn fetches the catalog from the hosts in the record, primary first, with
+   the record digest. The catalog digest must equal the record digest; a host
+   that serves another revision fails with `DIGEST_MISMATCH`. Modn writes the
+   registration only after the fetched catalog verifies, so an interrupted
+   fetch cannot leave the registration pointing at unverified hosts. When the
+   sync fails, the previous registration and catalog stay in place.
+5. When the DHT has no record or cannot be reached, sync fails with
+   `CATALOG_UNREACHABLE` and says that the previous registration and catalog
+   were kept.
+
+A first sync with `--key` and no `--source` has no registered host, so it
+starts at step 3 and tries the record hosts in order. With `--source`, the
+first sync registers that source and checks that its catalog carries the key.
+
+`bucket list --json` adds `followed_key` (the key fingerprint) and
+`origin_source` to a followed catalog. `origin_source` is `dht` when the
+registered hosts came from the signed record, and `registration` when the user
+registered them with `--source`. `modn update` refreshes a followed catalog
+from its registered hosts and checks the followed key; only `bucket sync`
+looks up the DHT.
+
+#### Record lifetime and republishing
+
+DHT nodes drop a record about two hours after its last store. Modn accepts a
+record for 30 days after the time that the author signed into it, and refuses
+a record dated more than one hour in the future. The author must run
+`catalog announce` again after a host move and at least every 30 days.
+
+Between announcements, anyone who follows the catalog can keep the record
+findable. `bucket sync <name> --republish` turns this on for that catalog,
+and `--no-republish` turns it off. It is off by default, and Modn remembers
+the choice. With it on, each sync takes the newest valid record from the DHT
+or the stored copy and stores the author's signed bytes on the DHT again.
+Republishing never changes or re-signs a record, so it cannot extend a record
+past its 30 days. A republish failure is a warning; the sync result stands.
+
 ### Signed sequence numbers
 
 A signed catalog may publish a root `sequence.json`:

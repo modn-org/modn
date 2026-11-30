@@ -1,3 +1,4 @@
+use super::expectation::CatalogExpectation;
 use super::lock::{acquire_lock, LOCK_WAIT};
 use super::manifest::valid_id;
 use super::mirrors::{
@@ -15,13 +16,15 @@ use std::ffi::OsStr;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
+mod candidates;
 mod fetch;
 mod sequence_glue;
 mod verify;
 
+use self::candidates::GitCandidates;
 use self::fetch::clone_catalog;
-pub(super) use self::sequence_glue::catalog_source_error;
 use self::sequence_glue::verify_revision;
+pub(super) use self::sequence_glue::{catalog_source_error, unreachable_catalog};
 pub(super) use verify::verify_catalog_tree;
 pub use verify::CatalogSigner;
 
@@ -242,14 +245,47 @@ impl BucketStore {
         source: Option<GitCatalogSource>,
         expected_fingerprint: Option<&CatalogKeyId>,
     ) -> Result<GitCatalogSync> {
-        self.sync_git_bounded(name, source, expected_fingerprint)
+        let expected = expected_fingerprint
+            .copied()
+            .map(CatalogExpectation::KnownFingerprint);
+        self.sync_git_bounded(name, source, expected.as_ref())
     }
 
-    fn sync_git_bounded(
+    pub(in crate::buckets) fn sync_git_bounded(
         &self,
         name: &str,
         source: Option<GitCatalogSource>,
-        expected_fingerprint: Option<&CatalogKeyId>,
+        expected: Option<&CatalogExpectation>,
+    ) -> Result<GitCatalogSync> {
+        self.sync_git_from_sources(name, source, expected, None)
+    }
+
+    /// Sync a registered catalog from the hosts of one signed followed-key
+    /// record, without changing the registration first.
+    ///
+    /// The registration moves to the record's primary host only after the
+    /// fetched catalog matches the record digest and verifies. A failed sync
+    /// therefore leaves the live registration untouched.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the bucket is not registered, a record host is
+    /// invalid, or the fetched revision fails its expectation.
+    pub fn sync_git_from_hosts(
+        &self,
+        name: &str,
+        hosts: &[CatalogHost],
+        expected: &CatalogExpectation,
+    ) -> Result<GitCatalogSync> {
+        self.sync_git_from_sources(name, None, Some(expected), Some(hosts))
+    }
+
+    fn sync_git_from_sources(
+        &self,
+        name: &str,
+        source: Option<GitCatalogSource>,
+        expected: Option<&CatalogExpectation>,
+        hosts: Option<&[CatalogHost]>,
     ) -> Result<GitCatalogSync> {
         Self::check_registry_root(&self.root)?;
         if !valid_id(name) || name == "main" {
@@ -276,30 +312,23 @@ impl BucketStore {
                 bail!("provide a source for registration; changing a registered source is refused")
             }
         };
-        let source = expected_fingerprint
+        let source = expected
+            .filter(|expected| expected.is_known_bucket())
             .and_then(|_| super::test_hooks::known_source_redirect(&source.remote))
             .map_or(source.clone(), |remote| {
                 GitCatalogSource::new(remote, source.reference.clone())
             });
-        source.validate()?;
-        let primary = CatalogHost::from(&source);
-        let mut candidates = vec![source.clone()];
-        if previous.is_some() {
-            for mirror in self.stored_mirrors(name)? {
-                let Some(candidate) = mirror.git_source() else {
-                    continue;
-                };
-                if !candidates.contains(&candidate) {
-                    candidates.push(candidate);
-                }
-            }
-        }
+        let GitCandidates {
+            primary,
+            sources,
+            failures,
+        } = self.git_candidates(name, source, previous.is_some(), hosts)?;
+        let mut failed_sources = failures;
         let stage = tempfile::Builder::new()
             .prefix("git-catalog-")
             .tempdir_in(&self.root)?;
-        let mut failed_sources = Vec::new();
         let mut served = None;
-        for (index, candidate) in candidates.iter().enumerate() {
+        for (index, candidate) in sources.iter().enumerate() {
             let attempt = stage.path().join(format!("source-{index}"));
             fs::create_dir_all(&attempt)?;
             let fetched = clone_catalog(&attempt, candidate);
@@ -332,10 +361,7 @@ impl BucketStore {
             }
         }
         let Some((catalog, commit, served_source)) = served else {
-            bail!(
-                "catalog {name} could not be fetched from any source:\n{}",
-                failed_sources.join("\n")
-            );
+            return Err(unreachable_catalog(name, &failed_sources));
         };
         let served_by = CatalogHost::from(&served_source);
         let stored_sequence = self.stored_sequence(name)?;
@@ -344,7 +370,7 @@ impl BucketStore {
             name,
             &served_source.reference,
             previous.as_ref(),
-            expected_fingerprint,
+            expected,
             stored_sequence.as_ref(),
             self.clock_seconds(),
         )
@@ -369,7 +395,10 @@ impl BucketStore {
             Some(host) => host
                 .git_source()
                 .context("relocation must name a Git source")?,
-            None => source,
+            None => sources
+                .first()
+                .cloned()
+                .context("catalog sync has no Git source")?,
         };
         let revision = GitCatalogRevision {
             source: published_source,
