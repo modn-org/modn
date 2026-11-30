@@ -1,6 +1,7 @@
 use crate::modules::content_root_appdata;
 use crate::state_access::{InstallationAccess, ManagerState};
 use anyhow::Result;
+use modn_core::inventory::clusters::{unmanaged_clusters, FileCluster};
 use modn_core::inventory::{doctor_with_ownership_for, scan_with_ownership_for};
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::planning::{adoption_candidates, AdoptionCandidate, CandidateSource};
@@ -23,16 +24,37 @@ fn selected_store(
     ))
 }
 
-pub(super) fn scan(
+#[derive(clap::Args)]
+pub(super) struct ScanArgs {
+    #[arg(long)]
     path: Option<PathBuf>,
-    archives: &[PathBuf],
+    /// Match unmanaged files against this archive for adoption; repeat
+    /// for more archives.
+    #[arg(long = "match", value_name = "ARCHIVE")]
+    archives: Vec<PathBuf>,
+    /// Match unmanaged files against every verified cache entry of the game.
+    #[arg(long)]
     match_cache: bool,
+    /// Group unmanaged files that were probably installed together.
+    #[arg(long)]
+    cluster: bool,
+}
+
+pub(super) fn scan(
+    args: ScanArgs,
     roots: &ManagerRoots,
     requested: Option<&str>,
     json: bool,
 ) -> Result<()> {
+    let ScanArgs {
+        path,
+        archives,
+        match_cache,
+        cluster,
+    } = args;
     let (store, game_id, path) = selected_store(roots, path, requested)?;
     let report = scan_with_ownership_for(roots, &store, &game_id, &path)?;
+    let clusters = cluster.then(|| unmanaged_clusters(&report));
     if report.incomplete {
         eprintln!("warning: modn scan incomplete (see doctor diagnostics)");
     }
@@ -69,6 +91,9 @@ pub(super) fn scan(
         let mut value = serde_json::to_value(&report)?;
         if let Some(candidates) = &candidates {
             value["adoption_candidates"] = serde_json::to_value(candidates)?;
+        }
+        if let Some(clusters) = &clusters {
+            value["clusters"] = serde_json::to_value(clusters)?;
         }
         println!("{}", serde_json::to_string_pretty(&value)?);
         return Ok(());
@@ -121,6 +146,7 @@ pub(super) fn scan(
         );
     }
     print_candidates(candidates.as_deref().unwrap_or_default());
+    print_clusters(clusters.as_deref().unwrap_or_default());
     Ok(())
 }
 
@@ -228,4 +254,19 @@ pub(super) fn doctor(
         }
     }
     Ok(())
+}
+
+fn print_clusters(clusters: &[FileCluster]) {
+    for (index, cluster) in clusters.iter().enumerate() {
+        println!(
+            "CLUSTER {}: {} files, {} bytes in {}",
+            index + 1,
+            cluster.files.len(),
+            cluster.bytes,
+            cluster.folders.join(", ")
+        );
+        for file in &cluster.files {
+            println!("  {}", file.relative_path);
+        }
+    }
 }

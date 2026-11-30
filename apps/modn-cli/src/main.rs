@@ -142,11 +142,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Uninstall(args) => managed::uninstall(&args, roots, requested, json, progress),
         Command::Undo(args) => undo::run(&args, roots, requested, json, progress),
         Command::Recover { yes } => managed::recover(yes, roots, requested, json),
-        Command::Scan {
-            path,
-            archives,
-            match_cache,
-        } => inventory::scan(path, &archives, match_cache, roots, requested, json),
+        Command::Scan(args) => inventory::scan(args, roots, requested, json),
         Command::Doctor { path } => inventory::doctor(path, roots, requested, json),
         Command::Catalog { command } => catalog::run(&command, json),
         Command::Profile { command } => profile::run(&command, roots, requested, json, progress),
@@ -202,7 +198,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Auth { .. } => ErrorCode::AuthFailed,
         Command::Game { .. } => ErrorCode::GameFailed,
         Command::Play { .. } => ErrorCode::PlayFailed,
-        Command::Scan { .. } => ErrorCode::ScanFailed,
+        Command::Scan(_) => ErrorCode::ScanFailed,
         Command::Doctor { .. } => ErrorCode::DoctorFailed,
     }
 }

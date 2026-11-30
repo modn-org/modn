@@ -126,6 +126,26 @@ no ownership. CRC-32 is evidence, not proof: `modn adopt` still needs
 `--acknowledge --yes` and verifies every file's bytes before it records
 ownership. An adopted package uninstalls like any other package.
 
+### Group unmanaged files
+
+`modn scan --cluster` groups the unmanaged files that were probably installed
+together. Use the groups to choose which archive to match. Files in one folder
+form a group unless more than 120 seconds separate neighbouring modification
+times. Groups from different folders join when their time spans overlap or lie
+within 120 seconds, because one manual install often writes several mod
+folders. Managed entries, folders and files whose metadata cannot be read are
+left out.
+
+`--json` adds `clusters` to the scan report, oldest first. Each cluster has
+`folders`, `first_modified`, `last_modified`, `bytes` and `files`. Each file
+has `relative_path`, `bytes` and `modified`, and `root: "content"` when it is
+under the content root. Times are seconds since the Unix epoch. A scan without
+`--cluster` is unchanged.
+
+A cluster is a hint. A copy that keeps old modification times, or two mods
+copied in the same minute, can split or join groups. Clustering reads file
+metadata only, writes nothing and records no ownership.
+
 Adoption dry-run JSON wraps the metadata proposal in `plan` and reports `target_contents_verified: false`.
 Its top-level `status` is `verification_required` unless the proposal is blocked.
 The nested plan status describes metadata only. Target bytes, staged content, ownership, and conflicts remain pending until commit.
