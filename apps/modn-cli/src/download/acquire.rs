@@ -203,7 +203,7 @@ impl ReleaseResolver for CliResolver<'_> {
         pin: &str,
         staging: &std::path::Path,
         control: &OperationControl,
-    ) -> PeerFetch {
+    ) -> anyhow::Result<PeerFetch> {
         self.note(format!(
             "Looking up peers that seed {} {} ({})",
             release.reference(),

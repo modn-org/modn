@@ -60,7 +60,7 @@ pub(super) fn acquire_from_peers(
         return Ok(None);
     };
     let staging = tempfile::tempdir().context("create a folder for the peer download")?;
-    let fetched = resolver.peers(release, pin, staging.path(), control);
+    let fetched = resolver.peers(release, pin, staging.path(), control)?;
     let Some(archive) = fetched.archive else {
         for attempt in fetched.attempts {
             observed(resolver, release, attempts, attempt);

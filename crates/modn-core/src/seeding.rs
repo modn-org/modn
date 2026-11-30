@@ -89,6 +89,8 @@ impl SeededArchive {
 #[derive(Clone, Debug)]
 pub struct SeedStore {
     root: PathBuf,
+    #[cfg(test)]
+    fail_save: std::sync::Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl SeedStore {
@@ -97,6 +99,8 @@ impl SeedStore {
     pub fn new(roots: &ManagerRoots) -> Self {
         Self {
             root: roots.profile().join("seed"),
+            #[cfg(test)]
+            fail_save: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
         }
     }
 
@@ -141,7 +145,18 @@ impl SeedStore {
     }
 
     fn save_list(&self, list: &[SeededArchive]) -> Result<()> {
+        #[cfg(test)]
+        if self.fail_save.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(anyhow!("injected seed list save failure"));
+        }
         write_json(&self.root.join(LIST_FILE), &list)
+    }
+
+    /// Make every later list save fail, for the rollback test.
+    #[cfg(test)]
+    pub(crate) fn fail_saves(&self) {
+        self.fail_save
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Start seeding the verified `archive` of `release`.
@@ -202,7 +217,10 @@ impl SeedStore {
             last_upload: None,
         };
         list.push(entry.clone());
-        self.save_list(&list)?;
+        if let Err(error) = self.save_list(&list) {
+            let _ = fs::remove_file(self.archive_path(&entry.blake3));
+            return Err(error);
+        }
         Ok(entry)
     }
 
@@ -255,7 +273,6 @@ impl SeedStore {
         if removed.is_empty() {
             return Ok(());
         }
-        self.save_list(kept)?;
         for entry in removed {
             let path = self.archive_path(&entry.blake3);
             match fs::remove_file(&path) {
@@ -265,6 +282,7 @@ impl SeedStore {
                 _ => {}
             }
         }
+        self.save_list(kept)?;
         Ok(())
     }
 }

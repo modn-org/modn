@@ -56,6 +56,7 @@ pub(crate) fn run(roots: &ManagerRoots, json: bool) -> Result<()> {
             .await
             .map_err(|error| anyhow!("cannot open the seed store: {error}"))?;
         let mut tags = Vec::new();
+        seeds.prune(SystemTime::now())?;
         let mut archives = load(&seeds, &store, &allowed, &mut tags).await?;
         let events = events(&config, allowed.clone(), seeds.clone());
         let endpoint = network.bind(secret, MemoryLookup::new()).await?;

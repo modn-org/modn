@@ -148,6 +148,7 @@ pub(super) struct FakeResolver {
     open: RefCell<BTreeMap<String, VecDeque<OpenReply>>>,
     opened: RefCell<Vec<String>>,
     peer: RefCell<Option<Vec<u8>>>,
+    peer_cancelled: RefCell<bool>,
     peer_calls: RefCell<u32>,
 }
 
@@ -228,6 +229,10 @@ impl FakeResolver {
     pub(super) fn peer_calls(&self) -> u32 {
         *self.peer_calls.borrow()
     }
+
+    pub(super) fn peer_cancels(&self) {
+        *self.peer_cancelled.borrow_mut() = true;
+    }
 }
 
 impl ReleaseResolver for FakeResolver {
@@ -295,21 +300,27 @@ impl ReleaseResolver for FakeResolver {
         _pin: &str,
         staging: &std::path::Path,
         _control: &OperationControl,
-    ) -> PeerFetch {
+    ) -> Result<PeerFetch> {
         *self.peer_calls.borrow_mut() += 1;
+        if *self.peer_cancelled.borrow() {
+            return Err(crate::error::coded(
+                crate::error::ErrorCode::Cancelled,
+                "the peer lookup was cancelled",
+            ));
+        }
         let Some(bytes) = self.peer.borrow().clone() else {
-            return PeerFetch::new(
+            return Ok(PeerFetch::new(
                 vec![SourceAttempt::failed(
                     "peers",
                     1,
                     SourceFailure::Refused("no peer holds the archive".to_owned()),
                 )],
                 None,
-            );
+            ));
         };
         let path = staging.join("archive");
         fs::write(&path, bytes).expect("peer copy");
-        PeerFetch::new(vec![SourceAttempt::ok(PEER, 1)], Some(path))
+        Ok(PeerFetch::new(vec![SourceAttempt::ok(PEER, 1)], Some(path)))
     }
 }
 

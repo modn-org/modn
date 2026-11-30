@@ -71,15 +71,19 @@ pub trait ReleaseResolver {
 
     /// Download the archive with BLAKE3 `pin` from peers into `staging`,
     /// after every manifest source of a redistributable release failed. The
-    /// default asks no peer.
+    /// default asks no peer. A cancellation ends the acquisition.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorCode::Cancelled`] when `control` is cancelled.
     fn peers(
         &self,
         _release: &BucketPackage,
         _pin: &str,
         _staging: &Path,
         _control: &OperationControl,
-    ) -> PeerFetch {
-        PeerFetch::default()
+    ) -> Result<PeerFetch> {
+        Ok(PeerFetch::default())
     }
 }
 

@@ -23,6 +23,8 @@ const DERIVE_CONTEXT: &str = "modn 2026-11 seeders of a BLAKE3 archive pin v1";
 const ENTRY_LEN: usize = 32 + 8 + 6;
 /// The most entries that fit in the 1000-byte value of a mutable item.
 const MAX_ENTRIES: usize = 20;
+/// The clock skew that an announcement may run ahead of this PC.
+const CLOCK_SKEW_SECONDS: u64 = 60;
 const PUT_ATTEMPTS: usize = 3;
 
 /// One seeder of one archive.
@@ -38,7 +40,8 @@ pub(crate) struct Seeder {
 
 impl Seeder {
     fn live(&self, now: u64) -> bool {
-        now.saturating_sub(self.announced) <= ANNOUNCE_TTL.as_secs() && self.announced <= now + 3600
+        self.announced <= now + CLOCK_SKEW_SECONDS
+            && now.saturating_sub(self.announced) <= ANNOUNCE_TTL.as_secs()
     }
 }
 
