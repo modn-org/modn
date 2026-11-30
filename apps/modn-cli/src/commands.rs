@@ -197,6 +197,10 @@ pub(super) enum ModuleCommand {
         #[arg(long, value_name = "VERSION")]
         to: Option<String>,
     },
+    /// List community catalogs that the main bucket names as module sources.
+    /// It registers and trusts nothing. --game shows only catalogs with a
+    /// module for that game.
+    Discover,
     /// Load a local game module and report its identity and API compatibility.
     Check {
         directory: PathBuf,

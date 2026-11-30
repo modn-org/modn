@@ -10,6 +10,7 @@ mod known;
 mod lock;
 mod manifest;
 mod mirrors;
+mod module_catalogs;
 mod pack;
 mod pack_endpoint;
 mod pack_trust;
@@ -45,6 +46,7 @@ pub use manifest::{
     MEDIA_MOD_LIMIT,
 };
 pub use mirrors::{CatalogHost, CatalogSyncTrace, MAX_CATALOG_MIRRORS};
+pub use module_catalogs::ModuleCatalog;
 pub use pack::{
     valid_asset_name, Pack, PackFile, PackModule, PackOrigin, PackPackage, MAX_PACK_BYTES,
     PACK_MODULE_MANIFEST, PACK_SCHEMA_VERSION,

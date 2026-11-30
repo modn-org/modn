@@ -56,8 +56,9 @@ pub(super) fn run(command: ModuleCommand, roots: &ManagerRoots, json_output: boo
         ModuleCommand::Pin { .. }
         | ModuleCommand::Unpin { .. }
         | ModuleCommand::Update { .. }
-        | ModuleCommand::Rollback { .. } => {
-            unreachable!("release commands return before registry lookup")
+        | ModuleCommand::Rollback { .. }
+        | ModuleCommand::Discover => {
+            unreachable!("release and discover commands return before registry lookup")
         }
     };
     if json_output {

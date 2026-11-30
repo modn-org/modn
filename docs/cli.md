@@ -26,6 +26,7 @@ modn catalog hash ./my-mod-1.0.zip
 modn catalog sign . --key ../author-keys/catalog.key
 modn catalog verify . --key catalog.pub
 
+modn module discover --game stardew-valley
 modn module register ./module --trust
 modn module list
 modn module pin <game-id>

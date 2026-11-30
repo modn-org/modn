@@ -25,6 +25,7 @@ mod main_key;
 mod main_release;
 mod managed;
 mod media;
+mod module_discover;
 mod module_releases;
 mod modules;
 mod nexus_auth;
@@ -130,6 +131,9 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Pack { command } => pack::run(command, roots, requested, json, progress),
         Command::Nxm { command } => nxm::run(&command, roots, json),
         Command::Fomod { command } => fomod_show::run(&command, json),
+        Command::Module {
+            command: commands::ModuleCommand::Discover,
+        } => module_discover::run(roots, requested, json),
         Command::Module { command } => modules::run(command, roots, json),
         Command::Auth { command } => nexus_auth::run(&command, json),
         Command::Search { query } => buckets::search(query.as_deref(), roots, json, requested),
