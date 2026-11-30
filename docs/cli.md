@@ -126,8 +126,8 @@ ownership, conflicts, rollback, recovery and undo work as for any archive.
 `--dry-run` prints the choices; under `--json` they are in `fomod_choices`
 beside the plan document. Use the plan's review identity with `--review`.
 `--fomod` refuses `--allow-executable`, and any executable member in the
-archive blocks the plan. Catalog installs, updates and the desktop do not
-show FOMOD choices yet.
+archive blocks the plan. Catalog installs and updates do not show FOMOD
+choices yet; the desktop shows them for a local archive.
 
 `modn fomod show <archive>` describes the installer for an option wizard. It
 reads the archive and writes nothing. Its JSON has `installer` (the config
@@ -153,7 +153,8 @@ entry), `steps`, `defaults` and `defaults_error`:
 A wizard builds the `--fomod=FILE` selections from this schema, then checks
 them with `modn install <archive> --fomod=FILE --dry-run`. An archive without
 an installer fails with `INVALID_ARGUMENTS`; other failures use
-`INSPECT_FAILED`.
+`INSPECT_FAILED`. With `--if-present`, such an archive prints `null` under
+`--json` and the command succeeds.
 
 ## Progress events and cancellation
 
