@@ -669,6 +669,19 @@ Every refusal names the package and the offending field, such as
 `prerelease` is optional and defaults to `false`. When it is `false`, a
 prerelease does not satisfy the check.
 
+`git-tag` selects the highest version among the tags of a Git repository:
+
+```json
+{
+  "kind": "git-tag",
+  "repository": "owner/repo",
+  "tag_pattern": "v*",
+  "prerelease": false
+}
+```
+
+`prerelease` is optional and defaults to `false`.
+
 `git` selects a branch of a Git repository:
 
 ```json
@@ -691,14 +704,25 @@ The fields follow these rules:
 
 - `repository` is exactly `owner/repo`: two non-empty segments of ASCII
   letters, digits, `.`, `_` and `-`. Neither segment may be `.` or `..`.
-- `asset_pattern` and `file_pattern` are 1 to 200 characters with no `/`, `\`,
-  control characters or NUL. Only `*` and `?` are glob metacharacters. A value
-  with neither wildcard is an exact file name.
+- `asset_pattern`, `tag_pattern` and `file_pattern` are 1 to 200 characters
+  with no `/`, `\`, control characters or NUL. Only `*` and `?` are glob
+  metacharacters. A value with neither wildcard is an exact name.
 - `branch` is 1 to 255 characters. It holds no whitespace, control characters,
   `~`, `^`, `:`, `?`, `*`, `[` or `\`, no `..` and no `@{`. It does not start
   with `-` or `/`, and it does not end with `/`, `.` or `.lock`.
 - `game_domain` follows the Nexus game domain rule, and `mod_id` is a Nexus
   mod ID from 1 to 9999999999.
+- `version_path` is optional on `github-release` and `nexus`. It is a JSON
+  path of at most 200 characters and 16 segments, such as `$.name` or
+  `assets[0].name`. Keys hold ASCII letters, digits, `_` and `-`; array indexes
+  are in brackets.
+- `version_regex` is optional on `github-release`, `git-tag` and `nexus`. It is
+  a regular expression of 1 to 200 characters with at most one capture group.
+
+Clients older than the release that added `git-tag`, `version_path` and
+`version_regex` refuse a manifest that uses them, because unknown kinds and
+fields are refused. Do not publish them in `main` until the supported client
+version understands them.
 
 A manifest without `checkver` is valid and behaves exactly as before. The
 block records metadata only: it does not change the selected source, the

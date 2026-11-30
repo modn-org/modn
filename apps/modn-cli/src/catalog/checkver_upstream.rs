@@ -5,9 +5,9 @@ use crate::nexus_auth;
 use anyhow::{anyhow, bail, Context, Result};
 use modn_core::buckets::{Checkver, PackageManifest, PackageSource};
 use modn_core::checkver::{
-    git_branch_commit, git_source_version, github_releases_url, nexus_files_url,
-    select_github_release, select_nexus_file, test_endpoints_enabled, upstream_is_newer,
-    NexusKeyOverride,
+    git_branch_commit, git_source_version, git_tag_refs, github_releases_url, nexus_files_url,
+    select_git_tag, select_github_release, select_nexus_file, test_endpoints_enabled,
+    upstream_is_newer, NexusKeyOverride, VersionRule,
 };
 use std::env;
 use std::io::Read;
@@ -26,6 +26,8 @@ pub(super) fn check_upstream(
             repository,
             asset_pattern,
             prerelease,
+            version_path,
+            version_regex,
             ..
         } => {
             require_source(manifest, "github-release", |source| {
@@ -33,7 +35,8 @@ pub(super) fn check_upstream(
             })?;
             let url = github_releases_url(repository)?;
             let body = fetch(&url, &github_headers(&url))?;
-            let selected = select_github_release(&body, *prerelease, asset_pattern)?;
+            let rule = VersionRule::new(version_path.as_deref(), version_regex.as_deref());
+            let selected = select_github_release(&body, *prerelease, asset_pattern, rule)?;
             let update = upstream_is_newer(&manifest.version, &selected.version);
             let upstream = Upstream::GithubRelease {
                 repository: repository.clone(),
@@ -43,16 +46,30 @@ pub(super) fn check_upstream(
             };
             Ok((Some(selected.version), update, Some(upstream)))
         }
+        Checkver::GitTag {
+            repository,
+            tag_pattern,
+            prerelease,
+            version_regex,
+            ..
+        } => {
+            let commit = git_commit(manifest, "git-tag")?;
+            let refs = git_tag_refs(repository)?;
+            let selected =
+                select_git_tag(&refs, tag_pattern, version_regex.as_deref(), *prerelease)?;
+            let update = selected.commit != commit
+                && upstream_is_newer(&manifest.version, &selected.version);
+            let upstream = Upstream::Git {
+                repository: repository.clone(),
+                commit: selected.commit,
+                version: selected.version.clone(),
+            };
+            Ok((Some(selected.version), update, Some(upstream)))
+        }
         Checkver::Git {
             repository, branch, ..
         } => {
-            let commit = manifest.sources.iter().find_map(|source| match source {
-                PackageSource::Git { commit, .. } => Some(commit.as_str()),
-                _ => None,
-            });
-            let commit = commit.context(
-                "checkver kind git does not match any package source; a git check needs a git source",
-            )?;
+            let commit = git_commit(manifest, "git")?;
             let head = git_branch_commit(repository, branch)?;
             let latest = git_source_version(&head)?;
             let upstream = Upstream::Git {
@@ -66,6 +83,8 @@ pub(super) fn check_upstream(
             game_domain,
             mod_id,
             file_pattern,
+            version_path,
+            version_regex,
             ..
         } => {
             let file_id = manifest.sources.iter().find_map(|source| match source {
@@ -86,11 +105,27 @@ pub(super) fn check_upstream(
                     ("Accept", "application/json".to_owned()),
                 ],
             )?;
-            let selected = select_nexus_file(&body, file_pattern)?;
-            Ok((None, selected.file_id != file_id, None))
+            let rule = VersionRule::new(version_path.as_deref(), version_regex.as_deref());
+            let selected = select_nexus_file(&body, file_pattern, rule)?;
+            Ok((selected.version, selected.file_id != file_id, None))
         }
         _ => bail!("unsupported checkver kind"),
     }
+}
+
+fn git_commit<'a>(manifest: &'a PackageManifest, kind: &str) -> Result<&'a str> {
+    manifest
+        .sources
+        .iter()
+        .find_map(|source| match source {
+            PackageSource::Git { commit, .. } => Some(commit.as_str()),
+            _ => None,
+        })
+        .with_context(|| {
+            format!(
+                "checkver kind {kind} does not match any package source; a {kind} check needs a git source"
+            )
+        })
 }
 
 fn require_source(

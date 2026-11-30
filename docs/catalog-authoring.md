@@ -178,7 +178,7 @@ read this block to look for a newer upstream release. Modn does not use it when
 it searches, installs, updates or syncs a bucket. The block is part of the
 signed catalog content, so sign again after you change it.
 
-Use one of three kinds. `github-release` selects a GitHub release asset, and
+Use one of four kinds. `github-release` selects a GitHub release asset, and
 `prerelease` is optional and defaults to `false`:
 
 ```json
@@ -188,6 +188,13 @@ Use one of three kinds. `github-release` selects a GitHub release asset, and
   "asset_pattern": "Mod-*.zip",
   "prerelease": false
 }
+```
+
+`git-tag` selects the highest version among the repository tags that match
+`tag_pattern`:
+
+```json
+{"kind": "git-tag", "repository": "owner/repo", "tag_pattern": "v*"}
 ```
 
 `git` selects a branch:
@@ -204,6 +211,25 @@ Use one of three kinds. `github-release` selects a GitHub release asset, and
   "game_domain": "cyberpunk2077",
   "mod_id": 6945,
   "file_pattern": "Mod-*.7z"
+}
+```
+
+`github-release`, `git-tag` and `nexus` also accept an optional
+`version_regex`, and `github-release` and `nexus` accept an optional
+`version_path`. They tell the check where the version is when the default does
+not name it. `version_path` is a JSON path into the selected GitHub release
+object or Nexus file object, such as `$.name`. `version_regex` picks the
+version out of that text: its one capture group, or the whole match when it has
+no group. For example, this block reads `2.4.1` from a release named
+`My Mod 2.4.1`:
+
+```json
+{
+  "kind": "github-release",
+  "repository": "owner/repo",
+  "asset_pattern": "Mod.zip",
+  "version_path": "$.name",
+  "version_regex": "(\\d+\\.\\d+\\.\\d+)"
 }
 ```
 
@@ -250,15 +276,30 @@ The exit status is 0 when no package reports `error`, and nonzero otherwise.
 cannot name a version. A `github-release` check reports the newest eligible
 release tag with one leading `v` removed, and compares it with the manifest
 version as semantic versions when both parse. A lower upstream version is
-`up_to_date`. Set `GITHUB_TOKEN` to raise the GitHub rate limit; Modn sends it
+`up_to_date`. With `version_path` or `version_regex`, the reported version is
+the extracted text instead; the default path is `tag_name`, and a rule that
+extracts nothing makes the package an `error`. Set `GITHUB_TOKEN` to raise the GitHub rate limit; Modn sends it
 only to `api.github.com`.
 
 A `git` check resolves the head commit of the named branch. A different commit
 is `update_available`, and the reported version is `git.<40 lowercase hex
 characters>`, for example `git.0123456789abcdef0123456789abcdef01234567`.
 
+A `git-tag` check lists the repository tags and keeps those that match
+`tag_pattern`. Each tag's version is the tag with one leading `v` removed, or
+the `version_regex` capture applied to the tag name. A version must parse as a
+semantic version, optionally after Modn appends `.0` once or twice, so `1.4`
+counts as `1.4.0`; Modn ignores other tags. A semantic-version prerelease
+counts only when `prerelease` is `true`. The check chooses the highest version
+and peels an annotated tag to its commit. It is `update_available` when that
+commit differs from the record's commit and the version is newer than the
+record version. A tag moved to another commit with the same version is not an
+update.
+
 A `nexus` check reads the mod's file list and chooses the newest file whose name
-matches `file_pattern`. A different file ID is `update_available`. The check
+matches `file_pattern`. A different file ID is `update_available`. With
+`version_path` or `version_regex`, the check also reports the version it
+extracts from the file object; the default path is `version`. The check
 needs an API key from `modn auth nexus set` or `MODN_NEXUS_API_KEY`; without one
 the package reports the missing-key `error`. Modn sends the key only to
 `api.nexusmods.com`.
@@ -289,7 +330,9 @@ other extension is an error) and the new `blake3` pin. The pin equals what
 which described the replaced artifact, and says so in the output.
 
 For a `git` package, Modn sets the source `commit` to the resolved branch head
-and the version to `git.<40 lowercase hex characters>`. A git record carries no
+and the version to `git.<40 lowercase hex characters>`. For a `git-tag`
+package, Modn sets the source `commit` to the selected tag's commit and the
+version to the tag version. A git record carries no
 `blake3`; the commit is its pin.
 
 A `nexus` package whose update is available reports the error

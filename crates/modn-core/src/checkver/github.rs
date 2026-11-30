@@ -1,5 +1,6 @@
 //! GitHub release list parsing and selection.
 
+use super::extract::VersionRule;
 use super::glob::glob_matches;
 use super::version::github_tag_version;
 use anyhow::{bail, Context, Result};
@@ -27,7 +28,8 @@ struct Asset {
 pub struct SelectedGithubRelease {
     /// The exact release tag, such as `v1.2.0`.
     pub tag: String,
-    /// The release tag with one leading `v` removed.
+    /// The release tag with one leading `v` removed, or the version that the
+    /// rule extracts from the release object.
     pub version: String,
     /// The one asset whose name matches the pattern.
     pub asset: String,
@@ -37,22 +39,30 @@ pub struct SelectedGithubRelease {
 ///
 /// GitHub returns releases newest first. A draft never counts. A prerelease
 /// counts only when `prerelease` is true. Exactly one asset must match
-/// `asset_pattern`, where `*` and `?` are wildcards.
+/// `asset_pattern`, where `*` and `?` are wildcards. A non-empty `rule`
+/// extracts the version from the release object, with `tag_name` as the
+/// default path.
 ///
 /// # Errors
 ///
-/// Returns an error for malformed JSON, no eligible release, or zero or
-/// several matching assets.
+/// Returns an error for malformed JSON, no eligible release, zero or several
+/// matching assets, or a rule that extracts no version.
 pub fn select_github_release(
     bytes: &[u8],
     prerelease: bool,
     asset_pattern: &str,
+    rule: VersionRule<'_>,
 ) -> Result<SelectedGithubRelease> {
-    let releases: Vec<Release> =
+    let values: Vec<serde_json::Value> =
         serde_json::from_slice(bytes).context("invalid GitHub release list")?;
-    let release = releases
+    let releases = values
         .iter()
-        .find(|release| !release.draft && (prerelease || !release.prerelease))
+        .map(|value| Release::deserialize(value).map(|release| (release, value)))
+        .collect::<Result<Vec<_>, _>>()
+        .context("invalid GitHub release list")?;
+    let (release, value) = releases
+        .iter()
+        .find(|(release, _)| !release.draft && (prerelease || !release.prerelease))
         .context("GitHub repository has no non-draft release")?;
     let mut matches = release
         .assets
@@ -70,7 +80,12 @@ pub fn select_github_release(
     }
     Ok(SelectedGithubRelease {
         tag: release.tag_name.clone(),
-        version: github_tag_version(&release.tag_name),
+        version: if rule.is_empty() {
+            github_tag_version(&release.tag_name)
+        } else {
+            rule.extract(value, "tag_name")
+                .with_context(|| format!("GitHub release {}", release.tag_name))?
+        },
         asset: asset.name.clone(),
     })
 }
@@ -78,6 +93,7 @@ pub fn select_github_release(
 #[cfg(test)]
 mod tests {
     use super::select_github_release;
+    use crate::checkver::VersionRule;
 
     fn releases(value: serde_json::Value) -> Vec<u8> {
         serde_json::to_vec(&value).expect("fixture JSON")
@@ -93,7 +109,8 @@ mod tests {
             {"tag_name": "v1.1.0",
              "assets": [{"name": "Mod-1.1.0.zip"}]}
         ]));
-        let selected = select_github_release(&bytes, false, "Mod-*.zip").expect("release");
+        let selected = select_github_release(&bytes, false, "Mod-*.zip", VersionRule::default())
+            .expect("release");
         assert_eq!(selected.tag, "v1.1.0");
         assert_eq!(selected.version, "1.1.0");
         assert_eq!(selected.asset, "Mod-1.1.0.zip");
@@ -107,13 +124,13 @@ mod tests {
             {"tag_name": "v1.0.0", "assets": [{"name": "Mod-1.0.0.zip"}]}
         ]));
         assert_eq!(
-            select_github_release(&bytes, false, "Mod-*.zip")
+            select_github_release(&bytes, false, "Mod-*.zip", VersionRule::default())
                 .expect("stable")
                 .version,
             "1.0.0"
         );
         assert_eq!(
-            select_github_release(&bytes, true, "Mod-*.zip")
+            select_github_release(&bytes, true, "Mod-*.zip", VersionRule::default())
                 .expect("prerelease")
                 .version,
             "2.0.0-beta.1"
@@ -127,7 +144,7 @@ mod tests {
         ]));
         let error = format!(
             "{:#}",
-            select_github_release(&none, false, "Mod-*.zip").unwrap_err()
+            select_github_release(&none, false, "Mod-*.zip", VersionRule::default()).unwrap_err()
         );
         assert!(error.contains("no asset"), "{error}");
 
@@ -137,14 +154,15 @@ mod tests {
         ]));
         let error = format!(
             "{:#}",
-            select_github_release(&several, false, "Mod-*.zip").unwrap_err()
+            select_github_release(&several, false, "Mod-*.zip", VersionRule::default())
+                .unwrap_err()
         );
         assert!(error.contains("several assets"), "{error}");
 
         let exact = releases(serde_json::json!([
             {"tag_name": "v1", "assets": [{"name": "Mod-a.zip"}]}
         ]));
-        assert!(select_github_release(&exact, false, "Mod-a.zip").is_ok());
+        assert!(select_github_release(&exact, false, "Mod-a.zip", VersionRule::default()).is_ok());
     }
 
     #[test]
@@ -154,8 +172,28 @@ mod tests {
         ]));
         let error = format!(
             "{:#}",
-            select_github_release(&bytes, false, "Mod.zip").unwrap_err()
+            select_github_release(&bytes, false, "Mod.zip", VersionRule::default()).unwrap_err()
         );
         assert!(error.contains("no non-draft release"), "{error}");
+    }
+
+    #[test]
+    fn checkver_github_release_extracts_the_version_with_a_rule() {
+        let bytes = releases(serde_json::json!([
+            {"tag_name": "build-77", "name": "Mod 3.1.4",
+             "assets": [{"name": "Mod.zip"}]}
+        ]));
+        let rule = VersionRule::new(Some("$.name"), Some(r"(\d+\.\d+\.\d+)"));
+        let selected = select_github_release(&bytes, false, "Mod.zip", rule).expect("release");
+        assert_eq!(
+            (selected.tag.as_str(), selected.version.as_str()),
+            ("build-77", "3.1.4")
+        );
+        let missing = VersionRule::new(None, Some(r"v(\d+)"));
+        let error = format!(
+            "{:#}",
+            select_github_release(&bytes, false, "Mod.zip", missing).unwrap_err()
+        );
+        assert!(error.contains("GitHub release build-77"), "{error}");
     }
 }

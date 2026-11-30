@@ -355,6 +355,7 @@ fn check(package: &Package) -> Checked {
 fn kind_of(checkver: &Checkver) -> &'static str {
     match checkver {
         Checkver::GithubRelease { .. } => "github-release",
+        Checkver::GitTag { .. } => "git-tag",
         Checkver::Git { .. } => "git",
         Checkver::Nexus { .. } => "nexus",
         _ => "unknown",

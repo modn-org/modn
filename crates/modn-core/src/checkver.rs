@@ -10,7 +10,9 @@
 //! those lookups out and always use the real HTTPS origins.
 
 mod endpoints;
+mod extract;
 mod git;
+mod git_tag;
 mod github;
 mod glob;
 mod manifest_edit;
@@ -21,7 +23,9 @@ pub use endpoints::{
     github_asset_url, github_releases_url, github_remote_url, nexus_files_url,
     test_endpoints_enabled,
 };
+pub use extract::{validate_version_path, validate_version_regex, VersionRule};
 pub use git::{git_branch_commit, git_source_version};
+pub use git_tag::{git_tag_refs, select_git_tag, SelectedGitTag};
 pub use github::{select_github_release, SelectedGithubRelease};
 pub use glob::glob_matches;
 pub use manifest_edit::{archive_format_for_asset, rewrite_manifest, ManifestUpdate, SourceUpdate};
