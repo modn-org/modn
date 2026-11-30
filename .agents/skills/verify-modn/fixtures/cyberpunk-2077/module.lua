@@ -152,12 +152,29 @@ function policy.scan(limit)
         { "ArchiveXL", "red4ext/plugins/ArchiveXL", "directory" },
         { "redscript compiler", "engine/tools/scc.exe", "file" },
         { "TweakXL", "red4ext/plugins/TweakXL/TweakXL.dll", "file" }, { "Input Loader", "red4ext/plugins/input_loader/input_loader.dll", "file" },
+        { "Codeware", "red4ext/plugins/Codeware/Codeware.dll", "file" },
     }
     for _, entry in ipairs(candidates) do
         if present(entry[2], entry[3]) then
             table.insert(signals, {
                 name = entry[1], relative_path = entry[2], kind = entry[3]
             })
+        end
+    end
+    local reads = 0
+    for _, item in ipairs(mods) do
+        if reads >= 64 then break end
+        if item.kind == "redscript" then
+            reads = reads + 1
+            local ok, text = pcall(dir.read_text, 1, item.relative_path)
+            if ok and type(text) == "string"
+                and string.find(text, "import%s+Codeware[%.%s;]")
+                and not string.find(text, "ModuleExists%(%s*\"Codeware\"%s*%)") then
+                table.insert(signals, {
+                    name = "Codeware import", relative_path = item.relative_path, kind = "file"
+                })
+                break
+            end
         end
     end
     table.sort(signals, function(a,b)
@@ -198,9 +215,11 @@ function policy.doctor(report)
     local unmanaged = false
     local redmod_content = false
     local needs_redscript, needs_archivexl, needs_tweakxl = false, false, false
-    local needs_input_loader = false
+    local needs_input_loader, needs_red4ext, needs_cet = false, false, false
     for _, item in ipairs(report.mods) do
         if item.kind == "input-xml" then needs_input_loader = true end
+        if item.kind == "red4ext-plugin" then needs_red4ext = true end
+        if item.kind == "cet-mod" then needs_cet = true end
         if item.kind == "redscript" or item.kind == "redscript-hint" then
             needs_redscript = true
         elseif item.kind == "archive-xl" then
@@ -216,6 +235,21 @@ function policy.doctor(report)
             if signal.relative_path == relative then return true end
         end
         return false
+    end
+    if needs_red4ext and not has_signal("red4ext/RED4ext.dll") then
+        add("RED4EXT_NOT_INSTALLED", "warning", "RED4ext loader not detected; RED4ext plugins such as ArchiveXL, TweakXL and Codeware will not load.")
+    end
+    if needs_cet and not has_signal("bin/x64/plugins/cyber_engine_tweaks.asi") then
+        add("CET_NOT_INSTALLED", "warning", "Cyber Engine Tweaks not detected; CET mods will not load.")
+    end
+    if not has_signal("red4ext/plugins/Codeware/Codeware.dll") then
+        for _, signal in ipairs(report.framework_signals) do
+            local path = signal.relative_path
+            if string.sub(path, 1, 11) == "r6/scripts/" and string.lower(string.sub(path, -5)) == ".reds" then
+                add("CODEWARE_NOT_INSTALLED", "warning", "Codeware not detected; " .. signal.relative_path .. " imports Codeware and will not compile.")
+                break
+            end
+        end
     end
     if needs_input_loader and not has_signal("red4ext/plugins/input_loader/input_loader.dll") then
         add("INPUT_LOADER_NOT_INSTALLED", "warning", "Input Loader is required for r6/input XML.")

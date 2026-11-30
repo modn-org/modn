@@ -33,17 +33,21 @@ pub(super) fn plan<'a>(
     cache: &'a ArchiveCache,
     cache_use: CacheUse,
     flags: &Capabilities,
+    companions: &'a [BucketPackage],
 ) -> Result<CatalogPlan> {
-    plan_install(&InstallInput::new(
-        selected,
-        catalog,
-        store,
-        InstallTarget::new(game_id, installation),
-        supplied,
-        cache,
-        cache_use,
-        ConsentInputs::new(flags.clone()),
-    ))
+    plan_install(
+        &InstallInput::new(
+            selected,
+            catalog,
+            store,
+            InstallTarget::new(game_id, installation),
+            supplied,
+            cache,
+            cache_use,
+            ConsentInputs::new(flags.clone()),
+        )
+        .with_companions(companions),
+    )
 }
 
 /// Refuse the archive findings that today's command reports before the

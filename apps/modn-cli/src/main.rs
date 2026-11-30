@@ -4,10 +4,13 @@ mod buckets;
 mod catalog;
 mod catalog_approval;
 mod catalog_install;
+mod catalog_match;
+mod collections;
 mod commands;
 mod conflicts;
 mod dependency_plan;
 mod download;
+mod fomod_show;
 mod game_detect;
 mod games;
 mod git_source;
@@ -27,6 +30,7 @@ mod nexus_auth;
 #[cfg(test)]
 mod nexus_fixture_tests;
 mod nxm;
+mod pack;
 mod play;
 mod profile;
 mod progress;
@@ -89,7 +93,13 @@ fn prepare_nxm(command: &mut Command) -> Result<()> {
         .context("system clock is before the Unix epoch")?
         .as_secs();
     match command {
-        Command::Install(args) => args.nxm_links = nxm::parse_all(&args.nxm, now)?,
+        Command::Install(args)
+        | Command::Collection {
+            command: collections::CollectionCommand::Install { args, .. },
+        }
+        | Command::Pack {
+            command: pack::PackCommand::Import { args, .. },
+        } => args.nxm_links = nxm::parse_all(&args.nxm, now)?,
         Command::Update(args) if args.target.is_some() => {
             args.nxm_links = nxm::parse_all(&args.nxm, now)?;
         }
@@ -111,6 +121,12 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Bucket { command } => buckets::run(command, roots, json, requested),
         Command::Cache { command } => download::run(command, roots, json),
         Command::Media { target, index } => media::run(&target, index, roots, requested, json),
+        Command::Collection { command } => {
+            collections::run(command, roots, requested, json, progress)
+        }
+        Command::Pack { command } => pack::run(command, roots, requested, json, progress),
+        Command::Nxm { command } => nxm::run(&command, roots, json),
+        Command::Fomod { command } => fomod_show::run(&command, json),
         Command::Module { command } => modules::run(command, roots, json),
         Command::Auth { command } => nexus_auth::run(&command, json),
         Command::Search { query } => buckets::search(query.as_deref(), roots, json, requested),
@@ -127,7 +143,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Uninstall(args) => managed::uninstall(&args, roots, requested, json, progress),
         Command::Undo(args) => undo::run(&args, roots, requested, json, progress),
         Command::Recover { yes } => managed::recover(yes, roots, requested, json),
-        Command::Scan { path } => inventory::scan(path, roots, requested, json),
+        Command::Scan(args) => inventory::scan(args, roots, requested, json),
         Command::Doctor { path } => inventory::doctor(path, roots, requested, json),
         Command::Catalog { command } => catalog::run(&command, json),
         Command::Profile { command } => profile::run(&command, roots, requested, json, progress),
@@ -163,6 +179,10 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Search { .. } => ErrorCode::SearchFailed,
         Command::Cache { .. } => ErrorCode::CacheFailed,
         Command::Media { .. } => ErrorCode::DownloadFailed,
+        Command::Collection { .. } => ErrorCode::BucketFailed,
+        Command::Pack { .. } => ErrorCode::InstallFailed,
+        Command::Nxm { .. } => ErrorCode::InvalidArguments,
+        Command::Fomod { .. } => ErrorCode::InspectFailed,
         Command::Bucket { .. } => ErrorCode::BucketFailed,
         Command::Catalog { .. } => ErrorCode::BucketFailed,
         Command::Profile { .. } => ErrorCode::ProfileFailed,
@@ -179,7 +199,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Auth { .. } => ErrorCode::AuthFailed,
         Command::Game { .. } => ErrorCode::GameFailed,
         Command::Play { .. } => ErrorCode::PlayFailed,
-        Command::Scan { .. } => ErrorCode::ScanFailed,
+        Command::Scan(_) => ErrorCode::ScanFailed,
         Command::Doctor { .. } => ErrorCode::DoctorFailed,
     }
 }

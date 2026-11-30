@@ -16,9 +16,10 @@ mod keys;
 mod maintenance;
 pub(crate) mod sequence;
 
+pub(crate) use self::keys::{decrypt_secret, encoded_public, fingerprint};
 use self::keys::{
-    encoded_public, encoded_secret, fingerprint, load_secret_outside, read_password,
-    read_public_key_text, require_directory, write_new_file, write_secret_key, write_signature,
+    encoded_secret, load_secret_outside, read_password, read_public_key_text, require_directory,
+    write_new_file, write_secret_key, write_signature,
 };
 
 const SECRET_KEY_COMMENT: &str = "modn catalog secret key";

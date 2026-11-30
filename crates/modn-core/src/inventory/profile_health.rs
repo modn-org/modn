@@ -11,9 +11,10 @@
 
 use crate::acquisition::{source_cache_url, ArchiveCache, CacheKey};
 use crate::history::package_metadata;
+use crate::profile_priority;
 use crate::state::Store;
 use anyhow::Result;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::fmt;
@@ -112,14 +113,12 @@ pub fn health(store: &Store, game: &Path) -> Result<Option<ProfileHealth>> {
         return Ok(None);
     };
     let packages = member_count(&store.connection, &profile_id)?;
-    let claims = claims(&store.connection, &game_text, &profile_id)?;
-    let groups = groups(&claims);
+    let groups = groups(&store.connection, &game_text, &profile_id)?;
     let stored = stored_winners(&store.connection, &game_text)?;
     let cache = ArchiveCache::new(cache_root(store));
     let mut archives = Archives::new(store, &cache);
     let mut issues = Vec::new();
     for group in &groups {
-        let group = *group;
         let winner = &group[0];
         match stored.get(&(winner.root.clone(), winner.path_key.clone())) {
             Some(stored) if stored == &winner.package => {}
@@ -215,47 +214,27 @@ fn member_count(connection: &Connection, profile_id: &str) -> Result<usize> {
     Ok(count.max(0) as usize)
 }
 
-fn claims(connection: &Connection, game: &str, profile_id: &str) -> Result<Vec<Claim>> {
-    let mut statement = connection.prepare(
-        "SELECT claim.root, claim.path_key, claim.relative_path, claim.package_id,
-                claim.archive_entry, claim.bytes
-         FROM file_claims claim
-         JOIN profile_packages member ON member.package_id = claim.package_id
-         WHERE claim.game_path=?1 AND member.profile_id=?2 AND member.enabled=1
-         ORDER BY claim.root, claim.path_key, member.priority DESC, claim.package_id",
-    )?;
-    let rows = statement
-        .query_map(params![game, profile_id], |row| {
-            Ok(Claim {
-                root: row.get(0)?,
-                path_key: row.get(1)?,
-                relative_path: row.get(2)?,
-                package: row.get(3)?,
-                archive_entry: row.get(4)?,
-                bytes: row.get::<_, i64>(5)? as u64,
+/// Claimed paths of `profile_id`, each a group of claims with the priority
+/// winner first.
+fn groups(connection: &Connection, game: &str, profile_id: &str) -> Result<Vec<Vec<Claim>>> {
+    Ok(
+        profile_priority::profile_paths(connection, game, profile_id)?
+            .into_iter()
+            .map(|path| {
+                path.claims
+                    .into_iter()
+                    .map(|claim| Claim {
+                        root: claim.root,
+                        path_key: claim.path_key,
+                        relative_path: claim.relative_path,
+                        package: claim.package_id,
+                        archive_entry: claim.archive_entry,
+                        bytes: claim.bytes,
+                    })
+                    .collect()
             })
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(rows)
-}
-
-/// Group ordered claims by root and ownership key; the first claim of a group
-/// is the priority winner.
-fn groups(claims: &[Claim]) -> Vec<&[Claim]> {
-    let mut groups = Vec::new();
-    let mut start = 0;
-    while start < claims.len() {
-        let mut end = start + 1;
-        while end < claims.len()
-            && claims[end].root == claims[start].root
-            && claims[end].path_key == claims[start].path_key
-        {
-            end += 1;
-        }
-        groups.push(&claims[start..end]);
-        start = end;
-    }
-    groups
+            .collect(),
+    )
 }
 
 fn stored_winners(
@@ -291,13 +270,12 @@ fn other_profile_issues(
         .collect::<rusqlite::Result<Vec<_>>>()?;
     let mut issues = Vec::new();
     for (profile_id, name) in profiles {
-        let claims = claims(&store.connection, game, &profile_id)?;
-        for group in groups(&claims) {
-            let winner = group[0].clone();
-            if let Some(detail) = archives.problem(&winner)? {
+        for group in groups(&store.connection, game, &profile_id)? {
+            let winner = &group[0];
+            if let Some(detail) = archives.problem(winner)? {
                 issues.push(issue(
                     IssueKind::OtherProfileArchiveMissing,
-                    &winner,
+                    winner,
                     format!("profile {name:?} would need this file: {detail}"),
                 ));
             }

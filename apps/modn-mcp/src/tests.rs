@@ -147,7 +147,7 @@ fn arbitrary_backend_options_are_not_arguments() {
     assert!(tools::arguments(&config, "catalog_search", json!({"query":"--yes"})).is_err());
     assert_eq!(
         tools::list(false)["tools"].as_array().expect("tools").len(),
-        5
+        15
     );
     assert!(!tools::known("install_archive", false));
 }

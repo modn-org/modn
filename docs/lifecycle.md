@@ -83,17 +83,76 @@ Changed paths or witnesses stop recovery and preserve the remaining evidence.
 The CLI registers these explicit commands:
 
 ```text
+modn scan --game <game-id> --path <game> --match <archive> --match-cache --json
+modn scan --game <game-id> --path <game> --match-catalog <mod> --json
 modn adopt <archive> --game <game-id> --path <game> --dry-run --json
 modn adopt <archive> --game <game-id> --path <game> --acknowledge --yes
+modn adopt --catalog <mod> --game <game-id> --path <game> --acknowledge --yes
 modn uninstall <package-id> --path <game> --force --yes
 ```
 
 Resolve one installation through the existing selection API before either action.
 Adoption dry runs call `preview_adoption`. Execution passes the reviewed archive digest to `adopt_archive`.
 The CLI must require both explicit acknowledgement and mutation approval for adoption.
+`modn adopt --catalog <mod>` acquires the catalog release like `--match-catalog`, then adopts that verified cache entry. It replaces the archive argument and keeps the same approvals.
 Force cleanup requires `--force` and mutation approval, then calls `cleanup_owned`.
 Without `--force`, keep the normal uninstall path.
 Never infer either approval from Lua labels, archive contents, scan results, or unmanaged detection.
+
+## Finding adoption candidates
+
+`modn scan --match <archive>` matches the files on disk against a candidate
+archive. Repeat `--match` for more archives. `--match-cache` adds every
+verified cache entry of the game; each one names its catalog `mod_id` and
+`version`. `--match-catalog <mod>` needs no archive from you. It acquires
+that catalog release into the verified archive cache, or reuses a verified
+cached copy, and matches it like a cache entry. Repeat it for more releases.
+Acquisition checks the release's BLAKE3 pin and never writes to the game. A
+release that only Nexus serves needs an nxm link, so install or download it
+first and use `--match-cache`. The core API is `planning::adoption_candidates`.
+
+For each archive, the game module plans an adoption, and Modn compares each
+planned destination with the disk. The evidence for one file is one of these:
+
+| Evidence | Meaning |
+| --- | --- |
+| `crc32_match` | The file has the member's size and the CRC-32 that the archive header records. |
+| `crc32_mismatch` | The file has the member's size but another CRC-32. |
+| `size_mismatch` | The file has another size. |
+| `missing` | No regular file is at the destination. |
+| `managed` | A package of the active profile already owns the destination. |
+
+`confidence` is `exact` when every planned file is a `crc32_match`, `partial`
+when some are, and `none` when no file matches or the module cannot plan the
+archive. A `none` candidate that the module cannot plan lists its `blockers`.
+Candidates are sorted by confidence, then by the number of matching files,
+then by archive path. `--json` adds `adoption_candidates` to the scan report;
+a scan without `--match`, `--match-cache` or `--match-catalog` is unchanged.
+
+Matching only reads file sizes and contents. It never writes, and it records
+no ownership. CRC-32 is evidence, not proof: `modn adopt` still needs
+`--acknowledge --yes` and verifies every file's bytes before it records
+ownership. An adopted package uninstalls like any other package.
+
+### Group unmanaged files
+
+`modn scan --cluster` groups the unmanaged files that were probably installed
+together. Use the groups to choose which archive to match. Files in one folder
+form a group unless more than 120 seconds separate neighbouring modification
+times. Groups from different folders join when their time spans overlap or lie
+within 120 seconds, because one manual install often writes several mod
+folders. Managed entries, folders and files whose metadata cannot be read are
+left out.
+
+`--json` adds `clusters` to the scan report, oldest first. Each cluster has
+`folders`, `first_modified`, `last_modified`, `bytes` and `files`. Each file
+has `relative_path`, `bytes` and `modified`, and `root: "content"` when it is
+under the content root. Times are seconds since the Unix epoch. A scan without
+`--cluster` is unchanged.
+
+A cluster is a hint. A copy that keeps old modification times, or two mods
+copied in the same minute, can split or join groups. Clustering reads file
+metadata only, writes nothing and records no ownership.
 
 Adoption dry-run JSON wraps the metadata proposal in `plan` and reports `target_contents_verified: false`.
 Its top-level `status` is `verification_required` unless the proposal is blocked.

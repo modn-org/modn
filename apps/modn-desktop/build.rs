@@ -7,6 +7,8 @@ const COMMANDS: &[&str] = &[
     "list_packages",
     "catalog",
     "pick_archive",
+    "pick_pack",
+    "import_pack",
     "install_archive",
     "uninstall",
     "install_mod",
@@ -14,6 +16,10 @@ const COMMANDS: &[&str] = &[
     "load_media",
     "set_pin",
     "recover",
+    "collection_suggestion",
+    "featured_collection",
+    "decline_collection",
+    "install_collection",
     "update",
     "history",
     "undo",
@@ -31,6 +37,9 @@ const COMMANDS: &[&str] = &[
     "select_theme",
     "reset_theme",
     "import_theme",
+    "take_nxm_links",
+    "resolve_nxm",
+    "dismiss_nxm",
 ];
 
 #[cfg(windows)]

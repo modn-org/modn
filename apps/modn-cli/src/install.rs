@@ -6,12 +6,13 @@ use crate::state_access::{InstallationAccess, ManagerState};
 use anyhow::{bail, Context, Result};
 use modn_core::buckets::PackageSource;
 use modn_core::error::{coded, ErrorCode};
+use modn_core::fomod::{Choice, Selections};
 use modn_core::history::{HistoryContext, StandalonePackage};
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::plan_document::{PlanDocument, ReviewIdentity};
 use modn_core::planning::{
-    preview_install_zip_with_appdata_permissions, preview_install_zip_with_claims,
-    preview_install_zip_with_permissions, InstallPlan,
+    preview_fomod_install, preview_install_zip_with_appdata_permissions,
+    preview_install_zip_with_claims, preview_install_zip_with_permissions, InstallPlan,
 };
 use std::path::{Path, PathBuf};
 
@@ -42,6 +43,9 @@ pub(super) fn run(
     if !is_standalone_archive(args) {
         if args.review.is_some() {
             bail!("--review applies only to standalone archives, not cataloged mods");
+        }
+        if args.fomod.is_some() {
+            bail!("--fomod applies only to standalone archives, not cataloged mods");
         }
         return catalog_install::run(args, roots, requested, json, progress);
     }
@@ -77,7 +81,20 @@ fn install_archive(
     let game = selected.root;
     let archive = PathBuf::from(&args.target);
     let appdata = content_root_appdata(roots, &game_id)?;
-    let report = if let Some(store) = store.as_ref() {
+    let mut choices = None;
+    let report = if let Some(selections) = &args.fomod {
+        let preview = preview_fomod_install(
+            store.as_ref(),
+            roots,
+            &game_id,
+            &game,
+            &archive,
+            &read_selections(selections.as_deref())?,
+            appdata.as_deref(),
+        )?;
+        choices = Some(preview.choices);
+        preview.plan
+    } else if let Some(store) = store.as_ref() {
         preview_install_zip_with_claims(
             store,
             roots,
@@ -109,11 +126,16 @@ fn install_archive(
     if args.dry_run {
         let document = PlanDocument::new(report)?;
         if json {
-            println!("{}", serde_json::to_string_pretty(&document)?);
+            let mut value = serde_json::to_value(&document)?;
+            if let Some(choices) = &choices {
+                value["fomod_choices"] = serde_json::to_value(choices)?;
+            }
+            println!("{}", serde_json::to_string_pretty(&value)?);
         } else {
             let report = document.plan();
             println!("Dry run: {} (metadata only)", report.status);
             println!("review identity: {}", document.review_identity());
+            print_choices(choices.as_deref().unwrap_or_default());
             for entry in &report.overrides {
                 println!(
                     "replaces {} at {}",
@@ -173,6 +195,32 @@ fn install_archive(
         );
     }
     Ok(())
+}
+
+/// Read FOMOD selections; without a file, take the installer defaults.
+fn read_selections(path: Option<&Path>) -> Result<Selections> {
+    let Some(path) = path else {
+        return Ok(Selections::default());
+    };
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("cannot read FOMOD selections {}", path.display()))?;
+    serde_json::from_str(&text).map_err(|error| {
+        coded(
+            ErrorCode::InvalidArguments,
+            format!("invalid FOMOD selections {}: {error}", path.display()),
+        )
+    })
+}
+
+fn print_choices(choices: &[Choice]) {
+    for choice in choices {
+        let plugins = if choice.plugins.is_empty() {
+            "(none)".to_owned()
+        } else {
+            choice.plugins.join(", ")
+        };
+        println!("fomod {} / {}: {plugins}", choice.step, choice.group);
+    }
 }
 
 /// Refuse the install when the fresh plan no longer has the reviewed identity.

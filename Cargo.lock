@@ -2731,12 +2731,15 @@ dependencies = [
  "anyhow",
  "base64 0.23.1",
  "blake3",
+ "crc32fast",
  "fs2",
  "lightningcss",
  "minisign",
  "minisign-verify",
  "mlua",
  "proptest",
+ "quick-xml",
+ "regex",
  "rusqlite",
  "rustix",
  "same-file",
@@ -2763,6 +2766,8 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
+ "tauri-plugin-single-instance",
+ "windows-registry",
 ]
 
 [[package]]
@@ -4763,6 +4768,22 @@ dependencies = [
  "thiserror 2.0.21",
  "toml 1.2.0+spec-1.1.0",
  "url",
+]
+
+[[package]]
+name = "tauri-plugin-single-instance"
+version = "2.5.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "726b6da0dd5bd1344f84f4108a622c07d01923baacb5c803a605189672c5352f"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tauri",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+ "windows-sys 0.61.2",
+ "zbus",
 ]
 
 [[package]]

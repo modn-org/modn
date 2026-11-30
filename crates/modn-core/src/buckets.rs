@@ -1,16 +1,21 @@
 mod checkver;
+mod collection;
 mod dependencies;
 mod git;
 mod known;
 mod lock;
 mod manifest;
 mod mirrors;
+mod pack;
+mod pack_endpoint;
+mod pack_trust;
 mod retire;
 mod rotation;
 mod sequence;
 mod signature;
 mod snapshot;
 mod store;
+mod suggestion;
 mod test_hooks;
 mod trust;
 mod trust_decision;
@@ -21,7 +26,10 @@ mod zip_source;
 pub use crate::bucket_digest::CatalogDigest;
 pub use crate::game_modules::{CatalogModuleReport, IgnoredModule, ModuleIgnoreReason};
 pub use checkver::Checkver;
-pub use dependencies::install_order;
+pub use collection::{
+    BucketCollection, Collection, COLLECTION_MOD_LIMIT, COLLECTION_SCHEMA_VERSION,
+};
+pub use dependencies::{install_order, install_order_with};
 pub use git::{CatalogSigner, GitCatalogRevision, GitCatalogSource, GitCatalogSync};
 pub use known::{KnownBucket, KnownBuckets, KnownSourceKind};
 pub use manifest::{
@@ -29,6 +37,12 @@ pub use manifest::{
     MEDIA_MOD_LIMIT,
 };
 pub use mirrors::{CatalogHost, CatalogSyncTrace, MAX_CATALOG_MIRRORS};
+pub use pack::{
+    valid_asset_name, Pack, PackFile, PackModule, PackOrigin, PackPackage, MAX_PACK_BYTES,
+    PACK_MODULE_MANIFEST, PACK_SCHEMA_VERSION,
+};
+pub use pack_endpoint::{pack_github_api, pack_github_redirected};
+pub use pack_trust::{PackTrust, SignerCheck, PACK_TRUST_FILE};
 pub use rotation::{
     key_statement_bytes, revocation_statement, revocation_statement_with_sequence,
     rotation_statement, rotation_statement_with_sequence, CatalogKeyChange, KeyChangeKind,
@@ -37,11 +51,14 @@ pub use sequence::{
     CatalogWarning, CatalogWarningKind, SignedSequence, StoredSequence, SEQUENCE_FILE,
 };
 pub use signature::{
-    catalog_statement, verify_catalog, verify_catalog_directory, CatalogKeyId, CatalogPublicKey,
-    CatalogStatement, VerifiedCatalog,
+    catalog_statement, verify_catalog, verify_catalog_directory, verify_signed_bytes, CatalogKeyId,
+    CatalogPublicKey, CatalogStatement, VerifiedCatalog,
 };
 pub use snapshot::BucketSnapshot;
 pub use store::{validate_bucket_metadata, BucketInfo, BucketPackage, BucketStore};
+pub use suggestion::{
+    AnsweredSuggestion, SuggestionAnswer, SuggestionAnswers, SUGGESTION_ANSWERS_FILE,
+};
 pub use test_hooks::main_release_list_override;
 pub use trust::{
     local_bucket_module_refusal, ModuleSourceTrust, ModuleTrustAck, ModuleTrustState,

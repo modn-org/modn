@@ -12,7 +12,7 @@ For a declared content root, `doctor` reports a root that is missing, is not a f
 
 `doctor` warns with `MODULE_SOURCE_UNTRUSTED` when the active game module comes from a bucket that is not trusted for modules, or whose signer that bucket no longer authorizes. Doctor applies the same signer rule as module loading: a release kept under a previous signer after a rotation stays authorized. A revoked signer is not authorized, unless the offline revocation key later re-authorizes that key. Then the releases the bucket retained from it are authorized again. It reports `MODULE_HIDDEN_BY_OFFICIAL` as information when a trusted catalog's module is hidden by the official module for the same game. See [game modules](game-modules.md) and [catalog key rotation and revocation](buckets.md#catalog-key-rotation-and-revocation).
 
-The `framework_signals` array identifies candidate CET, RED4ext, redscript/compiler, ArchiveXL and TweakXL directories or binaries with their relative paths. Doctor emits `REDSCRIPT_NOT_INSTALLED`, `ARCHIVEXL_NOT_INSTALLED`, or `TWEAKXL_NOT_INSTALLED` when corresponding content is present but a known framework marker is absent. A presence signal **does not verify that a framework is installed, active, or compatible**. `scan` and `doctor` never write to the game or adopt files; the state database remains outside the game installation. A game directory redirect is not followed for ownership verification. No automatic repairs or deletion are performed.
+The `framework_signals` array identifies candidate CET, RED4ext, redscript/compiler, ArchiveXL, TweakXL, Input Loader and Codeware directories or binaries with their relative paths. Doctor emits `RED4EXT_NOT_INSTALLED` when a `red4ext/plugins` folder exists without `red4ext/RED4ext.dll`, and `CET_NOT_INSTALLED` when a CET mod folder exists without `bin/x64/plugins/cyber_engine_tweaks.asi`. It emits `REDSCRIPT_NOT_INSTALLED`, `ARCHIVEXL_NOT_INSTALLED`, or `TWEAKXL_NOT_INSTALLED` when corresponding content is present but a known framework marker is absent, and `REDMOD_NOT_FOUND` when `tools/redmod/bin/redMod.exe` is absent. Scan also adds a `Codeware import` signal for the first of at most 64 `r6/scripts` files that imports Codeware without a `ModuleExists("Codeware")` guard. Doctor then emits `CODEWARE_NOT_INSTALLED`, naming that file, when `red4ext/plugins/Codeware/Codeware.dll` is absent. A presence signal **does not verify that a framework is installed, active, or compatible**. `scan` and `doctor` never write to the game or adopt files; the state database remains outside the game installation. A game directory redirect is not followed for ownership verification. No automatic repairs or deletion are performed.
 
 Scan JSON now includes `scan_issues`, distinguishing entry-limit truncation
 (`SCAN_INCOMPLETE`) from unsafe/linked (`SCAN_UNSAFE_ENTRY`) and unreadable
@@ -22,6 +22,8 @@ ArchiveXL DLL is present, and reported informationally as `SCAN_IGNORED_GENERATE
 mod content. Directory symlinks and special objects stay unsafe; Unix
 conservatively reports an unknown link type. The link is never followed, and
 skipped entries remain visible in diagnostics; scanning never grants ownership.
+
+`modn scan --match <archive>` and `--match-cache` add `adoption_candidates` to the report. They rank archives that explain unmanaged files and stay read-only. See [lifecycle.md](lifecycle.md#finding-adoption-candidates).
 
 ## Profile health
 

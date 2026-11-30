@@ -315,10 +315,7 @@ impl Store {
                         ));
                     }
                     let backup = super::super::journal::backup_path(&dest, &id, f.ordinal)?;
-                    fs::hard_link(&dest, &backup)?;
-                    if !same_file::is_same_file(&dest, &backup)?
-                        || digest(&backup)? != entry.replaced_blake3
-                    {
+                    if !super::super::witness::keep(&dest, &backup, &entry.replaced_blake3)? {
                         return Err(coded(
                             crate::error::ErrorCode::Conflict,
                             format!(

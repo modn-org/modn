@@ -146,20 +146,20 @@ fn the_file_plan_loads_only_when_the_details_section_opens() {
         .count();
     assert_eq!(
         callers, 1,
-        "{path:?} must call loadPlan only from the toggle listener"
+        "{path:?} must call loadPlan only from the opener click listener"
     );
     let listener = source
-        .find("addEventListener('toggle'")
-        .expect("the plan section listens for toggle");
+        .find("opener.addEventListener('click'")
+        .expect("the plan opener listens for click");
     let listener_end = listener + source[listener..].find("});").expect("listener body end");
     let body = &source[listener..listener_end];
     assert!(
         body.contains("loadPlan()"),
-        "{path:?} toggle listener must load the plan"
+        "{path:?} click listener must load the plan"
     );
     assert!(
-        body.contains("section.open"),
-        "{path:?} must read the plan only when the section opens"
+        body.contains("openPrompt(section"),
+        "{path:?} must read the plan only when the review opens"
     );
 }
 
@@ -236,8 +236,8 @@ fn details_expose_the_verifier_hooks() {
         );
     }
     assert!(
-        all.contains("createElement('details')"),
-        "the file plan must be a collapsed details section"
+        all.contains("openPrompt(section"),
+        "the file plan must open in the protected prompt layer"
     );
     for accessible in [
         "aria-label', `Back to the",
@@ -256,7 +256,7 @@ fn details_expose_the_verifier_hooks() {
 fn history_undo_sends_the_approvals_the_ask_collected() {
     let history = read("ui/js/details/history.js");
     for fragment in [
-        "askHost",
+        "ask: true",
         "run: ({ runId, approvals })",
         "allowNativeInjector: approvals.native",
         "allowExecutables: approvals.executables",

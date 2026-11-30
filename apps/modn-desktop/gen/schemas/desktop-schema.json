@@ -201,10 +201,22 @@
           "markdownDescription": "Enables the catalog command without any pre-configured scope."
         },
         {
+          "description": "Enables the collection_suggestion command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-collection-suggestion",
+          "markdownDescription": "Enables the collection_suggestion command without any pre-configured scope."
+        },
+        {
           "description": "Enables the copy_diagnostics command without any pre-configured scope.",
           "type": "string",
           "const": "allow-copy-diagnostics",
           "markdownDescription": "Enables the copy_diagnostics command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the decline_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-decline-collection",
+          "markdownDescription": "Enables the decline_collection command without any pre-configured scope."
         },
         {
           "description": "Enables the detect_games command without any pre-configured scope.",
@@ -219,10 +231,28 @@
           "markdownDescription": "Enables the diagnostics command without any pre-configured scope."
         },
         {
+          "description": "Enables the dismiss_nxm command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-dismiss-nxm",
+          "markdownDescription": "Enables the dismiss_nxm command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the featured_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-featured-collection",
+          "markdownDescription": "Enables the featured_collection command without any pre-configured scope."
+        },
+        {
           "description": "Enables the history command without any pre-configured scope.",
           "type": "string",
           "const": "allow-history",
           "markdownDescription": "Enables the history command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the import_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-import-pack",
+          "markdownDescription": "Enables the import_pack command without any pre-configured scope."
         },
         {
           "description": "Enables the import_theme command without any pre-configured scope.",
@@ -235,6 +265,12 @@
           "type": "string",
           "const": "allow-install-archive",
           "markdownDescription": "Enables the install_archive command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the install_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-install-collection",
+          "markdownDescription": "Enables the install_collection command without any pre-configured scope."
         },
         {
           "description": "Enables the install_mod command without any pre-configured scope.",
@@ -285,6 +321,12 @@
           "markdownDescription": "Enables the pick_archive command without any pre-configured scope."
         },
         {
+          "description": "Enables the pick_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-pick-pack",
+          "markdownDescription": "Enables the pick_pack command without any pre-configured scope."
+        },
+        {
           "description": "Enables the plan_install command without any pre-configured scope.",
           "type": "string",
           "const": "allow-plan-install",
@@ -315,6 +357,12 @@
           "markdownDescription": "Enables the reset_theme command without any pre-configured scope."
         },
         {
+          "description": "Enables the resolve_nxm command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-resolve-nxm",
+          "markdownDescription": "Enables the resolve_nxm command without any pre-configured scope."
+        },
+        {
           "description": "Enables the resolve_theme command without any pre-configured scope.",
           "type": "string",
           "const": "allow-resolve-theme",
@@ -331,6 +379,12 @@
           "type": "string",
           "const": "allow-set-pin",
           "markdownDescription": "Enables the set_pin command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the take_nxm_links command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-take-nxm-links",
+          "markdownDescription": "Enables the take_nxm_links command without any pre-configured scope."
         },
         {
           "description": "Enables the undo command without any pre-configured scope.",
@@ -375,10 +429,22 @@
           "markdownDescription": "Denies the catalog command without any pre-configured scope."
         },
         {
+          "description": "Denies the collection_suggestion command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-collection-suggestion",
+          "markdownDescription": "Denies the collection_suggestion command without any pre-configured scope."
+        },
+        {
           "description": "Denies the copy_diagnostics command without any pre-configured scope.",
           "type": "string",
           "const": "deny-copy-diagnostics",
           "markdownDescription": "Denies the copy_diagnostics command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the decline_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-decline-collection",
+          "markdownDescription": "Denies the decline_collection command without any pre-configured scope."
         },
         {
           "description": "Denies the detect_games command without any pre-configured scope.",
@@ -393,10 +459,28 @@
           "markdownDescription": "Denies the diagnostics command without any pre-configured scope."
         },
         {
+          "description": "Denies the dismiss_nxm command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-dismiss-nxm",
+          "markdownDescription": "Denies the dismiss_nxm command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the featured_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-featured-collection",
+          "markdownDescription": "Denies the featured_collection command without any pre-configured scope."
+        },
+        {
           "description": "Denies the history command without any pre-configured scope.",
           "type": "string",
           "const": "deny-history",
           "markdownDescription": "Denies the history command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the import_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-import-pack",
+          "markdownDescription": "Denies the import_pack command without any pre-configured scope."
         },
         {
           "description": "Denies the import_theme command without any pre-configured scope.",
@@ -409,6 +493,12 @@
           "type": "string",
           "const": "deny-install-archive",
           "markdownDescription": "Denies the install_archive command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the install_collection command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-install-collection",
+          "markdownDescription": "Denies the install_collection command without any pre-configured scope."
         },
         {
           "description": "Denies the install_mod command without any pre-configured scope.",
@@ -459,6 +549,12 @@
           "markdownDescription": "Denies the pick_archive command without any pre-configured scope."
         },
         {
+          "description": "Denies the pick_pack command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-pick-pack",
+          "markdownDescription": "Denies the pick_pack command without any pre-configured scope."
+        },
+        {
           "description": "Denies the plan_install command without any pre-configured scope.",
           "type": "string",
           "const": "deny-plan-install",
@@ -489,6 +585,12 @@
           "markdownDescription": "Denies the reset_theme command without any pre-configured scope."
         },
         {
+          "description": "Denies the resolve_nxm command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-resolve-nxm",
+          "markdownDescription": "Denies the resolve_nxm command without any pre-configured scope."
+        },
+        {
           "description": "Denies the resolve_theme command without any pre-configured scope.",
           "type": "string",
           "const": "deny-resolve-theme",
@@ -505,6 +607,12 @@
           "type": "string",
           "const": "deny-set-pin",
           "markdownDescription": "Denies the set_pin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the take_nxm_links command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-take-nxm-links",
+          "markdownDescription": "Denies the take_nxm_links command without any pre-configured scope."
         },
         {
           "description": "Denies the undo command without any pre-configured scope.",

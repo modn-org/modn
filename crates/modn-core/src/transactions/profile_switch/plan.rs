@@ -10,6 +10,7 @@ use super::refuse::{self, ProfileRef};
 use super::{PathAction, PlannedPath, ProfileSwitchPlan, UnchangedPath};
 use crate::archive::{ArchiveFile, ArchiveFormat, Inspection};
 use crate::error::{coded, ErrorCode};
+use crate::profile_priority;
 use crate::state::{RootKind, Store};
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
@@ -265,31 +266,20 @@ fn read_winners(
     game_path: &str,
     profile_id: &str,
 ) -> Result<BTreeMap<(String, String), TargetRow>> {
-    let mut statement = store.connection.prepare(
-        "SELECT claim.root, claim.path_key, claim.relative_path, claim.package_id,
-                claim.archive_entry, claim.blake3, claim.bytes
-         FROM file_claims claim
-         JOIN profile_packages member ON member.package_id = claim.package_id
-         WHERE claim.game_path=?1 AND member.profile_id=?2 AND member.enabled=1
-         ORDER BY claim.root, claim.path_key, member.priority DESC, claim.package_id",
-    )?;
-    let rows = statement
-        .query_map(params![game_path, profile_id], |row| {
-            Ok((
-                (row.get::<_, String>(0)?, row.get::<_, String>(1)?),
-                TargetRow {
-                    relative_path: row.get(2)?,
-                    package_id: row.get(3)?,
-                    archive_entry: row.get(4)?,
-                    blake3: row.get(5)?,
-                    bytes: row.get::<_, i64>(6)? as u64,
-                },
-            ))
-        })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let paths = profile_priority::profile_paths(&store.connection, game_path, profile_id)?;
     let mut winners = BTreeMap::new();
-    for (key, row) in rows {
-        winners.entry(key).or_insert(row);
+    for path in paths {
+        let winner = path.winner();
+        winners.insert(
+            (path.root.clone(), path.path_key.clone()),
+            TargetRow {
+                relative_path: winner.relative_path.clone(),
+                package_id: winner.package_id.clone(),
+                archive_entry: winner.archive_entry.clone(),
+                blake3: winner.blake3.clone(),
+                bytes: winner.bytes,
+            },
+        );
     }
     Ok(winners)
 }

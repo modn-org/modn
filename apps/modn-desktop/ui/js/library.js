@@ -1,5 +1,7 @@
 import {
   catalog,
+  collectionSuggestion,
+  featuredCollection,
   installArchive,
   listInstallations,
   listPackages,
@@ -10,9 +12,13 @@ import {
 import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { showToast } from './toast.js';
-import { mergeLibrary, visibleModels } from './library/data.js';
+import { createBrowseControls } from './library/browse.js';
+import { mergeLibrary, tagsOf, viewModels, visibleModels } from './library/data.js';
 import { element } from './library/dom.js';
 import { createRecentMenu } from './library/recent.js';
+import { absentMods, createSuggestionSheet } from './library/suggestion.js';
+import { createUpdateAll } from './library/update-all.js';
+import { createPackImport } from './library/pack-import.js';
 import { createTile, createUndoLauncher, undoHooks } from './library/tile.js';
 
 const FILTERS = [
@@ -91,10 +97,9 @@ export async function render(root, ctx) {
   const status = element('p', 'modn-status');
   status.setAttribute('role', 'status');
   const hooks = undoHooks(ctx.gameId);
-  const archiveAsk = element('div', 'modn-library__ask');
   const recoverHost = element('div', 'modn-actions');
   recoverHost.hidden = true;
-  const undoHost = element('div', 'modn-library__ask');
+  const undoHost = element('div', 'modn-actions');
   const installButton = createOperationButton({
     ...hooks,
     launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
@@ -103,7 +108,7 @@ export async function render(root, ctx) {
     testId: 'library-install-archive',
     ariaLabel: `Install a local archive in ${ctx.gameId}`,
     disabled: !ctx.path,
-    askHost: archiveAsk,
+    ask: true,
     prepare: async () => {
       const archive = await pickArchive();
       return archive ? { archive } : null;
@@ -128,7 +133,24 @@ export async function render(root, ctx) {
       }
     },
   });
-  actions.append(playButton, installButton.element);
+  const packButton = createPackImport({
+    ctx,
+    undoHost,
+    status,
+    onSettled: refresh,
+    onBlocked: (_reason, code) => {
+      if (code === 'PENDING_TRANSACTION') {
+        showRecover();
+      }
+    },
+  });
+  const updateAll = createUpdateAll({
+    ctx,
+    models: () => mergeLibrary(state.entries, state.packages),
+    status,
+    onSettled: refresh,
+  });
+  actions.append(playButton, installButton.element, packButton.element, updateAll.element);
   actions.append(createRecentMenu({ gameId: ctx.gameId, onChanged: refresh, undoHost }));
   header.append(titles, actions);
 
@@ -183,7 +205,8 @@ export async function render(root, ctx) {
     }, 250);
   });
   search.append(searchInput);
-  toolbar.append(tabs, search);
+  const browse = createBrowseControls(() => renderGrid());
+  toolbar.append(tabs, browse.element, search);
 
   const grid = element('ul', 'modn-grid modn-library__grid');
   grid.dataset.testid = 'library-grid';
@@ -192,7 +215,7 @@ export async function render(root, ctx) {
   back.href = '#/';
   back.dataset.testid = 'back-to-home';
 
-  view.append(header, status, recoverHost, archiveAsk, undoHost);
+  view.append(header, status, recoverHost, undoHost);
 
   if (!ctx.path) {
     status.textContent = 'Choose an installation first.';
@@ -201,7 +224,8 @@ export async function render(root, ctx) {
     return;
   }
 
-  view.append(toolbar, grid, back);
+  const suggestionHost = element('div');
+  view.append(toolbar, suggestionHost, grid, back);
   root.append(view);
   setFilter('all');
 
@@ -228,8 +252,9 @@ export async function render(root, ctx) {
   }
 
   function renderGrid() {
-    const models = mergeLibrary(state.entries, state.packages);
-    const visible = visibleModels(models, state.filter, state.query);
+    const all = mergeLibrary(state.entries, state.packages);
+    const models = viewModels(all, browse.state.view, browse.state.featured);
+    const visible = visibleModels(models, state.filter, state.query, browse.state.tag);
     grid.replaceChildren();
     if (visible.length === 0) {
       const empty = element('li', 'modn-card modn-card--empty modn-library__empty');
@@ -271,6 +296,8 @@ export async function render(root, ctx) {
       state.entries = Array.isArray(entries) ? entries : [];
       state.packages = Array.isArray(packages) ? packages : [];
       status.textContent = '';
+      browse.setTags(tagsOf(mergeLibrary(state.entries, state.packages)));
+      updateAll.sync();
       renderGrid();
     } catch (error) {
       if (token !== state.loadToken) {
@@ -308,7 +335,44 @@ export async function render(root, ctx) {
     );
     recoverHost.hidden = false;
   }
+  async function checkSuggestion() {
+    if (state.packages.length > 0) {
+      suggestionHost.replaceChildren();
+      return;
+    }
+    let answer = null;
+    try {
+      answer = await collectionSuggestion({ gameId: ctx.gameId, path: ctx.path });
+    } catch {
+      answer = null;
+    }
+    suggestionHost.replaceChildren();
+    const suggestion = answer && answer.suggestion;
+    if (!suggestion || absentMods(suggestion).length === 0) {
+      return;
+    }
+    suggestionHost.append(
+      createSuggestionSheet(suggestion, ctx, {
+        hooks,
+        launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
+        onAnswered: async () => {
+          await refresh();
+          await checkSuggestion();
+        },
+      }),
+    );
+  }
+
+  featuredCollection({ gameId: ctx.gameId })
+    .then((featured) => {
+      const ids = (featured && Array.isArray(featured.mods) ? featured.mods : [])
+        .map((mod) => mod.id)
+        .filter((id) => typeof id === 'string');
+      browse.setFeatured(ids);
+    })
+    .catch(() => browse.setFeatured([]));
   await refresh();
+  await checkSuggestion();
 }
 
 function installationList(installations, ctx) {

@@ -16,11 +16,11 @@ import {
 
 function makeButton(overrides = {}) {
   const document = installDom();
-  const askHost = document.createElement('div');
+  const askHost = document.body;
   const button = createOperationButton({
     label: 'Install',
     action: 'Install',
-    askHost,
+    ask: true,
     ...overrides,
   });
   document.body.append(button.element);
@@ -162,7 +162,7 @@ test('one Allow approves the native injector and every planned executable', asyn
   await button.start();
   assert.equal(calls.length, 1);
   assert.equal(planCalls, 1, 'an incomplete refusal must read the plan');
-  assert.ok(findByTestId(askHost, 'ask-allow'), 'the ask must render in its host');
+  assert.ok(findByTestId(askHost, 'ask-allow'), 'the ask must render in the prompt layer');
   assert.match(askHost.textContent, /native injector/);
   assert.match(askHost.textContent, /C:\/game\/bin\/tool\.exe/);
   findByTestId(askHost, 'ask-allow').click();

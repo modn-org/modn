@@ -26,6 +26,25 @@ pub enum Checkver {
         /// Whether a GitHub prerelease satisfies the check.
         #[serde(default, skip_serializing_if = "is_false")]
         prerelease: bool,
+        /// A JSON path into the release object that holds the version.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version_path: Option<String>,
+        /// A regular expression that extracts the version.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version_regex: Option<String>,
+    },
+    /// The highest version among the tags of a Git repository.
+    GitTag {
+        /// Repository in exactly `owner/repo` form.
+        repository: String,
+        /// Exact tag name, or a pattern where `*` and `?` are wildcards.
+        tag_pattern: String,
+        /// Whether a semantic-version prerelease tag satisfies the check.
+        #[serde(default, skip_serializing_if = "is_false")]
+        prerelease: bool,
+        /// A regular expression that extracts the version from a tag name.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version_regex: Option<String>,
     },
     /// A branch of a Git repository.
     Git {
@@ -42,6 +61,12 @@ pub enum Checkver {
         mod_id: u64,
         /// Exact file name, or a pattern where `*` and `?` are wildcards.
         file_pattern: String,
+        /// A JSON path into the file object that holds the version.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version_path: Option<String>,
+        /// A regular expression that extracts the version.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version_regex: Option<String>,
     },
 }
 
@@ -58,17 +83,31 @@ impl Checkver {
     /// # Errors
     ///
     /// Returns an error for an empty or malformed `repository`, `branch`,
-    /// `asset_pattern`, `file_pattern`, `game_domain` or `mod_id`.
+    /// `asset_pattern`, `tag_pattern`, `file_pattern`, `game_domain`,
+    /// `mod_id`, `version_path` or `version_regex`.
     pub fn validate(&self, game: &str, id: &str) -> Result<()> {
         let package = format!("package {game}/{id}");
         match self {
             Self::GithubRelease {
                 repository,
                 asset_pattern,
+                version_path,
+                version_regex,
                 ..
             } => {
                 validate_repository(&package, repository)?;
                 validate_pattern(&package, "asset_pattern", asset_pattern)?;
+                validate_rule(&package, version_path.as_deref(), version_regex.as_deref())?;
+            }
+            Self::GitTag {
+                repository,
+                tag_pattern,
+                version_regex,
+                ..
+            } => {
+                validate_repository(&package, repository)?;
+                validate_pattern(&package, "tag_pattern", tag_pattern)?;
+                validate_rule(&package, None, version_regex.as_deref())?;
             }
             Self::Git { repository, branch } => {
                 validate_repository(&package, repository)?;
@@ -82,6 +121,8 @@ impl Checkver {
                 game_domain,
                 mod_id,
                 file_pattern,
+                version_path,
+                version_regex,
             } => {
                 crate::acquisition::NexusGameDomain::new(game_domain)
                     .with_context(|| format!("{package} checkver.game_domain"))?;
@@ -90,10 +131,23 @@ impl Checkver {
                 crate::acquisition::NexusFile::new(game_domain, *mod_id, 1, "checkver.zip")
                     .with_context(|| format!("{package} checkver.mod_id"))?;
                 validate_pattern(&package, "file_pattern", file_pattern)?;
+                validate_rule(&package, version_path.as_deref(), version_regex.as_deref())?;
             }
         }
         Ok(())
     }
+}
+
+fn validate_rule(package: &str, path: Option<&str>, regex: Option<&str>) -> Result<()> {
+    if let Some(path) = path {
+        crate::checkver::validate_version_path(path)
+            .with_context(|| format!("{package} checkver.version_path"))?;
+    }
+    if let Some(regex) = regex {
+        crate::checkver::validate_version_regex(regex)
+            .with_context(|| format!("{package} checkver.version_regex"))?;
+    }
+    Ok(())
 }
 
 fn validate_repository(package: &str, repository: &str) -> Result<()> {
@@ -174,12 +228,22 @@ fn check_field_types(value: &serde_json::Value) -> Result<(), String> {
             ("repository", JsonKind::Text),
             ("asset_pattern", JsonKind::Text),
             ("prerelease", JsonKind::Boolean),
+            ("version_path", JsonKind::Text),
+            ("version_regex", JsonKind::Text),
+        ],
+        "git-tag" => &[
+            ("repository", JsonKind::Text),
+            ("tag_pattern", JsonKind::Text),
+            ("prerelease", JsonKind::Boolean),
+            ("version_regex", JsonKind::Text),
         ],
         "git" => &[("repository", JsonKind::Text), ("branch", JsonKind::Text)],
         "nexus" => &[
             ("game_domain", JsonKind::Text),
             ("mod_id", JsonKind::Integer),
             ("file_pattern", JsonKind::Text),
+            ("version_path", JsonKind::Text),
+            ("version_regex", JsonKind::Text),
         ],
         _ => return Ok(()),
     };
@@ -220,3 +284,7 @@ where
 #[cfg(test)]
 #[path = "checkver_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "checkver_rule_tests.rs"]
+mod rule_tests;

@@ -31,8 +31,7 @@ function operationEntry(operations, key, build) {
     current.button.destroy();
     operations.delete(key);
   }
-  const askHost = element('div', 'modn-tile__ask');
-  const entry = { button: build(askHost), askHost };
+  const entry = { button: build() };
   operations.set(key, entry);
   return entry;
 }
@@ -61,7 +60,7 @@ function runningEntries(operations, subject, offered) {
  * @param {{gameId: string, path: string}} ctx
  * @param {{
  *   onChanged: () => void|Promise<void>,
- *   operations: Map<string, {button: ReturnType<typeof createOperationButton>, askHost: HTMLElement}>,
+ *   operations: Map<string, {button: ReturnType<typeof createOperationButton>}>,
  *   undoHost?: HTMLElement|null,
  *   onPending?: () => void,
  * }} options
@@ -92,10 +91,16 @@ export function createTile(
   const meta = [model.bucket, model.version].filter(Boolean).join(' · ');
   body.append(name);
   body.append(element('p', 'modn-muted', meta || 'Local archive'));
+  if (model.authors && model.authors.length > 0) {
+    body.append(element('p', 'modn-muted', `By ${model.authors.join(', ')}`));
+  }
 
   const tags = element('div', 'modn-tile__tags');
   if (model.nativeInjector) {
     tags.append(element('span', 'modn-tag modn-tile__warning', 'Native code'));
+  }
+  for (const tag of (model.tags || []).slice(0, 3)) {
+    tags.append(element('span', 'modn-tag', tag));
   }
   if (installed) {
     tags.append(element('span', 'modn-tag', model.hasUpdate ? 'Update available' : 'Installed'));
@@ -133,10 +138,10 @@ export function createTile(
 
   if (installed) {
     buttons.push(
-      operationEntry(operations, `uninstall:${subject}`, (askHost) =>
+      operationEntry(operations, `uninstall:${subject}`, () =>
         createOperationButton({
           ...settings,
-          askHost,
+          ask: true,
           label: 'Uninstall',
           action: 'Uninstall',
           ariaLabel: `Uninstall ${model.name}`,
@@ -152,10 +157,10 @@ export function createTile(
     );
     if (model.hasUpdate) {
       buttons.push(
-        operationEntry(operations, `update:${subject}`, (askHost) =>
+        operationEntry(operations, `update:${subject}`, () =>
           createOperationButton({
             ...settings,
-            askHost,
+            ask: true,
             label: 'Update',
             action: 'Update',
             ariaLabel: `Update ${model.name}`,
@@ -180,10 +185,10 @@ export function createTile(
     }
   } else {
     buttons.push(
-      operationEntry(operations, `install:${subject}`, (askHost) =>
+      operationEntry(operations, `install:${subject}`, () =>
         createOperationButton({
           ...settings,
-          askHost,
+          ask: true,
           label: 'Install',
           action: 'Install',
           ariaLabel: `Install ${model.name}`,
@@ -209,7 +214,6 @@ export function createTile(
   buttons.push(...runningEntries(operations, subject, buttons));
   for (const entry of buttons) {
     actions.append(entry.button.element);
-    body.append(entry.askHost);
   }
   if (installed) {
     actions.append(createPinButton(installed, model.name, ctx, onChanged, onPending));
@@ -240,14 +244,13 @@ export function createUndoLauncher({ host, runUndo, onSettled }) {
       return;
     }
     const row = element('div');
-    const askHost = element('div', 'modn-tile__ask');
     const runner = createOperationButton({
       label: 'Undo',
       action: 'Undo',
       run: (args) => runUndo({ ...args, operationId }),
       testId: 'toast-undo-button',
       ariaLabel: 'Undo the last operation',
-      askHost,
+      ask: true,
       runUndo,
       launchUndo: launch,
       onSettled: async () => {
@@ -264,7 +267,7 @@ export function createUndoLauncher({ host, runUndo, onSettled }) {
       },
       onDeclined: () => row.remove(),
     });
-    row.append(runner.element, askHost);
+    row.append(runner.element);
     host.append(row);
     void runner.start({
       label: 'Undo',

@@ -14,6 +14,7 @@ use crate::acquisition::{source_cache_url, ArchiveCache, CacheKey};
 use crate::archive::{ArchiveFormat, Inspection};
 use crate::error::{coded, ErrorCode};
 use crate::planning::{InstallPlan, PlanStatus, PlannedFile};
+use crate::profile_priority;
 use crate::state::Store;
 use anyhow::Result;
 use rusqlite::params;
@@ -76,33 +77,22 @@ pub(super) fn next_claim(
     excluding: &BTreeSet<String>,
 ) -> Result<Option<RestoreCandidate>> {
     let path_key = super::ownership_key(&file.destination);
-    let mut statement = store.connection.prepare(
-        "SELECT claim.package_id, claim.relative_path, claim.archive_entry,
-                claim.blake3, claim.bytes
-         FROM file_claims claim
-         JOIN profile_packages member ON member.package_id = claim.package_id
-         JOIN profiles profile ON profile.id = member.profile_id
-         WHERE claim.game_path=?1 AND claim.root=?2 AND claim.path_key=?3
-           AND profile.game_path=?1 AND profile.active=1 AND member.enabled=1
-         ORDER BY member.priority DESC, claim.package_id",
+    let claims = profile_priority::active_path_claims(
+        &store.connection,
+        game.to_string_lossy().as_ref(),
+        file.root.label(),
+        &path_key,
     )?;
-    let rows = statement
-        .query_map(
-            params![game.to_string_lossy().as_ref(), file.root.label(), path_key],
-            |row| {
-                Ok(RestoreCandidate {
-                    package_id: row.get(0)?,
-                    destination: row.get(1)?,
-                    archive_entry: row.get(2)?,
-                    blake3: row.get(3)?,
-                    bytes: row.get::<_, i64>(4)? as u64,
-                })
-            },
-        )?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(rows
+    Ok(claims
         .into_iter()
-        .find(|candidate| !excluding.contains(&candidate.package_id)))
+        .find(|claim| !excluding.contains(&claim.package_id))
+        .map(|claim| RestoreCandidate {
+            package_id: claim.package_id,
+            destination: claim.relative_path,
+            archive_entry: claim.archive_entry,
+            blake3: claim.blake3,
+            bytes: claim.bytes,
+        }))
 }
 
 /// The verified archive that supplies `candidate`, if the cache holds one.

@@ -54,14 +54,13 @@ export function createHistorySection(ctx, { reload }) {
     if (when) {
       text.append(element('p', 'modn-muted', when));
     }
-    const askHost = element('div', 'modn-history__ask');
     const action = createOperationButton({
       ...hooks,
       label: 'Undo',
       action: 'Undo',
       testId: 'history-undo',
       ariaLabel: `Undo ${label}`,
-      askHost,
+      ask: true,
       run: ({ runId, approvals }) =>
         undo({
           operationId: entry.id,
@@ -72,7 +71,7 @@ export function createHistorySection(ctx, { reload }) {
       onSettled: reload,
       onError: showError,
     });
-    row.append(text, action.element, askHost);
+    row.append(text, action.element);
     return row;
   }
 

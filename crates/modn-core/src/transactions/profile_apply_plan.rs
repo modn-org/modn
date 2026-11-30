@@ -12,6 +12,7 @@ use super::profile_toggle::{
 use super::profile_toggle_plan::{require_absent, require_current};
 use super::restore::{self, RestoreCandidate};
 use crate::error::{coded, ErrorCode};
+use crate::profile_priority;
 use crate::state::{recorded_root, RootKind, Store};
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
@@ -225,47 +226,26 @@ impl Store {
         profile_id: &str,
         order: Option<&[String]>,
     ) -> Result<BTreeMap<(String, String), Vec<Claim>>> {
-        let mut statement = self.connection.prepare(
-            "SELECT claim.root, claim.path_key, claim.relative_path, claim.package_id,
-                    claim.archive_entry, claim.blake3, claim.bytes, member.priority
-             FROM file_claims claim
-             JOIN profile_packages member ON member.package_id = claim.package_id
-             WHERE claim.game_path=?1 AND member.profile_id=?2 AND member.enabled=1
-             ORDER BY claim.root, claim.path_key, member.priority DESC, claim.package_id",
+        let paths = profile_priority::profile_paths(
+            &self.connection,
+            game.to_string_lossy().as_ref(),
+            profile_id,
         )?;
-        let rows = statement
-            .query_map(
-                params![game.to_string_lossy().as_ref(), profile_id],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, String>(4)?,
-                        row.get::<_, String>(5)?,
-                        row.get::<_, i64>(6)? as u64,
-                        row.get::<_, i64>(7)?,
-                    ))
-                },
-            )?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
         let mut groups: BTreeMap<(String, String), Vec<Claim>> = BTreeMap::new();
-        for (root, path_key, relative_path, package_id, archive_entry, blake3, bytes, _priority) in
-            rows
-        {
-            let root = RootKind::from_label(&root).unwrap_or(RootKind::Game);
+        for path in paths {
+            let root = RootKind::from_label(&path.root).unwrap_or(RootKind::Game);
+            let claims = path.claims.into_iter().map(|claim| Claim {
+                root,
+                relative_path: claim.relative_path,
+                package_id: claim.package_id,
+                archive_entry: claim.archive_entry,
+                blake3: claim.blake3,
+                bytes: claim.bytes,
+            });
             groups
-                .entry((root.label().to_owned(), path_key))
+                .entry((root.label().to_owned(), path.path_key))
                 .or_default()
-                .push(Claim {
-                    root,
-                    relative_path,
-                    package_id,
-                    archive_entry,
-                    blake3,
-                    bytes,
-                });
+                .extend(claims);
         }
         if let Some(order) = order {
             let positions: BTreeMap<&str, usize> = order

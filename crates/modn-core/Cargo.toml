@@ -27,6 +27,7 @@ test-instruction-budget = []
 test-known-source-redirect = []
 test-main-bucket-releases = []
 test-main-key = []
+test-pack-github = []
 
 [dependencies]
 anyhow = "1"
@@ -44,6 +45,9 @@ lightningcss = { version = "=1.0.0-alpha.72", default-features = false }
 same-file = "1"
 tempfile = "3"
 semver = "1"
+regex = "1"
+quick-xml = { version = "0.42", default-features = false }
+crc32fast = "1"
 
 [dev-dependencies]
 minisign = "0.10"
