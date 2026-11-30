@@ -582,6 +582,47 @@ registers an ordinary community bucket and never grants module trust; run
 that is neither registered nor listed is refused with a hint to run
 `modn bucket known`.
 
+### Module catalogs
+
+The official `main` bucket may also hold an optional `module-catalogs.json` at
+its root. It names the known buckets that publish game modules, and the games
+of those modules. The `main` catalog signature covers it, like
+`known-buckets.json`.
+
+```json
+{
+  "schema_version": 1,
+  "catalogs": {
+    "example": { "games": ["stardew-valley"] }
+  }
+}
+```
+
+- Each name must be an entry of `known-buckets.json`. The source and the
+  signer key ID come from that entry.
+- `games` holds 1 to 64 unique game IDs.
+- Unknown fields and an unknown `schema_version` are refused. A malformed file
+  refuses a `main` update without changing the installed copy.
+
+`modn module discover` prints the listed catalogs from the installed `main`
+copy, without network access. `--game <id>` keeps only catalogs with a module
+for that game. Each entry shows the signer key ID, whether the bucket is
+registered and trusted for modules, and the commands that register, trust and
+sync it:
+
+```sh
+modn bucket sync example
+modn bucket trust-modules example --fingerprint 0E250AD52A3BA2AA --yes
+modn bucket sync example
+```
+
+Discovery registers, fetches and trusts nothing. Trust stays per bucket and
+tied to the pinned signer key. A game that `main` supplies is marked
+`main_supplies`, because the `main` module keeps priority. Under `--json` the
+command prints `{"catalogs": [...]}` with the fields `name`, `kind`, `source`,
+`revision`, `fingerprint`, `description`, `games` (`id`, `main_supplies`),
+`registered`, `module_trusted` and `commands`.
+
 ## Module sources and trust
 
 `main` is always a trusted module source. Only a signed catalog can become
