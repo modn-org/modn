@@ -163,6 +163,56 @@ fn retention_counts_from_the_last_upload() {
 }
 
 #[test]
+fn a_failed_list_save_removes_the_new_copy() {
+    let fixture = fixture(b"archive");
+    enabled(&fixture.store, None, 30);
+    fixture.store.fail_saves();
+
+    let error = fixture
+        .store
+        .add(
+            &release("shared", b"archive", true),
+            &fixture.archive,
+            SystemTime::now(),
+        )
+        .expect_err("the list cannot be saved");
+
+    assert!(format!("{error:#}").contains("injected"), "{error:#}");
+    let pin = blake3::hash(b"archive").to_hex().to_string();
+    assert!(!fixture.store.archive_path(&pin).exists());
+    assert!(fixture.store.list().expect("list").is_empty());
+}
+
+#[test]
+fn a_failed_copy_removal_keeps_the_entry_for_a_retry() {
+    let fixture = fixture(b"archive");
+    enabled(&fixture.store, None, 30);
+    let entry = fixture
+        .store
+        .add(
+            &release("shared", b"archive", true),
+            &fixture.archive,
+            SystemTime::now(),
+        )
+        .expect("seed");
+    let copy = fixture.store.archive_path(&entry.blake3);
+    fs::remove_file(&copy).expect("remove the copy");
+    fs::create_dir(&copy).expect("block the copy path");
+
+    let error = fixture
+        .store
+        .stop("shared")
+        .expect_err("the copy cannot be removed");
+
+    assert!(format!("{error:#}").contains("remove"), "{error:#}");
+    assert_eq!(fixture.store.list().expect("list"), vec![entry.clone()]);
+
+    fs::remove_dir(&copy).expect("clear the block");
+    assert_eq!(fixture.store.stop("shared").expect("retry"), vec![entry]);
+    assert!(fixture.store.list().expect("list").is_empty());
+}
+
+#[test]
 fn a_copy_that_does_not_match_the_pin_is_refused() {
     let fixture = fixture(b"changed");
     enabled(&fixture.store, None, 30);

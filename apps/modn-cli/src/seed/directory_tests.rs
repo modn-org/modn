@@ -106,6 +106,15 @@ fn an_announcement_expires_and_a_stopped_seeder_withdraws() {
 }
 
 #[test]
+fn an_announcement_beyond_clock_skew_is_not_live() {
+    let now = 1_000_000;
+
+    assert!(seeder(1, now + CLOCK_SKEW_SECONDS).live(now));
+    assert!(!seeder(1, now + CLOCK_SKEW_SECONDS + 1).live(now));
+    assert!(!seeder(1, now + ANNOUNCE_TTL.as_secs()).live(now));
+}
+
+#[test]
 fn a_list_round_trips_and_ignores_a_partial_entry() {
     let list = vec![
         seeder(1, 10),

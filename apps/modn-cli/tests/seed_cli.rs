@@ -103,6 +103,31 @@ fn a_peer_serves_the_archive_after_its_origin_is_gone() {
 }
 
 #[test]
+fn serve_prunes_expired_archives_before_it_announces() {
+    let net = dht();
+    let scratch = tempfile::tempdir().expect("scratch");
+    let (file, pin) = archive(scratch.path(), SIZE);
+    let home = Home::new(&net, &pin);
+    let seeded = home.seed("shared", &file);
+    assert!(seeded.status.success(), "{}", error(&seeded));
+    let copy = home.seeded_copy(&pin);
+    assert!(copy.exists());
+
+    let list = home.profile().join("seed").join("seeds.json");
+    let mut seeds: serde_json::Value =
+        serde_json::from_slice(&fs::read(&list).expect("seeds")).expect("seeds JSON");
+    seeds[0]["added"] = serde_json::json!(0);
+    fs::write(&list, serde_json::to_vec_pretty(&seeds).expect("encode")).expect("write seeds");
+
+    let seeder = home.serve();
+    let archives = seeder.ready["archives"].as_array().expect("archives");
+    assert!(archives.is_empty(), "{}", seeder.ready);
+    assert!(!copy.exists(), "the expired copy was not pruned");
+    let stopped = seeder.stop();
+    assert!(stopped.status.success(), "{}", error(&stopped));
+}
+
+#[test]
 fn a_corrupt_peer_is_skipped_for_the_next_seeder() {
     let net = dht();
     let scratch = tempfile::tempdir().expect("scratch");

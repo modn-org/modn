@@ -3,6 +3,7 @@ use super::support::{
 };
 use crate::acquisition::{ArchiveCache, CacheUse, FetchError, SourceFailure, SourcesError};
 use crate::buckets::BucketPackage;
+use crate::error::{code_of, ErrorCode};
 use crate::progress::OperationControl;
 use std::fs;
 
@@ -80,6 +81,29 @@ fn a_peer_copy_with_other_bytes_is_refused_and_named() {
         "{last:?}"
     );
     assert!(cache.entries(None).expect("cache").is_empty());
+}
+
+#[test]
+fn a_cancelled_peer_lookup_ends_the_acquisition() {
+    let temporary = tempfile::tempdir().expect("fixture");
+    let cache = ArchiveCache::new(temporary.path().join("cache"));
+    let bytes = b"peer payload".to_vec();
+    let release = redistributable(&pin(&bytes));
+    let resolver = FakeResolver::default();
+    resolver.peer_cancels();
+
+    let error = acquire(
+        &cache,
+        &release,
+        CacheUse::Refresh,
+        &failing_sources(),
+        &resolver,
+        &OperationControl::default(),
+    )
+    .expect_err("a cancelled peer lookup ends the acquisition");
+
+    assert_eq!(code_of(&error), Some(ErrorCode::Cancelled), "{error:#}");
+    assert_eq!(resolver.peer_calls(), 1);
 }
 
 #[test]

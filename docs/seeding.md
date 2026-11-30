@@ -132,6 +132,9 @@ Modn asks peers only after every source in the record failed.
 - A dry-run plan lists `peers by BLAKE3 <pin>` after the record's sources.
 - Modn tries each live seeder in list order, for at most 120 seconds each.
   A download attempt names the seeder as `peer <endpoint-id>`.
+- The seeder lookup and each download are bounded by that 120-second limit.
+- Before any transfer, Modn asks the seeder for the archive size and refuses a
+  blob larger than the 4 GiB archive limit.
 - iroh-blobs verifies the bytes while they stream. A seeder that sends other
   bytes fails its attempt, and Modn tries the next one.
 - Modn stores the archive in the verified cache under the same digest check

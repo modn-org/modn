@@ -8,6 +8,7 @@
 
 use super::content::AssetData;
 use super::remote::AssetSource;
+use crate::cancellation::bounded;
 use anyhow::{anyhow, bail, Context, Result};
 use iroh::address_lookup::MemoryLookup;
 use iroh::endpoint::presets;
@@ -25,7 +26,6 @@ use modn_core::buckets::pack_peer_local;
 use modn_core::error::{coded, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::progress::{CancellationToken, OperationControl};
-use std::future::Future;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -42,8 +42,6 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 /// The largest `HashSeq` index or collection metadata blob Modn accepts.
 const MAX_METADATA_BYTES: u64 = 1024 * 1024;
-/// How often a running transfer checks the operation for a cancellation.
-const CANCEL_POLL: Duration = Duration::from_millis(50);
 
 /// How an endpoint reaches other endpoints.
 pub(crate) struct Network {
@@ -72,6 +70,15 @@ impl Network {
 
     pub(crate) fn local(&self) -> bool {
         self.local
+    }
+
+    /// A test network on this PC: no relays and no discovery.
+    #[cfg(test)]
+    pub(crate) fn local_only() -> Self {
+        Self {
+            relays: Vec::new(),
+            local: true,
+        }
     }
 
     pub(crate) async fn bind(&self, secret: SecretKey, lookup: MemoryLookup) -> Result<Endpoint> {
@@ -280,7 +287,7 @@ impl PeerAssets {
             let endpoint = network.bind(SecretKey::generate(), lookup).await?;
             let assets = bounded(
                 control,
-                interrupt,
+                Some(interrupt),
                 CONNECT_TIMEOUT,
                 || anyhow!("the publisher did not answer; their PC must stay online with `modn pack share`"),
                 connect_assets(&endpoint, &store, &addr, ticket.hash(), control, interrupt),
@@ -358,7 +365,7 @@ async fn probe_size(
         .map_err(|error| anyhow!("cannot ask the publisher for a shared file size: {error}"))?;
     let size = bounded(
         control,
-        interrupt,
+        Some(interrupt),
         CONNECT_TIMEOUT,
         || {
             anyhow!(
@@ -393,37 +400,6 @@ fn check_asset_size(name: &str, size: u64, limit: u64) -> Result<()> {
     Ok(())
 }
 
-fn cancelled() -> anyhow::Error {
-    coded(ErrorCode::Cancelled, "the peer import was cancelled")
-}
-
-/// Whether the operation or the process interrupt asks to stop.
-fn stopped(control: &OperationControl, interrupt: &CancellationToken) -> bool {
-    control.token().is_cancelled() || interrupt.is_cancelled()
-}
-
-/// Run `operation` until it ends, it is cancelled or `timeout` passes.
-async fn bounded<T>(
-    control: &OperationControl,
-    interrupt: &CancellationToken,
-    timeout: Duration,
-    timed_out: impl FnOnce() -> anyhow::Error,
-    operation: impl Future<Output = Result<T>>,
-) -> Result<T> {
-    let mut operation = std::pin::pin!(operation);
-    let mut deadline = std::pin::pin!(tokio::time::sleep(timeout));
-    loop {
-        if stopped(control, interrupt) {
-            return Err(cancelled());
-        }
-        tokio::select! {
-            result = &mut operation => return result,
-            () = &mut deadline => return Err(timed_out()),
-            () = tokio::time::sleep(CANCEL_POLL) => {}
-        }
-    }
-}
-
 impl AssetSource for PeerAssets {
     fn download(&mut self, name: &str, file: PathBuf, limit: u64) -> Result<Option<PathBuf>> {
         let Some(hash) = self.hash(name) else {
@@ -437,7 +413,7 @@ impl AssetSource for PeerAssets {
         self.runtime.block_on(async {
             bounded(
                 &control,
-                &interrupt,
+                Some(&interrupt),
                 DOWNLOAD_TIMEOUT,
                 || anyhow!("the download of {name} timed out"),
                 async {
