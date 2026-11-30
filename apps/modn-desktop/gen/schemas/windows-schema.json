@@ -297,6 +297,12 @@
           "markdownDescription": "Enables the install_mod command without any pre-configured scope."
         },
         {
+          "description": "Enables the list_collections command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-list-collections",
+          "markdownDescription": "Enables the list_collections command without any pre-configured scope."
+        },
+        {
           "description": "Enables the list_games command without any pre-configured scope.",
           "type": "string",
           "const": "allow-list-games",
@@ -553,6 +559,12 @@
           "type": "string",
           "const": "deny-install-mod",
           "markdownDescription": "Denies the install_mod command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the list_collections command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-list-collections",
+          "markdownDescription": "Denies the list_collections command without any pre-configured scope."
         },
         {
           "description": "Denies the list_games command without any pre-configured scope.",

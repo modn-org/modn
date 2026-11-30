@@ -57,6 +57,15 @@ fn collection_arguments_name_one_checked_collection() {
         ]
     );
     assert!(featured_collection("--x").is_err());
+}
+
+#[test]
+fn collection_list_names_one_game_and_refuses_a_flag() {
+    assert_eq!(
+        strings(collection_list("balatro").expect("valid game")),
+        ["collection", "list", "--game", "balatro"]
+    );
+    assert!(collection_list("--x").is_err());
     assert!(collection_decline("balatro", "main", "--yes").is_err());
     assert!(
         collection_install(&game(), "main", "essentials", &["--x".into()], false, &[]).is_err()

@@ -205,6 +205,15 @@ pub(super) fn collection_suggest(game: &Game) -> Result<Vec<OsString>, CommandEr
     Ok(with_path(args, &game.path))
 }
 
+pub(super) fn collection_list(game_id: &str) -> Result<Vec<OsString>, CommandError> {
+    Ok(vec![
+        "collection".into(),
+        "list".into(),
+        "--game".into(),
+        checked_id(game_id)?.into(),
+    ])
+}
+
 pub(super) fn featured_collection(game_id: &str) -> Result<Vec<OsString>, CommandError> {
     let game_id = checked_id(game_id)?;
     Ok(vec![
