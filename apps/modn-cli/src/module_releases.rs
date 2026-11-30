@@ -42,7 +42,8 @@ pub(super) fn run(command: ModuleCommand, roots: &ManagerRoots, json_output: boo
         ModuleCommand::Register { .. }
         | ModuleCommand::List
         | ModuleCommand::Remove { .. }
-        | ModuleCommand::Check { .. } => {
+        | ModuleCommand::Check { .. }
+        | ModuleCommand::Discover => {
             unreachable!("only release commands reach module_releases::run")
         }
     }

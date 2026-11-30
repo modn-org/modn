@@ -150,10 +150,15 @@ impl BucketStore {
 
 /// Validate the optional `known-buckets.json` in a staged `main` tree.
 pub(super) fn validate_root(root: &Path) -> Result<()> {
+    read_root(root).map(|_| ())
+}
+
+/// Read the optional `known-buckets.json` of a `main` tree; an absent file
+/// is an empty list.
+pub(super) fn read_root(root: &Path) -> Result<KnownBuckets> {
     match read_declared(&root.join(KNOWN_BUCKETS_FILE))? {
-        None => Ok(()),
+        None => Ok(KnownBuckets::default()),
         Some(bytes) => KnownBuckets::parse(&bytes)
-            .map(|_| ())
             .map_err(|error| anyhow::anyhow!("{KNOWN_BUCKETS_FILE} in the main bucket: {error:#}")),
     }
 }
