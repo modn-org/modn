@@ -12,6 +12,25 @@ use std::process::Command;
 use std::sync::OnceLock;
 use tempfile::TempDir;
 
+/// Whether `path` is the diagnostics log, or one of its rotated files, directly
+/// inside `profile`. A failed command may append to it, so a check that a
+/// refusal writes no manager state leaves it out.
+pub fn is_diagnostics_log(profile: &Path, path: &Path) -> bool {
+    let path = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        profile.join(path)
+    };
+    let Some(name) = path.file_name().and_then(OsStr::to_str) else {
+        return false;
+    };
+    let rotated = name
+        .strip_prefix("log.")
+        .and_then(|rest| rest.strip_suffix(".txt"))
+        .is_some_and(|index| index.parse::<u8>().is_ok());
+    path.parent() == Some(profile) && (name == "log.txt" || rotated)
+}
+
 pub fn modn_binary() -> PathBuf {
     let source = Path::new(env!("CARGO_BIN_EXE_modn"));
     if !cfg!(windows) {

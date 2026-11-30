@@ -110,7 +110,7 @@ impl Fixture {
         );
     }
 
-    fn bucket_with(
+    pub fn bucket_with(
         &self,
         name: &str,
         game: &str,

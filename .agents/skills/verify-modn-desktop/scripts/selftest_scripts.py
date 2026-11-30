@@ -277,6 +277,27 @@ def checks():
     )
 
     results.update(selftest_themes.checks())
+    import harness  # noqa: PLC0415 - launch settings only, no process starts
+
+    fixture = fixtures.Fixture()
+    try:
+        app = harness.App(fixture, "modn.exe", extra_env={harness.OFFSCREEN: "0"})
+        info = harness.no_activate_startupinfo()
+        results["app_launch_requests_an_offscreen_inactive_window"] = (
+            app.launch_environment().get(harness.OFFSCREEN) == "1"
+            and info.wShowWindow == harness.SW_SHOWNOACTIVATE
+            and bool(info.dwFlags & harness.subprocess.STARTF_USESHOWWINDOW)
+            and "startupinfo=no_activate_startupinfo()" in Path(harness.__file__).read_text(encoding="utf-8")
+        )
+        bucket = fixture.main_bucket()
+        results["main_bucket_lives_in_the_state_profile"] = (
+            bucket == fixture.state / "buckets" / "main"
+            and (bucket / "bucket.json").is_file()
+            and not (fixture.data / "modn" / "buckets").exists()
+        )
+    finally:
+        fixture.remove()
+
     return results
 
 

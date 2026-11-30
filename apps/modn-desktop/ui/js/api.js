@@ -183,8 +183,36 @@ export async function installMod({
   });
 }
 
+/**
+ * Pin or unpin one managed package.
+ * @param {{gameId: string, path: string, packageId: string, pinned: boolean}} args
+ * @returns {Promise<{package: string, pinned: boolean, changed: boolean}>}
+ */
+export async function setPin({ gameId, path, packageId, pinned }) {
+  return invoke('set_pin', { gameId, path, packageId, pinned });
+}
+
+/**
+ * Recover the interrupted transactions of the manager state.
+ * @param {{gameId: string}} args
+ * @returns {Promise<{recovered: number}>}
+ */
+export async function recover({ gameId }) {
+  return invoke('recover', { gameId });
+}
+
 export async function planInstall({ gameId, path, modId }) {
   return invoke('plan_install', { gameId, path, modId });
+}
+
+/**
+ * Download the pinned images of a cataloged mod into the cache.
+ * @param {{gameId: string, modId: string}} args
+ * @returns {Promise<{index: number, src: string, type: string}[]>} verified
+ *   files, each served from the `modn-media` protocol.
+ */
+export async function loadMedia({ gameId, modId }) {
+  return invoke('load_media', { gameId, modId });
 }
 
 /**
@@ -271,6 +299,14 @@ export async function diagnostics() {
  */
 export async function copyDiagnostics() {
   return invoke('copy_diagnostics', {});
+}
+
+/**
+ * Opens the folder that holds the diagnostics log, log.txt.
+ * @returns {Promise<void>}
+ */
+export async function openLogFolder() {
+  return invoke('open_log_folder', {});
 }
 
 /**

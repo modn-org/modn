@@ -267,6 +267,18 @@
           "markdownDescription": "Enables the list_themes command without any pre-configured scope."
         },
         {
+          "description": "Enables the load_media command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-load-media",
+          "markdownDescription": "Enables the load_media command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the open_log_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-open-log-folder",
+          "markdownDescription": "Enables the open_log_folder command without any pre-configured scope."
+        },
+        {
           "description": "Enables the pick_archive command without any pre-configured scope.",
           "type": "string",
           "const": "allow-pick-archive",
@@ -283,6 +295,12 @@
           "type": "string",
           "const": "allow-play",
           "markdownDescription": "Enables the play command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the recover command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-recover",
+          "markdownDescription": "Enables the recover command without any pre-configured scope."
         },
         {
           "description": "Enables the remove_game command without any pre-configured scope.",
@@ -307,6 +325,12 @@
           "type": "string",
           "const": "allow-select-theme",
           "markdownDescription": "Enables the select_theme command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the set_pin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-pin",
+          "markdownDescription": "Enables the set_pin command without any pre-configured scope."
         },
         {
           "description": "Enables the undo command without any pre-configured scope.",
@@ -417,6 +441,18 @@
           "markdownDescription": "Denies the list_themes command without any pre-configured scope."
         },
         {
+          "description": "Denies the load_media command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-load-media",
+          "markdownDescription": "Denies the load_media command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the open_log_folder command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-open-log-folder",
+          "markdownDescription": "Denies the open_log_folder command without any pre-configured scope."
+        },
+        {
           "description": "Denies the pick_archive command without any pre-configured scope.",
           "type": "string",
           "const": "deny-pick-archive",
@@ -433,6 +469,12 @@
           "type": "string",
           "const": "deny-play",
           "markdownDescription": "Denies the play command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the recover command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-recover",
+          "markdownDescription": "Denies the recover command without any pre-configured scope."
         },
         {
           "description": "Denies the remove_game command without any pre-configured scope.",
@@ -457,6 +499,12 @@
           "type": "string",
           "const": "deny-select-theme",
           "markdownDescription": "Denies the select_theme command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_pin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-pin",
+          "markdownDescription": "Denies the set_pin command without any pre-configured scope."
         },
         {
           "description": "Denies the undo command without any pre-configured scope.",

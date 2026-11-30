@@ -449,7 +449,7 @@ fn grid_refresh_keeps_running_buttons_and_live_toast_undo() {
         "the Library must own one registry of running operation buttons"
     );
     assert!(
-        library.contains("createTile(model, ctx, { onChanged: refresh, operations, undoHost })"),
+        library.contains("{ onChanged: refresh, operations, undoHost, onPending: showRecover }"),
         "every grid tile must receive the registry and undo host"
     );
     let tile = read("ui/js/library/tile.js");

@@ -1,5 +1,7 @@
 #[path = "backend/error.rs"]
 pub(crate) mod error;
+#[path = "backend/failure_log.rs"]
+pub(crate) mod failure_log;
 #[path = "backend/inactivity.rs"]
 mod inactivity;
 #[path = "backend/plan.rs"]
@@ -150,13 +152,38 @@ impl Backend {
         on_event: &mut dyn FnMut(ProgressEvent),
     ) -> Result<Value, BackendError> {
         progress::call(self, args, cancel, on_event)
+            .inspect_err(|error| self.log_error(args, error))
     }
 
     pub fn call_with_inactivity_timeout(&self, args: &[OsString]) -> Result<Value, BackendError> {
-        inactivity::call(self, args)
+        inactivity::call(self, args).inspect_err(|error| self.log_error(args, error))
     }
 
     pub fn call(&self, args: &[OsString]) -> Result<Value> {
+        self.call_unlogged(args).inspect_err(|error| {
+            let details = format!("{error:#}");
+            if !failure_log::logged_by_cli(&details) {
+                let code = if details.contains("Backend exceeded 60 seconds") {
+                    "BACKEND_TIMEOUT"
+                } else {
+                    "BACKEND_FAILED"
+                };
+                failure_log::record(&self.state, code, &operation(args), &details);
+            }
+        })
+    }
+
+    fn log_error(&self, args: &[OsString], error: &BackendError) {
+        let code = match (error.kind(), error.code()) {
+            (BackendErrorKind::Cancelled, _) | (BackendErrorKind::Refused, Some(_)) => return,
+            (BackendErrorKind::Timeout, _) => "BACKEND_TIMEOUT",
+            (_, Some(code)) => code,
+            (_, None) => "BACKEND_FAILED",
+        };
+        failure_log::record(&self.state, code, &operation(args), &error.to_string());
+    }
+
+    fn call_unlogged(&self, args: &[OsString]) -> Result<Value> {
         let mut child = progress::spawn(self, args, Stdio::null())
             .context("Cannot start configured backend. Check its path and permissions")?;
         let stdout = child.stdout.take().context("Missing backend stdout")?;
@@ -352,6 +379,35 @@ impl Backend {
         ]);
         self.call(&args)
     }
+}
+
+/// The global CLI options that take a value; the value is not a subcommand.
+const GLOBAL_VALUE_FLAGS: [&str; 7] = [
+    "--game",
+    "--state-dir",
+    "--data-dir",
+    "--module-dir",
+    "--module-src",
+    "--src",
+    "--progress",
+];
+
+/// The CLI subcommand that `args` run, for the diagnostics log.
+fn operation(args: &[OsString]) -> String {
+    let mut skip_value = false;
+    for arg in args {
+        let arg = arg.to_string_lossy();
+        if skip_value {
+            skip_value = false;
+            continue;
+        }
+        if arg.starts_with('-') {
+            skip_value = GLOBAL_VALUE_FLAGS.contains(&arg.as_ref());
+            continue;
+        }
+        return arg.into_owned();
+    }
+    "unknown".to_owned()
 }
 
 fn digest(path: &Path) -> Result<Vec<u8>> {

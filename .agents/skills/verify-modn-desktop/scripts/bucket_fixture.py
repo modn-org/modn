@@ -1,8 +1,8 @@
 """Build the disposable bucket contract v2 `main` catalog for the verifier.
 
 The fixture derives the catalog from files under `fixtures/`, never from the
-repository's `buckets/main` submodule. A local copy below the fixture data
-directory is already a trusted module source (`main`), so it needs no release
+repository's `buckets/main` submodule. The official copy inside the fixture
+`--state-dir` profile is already a trusted module source (`main`), so it needs no release
 signature and no build key.
 
 Layout follows `buckets/README.md`:

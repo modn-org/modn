@@ -1,10 +1,12 @@
 mod blocking;
 mod commands;
 mod error;
+mod media;
 mod state;
 mod theme_assets;
 mod theme_diagnostics;
 mod theme_protocol;
+mod window;
 
 use crate::backend::{Backend, has_default_theme_flag};
 use state::AppState;
@@ -17,7 +19,7 @@ pub(crate) fn run() {
         Ok(backend) => (Some(backend), None),
         Err(error) => (None, Some(format!("{error:#}"))),
     };
-    let result = theme_protocol::register(tauri::Builder::default())
+    let result = media::register(theme_protocol::register(tauri::Builder::default()))
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState::new(backend, default_theme))
         .invoke_handler(tauri::generate_handler![
@@ -30,6 +32,9 @@ pub(crate) fn run() {
             commands::operations::uninstall,
             commands::operations::install_mod,
             commands::library::plan_install,
+            commands::library::load_media,
+            commands::packages::set_pin,
+            commands::packages::recover,
             commands::operations::update,
             commands::history::history,
             commands::history::undo,
@@ -40,6 +45,7 @@ pub(crate) fn run() {
             commands::games::play,
             commands::library::diagnostics,
             commands::library::copy_diagnostics,
+            commands::library::open_log_folder,
             commands::operations::cancel_run,
             commands::themes::list_themes,
             commands::themes::resolve_theme,
@@ -48,6 +54,7 @@ pub(crate) fn run() {
             commands::themes::import_theme,
         ])
         .setup(move |app| {
+            window::create(app)?;
             if let Some(message) = startup_error.as_deref() {
                 app.dialog()
                     .message(format!("Cannot start Modn Desktop: {message}"))

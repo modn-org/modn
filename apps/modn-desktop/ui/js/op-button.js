@@ -78,7 +78,7 @@ function showUndoToast(message, onUndo) {
  *   launchUndo?: ((operationId: string) => void)|null,
  *   onSettled?: () => void|Promise<void>,
  *   onError?: (message: string) => void,
- *   onBlocked?: (reason: string) => void,
+ *   onBlocked?: (reason: string, code: string) => void,
  *   onDeclined?: () => void,
  *   testId?: string,
  *   ariaLabel?: string,
@@ -373,7 +373,7 @@ export function createOperationButton(options) {
         progress.hidden = true;
         setProgress(0);
         if (onBlocked) {
-          onBlocked(reason);
+          onBlocked(reason, code);
         }
       } else {
         setIdle(active.idleLabel);

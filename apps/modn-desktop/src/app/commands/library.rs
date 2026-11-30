@@ -48,6 +48,21 @@ pub(crate) async fn plan_install(
     run_blocking(&busy, move || backend.call(&args)).await
 }
 
+/// Download the pinned media of a cataloged mod and expose the verified
+/// files to the webview through the `modn-media` protocol.
+#[tauri::command]
+pub(crate) async fn load_media(
+    state: tauri::State<'_, AppState>,
+    game_id: String,
+    mod_id: String,
+) -> Result<Value, CommandError> {
+    let args = args::media(&game_id, &mod_id)?;
+    let backend = state.backend()?;
+    let busy = Arc::clone(&state.busy);
+    let answer = run_blocking(&busy, move || backend.call(&args)).await?;
+    state.media.accept(&answer)
+}
+
 #[tauri::command]
 pub(crate) async fn diagnostics(state: tauri::State<'_, AppState>) -> Result<String, CommandError> {
     doctor_report(&state).await
@@ -59,6 +74,32 @@ pub(crate) async fn copy_diagnostics(
 ) -> Result<(), CommandError> {
     let report = doctor_report(&state).await?;
     write_clipboard(&report, destination)
+}
+
+/// Open the manager profile folder, which holds `log.txt`.
+#[tauri::command]
+pub(crate) async fn open_log_folder(state: tauri::State<'_, AppState>) -> Result<(), CommandError> {
+    let backend = state.backend()?;
+    reveal(&crate::backend::failure_log::path(&backend.state))
+        .map_err(|()| CommandError::log_open_failed())
+}
+
+#[cfg(feature = "verification")]
+fn reveal(log: &std::path::Path) -> Result<(), ()> {
+    file_sink(
+        std::env::var_os("MODN_VERIFY_OPEN_FILE"),
+        &log.parent().ok_or(())?.to_string_lossy(),
+    )
+}
+
+#[cfg(not(feature = "verification"))]
+fn reveal(log: &std::path::Path) -> Result<(), ()> {
+    let folder = log.parent().ok_or(())?;
+    std::process::Command::new("explorer.exe")
+        .arg(folder)
+        .spawn()
+        .map(drop)
+        .map_err(drop)
 }
 
 fn write_clipboard(

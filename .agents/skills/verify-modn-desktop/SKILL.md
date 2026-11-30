@@ -65,6 +65,14 @@ Each result carries the same `evidence` paths as a list.
   They never move the pointer, type, or change the focus or the foreground, so
   another app can cover the Modn window or hold the foreground while a journey
   runs.
+- Journeys run without visible windows. `App.launch` sets
+  `MODN_VERIFY_OFFSCREEN=1` and a `SW_SHOWNOACTIVATE` start-up request. A
+  `verification` build then opens its main window without activation and
+  without a taskbar button, and moves it to (-32000, -32000). tao drops an
+  initial position outside every monitor, so the move happens just after the
+  window is created. A release build ignores the variable. UI Automation
+  patterns work on the off-screen window; all 13 journeys passed this way on
+  2026-11-28. Native message dialogs were not checked for placement.
 - `uv` and Python 3 on `PATH`. `uv` fetches `uiautomation`, `blake3` and
   `pyyaml` when the interpreter lacks them.
 - 7-Zip (`7z`) on `PATH` or in `%ProgramFiles%\7-Zip` for the `catalog`
@@ -82,8 +90,8 @@ Each result carries the same `evidence` paths as a list.
 | 5 | `lifecycle` | archive install, toast undo, catalog install, uninstall and history undo show `Install done`, `Undo done` and `Uninstall done`; details report `No approval needed.` | CLI list and history agree on five operations | each undo and uninstall restores the earlier content bytes |
 | 6 | `blocked` | the disabled button reads `Modn blocked this operation. Open details for the reason.` and opens no dialog | no backend text reaches the window tree | none |
 | 7 | `approval` | an ask reads `This change needs your approval.` with `Allow native code through the native injector.` or `Allow these executables:`; `Decline` writes nothing; a release that adds native code asks again | `state.sqlite` table `mod_approvals` stores one row per mod; CLI lists the version | an ask and a `Decline` change no game or content bytes; `Allow` writes the archive bytes |
-| 8 | `no-cli-output` | two scans run while the backend prints invalid JSON and then fails; the window stays open | `invalid fixture response` and `fixture refusal` never appear | none |
-| 9 | `play` | `Play balatro` starts the fixture executable; details show history; one UI Automation activation of `Copy diagnostics` shows `Diagnostics copied.` and the report file holds the doctor report. Under `verification` the Rust command writes the file named by `MODN_VERIFY_CLIPBOARD_FILE`, so the activation needs no focused webview and works while another app holds the foreground, and an error toast fails the journey. The journey deletes the file first and never reads or writes the system clipboard. | the started process id is found by image path and stopped | the game folder is unchanged |
+| 8 | `no-cli-output` | two scans run while the backend prints invalid JSON and then fails; the window stays open | `invalid fixture response` and `fixture refusal` never appear in the window; `log.txt` in the fixture state directory holds desktop entries for the `game` operation that name the invalid JSON and the refusal with its stderr `fixture refusal` | none |
+| 9 | `play` | `Play balatro` starts the fixture executable; details show history; one UI Automation activation of `Copy diagnostics` shows `Diagnostics copied.` and the report file holds the doctor report. Under `verification` the Rust command writes the file named by `MODN_VERIFY_CLIPBOARD_FILE`, so the activation needs no focused webview and works while another app holds the foreground, and an error toast fails the journey. The journey deletes the file first and never reads or writes the system clipboard. One activation of `Open log folder` writes the fixture state directory to the file named by `MODN_VERIFY_OPEN_FILE`. | the started process id is found by image path and stopped | the game folder is unchanged |
 | 10 | `remove` | `Remove from Modn` opens the native Yes/No dialog; `No` keeps the registration and `Yes` unregisters it | `modn game list` lists and then omits `balatro` | the game folder is unchanged after both answers |
 | 11 | `catalog` | a catalog install, an update to `Update available`, a toast undo and a genuine 7z install and uninstall each take one click | CLI lists version 1.0.0, then 2.0.0, then 1.0.0 | installed bytes match each release; undo and uninstall restore the earlier bytes |
 | 12 | `approval-content-root` | an executable mod for the content-root game asks with `Allow these executables:` and `RootPack/tools/helper.exe`; `Decline` writes nothing; `Allow` installs; the stored approval suppresses the next ask | `state.sqlite` table `mod_approvals` stores one executable approval for the mod; CLI lists the version | the ask and `Decline` change no game or content bytes; `Allow` writes the archive bytes into the content root |
@@ -109,9 +117,11 @@ temporary directory. Its evidence lives in a separate
 
 Inside the fixture:
 
-- `state/` is the `--state-dir` profile.
-- `data/` is `LOCALAPPDATA` and the `--data-dir`; it receives the generated
-  bucket contract v2 `main` bucket when a journey needs it.
+- `state/` is the `--state-dir` profile. A real-CLI journey must write the
+  generated bucket contract v2 `main` bucket to `state/buckets/main`
+  (`Fixture.main_bucket`). The CLI loads the official copy from the selected
+  profile, and `game add` and `doctor` fail without it.
+- `data/` is `LOCALAPPDATA` and the `--data-dir`.
 - `appdata/` is `MODN_APPDATA`, the content root for installed mods.
 - `steam/` is a fake Steam library with one manifest for the journeys that
   detect a store installation.

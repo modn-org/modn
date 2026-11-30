@@ -399,3 +399,44 @@ fn no_write_builder_emits_force_or_adoption_flags() {
         );
     }
 }
+
+#[test]
+fn media_names_the_game_and_the_mod_and_refuses_other_text() {
+    assert_eq!(
+        strings(media("balatro", "lovely").expect("valid ids")),
+        ["--game", "balatro", "media", "lovely"]
+    );
+    for (game, mod_id) in [
+        ("balatro", "--index"),
+        ("Balatro", "lovely"),
+        ("balatro", "../x"),
+    ] {
+        assert!(media(game, mod_id).is_err(), "{game} {mod_id}");
+    }
+}
+
+#[test]
+fn pin_and_recover_arguments() {
+    assert_eq!(
+        strings(pin(&game(), "txn-1", true).expect("valid package")),
+        [
+            "--game",
+            "balatro",
+            "pin",
+            "txn-1",
+            "--path",
+            r"C:\games\balatro"
+        ]
+    );
+    assert_eq!(
+        strings(pin(&game(), "txn-1", false).expect("valid package"))[2],
+        "unpin"
+    );
+    assert!(pin(&game(), "--yes", true).is_err());
+    assert!(pin(&game(), "", true).is_err());
+    assert_eq!(
+        strings(recover("balatro").expect("valid game")),
+        ["--game", "balatro", "recover", "--yes"]
+    );
+    assert!(recover("--x").is_err());
+}

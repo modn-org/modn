@@ -150,6 +150,38 @@ pub(super) fn plan_install(game: &Game, mod_id: &str) -> Vec<OsString> {
     with_path(args, &game.path)
 }
 
+pub(super) fn media(game_id: &str, mod_id: &str) -> Result<Vec<OsString>, CommandError> {
+    Ok(vec![
+        "--game".into(),
+        checked_id(game_id)?.into(),
+        "media".into(),
+        checked_id(mod_id)?.into(),
+    ])
+}
+
+pub(super) fn pin(
+    game: &Game,
+    package_id: &str,
+    pinned: bool,
+) -> Result<Vec<OsString>, CommandError> {
+    if package_id.is_empty() || package_id.starts_with('-') {
+        return Err(CommandError::invalid_id());
+    }
+    let mut args = selected(game);
+    args.push(if pinned { "pin" } else { "unpin" }.into());
+    args.push(package_id.into());
+    Ok(with_path(args, &game.path))
+}
+
+pub(super) fn recover(game_id: &str) -> Result<Vec<OsString>, CommandError> {
+    Ok(vec![
+        "--game".into(),
+        checked_id(game_id)?.into(),
+        "recover".into(),
+        "--yes".into(),
+    ])
+}
+
 pub(super) fn uninstall(game: &Game, package_id: &str) -> Vec<OsString> {
     let mut args = selected(game);
     args.push("uninstall".into());

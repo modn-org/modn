@@ -20,7 +20,7 @@ pub(super) fn valid_tool_executable(path: &str) -> bool {
             .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
-fn valid_https(url: &str) -> bool {
+pub(super) fn valid_https(url: &str) -> bool {
     let Some(rest) = url.strip_prefix("https://") else {
         return false;
     };
@@ -51,7 +51,7 @@ impl PackageManifest {
         self.blake3.as_deref()
     }
 
-    fn valid_digest(value: &str) -> bool {
+    pub(super) fn valid_digest(value: &str) -> bool {
         value.len() == 64
             && value
                 .bytes()
@@ -228,6 +228,7 @@ impl PackageManifest {
                 bail!("invalid, self-referential, duplicate or depended-on conflict: {conflict}");
             }
         }
+        self.validate_presentation()?;
         if let Some(checkver) = &self.checkver {
             checkver.validate(game, id)?;
         }
