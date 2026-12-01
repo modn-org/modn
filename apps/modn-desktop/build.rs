@@ -38,6 +38,7 @@ const COMMANDS: &[&str] = &[
     "select_theme",
     "reset_theme",
     "import_theme",
+    "set_appearance",
     "take_nxm_links",
     "resolve_nxm",
     "dismiss_nxm",

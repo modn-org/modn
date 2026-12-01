@@ -391,6 +391,7 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-status` | Messages | `css/base.css` | `index.html`, `js/app.js`, `js/details.js`, `js/library.js`, `js/details/history.js`, `js/home/card.js`, `js/home/dom.js`, `js/library/recent.js` | Status and progress message |
 | `.modn-status--error` | Messages | `css/base.css` | `js/app.js`, `js/details.js`, `js/library.js`, `js/details/history.js`, `js/home/card.js`, `js/home/dom.js`, `js/library/recent.js` | Error state status message |
 | `.modn-theme-actions` | Theme control | `css/theme.css` | `js/theme/panel.js` | Theme panel action row |
+| `.modn-theme-appearance` | Theme control | `css/theme.css` | `js/theme/panel.js` | Appearance section |
 | `.modn-theme-button` | Theme control | `css/theme.css` | `js/theme/panel.js` | Theme panel toggle button |
 | `.modn-theme-control` | Theme control | `css/theme.css` | `js/theme/panel.js` | Theme control root |
 | `.modn-theme-current` | Theme control | `css/theme.css` | `js/theme/panel.js` | Active theme block |
@@ -415,7 +416,7 @@ The Theme control hooks are listed in the Classes table above under the group `T
 
 | Attribute | Defined in | Used in | Purpose |
 | --- | --- | --- | --- |
-| `[data-theme]` | `index.html` | `css/tokens.css` | Select light or dark tokens |
+| `[data-theme]` | `index.html`, `js/appearance-boot.js` | `css/tokens.css`, `js/appearance.js` | Select light or dark tokens from the app appearance |
 | `[data-testid]` | `index.html`, `js/details.js`, `js/details/history.js`, `js/details/plan.js`, `js/home.js`, `js/home/card.js`, `js/home/dom.js`, `js/home/menu.js`, `js/library.js`, `js/library/ask.js`, `js/library/recent.js`, `js/library/tile.js`, `js/op-button.js`, `js/toast.js` | `../tests/ui_details.rs`, `../tests/ui_library.rs` | Test and verifier lookup key |
 | `[data-state]` | `js/home/card.js`, `js/library/tile.js`, `js/op-button.js` | `css/home.css`, `css/library.css`, `js/library/tile.js` | Style operation and card state |
 | `[data-busy]` | `js/home/card.js` | `css/home.css`, `js/home/card.js` | Mark a card busy |
