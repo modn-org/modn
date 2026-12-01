@@ -2,6 +2,7 @@
 
 @layer app {
 :root {
+  color-scheme: light;
   --modn-color-surface: #ffffff;
   --modn-color-surface-raised: #f5f7f6;
   --modn-color-text: #14201c;
@@ -52,6 +53,7 @@
 }
 
 [data-theme="dark"] {
+  color-scheme: dark;
   --modn-color-surface: #121816;
   --modn-color-surface-raised: #1c2421;
   --modn-color-text: #f2f5f4;
