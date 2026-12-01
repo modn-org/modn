@@ -138,7 +138,11 @@ async fn download(
     let mut attempts = Vec::new();
     let archive = staging.join("archive");
     for addr in peers {
-        control.checkpoint()?;
+        if let Err(error) = control.checkpoint() {
+            endpoint.close().await;
+            let _ = store.shutdown().await;
+            return Err(error.into());
+        }
         let label = format!("peer {}", addr.id);
         let fetched = bounded(
             control,
@@ -161,10 +165,12 @@ async fn download(
             Ok(()) => {
                 attempts.push(SourceAttempt::ok(label, 1));
                 endpoint.close().await;
+                let _ = store.shutdown().await;
                 return Ok(PeerFetch::new(attempts, Some(archive)));
             }
             Err(error) if code_of(&error) == Some(ErrorCode::Cancelled) => {
                 endpoint.close().await;
+                let _ = store.shutdown().await;
                 return Err(error);
             }
             Err(error) => attempts.push(SourceAttempt::failed(
@@ -175,6 +181,7 @@ async fn download(
         }
     }
     endpoint.close().await;
+    let _ = store.shutdown().await;
     Ok(PeerFetch::new(attempts, None))
 }
 
