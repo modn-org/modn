@@ -16,6 +16,8 @@ shipped behavior.
   plans, stacks and tool executable approval.
 - [`updating.md`](updating.md): pin, unpin and update a managed package.
 - [`cache.md`](cache.md): the verified download cache and `modn cache`.
+- [`seeding.md`](seeding.md): `modn seed` and `modn serve`, what peers can see,
+  and installs from peers after an origin is gone.
 - [`inventory.md`](inventory.md): `scan` and `doctor`, ownership drift and
   framework signals.
 - [`profiles.md`](profiles.md): profiles, conflict priority and profile switch.

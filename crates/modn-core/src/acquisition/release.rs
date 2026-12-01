@@ -16,7 +16,10 @@ use crate::error::{code_of, ErrorCode};
 use crate::progress::OperationControl;
 use anyhow::{Context, Result};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+mod peers;
+pub use peers::PeerFetch;
 
 /// A verified archive for one release and every attempt the acquisition made.
 #[derive(Clone, Debug)]
@@ -65,6 +68,23 @@ pub trait ReleaseResolver {
     /// source starts. A front end prints its text note here, so the note keeps
     /// the attempt order. The default does nothing.
     fn attempt(&self, _release: &BucketPackage, _attempt: &SourceAttempt) {}
+
+    /// Download the archive with BLAKE3 `pin` from peers into `staging`,
+    /// after every manifest source of a redistributable release failed. The
+    /// default asks no peer. A cancellation ends the acquisition.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorCode::Cancelled`] when `control` is cancelled.
+    fn peers(
+        &self,
+        _release: &BucketPackage,
+        _pin: &str,
+        _staging: &Path,
+        _control: &OperationControl,
+    ) -> Result<PeerFetch> {
+        Ok(PeerFetch::default())
+    }
 }
 
 impl ArchiveCache {
@@ -317,8 +337,14 @@ impl ArchiveCache {
                 }
             }
         }
+        let tried = attempts.len();
+        if let Some(acquired) =
+            peers::acquire_from_peers(self, release, cache_use, resolver, control, &mut attempts)?
+        {
+            return Ok(acquired);
+        }
         match specific {
-            Some(error) if attempts.len() == 1 => Err(error),
+            Some(error) if tried == 1 && attempts.len() == 1 => Err(error),
             _ => Err(SourcesError::new(reference, attempts).into()),
         }
     }

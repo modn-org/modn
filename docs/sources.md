@@ -212,6 +212,8 @@ The failure classes are:
 - `refused: <reason>`: Modn did not attempt this source, and the reason says why.
 - `manual`: the source needs a manual download.
 
+When every source fails and the record sets `redistributable: true` with a
+BLAKE3 pin, Modn asks peers that seed the archive. See [seeding.md](seeding.md).
 When every source fails, one error lists every source and its failure.
 A mismatched or partial download is never cached.
 No cache entry, index record or `.download` file remains on any failure path, including a body that stops halfway.
