@@ -118,6 +118,7 @@ fn decode_scan(
             relative_path: relative_path(&entry.get::<String>("relative_path")?)?,
             root: scan_root(&entry, content_root.is_some())?,
             managed: false,
+            generated: false,
             package_id: None,
             integrity: None,
         });

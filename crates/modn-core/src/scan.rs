@@ -110,6 +110,19 @@ pub struct ScanReport {
     pub framework_signals: Vec<FrameworkSignal>,
 }
 
+impl ScanReport {
+    /// Detected entries that no manager record explains, in scan order.
+    ///
+    /// Deploy-generated files are reported and counted separately, so they are
+    /// not unmanaged entries.
+    #[must_use]
+    pub fn unmanaged_entries(&self) -> impl Iterator<Item = &DetectedMod> {
+        self.mods
+            .iter()
+            .filter(|entry| !entry.managed && !entry.generated)
+    }
+}
+
 /// Integrity of a manager-owned file, as observed on disk.
 #[expect(missing_docs, reason = "Field and variant names state their meaning")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -385,13 +398,18 @@ mod tests {
             json.get("generated").is_none(),
             "an ordinary detected entry keeps its existing JSON shape"
         );
-        assert_eq!(serde_json::from_value::<DetectedMod>(json).unwrap(), detected);
+        assert_eq!(
+            serde_json::from_value::<DetectedMod>(json).unwrap(),
+            detected
+        );
 
         let mut flagged = serde_json::to_value(&detected).unwrap();
         flagged["generated"] = serde_json::json!(true);
-        assert!(serde_json::from_value::<DetectedMod>(flagged)
-            .unwrap()
-            .generated);
+        assert!(
+            serde_json::from_value::<DetectedMod>(flagged)
+                .unwrap()
+                .generated
+        );
 
         let generated = DetectedMod {
             generated: true,
@@ -402,7 +420,10 @@ mod tests {
         let json = serde_json::to_value(&generated).unwrap();
         assert_eq!(json["generated"], true);
         assert_eq!(json["root"], "content");
-        assert_eq!(serde_json::from_value::<DetectedMod>(json).unwrap(), generated);
+        assert_eq!(
+            serde_json::from_value::<DetectedMod>(json).unwrap(),
+            generated
+        );
     }
 
     #[test]

@@ -148,9 +148,6 @@ pub(crate) fn apply(
         let selected = exact.or_else(|| (entries.len() == 1).then(|| entries[0]));
         if let Some(detected_index) = selected {
             let detected = &mut report.mods[detected_index];
-            if detected.managed {
-                continue;
-            }
             detected.generated = true;
             detected.package_id = None;
             detected.integrity = Some(check.status);
