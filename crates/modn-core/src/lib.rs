@@ -47,6 +47,7 @@ pub mod media;
 /// The read-only installation plan document and its review identity.
 pub mod plan_document;
 pub mod planning;
+pub(crate) mod process;
 mod profile_priority;
 /// Named per-game profiles and their package priority order.
 pub mod profiles;
