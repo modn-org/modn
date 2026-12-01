@@ -3,7 +3,9 @@
 //! The inverse of an install is an uninstall, the inverse of an uninstall is
 //! an install, and the inverse of an update is the earlier release. Every
 //! inverse runs through the normal transactional paths and writes one new
-//! history record whose `undoes` field names the target.
+//! history record whose `undoes` field names the target. A deploy is reversed
+//! by restoring its recorded before-state; [`crate::deploy::undo_deploy`] owns
+//! that restore and keeps the deploy policy out of this module.
 
 use super::catalog::{CatalogInstall, CatalogRelease};
 use super::{lock_store, ManagedPackage, NativeInjectorPolicy};
