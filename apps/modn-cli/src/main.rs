@@ -11,6 +11,7 @@ mod collections;
 mod commands;
 mod conflicts;
 mod dependency_plan;
+mod deploy;
 mod download;
 mod fomod_show;
 mod game_detect;
@@ -146,6 +147,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Inspect { archive } => inspect_archive(&archive, json),
         Command::Game { command } => games::run(command, roots, requested, json),
         Command::Play { game, path } => play::run(&game, path, roots, requested, json),
+        Command::Deploy(args) => deploy::run(&args, roots, requested, json, progress),
         Command::List { path } => managed::list(path, roots, requested, json),
         Command::History => history::run(roots, requested, json),
         Command::Uninstall(args) => managed::uninstall(&args, roots, requested, json, progress),
@@ -209,6 +211,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Auth { .. } => ErrorCode::AuthFailed,
         Command::Game { .. } => ErrorCode::GameFailed,
         Command::Play { .. } => ErrorCode::PlayFailed,
+        Command::Deploy(_) => ErrorCode::DeployFailed,
         Command::Scan(_) => ErrorCode::ScanFailed,
         Command::Doctor { .. } => ErrorCode::DoctorFailed,
         Command::Seed(_) | Command::Serve => ErrorCode::SeedFailed,
@@ -222,6 +225,7 @@ fn reports_progress(command: &Command) -> bool {
             | Command::Update(_)
             | Command::Uninstall(_)
             | Command::Undo(_)
+            | Command::Deploy(_)
             | Command::Profile {
                 command: profile::ProfileCommand::Switch(_),
             }

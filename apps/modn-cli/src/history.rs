@@ -1,9 +1,16 @@
 use crate::state_access::ManagerState;
 use anyhow::Result;
-use modn_core::history::HistoryOperation;
+use modn_core::history::{HistoryKind, HistoryOperation};
 use modn_core::manager_roots::ManagerRoots;
 
 fn games(operation: &HistoryOperation) -> String {
+    if operation.kind == HistoryKind::Deploy {
+        let files = operation
+            .packages
+            .first()
+            .map_or(0, |package| package.files.len());
+        return format!("deploy ({files} files)");
+    }
     operation
         .packages
         .iter()

@@ -1,15 +1,18 @@
 use crate::collections::CollectionCommand;
 use crate::conflicts::ConflictsArgs;
-use crate::nxm::NxmLink;
 use crate::pack::PackCommand;
 use crate::profile::ProfileCommand;
 use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
+mod args;
 mod catalog;
+mod deploy;
 mod theme;
 
+pub(super) use args::{AdoptArgs, InstallArgs, PinArgs, UninstallArgs, UpdateArgs};
 pub(super) use catalog::CatalogCommand;
+pub(super) use deploy::DeployArgs;
 pub(super) use theme::ThemeCommand;
 
 #[derive(Parser)]
@@ -154,6 +157,8 @@ pub(super) enum Command {
         #[arg(long)]
         path: Option<PathBuf>,
     },
+    /// Run the selected game module's declared deploy tool and record its outputs.
+    Deploy(DeployArgs),
     /// Inspect known mod directories without modifying game files.
     Scan(crate::inventory::ScanArgs),
     /// Run the selected game module's diagnostics and report managed-file drift.
@@ -296,69 +301,6 @@ pub(super) enum BucketCommand {
     Show { package: String },
 }
 
-/// Options shared by catalog and standalone archive installation.
-#[derive(Args)]
-pub(super) struct InstallArgs {
-    /// Mod ID, qualified bucket reference, or archive path.
-    pub(super) target: String,
-    #[arg(long)]
-    pub(super) path: Option<PathBuf>,
-    /// Manually acquired archive for a cataloged mod or a missing dependency.
-    /// Repeat for each archive; Modn matches each one to its release by BLAKE3 digest.
-    #[arg(long, value_name = "ARCHIVE")]
-    pub(super) file: Vec<PathBuf>,
-    /// Nexus "Mod Manager Download" link for a free Nexus account. The link
-    /// expires quickly and may remain in your shell history.
-    #[arg(long, value_name = "LINK")]
-    pub(super) nxm: Vec<String>,
-    #[arg(
-        long,
-        help = "Confirm writing files into the game",
-        conflicts_with = "dry_run"
-    )]
-    pub(super) yes: bool,
-    #[arg(
-        long,
-        help = "Preview operations without writing game files",
-        conflicts_with = "yes"
-    )]
-    pub(super) dry_run: bool,
-    /// Download `https` archives again instead of using verified cache entries.
-    #[arg(long)]
-    pub(super) no_cache: bool,
-    /// With --dry-run, download missing `https` archives into the verified
-    /// cache, so the preview can list their files. Game files stay unchanged.
-    #[arg(long)]
-    pub(super) download: bool,
-    /// Independently authorize one exact game-relative tool executable in the archive.
-    #[arg(long = "allow-executable", value_name = "GAME_RELATIVE_PATH")]
-    pub(super) allow_executable: Vec<String>,
-    /// Manage a package whose manifest marks it as a native injector.
-    #[arg(long)]
-    pub(super) allow_native_injector: bool,
-    /// Install a standalone archive only when its plan still has this
-    /// review identity from `--dry-run --json`.
-    #[arg(long, value_name = "IDENTITY", conflicts_with = "dry_run")]
-    pub(super) review: Option<String>,
-    /// Install a standalone archive through its FOMOD installer. Bare
-    /// `--fomod` takes the installer's default options; `--fomod=FILE` takes
-    /// the options a JSON selections file names.
-    #[arg(
-        long,
-        value_name = "SELECTIONS",
-        num_args = 0..=1,
-        require_equals = true,
-        conflicts_with = "allow_executable"
-    )]
-    pub(super) fomod: Option<Option<PathBuf>>,
-    #[arg(skip)]
-    pub(super) nxm_links: Vec<NxmLink>,
-    /// Releases that install before the target in the same stack: the other
-    /// missing mods of a collection.
-    #[arg(skip)]
-    pub(super) companions: Vec<modn_core::buckets::BucketPackage>,
-}
-
 /// Options for reversing one committed operation.
 #[derive(Args)]
 pub(super) struct UndoArgs {
@@ -384,111 +326,4 @@ pub(super) struct UndoArgs {
     /// Restore a package whose manifest marks it as a native injector.
     #[arg(long)]
     pub(super) allow_native_injector: bool,
-}
-
-/// Options for refreshing every catalog or replacing an installed catalog mod.
-#[derive(Args)]
-pub(super) struct UpdateArgs {
-    /// Catalog name of the installed mod: `mod`, `game/mod` or `bucket/game/mod`.
-    /// Omit it to refresh the official and every registered Git catalog.
-    pub(super) target: Option<String>,
-    /// Release to install; defaults to the bucket's current release.
-    #[arg(long)]
-    pub(super) version: Option<String>,
-    #[arg(long)]
-    pub(super) path: Option<PathBuf>,
-    /// Manually acquired archive of the target release.
-    #[arg(long, value_name = "ARCHIVE")]
-    pub(super) file: Option<PathBuf>,
-    /// Nexus "Mod Manager Download" link for a free Nexus account. The link
-    /// expires quickly and may remain in your shell history.
-    #[arg(long, value_name = "LINK")]
-    pub(super) nxm: Vec<String>,
-    #[arg(
-        long,
-        help = "Confirm replacing the installed release in the game",
-        conflicts_with = "dry_run"
-    )]
-    pub(super) yes: bool,
-    #[arg(
-        long,
-        help = "Show the installed and target releases and the files that change, without writing",
-        conflicts_with = "yes"
-    )]
-    pub(super) dry_run: bool,
-    /// Download `https` archives again instead of using verified cache entries.
-    #[arg(long)]
-    pub(super) no_cache: bool,
-    /// With --dry-run, download the target archive into the verified cache.
-    #[arg(long)]
-    pub(super) download: bool,
-    /// Independently authorize one exact game-relative tool executable in the archive.
-    #[arg(long = "allow-executable", value_name = "GAME_RELATIVE_PATH")]
-    pub(super) allow_executable: Vec<String>,
-    /// Manage a package whose manifest marks it as a native injector.
-    #[arg(long)]
-    pub(super) allow_native_injector: bool,
-    #[arg(skip)]
-    pub(super) nxm_links: Vec<NxmLink>,
-}
-
-/// Options for changing a managed package's pin.
-#[derive(Args)]
-pub(super) struct PinArgs {
-    /// Managed-package ID or catalog name: mod, game/mod or bucket/game/mod.
-    pub(super) package: String,
-    #[arg(long)]
-    pub(super) path: Option<PathBuf>,
-}
-
-/// Options for removing manager-owned packages.
-#[derive(Args)]
-pub(super) struct UninstallArgs {
-    /// Managed-package ID from `modn list`, or the catalog name it was installed
-    /// under: `mod`, `game/mod` or `bucket/game/mod`.
-    pub(super) package: String,
-    #[arg(long)]
-    pub(super) path: Option<PathBuf>,
-    #[arg(
-        long,
-        help = "Confirm removing managed game files",
-        conflicts_with = "dry_run"
-    )]
-    pub(super) yes: bool,
-    #[arg(
-        long,
-        help = "List the packages that would be removed, in order, and change nothing",
-        conflicts_with = "yes"
-    )]
-    pub(super) dry_run: bool,
-    /// Also remove each dependency that no remaining package needs.
-    #[arg(long = "include-deps")]
-    pub(super) include_deps: bool,
-    /// Also remove every package that needs the selected one, dependents first.
-    #[arg(long)]
-    pub(super) cascade: bool,
-    /// Remove recorded files even when modified; requires --yes to execute.
-    #[arg(long, conflicts_with_all = ["include_deps", "cascade"])]
-    pub(super) force: bool,
-}
-
-/// Explicit approval to claim individual manual files from a local archive.
-#[derive(Args)]
-pub(super) struct AdoptArgs {
-    #[arg(required_unless_present = "catalog")]
-    pub(super) archive: Option<PathBuf>,
-    /// Adopt with the verified catalog release of this mod instead of an archive.
-    #[arg(long, value_name = "MOD", conflicts_with = "archive")]
-    pub(super) catalog: Option<String>,
-    #[arg(long)]
-    pub(super) path: Option<PathBuf>,
-    /// Preview metadata only; byte matching and ownership checks remain pending.
-    #[arg(long, conflicts_with_all = ["yes", "acknowledge"])]
-    pub(super) dry_run: bool,
-    /// Acknowledge recording ownership of matching existing individual files.
-    #[arg(long)]
-    pub(super) acknowledge: bool,
-    /// Confirm the atomic ownership commit; game bytes remain unchanged.
-    #[arg(long)]
-    pub(super) yes: bool,
 }

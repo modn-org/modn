@@ -123,6 +123,8 @@ pub(super) fn scan(
             entry.relative_path.display(),
             if entry.managed {
                 "managed"
+            } else if entry.generated {
+                "generated"
             } else {
                 "unmanaged"
             },
@@ -210,12 +212,7 @@ pub(super) fn doctor(
     );
     println!(
         "Detected unmanaged entries: {}",
-        report
-            .scan
-            .mods
-            .iter()
-            .filter(|entry| !entry.managed)
-            .count()
+        report.scan.unmanaged_entries().count()
     );
     println!("Owned files checked: {}", report.scan.owned_files.len());
     println!("Folders Modn created: {}", report.created_directories.len());
@@ -239,7 +236,7 @@ pub(super) fn doctor(
             println!("  Next: {}", issue.advice);
         }
     }
-    for entry in report.scan.mods.iter().filter(|entry| !entry.managed) {
+    for entry in report.scan.unmanaged_entries() {
         let root = if entry.root == ScanRoot::Content {
             "content "
         } else {
