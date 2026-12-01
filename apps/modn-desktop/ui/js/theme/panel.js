@@ -53,6 +53,7 @@ export function createThemePanel(host, deps = {}) {
   let current = { name: null, sourceLabel: null };
   let appearance = appearanceMode();
   let appearanceMessage = null;
+  let appearancePending = false;
   let unavailable = null;
   let disabled = null;
   let message = null;
@@ -287,10 +288,10 @@ export function createThemePanel(host, deps = {}) {
     panel.append(actions);
   }
   async function chooseAppearance(next) {
-    if (pending || next === appearance) {
+    if (appearancePending || next === appearance) {
       return;
     }
-    pending = true;
+    appearancePending = true;
     appearanceMessage = null;
     render();
     try {
@@ -300,7 +301,7 @@ export function createThemePanel(host, deps = {}) {
     } catch (error) {
       appearanceMessage = messageFor(error);
     } finally {
-      pending = false;
+      appearancePending = false;
       render();
     }
   }
@@ -320,8 +321,8 @@ export function createThemePanel(host, deps = {}) {
       button.type = 'button';
       button.dataset.testid = `appearance-${value}`;
       button.setAttribute('aria-pressed', String(picked));
-      button.disabled = pending;
-      button.setAttribute('aria-disabled', String(pending));
+      button.disabled = appearancePending;
+      button.setAttribute('aria-disabled', String(appearancePending));
       button.addEventListener('click', () => {
         void chooseAppearance(value);
       });
@@ -379,6 +380,7 @@ export function createThemePanel(host, deps = {}) {
     open = next;
     panel.hidden = !open;
     message = null;
+    appearanceMessage = null;
     render();
     if (open) {
       void refresh();

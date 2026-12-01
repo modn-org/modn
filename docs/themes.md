@@ -252,7 +252,7 @@ They are not CSS rule ids.
 ## Stable hooks
 
 Paths in these tables are relative to `apps/modn-desktop/ui/`; files outside that directory have a `../` prefix.
-The UI has 22 shell classes, 19 home classes, 41 library classes, 14 details classes, 13 install-review classes, 7 approval classes, 4 toast classes, 2 message classes, 18 theme-control classes, 12 `data-*` attributes and 43 `--modn-*` custom properties.
+The UI has 22 shell classes, 19 home classes, 41 library classes, 14 details classes, 13 install-review classes, 7 approval classes, 4 toast classes, 2 message classes, 19 theme-control classes, 12 `data-*` attributes and 43 `--modn-*` custom properties.
 
 A selector may use only hooks listed on this page. An unlisted `.modn-*` class is the rule `unknown-hook`.
 An unlisted `data-*` attribute has the same rule.
