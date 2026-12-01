@@ -1,37 +1,20 @@
-#[expect(
-    dead_code,
-    reason = "The theme tests reuse the application backend without invoking its process-global argument parser"
-)]
-#[cfg(windows)]
-#[path = "../src/backend.rs"]
-mod backend;
-
 #[cfg(windows)]
 #[path = "../src/app/commands/args.rs"]
 mod args;
 
-#[expect(
-    dead_code,
-    reason = "The theme tests include the command error, busy guard and blocking runner, not every command-layer item"
-)]
 #[cfg(windows)]
-// The path names an existing directory, so rustfmt on Linux can resolve it.
-#[path = "../src/app"]
-mod app {
-    pub(crate) mod blocking;
-    pub(crate) mod error;
-    pub(crate) mod media;
-    pub(crate) mod nxm_links;
-    pub(crate) mod state;
-    pub(crate) mod theme_diagnostics;
-}
+mod support;
+
+// The shared module sources use `crate::backend` and `crate::app`, so the
+// re-export keeps those paths valid at the test crate root.
+#[cfg(windows)]
+pub(crate) use support::{app, backend};
 
 #[cfg(windows)]
 mod theme_commands {
 
-    use super::backend;
-    use crate::app;
     use crate::args;
+    use crate::support::{app, backend};
     use serde_json::Value;
     use std::ffi::OsString;
     use std::fs;
