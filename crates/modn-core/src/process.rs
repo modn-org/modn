@@ -55,13 +55,6 @@ pub(crate) struct Streams {
 }
 
 /// Why the runner returned no finished child.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the kept tails are reported to the deploy caller next; the Git contract drops them today"
-    )
-)]
 #[derive(Debug)]
 pub(crate) enum RunError {
     /// The operating system could not spawn the child.
@@ -75,10 +68,6 @@ pub(crate) enum RunError {
         /// The wait error.
         error: io::Error,
         /// What the child printed before it was stopped.
-        #[expect(
-            dead_code,
-            reason = "the runner keeps the tails for a caller that reports them; the Git contract drops them"
-        )]
         streams: Streams,
     },
     /// The process tree could not be confined or confirmed stopped.
@@ -97,13 +86,6 @@ pub(crate) enum RunError {
 ///
 /// Both readers are joined before this returns, unless the tree cannot be
 /// confirmed stopped; then the readers are detached so the error can return.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the deploy runner calls this next; the Git runner is the only caller today and needs markers"
-    )
-)]
 pub(crate) fn run(
     command: &mut Command,
     token: &CancellationToken,

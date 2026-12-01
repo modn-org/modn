@@ -14,11 +14,12 @@ pub(crate) use super::manifest::{
     SnapshotManifest,
 };
 use super::paths::{resolve_target, root_base, unsafe_output};
+use super::walk::{is_link_or_reparse, walk_declared};
 pub(crate) use super::RestoreSummary;
 use crate::error::{coded, ErrorCode};
 use crate::state::generated::GeneratedFileRecord;
 use anyhow::{Context, Result};
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -74,6 +75,22 @@ pub(crate) fn take(
     let kept = staging.keep();
     debug_assert_eq!(kept, snapshot_dir);
     Ok(snapshot_dir)
+}
+
+/// Rewrite the manifest so its ID is the snapshot directory name.
+///
+/// The directory name is the operation ID, so history records, `modn undo` and
+/// `prune` all name the same snapshot.
+pub(super) fn adopt_directory_id(snapshot_dir: &Path) -> Result<String> {
+    let id = snapshot_dir
+        .file_name()
+        .context("deploy snapshot directory has no name")?
+        .to_string_lossy()
+        .into_owned();
+    let mut manifest = load_manifest(snapshot_dir)?;
+    manifest.id.clone_from(&id);
+    write_manifest(snapshot_dir, &manifest)?;
+    Ok(id)
 }
 
 /// Record the committed diff in the snapshot manifest.
@@ -232,70 +249,6 @@ pub(crate) fn prune(
         removed += 1;
     }
     Ok(removed)
-}
-
-struct CurrentState {
-    files: BTreeMap<PathKey, PathBuf>,
-    directories: BTreeSet<PathKey>,
-}
-
-fn walk_declared(installation_root: &Path, outputs: &[String]) -> Result<CurrentState> {
-    let mut state = CurrentState {
-        files: BTreeMap::new(),
-        directories: BTreeSet::new(),
-    };
-    for output in outputs {
-        let base = root_base(installation_root, "game")?;
-        let path = resolve_target(&base, output)?;
-        match fs::symlink_metadata(&path) {
-            Ok(metadata) if !metadata.is_dir() => {
-                return Err(unsafe_output(output, "is not a directory"));
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
-            Err(error) => return Err(error.into()),
-        }
-        walk_entry("game", output, &path, &mut state)?;
-    }
-    Ok(state)
-}
-
-fn walk_entry(root: &str, relative: &str, path: &Path, state: &mut CurrentState) -> Result<()> {
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error.into()),
-    };
-    if is_link_or_reparse(&metadata) {
-        return Err(unsafe_output(relative, "is a link or reparse point"));
-    }
-    if metadata.is_dir() {
-        state
-            .directories
-            .insert((root.to_owned(), relative.to_owned()));
-        let mut children = Vec::new();
-        for entry in fs::read_dir(path)? {
-            let entry = entry?;
-            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
-                return Err(unsafe_output(relative, "contains a name that is not UTF-8"));
-            };
-            children.push((name, entry.path()));
-        }
-        children.sort_by(|left, right| left.0.cmp(&right.0));
-        for (name, child) in children {
-            walk_entry(root, &format!("{relative}/{name}"), &child, state)?;
-        }
-    } else if metadata.is_file() {
-        state
-            .files
-            .insert((root.to_owned(), relative.to_owned()), path.to_path_buf());
-    } else {
-        return Err(unsafe_output(
-            relative,
-            "is not a regular file or directory",
-        ));
-    }
-    Ok(())
 }
 
 fn copy_file(source: &Path, destination: &Path) -> Result<(String, u64)> {
@@ -464,21 +417,6 @@ fn digest_file(path: &Path) -> io::Result<String> {
 
 fn depth(path: &str) -> usize {
     path.bytes().filter(|byte| *byte == b'/').count()
-}
-
-fn is_link_or_reparse(metadata: &fs::Metadata) -> bool {
-    if metadata.file_type().is_symlink() {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return true;
-        }
-    }
-    false
 }
 
 fn undo_conflict(path: &str, reason: &str) -> anyhow::Error {
