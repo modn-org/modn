@@ -25,9 +25,9 @@ mod tests;
 #[cfg(test)]
 mod undo_tests;
 
-pub(crate) use recover::recover_pending;
 pub use manifest::{DeployChangeAction, DeployFileChange};
 pub use plan::{plan_deploy, DeployOutputSummary, DeployPlan};
+pub(crate) use recover::recover_pending;
 pub use run::{run_deploy, run_deploy_default, DeployExit, DeployResult};
 pub use undo::{preview_undo_deploy, DeployUndoPlan};
 

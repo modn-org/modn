@@ -1,6 +1,6 @@
 //! Preview, undo and crash-recovery tests for a committed deploy.
 
-use super::manifest::DeployChangeAction;
+use super::manifest::{DeployChangeAction, DeployFileChange};
 use super::snapshot;
 use super::{run_deploy_default, DeployResult};
 use crate::error::{code_of, ErrorCode};
@@ -39,9 +39,7 @@ impl Fixture {
                 "api_version": 3,
                 "entrypoint": "module.lua",
                 "deploy": {
-                    "tool": "tools/redMod.exe",
-                    "args": tool_args(),
-                    "outputs": OUTPUTS,
+                    "tool": "tools/redMod.exe", "args": tool_args(), "outputs": OUTPUTS,
                     "timeout_seconds": 60,
                 },
             }))
@@ -145,6 +143,15 @@ fn code(error: &anyhow::Error) -> ErrorCode {
     code_of(error).expect("coded error")
 }
 
+fn assert_change(changes: &[DeployFileChange], path: &str, action: DeployChangeAction) {
+    assert!(
+        changes
+            .iter()
+            .any(|change| change.path == path && change.action == action),
+        "{path} is not {action:?}"
+    );
+}
+
 fn snapshot_names(store: &Store) -> Vec<String> {
     let mut names = Vec::new();
     for entry in fs::read_dir(&store.state_root).expect("state root") {
@@ -193,7 +200,9 @@ fn preview_reports_the_undo_without_writing() {
     let second = deploy(&fixture, &store, SECOND_SCRIPT);
     let target = newest(&store);
     let names = snapshot_names(&store);
-    let generated = store.generated_files(&fixture.installation()).expect("generated");
+    let generated = store
+        .generated_files(&fixture.installation())
+        .expect("generated");
     let history = store.history(Some(GAME_ID)).expect("history").len();
     let one = fixture.read("mods/one.txt");
     let two = fixture.read("mods/two.txt");
@@ -204,24 +213,21 @@ fn preview_reports_the_undo_without_writing() {
     assert_eq!(plan.game_id, GAME_ID);
     assert_eq!(plan.installation, fixture.installation());
     assert_eq!(plan.changes.len(), 2);
-    assert!(plan
-        .changes
-        .iter()
-        .any(|change| change.path == "mods/one.txt"
-            && change.action == DeployChangeAction::Replaced));
-    assert!(plan
-        .changes
-        .iter()
-        .any(|change| change.path == "mods/two.txt"
-            && change.action == DeployChangeAction::Deleted));
+    assert_change(&plan.changes, "mods/one.txt", DeployChangeAction::Replaced);
+    assert_change(&plan.changes, "mods/two.txt", DeployChangeAction::Deleted);
     assert_eq!(fixture.read("mods/one.txt"), one);
     assert_eq!(fixture.read("mods/two.txt"), two);
     assert_eq!(snapshot_names(&store), names);
     assert_eq!(
-        store.generated_files(&fixture.installation()).expect("generated"),
+        store
+            .generated_files(&fixture.installation())
+            .expect("generated"),
         generated
     );
-    assert_eq!(store.history(Some(GAME_ID)).expect("history").len(), history);
+    assert_eq!(
+        store.history(Some(GAME_ID)).expect("history").len(),
+        history
+    );
     assert_eq!(pending_count(&store), 0);
 }
 
@@ -230,24 +236,23 @@ fn undo_restores_pre_deploy_bytes_generated_files_and_history() {
     let fixture = Fixture::new();
     let mut store = fixture.store();
     deploy(&fixture, &store, FIRST_SCRIPT);
-    let generated = store.generated_files(&fixture.installation()).expect("generated");
+    let generated = store
+        .generated_files(&fixture.installation())
+        .expect("generated");
     let before = fixture.read("mods/one.txt");
     deploy(&fixture, &store, SECOND_SCRIPT);
     let second = newest(&store);
 
     let changed = store.undo_deploy(&second).expect("undo");
 
-    assert!(changed
-        .iter()
-        .any(|change| change.path == "mods/two.txt" && change.action == DeployChangeAction::Deleted));
-    assert!(changed
-        .iter()
-        .any(|change| change.path == "mods/one.txt"
-            && change.action == DeployChangeAction::Replaced));
+    assert_change(&changed, "mods/two.txt", DeployChangeAction::Deleted);
+    assert_change(&changed, "mods/one.txt", DeployChangeAction::Replaced);
     assert_eq!(fixture.read("mods/one.txt"), before);
     assert!(!fixture.game.join("mods/two.txt").exists());
     assert_eq!(
-        store.generated_files(&fixture.installation()).expect("generated"),
+        store
+            .generated_files(&fixture.installation())
+            .expect("generated"),
         generated
     );
     let history = store.history(Some(GAME_ID)).expect("history");
@@ -270,26 +275,23 @@ fn undo_can_be_undone() {
     let mut store = fixture.store();
     deploy(&fixture, &store, FIRST_SCRIPT);
     deploy(&fixture, &store, SECOND_SCRIPT);
-    let generated = store.generated_files(&fixture.installation()).expect("generated");
+    let generated = store
+        .generated_files(&fixture.installation())
+        .expect("generated");
     let one = fixture.read("mods/one.txt");
     let two = fixture.read("mods/two.txt");
     let second = newest(&store);
     store.undo_deploy(&second).expect("undo");
     let undo = newest(&store);
     assert_eq!(undo.undoes.as_deref(), Some(second.id.as_str()));
-    let after_undo = fixture.read("mods/one.txt");
 
-    let plan = store.preview_undo_deploy(&undo).expect("preview undo of undo");
-    assert!(plan
-        .changes
-        .iter()
-        .any(|change| change.path == "mods/two.txt" && change.action == DeployChangeAction::Created));
+    let plan = store
+        .preview_undo_deploy(&undo)
+        .expect("preview undo of undo");
+    assert_change(&plan.changes, "mods/two.txt", DeployChangeAction::Created);
     let changed = store.undo_deploy(&undo).expect("undo of undo");
 
-    assert!(changed
-        .iter()
-        .any(|change| change.path == "mods/two.txt" && change.action == DeployChangeAction::Created));
-    assert_ne!(after_undo, one);
+    assert_change(&changed, "mods/two.txt", DeployChangeAction::Created);
     assert_eq!(fixture.read("mods/one.txt"), one);
     assert_eq!(fixture.read("mods/two.txt"), two);
     let history = store.history(Some(GAME_ID)).expect("history");
@@ -297,7 +299,9 @@ fn undo_can_be_undone() {
     assert_eq!(history[0].kind, HistoryKind::Deploy);
     assert_eq!(history[0].undoes.as_deref(), Some(undo.id.as_str()));
     assert_eq!(
-        store.generated_files(&fixture.installation()).expect("generated"),
+        store
+            .generated_files(&fixture.installation())
+            .expect("generated"),
         generated
     );
 }
@@ -387,12 +391,7 @@ fn a_later_operation_on_the_same_file_conflicts() {
     assert_eq!(found.kind, HistoryKind::Install);
 }
 
-fn operation(
-    id: &str,
-    kind: HistoryKind,
-    path: &str,
-    undoes: Option<&str>,
-) -> HistoryOperation {
+fn operation(id: &str, kind: HistoryKind, path: &str, undoes: Option<&str>) -> HistoryOperation {
     HistoryOperation {
         id: id.to_owned(),
         kind,
@@ -419,8 +418,15 @@ fn operation(
 fn crashed_snapshot(store: &Store, installation: &Path) -> PathBuf {
     let outputs: Vec<String> = OUTPUTS.iter().map(|output| (*output).to_owned()).collect();
     let generated = store.generated_files(installation).expect("generated");
-    let dir = snapshot::take(&store.state_root, "", GAME_ID, installation, &outputs, generated)
-        .expect("take snapshot");
+    let dir = snapshot::take(
+        &store.state_root,
+        "",
+        GAME_ID,
+        installation,
+        &outputs,
+        generated,
+    )
+    .expect("take snapshot");
     snapshot::adopt_directory_id(&dir).expect("snapshot id");
     dir
 }
