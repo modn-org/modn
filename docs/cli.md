@@ -1090,6 +1090,13 @@ otherwise the command's default code is used. No command reports a generic
 | `COLLECTION_NOT_FOUND` | No catalog collection matches the target. |
 | `CONFLICT` | A declared or ownership conflict blocks the operation. |
 | `DEPENDENCY_MISSING` | A dependency is not installed or not intact. |
+| `DEPLOY_FAILED` | Default code of `modn deploy`; the tool exited non-zero, timed out, or the run could not be prepared. |
+| `DEPLOY_MODULE_INVALID` | The module declares an invalid `deploy` object. |
+| `DEPLOY_OUTPUT_UNSAFE` | A declared deploy output is unsafe, or the tool changed a path outside the declared outputs or through a link. |
+| `DEPLOY_PROCESS_TREE_NOT_STOPPED` | A deploy process tree could not be confined or confirmed stopped. |
+| `DEPLOY_SNAPSHOT_MISSING` | The snapshot a deploy undo needs was pruned or is unreadable. |
+| `DEPLOY_TOOL_UNSAFE` | The declared deploy tool is missing, not a regular file, a link, outside the installation, or not `.exe`. |
+| `DEPLOY_UNSUPPORTED` | The selected module declares no `deploy` object. |
 | `DETECT_FOLDER_UNCONFIRMED` | The game module did not confirm a folder that matched its store identity. |
 | `DETECT_FOLDER_UNREADABLE` | A detected game folder cannot be accessed. |
 | `DETECT_MODULE_FAILED` | The game module failed while confirming a folder. |
