@@ -21,15 +21,13 @@ See [the user guides](docs/README.md) for limits and setup.
 
 ## Installation
 
-Run this command in PowerShell without administrator rights:
+Download and run the Windows installer (`Modn_<version>_x64-setup.exe`) from the [latest release](https://github.com/modn-org/modn/releases/latest) to install Modn Desktop with `modn.exe` bundled as a sidecar, or install both from PowerShell without administrator rights:
 
 ```powershell
 irm https://github.com/modn-org/modn/releases/latest/download/install.ps1 | iex
 ```
 
-The script installs `modn.exe`, adds it to your user `PATH` and runs
-`modn bucket update`. Open a new terminal before you use `modn`. To verify the
-download, see [`docs/install.md`](docs/install.md).
+The script installs `modn.exe` and `modn-desktop.exe` (pass `-CliOnly` for CLI only), creates a Start Menu shortcut, adds the bin folder to your user `PATH` and runs `modn bucket update`. Open a new terminal before you use `modn`. For portable ZIP downloads and checksum verification, see [`docs/install.md`](docs/install.md).
 
 ## Quick start
 
