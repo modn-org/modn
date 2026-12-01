@@ -55,6 +55,7 @@ use modn_core::archive::inspect;
 use modn_core::diagnostics_log::{self, LogEntry};
 use modn_core::error::{code_of, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
+use modn_core::path_text;
 use modn_core::transactions::NativeInjectorNotAllowed;
 use progress::Progress;
 use std::path::{Path, PathBuf};
@@ -253,8 +254,10 @@ fn main() {
             code_of(&error).unwrap_or(fallback)
         };
         progress.finish_error(code);
+        let rendered = format!("{error:#}");
+        let message = path_text::simplify(&rendered);
         if let Some(profile) = &log_profile {
-            let entry = LogEntry::now("cli", code.as_str(), &operation, &format!("{error:#}"));
+            let entry = LogEntry::now("cli", code.as_str(), &operation, &message);
             if let Err(log_error) = diagnostics_log::append(profile, &entry) {
                 eprintln!(
                     "warning: cannot write {}: {log_error}",
@@ -277,14 +280,13 @@ fn main() {
                 eprintln!("{}", refusal.as_json());
                 std::process::exit(1);
             }
-            let message = format!("{error:#}");
             eprintln!(
                 "{}",
-                serde_json::json!({"error": code.as_str(), "message": message})
+                serde_json::json!({"error": code.as_str(), "message": message.as_ref()})
             );
             std::process::exit(1);
         }
-        eprintln!("error: {error:#}");
+        eprintln!("error: {message}");
         std::process::exit(1);
     }
     progress.finish_success();

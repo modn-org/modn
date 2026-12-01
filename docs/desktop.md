@@ -103,6 +103,12 @@ One click on a detected card registers that installation. Registration writes
 manager state only and changes no game file. A failure reason appears on the
 card. **Scan** repeats registration listing and detection.
 
+If an existing `state.sqlite` uses another Modn schema version or table layout
+(`STATE_SCHEMA_MISMATCH`), Home shows an incompatible state database card
+explaining how to run `modn recover` with the earlier build or move
+`state.sqlite` aside, along with **Open state folder** (`open_log_folder`) so
+you can inspect `log.txt` or rename `state.sqlite` without opening a game.
+
 **Add** opens a menu of supported game ids. It then shows the native folder
 picker from Rust and registers the chosen folder.
 
@@ -344,8 +350,8 @@ in with Nexus SSO, or `modn auth nexus set` to store an API key.
 ## Progress, cancel and time limits
 
 The button shows the running phase. A download with known bytes shows a
-percentage; other phases show their name. The button is **Cancel** while the
-operation runs.
+percentage; other phases show their name. A thin progress bar fills the bottom
+edge inside the button. The button is **Cancel** while the operation runs.
 
 The app writes one `cancel` line on stdin. The CLI stops at its next safe
 point, and a cancel before the commit leaves the game unchanged. A cancelled

@@ -1,5 +1,6 @@
 import { gameLabel } from './data.js';
 import { element } from './dom.js';
+import { displayPath } from '../path.js';
 
 /**
  * @typedef {Object} CardEntry
@@ -20,10 +21,11 @@ function initials(gameId) {
 
 function cardLabel(entry) {
   const name = gameLabel(entry.gameId);
+  const path = displayPath(entry.path);
   if (entry.state === 'detected') {
-    return `Add ${name} at ${entry.path} to Modn`;
+    return `Add ${name} at ${path} to Modn`;
   }
-  return `Open ${name} at ${entry.path}`;
+  return `Open ${name} at ${path}`;
 }
 
 /**
@@ -106,7 +108,7 @@ export function buildCard(entry, handlers) {
   body.append(
     element('span', 'modn-game-card__meta', detected ? 'Detected on this PC' : 'In Modn'),
   );
-  body.append(element('span', 'modn-game-card__path', entry.path));
+  body.append(element('span', 'modn-game-card__path', displayPath(entry.path)));
 
   surface.append(
     media,
@@ -164,7 +166,7 @@ export function buildCard(entry, handlers) {
     remove.dataset.path = entry.path;
     remove.setAttribute(
       'aria-label',
-      `Remove ${gameLabel(entry.gameId)} at ${entry.path} from Modn`,
+      `Remove ${gameLabel(entry.gameId)} at ${displayPath(entry.path)} from Modn`,
     );
     remove.addEventListener('click', (event) => {
       event.stopPropagation();
