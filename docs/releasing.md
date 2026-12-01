@@ -1,20 +1,30 @@
 # Releasing
 
 The `Release` workflow publishes only when a maintainer pushes a `v*` tag. The tag
-must equal the `modn-cli` version, for example `v0.3.0`. The workflow builds
-`modn.exe` on Windows and smoke-tests it on a second, clean runner. The smoke
+must equal the `modn-cli`, `modn-desktop`, and `apps/modn-desktop/tauri.conf.json`
+versions, for example `v0.8.0`. The workflow audits `THIRD_PARTY_NOTICES.md`,
+builds clean production `modn.exe`, `modn-desktop.exe`, `modn-windows-x64.zip`,
+and the per-user NSIS installer `Modn_<version>_x64-setup.exe` (bundling `modn.exe`
+as a sidecar via `apps/modn-desktop/tauri.bundle.conf.json`) on Windows, and builds
+the `verification`-enabled verifier binaries separately into `target/verifiers`. It
+then smoke-tests the release assets on a second, clean runner. The CLI smoke
 test runs from an empty directory, with no repository and no `cargo` or `rustc`
 on `PATH`. It checks the checksum, the absence of C runtime DLL imports,
 `search`, `install --dry-run` for a catalog mod and for a local archive, and
 `doctor` on a fake game. It also checks that the fake game's files and their
-contents are unchanged. The smoke test needs a contract v2 `main` bucket. It
-installs the pinned `buckets/main` submodule, packed with the bucket
+contents are unchanged. The desktop smoke test (`desktop-release-smoke.ps1`)
+verifies checksums, no `vcruntime`/`msvcp`/`WebView2Loader` DLL imports, no
+`MODN_VERIFY_*` markers, PE `FileVersion`, the portable ZIP contents, a silent
+`--unregister-nxm-handler --silent` run without `cargo`/`rustc`, and (on CI) a
+silent NSIS install and uninstall cycle. The smoke test needs a contract v2 `main`
+bucket. It installs the pinned `buckets/main` submodule, packed with the bucket
 repository's v2 packer and signed with an ephemeral test key. **Precondition
 for a Modn release:** `modn-org/main` must publish a contract v2 bucket, and
 this repository must pin that commit. Since Modn 0.7.0 the submodule pins the
 contract v2 bucket of `main` release `v2026.11.24`. A Modn release and the restructured, signed `modn-org/main` release
 ship together. Only then does the workflow publish the GitHub release with
-`modn.exe`, its checksum and `install.ps1`. Bucket releases come from `modn-org/main`. Each bucket release
+`modn.exe`, `modn-desktop.exe`, `modn-windows-x64.zip`, `Modn_<version>_x64-setup.exe`,
+their `.sha256` checksums, and `install.ps1`. Bucket releases come from `modn-org/main`. Each bucket release
 must include `main-bucket.zip.minisig` and `main-bucket.requires.json`. The bucket
 repository's tag release signs the v2 catalog with the key built into Modn;
 `v2026.11.08` was the first signed v1 bucket release. A version with a pre-release
@@ -108,27 +118,51 @@ step; do not add a flag that disables rollback protection.
 ### Release checklist
 
 1. Compare the changes since the last tag with the public API above.
-2. Choose the version by the rules above. Set it in the workspace `Cargo.toml` and update `Cargo.lock`.
-3. Write the release notes. Name each raised state schema, bucket contract, host API or theme API version.
-4. Publish the matching `modn-org/main` bucket release first when the Modn release needs it. Include `main-bucket.requires.json` with the values from [Bucket release requirements](#bucket-release-requirements) and a higher signed sequence number from [Numbered catalog releases](#numbered-catalog-releases). See the precondition above.
-5. Push the `v<version>` tag.
+2. Choose the version by the rules above. Set it in the workspace `Cargo.toml` and `apps/modn-desktop/tauri.conf.json`, then update `Cargo.lock`.
+3. Run `python .github/scripts/generate_desktop_notices.py --check` (or `--write` if dependencies changed).
+4. Write the release notes. Name each raised state schema, bucket contract, host API or theme API version.
+5. Publish the matching `modn-org/main` bucket release first when the Modn release needs it. Include `main-bucket.requires.json` with the values from [Bucket release requirements](#bucket-release-requirements) and a higher signed sequence number from [Numbered catalog releases](#numbered-catalog-releases). See the precondition above.
+6. Push the `v<version>` tag.
 
-Run the same smoke test locally on a built executable:
+Run the CLI and desktop smoke tests locally on built executables (omit `-RunInstallerSmoke` locally if you want to leave the host registry and Start Menu untouched):
 
 ```powershell
 $env:RUSTFLAGS = '-C target-feature=+crt-static'
 cargo build --release --locked -p modn-cli
-$hash = (Get-FileHash target/release/modn.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText("$PWD/target/release/modn.exe.sha256", "$hash *modn.exe`n")
+$version = ((cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json).packages | Where-Object name -eq 'modn-desktop').version
+New-Item -ItemType Directory -Force apps/modn-desktop/binaries | Out-Null
+Copy-Item target/release/modn.exe apps/modn-desktop/binaries/modn-x86_64-pc-windows-msvc.exe
+npm install --prefix target/tauri-cli --no-save '@tauri-apps/cli@2.13.0'
+Push-Location apps/modn-desktop
+& ..\..\target\tauri-cli\node_modules\.bin\tauri.cmd build --ci --config tauri.bundle.conf.json --bundles nsis --no-binary-patching -- --locked
+Pop-Location
+Remove-Item -Recurse -Force apps/modn-desktop/binaries, target/tauri-cli
+
+New-Item -ItemType Directory -Force target/smoke | Out-Null
+Copy-Item target/release/modn.exe target/smoke/modn.exe
+Copy-Item target/release/modn-desktop.exe target/smoke/modn-desktop.exe
+Copy-Item "target/release/bundle/nsis/Modn_${version}_x64-setup.exe" "target/smoke/Modn_${version}_x64-setup.exe"
+Copy-Item LICENSE target/smoke/LICENSE
+Copy-Item apps/modn-desktop/THIRD_PARTY_NOTICES.md target/smoke/THIRD_PARTY_NOTICES.md
+Compress-Archive -Path target/smoke/modn.exe, target/smoke/modn-desktop.exe, target/smoke/LICENSE, target/smoke/THIRD_PARTY_NOTICES.md -DestinationPath target/smoke/modn-windows-x64.zip -Force
+foreach ($name in @('modn.exe', 'modn-desktop.exe', 'modn-windows-x64.zip', "Modn_${version}_x64-setup.exe")) {
+  $hash = (Get-FileHash "target/smoke/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+  [IO.File]::WriteAllText("$PWD/target/smoke/$name.sha256", "$hash *$name`n")
+}
 python buckets/main/.github/scripts/pack.py buckets/main target/smoke/main-bucket.zip
 Expand-Archive -LiteralPath target/smoke/main-bucket.zip -DestinationPath target/smoke-bucket -Force
 cargo run --quiet --locked -p modn-core --example sign_catalog -- target/smoke-bucket `
   target/smoke/main-bucket.zip.minisig target/smoke/main-bucket.pub
 cargo build --release --locked -p modn-cli --features modn-core/test-main-key --target-dir target/smoke
 Copy-Item target/smoke/release/modn.exe target/smoke/modn-test.exe
-pwsh -File .github/scripts/release-smoke.ps1 -Binary target/release/modn.exe `
-  -Checksum target/release/modn.exe.sha256 -MainBucket target/smoke/main-bucket.zip `
+pwsh -File .github/scripts/release-smoke.ps1 -Binary target/smoke/modn.exe `
+  -Checksum target/smoke/modn.exe.sha256 -MainBucket target/smoke/main-bucket.zip `
   -BucketBinary target/smoke/modn-test.exe -PublicKey target/smoke/main-bucket.pub
+pwsh -File .github/scripts/desktop-release-smoke.ps1 -DesktopBinary target/smoke/modn-desktop.exe `
+  -DesktopChecksum target/smoke/modn-desktop.exe.sha256 -CliBinary target/smoke/modn.exe `
+  -PortableZip target/smoke/modn-windows-x64.zip -PortableChecksum target/smoke/modn-windows-x64.zip.sha256 `
+  -Installer "target/smoke/Modn_${version}_x64-setup.exe" -InstallerChecksum "target/smoke/Modn_${version}_x64-setup.exe.sha256" `
+  -ExpectedVersion $version -MainBucket target/smoke/main-bucket.zip
 ```
 
 `modn bucket update` verifies a signature, so the packed ZIP needs its matching
@@ -254,11 +288,13 @@ The closed gate ran these checks against disposable game installations:
 6. Refuse a fixture main bucket that requires Modn 99.0.0, and preserve the previous bucket.
 7. Run the existing MCP verifier and the desktop verifier.
 
-The Release build job builds four verifier binaries from the same commit as `modn.exe`.
-All five binaries use release optimization and a static C runtime.
+The Release build job builds four verifier binaries in `target/verifiers` from the same commit as `modn.exe`.
+All release and verifier binaries use release optimization and a static C runtime.
 The workflow stores the verifiers and their SHA-256 files in `modn-verifiers-<tag>` for 30 days.
 Pull request runs also build and upload the verifiers, but never publish a release.
-The GitHub release contains only `modn.exe`, its checksum, and `install.ps1`.
+The GitHub release publishes the clean non-`verification` assets: `modn.exe`,
+`modn-desktop.exe`, `modn-windows-x64.zip`, `Modn_<version>_x64-setup.exe`,
+their `.sha256` checksums, and `install.ps1`.
 
 Tag mode requires an authenticated `gh` CLI with Actions read access.
 It selects a successful Release workflow run for the tag and checks its commit against the tag commit.
