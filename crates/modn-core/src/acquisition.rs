@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 
 mod digest;
 mod entry_name;
-mod git;
+pub(crate) mod git;
 mod index;
 mod nexus;
 mod plan;
