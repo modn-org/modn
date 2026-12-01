@@ -25,6 +25,7 @@ pub const fn inverse(kind: HistoryKind) -> HistoryKind {
     match kind {
         HistoryKind::Install => HistoryKind::Uninstall,
         HistoryKind::Update | HistoryKind::Uninstall => HistoryKind::Install,
+        HistoryKind::Deploy => HistoryKind::Deploy,
         HistoryKind::ProfileSwitch => HistoryKind::ProfileSwitch,
     }
 }

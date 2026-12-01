@@ -115,7 +115,7 @@ pub(crate) fn lock_store(store: &Store) -> Result<File> {
         .context("cannot acquire exclusive transaction lock")?;
     Ok(lock)
 }
-pub(super) fn target_path(game: &Path, relative: &str) -> Result<PathBuf> {
+pub(crate) fn target_path(game: &Path, relative: &str) -> Result<PathBuf> {
     let canonical = game.canonicalize()?;
     let mut current = canonical.clone();
     let parts: Vec<_> = relative.split('/').collect();

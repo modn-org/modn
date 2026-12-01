@@ -22,6 +22,8 @@ pub mod checkver;
 pub mod conflicts;
 /// Resolve module-declared content roots below a known folder.
 pub mod content_root;
+/// Snapshot deploy-tool outputs and restore their before-state.
+pub mod deploy;
 /// Find installed games by matching store libraries with module store identities.
 pub mod detection;
 /// The rotated diagnostics log file of failed operations.
