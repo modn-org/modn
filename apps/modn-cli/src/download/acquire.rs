@@ -12,8 +12,8 @@ use crate::progress::Progress;
 #[cfg(test)]
 use modn_core::acquisition::SourcePolicy;
 use modn_core::acquisition::{
-    ArchiveCache, CacheUse, GitAcquired, GitCacheKey, NexusDownloadUrl, NexusFile, PlannedAction,
-    ReleaseResolver, SourceAttempt, SourceBody, SourceCandidate, SourceTarget,
+    ArchiveCache, CacheUse, GitAcquired, GitCacheKey, NexusDownloadUrl, NexusFile, PeerFetch,
+    PlannedAction, ReleaseResolver, SourceAttempt, SourceBody, SourceCandidate, SourceTarget,
 };
 use modn_core::buckets::{BucketPackage, PackageSource};
 use modn_core::progress::OperationControl;
@@ -195,6 +195,22 @@ impl ReleaseResolver for CliResolver<'_> {
             ));
         }
         candidate
+    }
+
+    fn peers(
+        &self,
+        release: &BucketPackage,
+        pin: &str,
+        staging: &std::path::Path,
+        control: &OperationControl,
+    ) -> anyhow::Result<PeerFetch> {
+        self.note(format!(
+            "Looking up peers that seed {} {} ({})",
+            release.reference(),
+            release.package.version,
+            crate::seed::fetch::lookup_label(pin)
+        ));
+        crate::seed::fetch::from_peers(pin, staging, control)
     }
 
     fn attempt(&self, release: &BucketPackage, attempt: &SourceAttempt) {

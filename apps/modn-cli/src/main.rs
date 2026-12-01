@@ -1,6 +1,7 @@
 mod adoption;
 mod assets;
 mod buckets;
+mod cancellation;
 mod catalog;
 mod catalog_approval;
 mod catalog_dht;
@@ -38,6 +39,7 @@ mod profile;
 mod progress;
 #[cfg(test)]
 mod provider_fixture_tests;
+mod seed;
 mod selection;
 mod state_access;
 mod themes;
@@ -147,6 +149,8 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Recover { yes } => managed::recover(yes, roots, requested, json),
         Command::Scan(args) => inventory::scan(args, roots, requested, json),
         Command::Doctor { path } => inventory::doctor(path, roots, requested, json),
+        Command::Seed(args) => seed::run(&args, roots, requested, json, progress),
+        Command::Serve => seed::serve(roots, json),
         Command::Catalog { command } => catalog::run(&command, json),
         Command::Profile { command } => profile::run(&command, roots, requested, json, progress),
         Command::Conflicts(args) => conflicts::run(&args, roots, requested, json),
@@ -203,6 +207,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Play { .. } => ErrorCode::PlayFailed,
         Command::Scan(_) => ErrorCode::ScanFailed,
         Command::Doctor { .. } => ErrorCode::DoctorFailed,
+        Command::Seed(_) | Command::Serve => ErrorCode::SeedFailed,
     }
 }
 

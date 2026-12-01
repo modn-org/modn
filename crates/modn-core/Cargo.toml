@@ -30,6 +30,7 @@ test-main-bucket-releases = []
 test-main-key = []
 test-pack-github = []
 test-pack-peer = []
+test-seed = []
 
 [dependencies]
 anyhow = "1"

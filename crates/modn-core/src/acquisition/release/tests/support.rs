@@ -1,8 +1,8 @@
 use super::super::{ReleaseAcquired, ReleaseResolver};
 use crate::acquisition::{
     ArchiveCache, CacheKey, CacheUse, FetchError, GitAcquired, GitCacheKey, NexusApiKey,
-    NexusDownloadUrl, NexusFile, Origin, PlannedAction, SourceBody, SourceCandidate, SourcePolicy,
-    SourceTransport,
+    NexusDownloadUrl, NexusFile, Origin, PeerFetch, PlannedAction, SourceAttempt, SourceBody,
+    SourceCandidate, SourceFailure, SourcePolicy, SourceTransport,
 };
 use crate::buckets::{BucketPackage, PackageManifest, PackageSource};
 use crate::progress::{CancellationToken, OperationControl};
@@ -147,6 +147,9 @@ pub(super) struct FakeResolver {
     nexus: RefCell<BTreeMap<u64, VecDeque<Result<NexusDownloadUrl>>>>,
     open: RefCell<BTreeMap<String, VecDeque<OpenReply>>>,
     opened: RefCell<Vec<String>>,
+    peer: RefCell<Option<Vec<u8>>>,
+    peer_cancelled: RefCell<bool>,
+    peer_calls: RefCell<u32>,
 }
 
 impl FakeResolver {
@@ -217,6 +220,19 @@ impl FakeResolver {
     pub(super) fn opened(&self) -> Vec<String> {
         self.opened.borrow().clone()
     }
+
+    /// Let one peer serve `bytes`.
+    pub(super) fn peer_serves(&self, bytes: &[u8]) {
+        *self.peer.borrow_mut() = Some(bytes.to_vec());
+    }
+
+    pub(super) fn peer_calls(&self) -> u32 {
+        *self.peer_calls.borrow()
+    }
+
+    pub(super) fn peer_cancels(&self) {
+        *self.peer_cancelled.borrow_mut() = true;
+    }
 }
 
 impl ReleaseResolver for FakeResolver {
@@ -277,7 +293,38 @@ impl ReleaseResolver for FakeResolver {
             _ => SourceCandidate::refused("unknown source", "unknown release source"),
         }
     }
+
+    fn peers(
+        &self,
+        _release: &BucketPackage,
+        _pin: &str,
+        staging: &std::path::Path,
+        _control: &OperationControl,
+    ) -> Result<PeerFetch> {
+        *self.peer_calls.borrow_mut() += 1;
+        if *self.peer_cancelled.borrow() {
+            return Err(crate::error::coded(
+                crate::error::ErrorCode::Cancelled,
+                "the peer lookup was cancelled",
+            ));
+        }
+        let Some(bytes) = self.peer.borrow().clone() else {
+            return Ok(PeerFetch::new(
+                vec![SourceAttempt::failed(
+                    "peers",
+                    1,
+                    SourceFailure::Refused("no peer holds the archive".to_owned()),
+                )],
+                None,
+            ));
+        };
+        let path = staging.join("archive");
+        fs::write(&path, bytes).expect("peer copy");
+        Ok(PeerFetch::new(vec![SourceAttempt::ok(PEER, 1)], Some(path)))
+    }
 }
+
+pub(super) const PEER: &str = "peer fixture";
 
 pub(super) fn nexus_link(file_id: u64, file_name: &str) -> NexusDownloadUrl {
     let file = NexusFile::new("cyberpunk2077", 6945, file_id, file_name).expect("fixture file");

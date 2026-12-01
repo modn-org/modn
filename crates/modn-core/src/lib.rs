@@ -53,6 +53,8 @@ pub mod profiles;
 pub mod progress;
 /// Inventory detected game files and produce diagnostic findings.
 pub mod scan;
+/// The archives this PC seeds to peers, and the limits on seeding.
+pub mod seeding;
 /// Persist game registrations and manager-owned file manifests.
 pub mod state;
 pub mod stores;
