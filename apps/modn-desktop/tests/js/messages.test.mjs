@@ -69,6 +69,7 @@ test('user-reachable CLI codes map to specific messages instead of the fallback'
     'PIN_FAILED',
     'PACKAGE_NOT_FOUND',
     'INVALID_ARGUMENTS',
+    'STATE_SCHEMA_MISMATCH',
   ]) {
     const mapped = messageFor({ code });
     assert.ok(mapped.length > 0, `${code} must return a message`);

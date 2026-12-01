@@ -33,6 +33,8 @@ const MESSAGES = {
   PLAY_FAILED: 'Modn could not launch the game.',
   CANCELLED: 'The operation was cancelled.',
   STATE_ERROR: 'Modn could not read or write its manager state.',
+  STATE_SCHEMA_MISMATCH:
+    'Your Modn state database was created by another version of Modn. Move state.sqlite aside to start fresh, or check log.txt for details.',
   IO_ERROR: 'Modn could not read or write a file.',
   GAME_MODULE_ERROR: 'The game module failed.',
   DOWNLOAD_FAILED: 'Modn could not download this archive. Check your connection or Nexus sign-in.',
