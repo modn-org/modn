@@ -11,6 +11,8 @@ each game.
   run that you can review
 - records each file it writes, so uninstall, update and rollback remove only
   what Modn owns
+- runs the game's own deploy tool, such as REDmod, and restores the previous
+  output when the run fails or you undo it
 - recovers an interrupted transaction with `modn recover --yes`
 - adopts matching manual files only after explicit acknowledgement
 

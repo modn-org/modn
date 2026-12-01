@@ -352,6 +352,25 @@ The continuation or rollback of a pending managed transaction using recorded
 ownership and transaction evidence.
 _Avoid_: Game repair, automatic cleanup
 
+**Deploy tool**:
+The external executable that a game module declares in `deploy.tool`, such as
+`tools/redmod/bin/redMod.exe`. `modn deploy` runs it over the declared outputs
+with the user's rights. Rust validates its path and bounds the run, but it is
+not sandboxed and grants no ownership.
+_Avoid_: Built-in deployer, sandboxed tool
+
+**Generated file**:
+A file inside a declared deploy output that the deploy tool wrote and Modn
+recorded with its BLAKE3 digest. It is reported and never claimed, so uninstall,
+conflicts and profile switching ignore it.
+_Avoid_: Managed file, owned file
+
+**Deploy snapshot**:
+The copy of the declared deploy outputs that Modn takes before a deploy, under
+`<state_root>/deploy-<id>/`. It restores the pre-deploy bytes on failure,
+`modn recover` and `modn undo`. Modn keeps the newest three per installation.
+_Avoid_: Backup, manager profile
+
 **Adoption**:
 An acknowledged atomic ownership commit for existing individual files that match a selected local archive.
 It changes no game bytes and claims no directory or unknown descendant.
