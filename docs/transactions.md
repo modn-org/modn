@@ -97,15 +97,17 @@ Ctrl-Break event cancels the run before the commit point with `CANCELLED`.
 
 **Modn does not sandbox the tool.** It runs with your user rights and can read
 and write anything you can. Modn detects a changed path inside a declared output
-only, refuses a link or an escape there with `DEPLOY_OUTPUT_UNSAFE`, and refuses
-a changed path that a managed package owns. A write outside the declared outputs
-is not detected or reversed. Treat a deploy tool as trusted game software.
+only. It refuses a link or an escape there with `DEPLOY_OUTPUT_UNSAFE`, and it
+refuses an output file that a managed package owns. A write outside the declared
+outputs is not detected or reversed. Treat a deploy tool as trusted game
+software.
 
-On a non-zero exit, a timeout, a cancellation or an unconfirmed process tree,
-Modn restores the snapshot, deletes the pending rows and the snapshot directory
-and reports `DEPLOY_FAILED`, `CANCELLED` or `DEPLOY_PROCESS_TREE_NOT_STOPPED`.
-An unconfirmed process tree keeps the snapshot and the journal for
-`modn recover`.
+On a non-zero exit, a timeout, a cancellation or a run that cannot be prepared,
+Modn restores the snapshot, deletes the pending rows and the snapshot directory,
+and reports `DEPLOY_FAILED` or `CANCELLED`. A process tree that Modn cannot
+confirm stopped is the exception: it keeps the snapshot and the journal and
+reports `DEPLOY_PROCESS_TREE_NOT_STOPPED`, so `modn recover` can finish the
+restore.
 
 On success, one SQLite transaction replaces the `generated_files` rows of the
 installation with the post-run set, writes one `deploy` history record and

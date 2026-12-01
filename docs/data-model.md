@@ -38,7 +38,9 @@ GameInstallation -> ManagedPackage -> OwnershipClaim
                  -> Profile -> ProfileMembership -> ManagedPackage
                  -> FileClaim
                  -> PendingTransaction
+                 -> PendingDeploy -> DeploySnapshot
                  -> ModApproval
+                 -> GeneratedFile
 ```
 
 A game can have multiple installations, each with independent ownership and
@@ -253,8 +255,9 @@ metadata.
 
 Deleting an inactive profile removes its memberships and every package that no
 other profile contains. The active profile and the only profile are refused.
-There is no migration: state schema 8 adds these tables and the `managed_files`
-columns, and an earlier schema is refused before it is read.
+There is no migration: state schema 8 added these tables and the `managed_files`
+columns, and state schema 9 adds the deploy tables; an earlier schema is refused
+before it is read.
 
 ### Mod approval
 
@@ -301,11 +304,40 @@ installation, package and staged file/directory operations. Recovery uses
 journal evidence and actual disk state, not a mutable bucket definition.
 Pending transactions block conflicting managed writes until resolved.
 
+### Deploy tool and generated file
+
+A **Deploy tool** is an external executable that a game module declares in
+`module.json`. It is game software, not managed content: Rust validates its
+path, bounds its run and snapshots the declared outputs, and the tool runs with
+the user's rights without an OS sandbox.
+
+A **Generated file** is a file inside a declared deploy output that the tool
+wrote and Modn recorded with its BLAKE3 digest. Generated files are reported and
+never claimed: they have no managed package, no profile and no priority, so
+uninstall, conflicts and profile switching ignore them. `scan` marks them
+generated and `doctor` reports drift in them. A deploy never adopts an existing
+unmanaged file and never enters `managed_files`.
+
+### Deploy snapshot and pending deploy
+
+A **Deploy snapshot** is a copy of the declared outputs, taken before the tool
+runs, in `<state_root>/deploy-<id>/`. It holds a manifest of the files, their
+digests and the directories that existed, plus the exact bytes of every file. It
+restores the pre-deploy state after a failure, a timeout, a cancellation,
+`modn recover` or `modn undo`. Modn keeps the newest three snapshots per
+installation; an undo of a pruned deploy is refused with
+`DEPLOY_SNAPSHOT_MISSING`.
+
+A **Pending deploy** is the journal record of a deploy or a deploy undo: the
+snapshot name, the tool, its arguments and the outputs. It commits before the
+tool starts, so a crash always leaves the evidence to restore. A deploy writes
+no history record until its snapshot, diff and generated rows commit together.
+
 ### Operation history
 
-A durable record of one committed install, update, uninstall or profile switch.
-For a switch it lists the files the switch changed and no release data. It
-names the game installation and per package the mod ID, package IDs and release
+A durable record of one committed install, update, uninstall, profile switch or
+deploy. For a switch it lists the files the switch changed and no release data.
+It names the game installation and per package the mod ID, package IDs and release
 sides before and after, each release's qualified catalog identity and declared
 dependencies, conflicts and native-injector flag when recorded, source
 descriptor, the archive BLAKE3 pin, and every owned file the
@@ -315,106 +347,27 @@ ownership claim: it never grants authority over a file. The record is committed
 in the same SQLite transaction as the ownership change it describes, so
 rollback, cancellation and recovery leave no disagreeing record.
 
+A deploy record has one synthetic package named `deploy` and no release side.
+It lists the generated paths the deploy created, replaced or deleted. Its
+inverse restores the snapshot and never runs the tool again, and that undo
+writes its own deploy record, so an undo of an undo is possible.
+
 Lua modules may invoke powerful game-specific integrations. Do not represent
 those external effects as a committed managed Rust transaction unless they
 actually used Modn's managed-install path.
 
 ## Current implementation mapping
 
-The host runs Lua 5.4 through `mlua`. First-party Cyberpunk source is
-`games/cyberpunk-2077/` in `modn-org/main`. This repository pins a bucket commit
-as the `buckets/main` submodule for its tests. The synthetic module
-fixture exercises game-agnostic support.
+[persistence.md](data-model/persistence.md) maps every entity on this page to
+its `state.sqlite` table, its file in the manager profile, or its directory
+under the data directory. It also defines the installation roots, the state
+schema, the approvals table and the bucket package layout.
 
-| Domain concept | Current data |
-| --- | --- |
-| Game installation | `state.sqlite / game_installations(game_id, path, source)` |
-| Managed package | `state.sqlite / managed_packages(id, game_path, archive_blake3, created_at, pinned)` |
-| Mod approval | `state.sqlite / mod_approvals(game_path, bucket, mod_id, native_injector, executables)` |
-| Catalog provenance | `state.sqlite / catalog_provenance(package_id, bucket, game_id, mod_id)` |
-| Dependency links | `state.sqlite / package_dependencies(package_id, dependency_id)` |
-| Installation root | `state.sqlite / installation_roots(game_path, root, path, path_key)` |
-| Profile | `state.sqlite / profiles(id, game_path, name, active, created_at)` |
-| Profile membership | `state.sqlite / profile_packages(profile_id, package_id, priority, enabled)` |
-| File claim | `state.sqlite / file_claims(package_id, game_path, root, path_key, relative_path, archive_entry, blake3, bytes)` |
-| File ownership (winner) | `state.sqlite / managed_files(game_path, root, path_key, relative_path, package_id, blake3, bytes, profile_id, archive_entry)` |
-| Directory ownership | `state.sqlite / managed_directories(game_path, root, path_key, ...)` |
-| Created folder | `state.sqlite / created_directories(game_path, root, path_key, ...)` |
-| Pending transaction | `state.sqlite / pending_transactions(id, action, status, game_path, package_id, archive_blake3), pending_files(transaction_id, ord, root, relative_path, blake3, bytes), pending_directories, pending_overrides, pending_restores, pending_profile_switches` |
-| Package conflict evidence | `state.sqlite / package_conflicts(package_id, bucket, game_id, mod_id, archive_blake3)` |
-| Package requirement evidence | `state.sqlite / package_requirements(package_id, bucket, game_id, mod_id, archive_blake3, requirement)` |
-| Package release metadata | `state.sqlite / managed_package_releases(package_id, mod_id, version, source, archive_blake3, catalog, declarations)` |
-| Operation history | `state.sqlite / history_operations, history_packages, history_files, history_profile_switches` |
-| Official game module | `main/games/<game-id>/module.json` and `module.lua` in the local bucket copy |
-| Retained module release | `<data-directory>/game-modules/<game-id>/versions/<version>/`, with a verified `registration.json` receipt |
-| Active or pinned module release | `<data-directory>/game-modules/<game-id>/current` and `pin.json` |
-| Bucket module trust | `buckets/registrations/<name>.json / module_trust.signer_key_id` |
-| Development override | In-memory per-invocation `--module-src` / `--src` |
-| Bucket packages | Local `main` copy, registered local directories and explicitly synced Git and ZIP catalog snapshots |
-
-The manager schema stores each pin as `pinned INTEGER NOT NULL DEFAULT 0`.
-A fresh package starts unpinned.
-A pin belongs to one managed package and disappears when that package is uninstalled.
-Pin changes hold the manager transaction lock and change no ownership or game files.
-
-### Installation roots
-
-Manager state records the roots of each installation.
-The root model uses the `game` root and, for a module that declares `content_root`, the `content` root.
-Pending journal rows record the root label.
-An installation is identified by its canonical `game_path`.
-A root is identified by its label within that installation and by its canonical `path`.
-The labels are `game` and, for a module that declares `content_root`, `content`.
-The game root's path is the installation path.
-The content root is resolved from the declared appdata base and recorded when an installation first writes content there.
-
-- Every owned file, owned directory and created folder names its root.
-  Its ownership key is `(game_path, root, path_key)`.
-- `path_key` in `installation_roots` is the ownership key of the canonical root path.
-  It is unique, so two installations cannot record one canonical root.
-  On Windows the key folds case, so case spellings of one folder collide.
-- Modn records the game root when it registers a game and when an install commits ownership.
-  It records a content root before staging files below it.
-- Pending journal rows name the root of each file, directory and created folder.
-  A created folder may instead name an appdata base, so recovery removes only folders the interrupted transaction created.
-- Transactions and recovery resolve the root through its record.
-  If the recorded path is missing, is a link or junction,
-  or now canonicalizes to a different path, the operation refuses and writes nothing.
-- An installation without a recorded root has committed no ownership.
-  It resolves its game root as before, from the canonical game path.
-
-A writable open creates the current schema in one transaction.
-An existing state database from an earlier schema version is refused at read-write and read-only open, and Modn does not change its contents.
-There are no legacy views and no migration path.
-
-Operation history, the package release metadata and the profile tables are in
-the current schema version 8. A package without recorded release metadata has no
-version or source in its uninstall history; the history names only the archive
-BLAKE3 pin. See [history.md](history.md).
-
-This build refuses a state database written by an earlier schema version.
-The message names the file, the found and required versions, and says that Modn
-did not read or change the database. Move the file aside to start a new state;
-the files Modn installed stay on disk but are no longer tracked.
-
-### Approvals
-
-The `mod_approvals` table is keyed by `(game_path, bucket, mod_id)` and stores a
-native-injector flag and a JSON array of normalized executable payload paths.
-A writable open creates it in the same transaction as the rest of the schema.
-State from an earlier schema version is refused before this table is read.
-Approvals are independent of ownership, managed packages and pending
-transactions; uninstall and recovery do not change them.
-
-### Bucket package layout
-
-The bucket contract v2 validates current releases at
-`mods/<game-id>/<mod-id>.json` and other releases at
-`mods/<game-id>/<mod-id>@<version>.json`. `main` and trusted signed Git
-catalogs may publish game modules at `games/<game-id>/module.json` and
-`module.lua`. A mod update is a pending uninstall journal and a pending
-install journal; one commit retires the old managed package and moves its
-dependency links to the new one. Explicit Git-backed community catalog sync is available; see [sources.md](sources.md).
+Generated files live in `generated_files`, keyed by
+`(game_path, root, path_key)`, with the deploy operation ID, BLAKE3 digest and
+size. They carry no package ID, so no ownership table, claim or profile
+consults them. Pending deploys live in `pending_deploys`, keyed by their
+pending transaction ID, and name the snapshot under `<state_root>/deploy-<id>/`.
 
 ## Invariants for future changes
 
