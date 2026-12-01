@@ -391,6 +391,47 @@ test('a failed appearance command keeps the previous choice and shows the error'
   assert.match(panel.textContent, /could not read or write/);
 });
 
+test('a pending appearance change ignores a second choice after a game change', async () => {
+  const gate = deferred();
+  let calls = 0;
+  const { control, trigger, panel } = setup({
+    setAppearance: async (mode) => {
+      calls += 1;
+      if (calls === 1) {
+        await gate.promise;
+      }
+      return { appearance: mode };
+    },
+  });
+  control.setGame('fixture');
+  await open(control, trigger);
+  findByTestId(panel, 'appearance-dark').click();
+  control.setGame('other');
+  findByTestId(panel, 'appearance-light').click();
+  assert.equal(calls, 1);
+  gate.resolve();
+  await flush();
+  assert.equal(findByTestId(panel, 'appearance-dark').getAttribute('aria-pressed'), 'true');
+});
+
+test('reopening the panel clears an appearance error', async () => {
+  const { control, trigger, panel } = setup({
+    setAppearance: async () => {
+      throw { code: 'IO_ERROR' };
+    },
+  });
+  control.setGame('fixture');
+  await open(control, trigger);
+  findByTestId(panel, 'appearance-dark').click();
+  await flush();
+  assert.match(panel.textContent, /could not read or write/);
+  trigger.click();
+  await flush();
+  trigger.click();
+  await flush();
+  assert.doesNotMatch(panel.textContent, /could not read or write/);
+});
+
 test('the appearance choices stay available when themes are unavailable', async () => {
   const { control, trigger, panel } = setup({
     listThemes: async () => {
