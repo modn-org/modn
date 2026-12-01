@@ -44,12 +44,14 @@ use it. The helper runs the configured `modn.exe` with a fixed prefix,
 forwards only these values when they are set:
 
 - `SystemRoot`;
-- `TEMP` and `TMP`, only as absolute Windows paths;
+- `SystemDrive`, when it matches a Windows drive prefix such as `C:`;
+- `TEMP`, `TMP`, `APPDATA`, `PROGRAMDATA`, `PROGRAMFILES`, `PROGRAMFILES(X86)` and `USERPROFILE`, only as absolute Windows paths;
+- sanitized `PATH`, keeping only absolute or UNC directory entries;
 - `LOCALAPPDATA`, unless `--data-dir` replaces it;
-- `MODN_CACHE`, `MODN_STORE_LIBRARIES` and `MODN_APPDATA`;
+- `MODN_CACHE`, `MODN_STORE_LIBRARIES`, `MODN_APPDATA` and non-empty `MODN_NEXUS_API_KEY`;
 - `MODN_GAME_MODULES_DIR`, unless `--module-dir` replaces it.
 
-The helper never invokes a shell, never searches `PATH` and starts the child
+The helper never invokes a shell, never searches `PATH` for `modn.exe` and starts the child
 without a console window. A command handler passes it only values that the
 handler has checked.
 
@@ -58,13 +60,22 @@ and a short `message`. CLI output never reaches the webview.
 
 ## Configure and launch
 
-Every configuration path must be absolute. `--backend` must name an existing
-`.exe` file. `--state-dir` selects the manager state and has no default. The
-optional `--data-dir` sets the backend's `LOCALAPPDATA` for the official
-bucket. The optional `--module-dir` selects a development module directory.
-The optional `--evidence-dir` records backend arguments, exit codes and output.
+Every configuration path must be absolute. Both `--backend` and `--state-dir`
+are optional on a normal Windows install:
+
+- When `--backend` is omitted, Modn Desktop resolves `modn.exe` next to
+  `modn-desktop.exe`.
+- When `--state-dir` is omitted, Modn Desktop uses `<--data-dir>\modn` if
+  `--data-dir` was set, or `%LOCALAPPDATA%\modn` otherwise.
+
+Explicit options override those defaults: `--backend` must name an existing
+`.exe` file, `--state-dir` selects an isolated manager state directory, the
+optional `--data-dir` sets the backend's `LOCALAPPDATA` for the official bucket,
+the optional `--module-dir` selects a development module directory, and the
+optional `--evidence-dir` records backend arguments, exit codes and output.
 `--register-nxm-handler` and `--unregister-nxm-handler` change the `nxm://`
-handler and exit; see [Nexus links](#nexus-links).
+handler and exit; add `--silent` to skip the confirmation dialog and Tauri
+runtime initialization (used by the NSIS uninstaller). See [Nexus links](#nexus-links).
 Treat evidence as sensitive local data.
 
 ```powershell
@@ -432,9 +443,14 @@ The app does not offer adoption from a local archive, forced cleanup, bucket
 update, module management, Nexus authentication or cache commands. Use the CLI
 for each of them.
 
-It has one window, one light theme and no built-in updater. Bundling is
-inactive, so the project ships no installer. The release workflow publishes
-`modn-desktop.exe` as a verifier artifact.
+It has one window, one light theme and no built-in updater. `tauri.conf.json`
+keeps bundling inactive for fast local builds and tests, while
+`tauri.bundle.conf.json` builds the per-user NSIS installer
+(`Modn_<version>_x64-setup.exe`) with `modn.exe` bundled as a sidecar. The
+release workflow publishes the installer, `modn-windows-x64.zip`,
+`modn-desktop.exe`, `modn.exe`, their checksums and `install.ps1`; the
+`verification` build stays isolated in the separate `modn-verifiers-<tag>`
+workflow artifact.
 
 The app shows managed package IDs and does not infer ownership from scanning. A
 game installation with managed packages cannot be removed from Modn. A mod
@@ -447,8 +463,10 @@ recovery commands.
 
 ## Licensing
 
-Modn Desktop uses Tauri 2 and its official crates, which are licensed under
-Apache-2.0 OR MIT, and `clipboard-win`, which is licensed under BSL-1.0. The
-root `Cargo.lock` records the full dependency graph. See
-the [third-party notices](../apps/modn-desktop/THIRD_PARTY_NOTICES.md). A binary
-distributor must audit the locked graph and keep the required notices.
+Modn Desktop uses Tauri 2 and its official crates (Apache-2.0 OR MIT), `clipboard-win`
+(BSL-1.0), and transitive Windows crates under permissive and MPL-2.0 licenses.
+The root `Cargo.lock` records the full dependency graph, and
+[third-party notices](../apps/modn-desktop/THIRD_PARTY_NOTICES.md) holds the
+generated audit of all 257 Windows non-dev crates (including MPL-2.0 source
+availability and full license texts), verified in CI by
+`.github/scripts/generate_desktop_notices.py --check`.
