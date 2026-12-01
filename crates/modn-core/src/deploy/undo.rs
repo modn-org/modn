@@ -5,9 +5,7 @@
 //! undo is rolled back by `modn recover`.
 
 use super::commit::prune_deploy_snapshots;
-use super::manifest::{
-    snapshot_file, DeployChangeAction, DeployFileChange, SnapshotManifest,
-};
+use super::manifest::{snapshot_file, DeployChangeAction, DeployFileChange, SnapshotManifest};
 use super::snapshot;
 use crate::error::{code_of, coded, ErrorCode};
 use crate::history::{self, HistoryFile, HistoryKind, HistoryOperation, HistoryPackage};
@@ -266,10 +264,7 @@ fn commit_undo(
     replace_generated_files(&tx, &target.installation, &manifest.generated_before)?;
     history::insert(&tx, &operation)?;
     delete_pending_deploy(&tx, before_id)?;
-    tx.execute(
-        "DELETE FROM pending_transactions WHERE id=?1",
-        [before_id],
-    )?;
+    tx.execute("DELETE FROM pending_transactions WHERE id=?1", [before_id])?;
     tx.commit()?;
     prune_deploy_snapshots(store, &target.installation)?;
     Ok(())
@@ -317,7 +312,8 @@ fn abort_undo(
 ) -> anyhow::Error {
     match snapshot::restore_full(before_dir, installation) {
         Ok(_) => {
-            let cleanup = discard_pending(store, before_id).and_then(|()| remove_snapshot(before_dir));
+            let cleanup =
+                discard_pending(store, before_id).and_then(|()| remove_snapshot(before_dir));
             match cleanup {
                 Ok(()) => error,
                 Err(cleanup) => coded(
@@ -339,10 +335,7 @@ fn abort_undo(
 fn discard_pending(store: &Store, before_id: &str) -> Result<()> {
     let tx = store.connection.unchecked_transaction()?;
     delete_pending_deploy(&tx, before_id)?;
-    tx.execute(
-        "DELETE FROM pending_transactions WHERE id=?1",
-        [before_id],
-    )?;
+    tx.execute("DELETE FROM pending_transactions WHERE id=?1", [before_id])?;
     tx.commit()?;
     Ok(())
 }
