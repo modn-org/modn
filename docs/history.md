@@ -1,15 +1,15 @@
 # Operation history
 
-Modn records each committed install, update, uninstall and profile switch in
-manager state. `modn history` prints those records newest first. History is
-evidence of what Modn changed; it is not a second ownership ledger and grants no
-authority.
+Modn records each committed install, update, uninstall, profile switch and
+deploy in manager state. `modn history` prints those records newest first.
+History is evidence of what Modn changed; it is not a second ownership ledger and
+grants no authority.
 
 ## What a record holds
 
 Every record has a stable, short operation ID and a kind: `install`, `update`,
-`uninstall` or `profile_switch`. It also names the registered game ID, the
-canonical installation root and a UTC timestamp. For each package it holds,
+`uninstall`, `profile_switch` or `deploy`. It also names the registered game ID,
+the canonical installation root and a UTC timestamp. For each package it holds,
 where the kind has them:
 
 - the catalog mod ID, or the standalone archive stem;
@@ -87,6 +87,13 @@ to profile names are in the `history_profile_switches` row of the same
 operation. `modn undo` refuses this kind with `UNDO_CONFLICT`, because reversing
 a switch is a new switch.
 
+A `deploy` record has one synthetic package with `mod_id` `deploy`, no package
+IDs before or after, and no release side. Its `files` list every path the
+deploy created, replaced or deleted, with the BLAKE3 digest before and after.
+`modn history` prints `deploy (N files)` in place of a package list. The record
+describes what the module's deploy tool wrote; those files are generated files,
+not owned files, and the record grants no ownership.
+
 ## Commands
 
 ```sh
@@ -110,10 +117,11 @@ omitted path is refused instead of guessed. An explicit ID from another
 installation or game is refused with `UNDO_NOT_FOUND`, and the message names
 the installation that owns the record. The inverse follows the recorded kind:
 an install is removed, an update restores the earlier release, and an uninstall
-restores the recorded release. A `profile_switch` record cannot be undone: the
-error is `UNDO_CONFLICT`, and you switch profiles again instead. An undo writes
-a normal record for the change it makes and sets `undoes` to the target's ID. It
-never edits or deletes the target record.
+restores the recorded release. A `deploy` restores the before-state that its
+snapshot holds, and the tool does not run again. A `profile_switch` record
+cannot be undone: the error is `UNDO_CONFLICT`, and you switch profiles again
+instead. An undo writes a normal record for the change it makes and sets
+`undoes` to the target's ID. It never edits or deletes the target record.
 
 The undo refuses before any change to game files, manager state, ownership or
 history in these cases. A cache miss can still download an archive into the
@@ -141,6 +149,17 @@ archive cache before a later check refuses:
   and no game file, ownership row or history record changes.
 - A package is pinned, another installed package needs it, an unfinished
   transaction exists, or ownership conflicts block the change.
+- A deploy undo needs a snapshot that Modn pruned or that cannot be read, so the
+  error is `DEPLOY_SNAPSHOT_MISSING`. Only the newest three deploy snapshots of
+  one installation are kept.
+- A deploy output changed on disk after the deploy ran, or a later operation on
+  the installation changed a path that the deploy record lists. The error is
+  `UNDO_CONFLICT` and nothing changes. Restore the file yourself or deploy
+  again.
+- A second undo of the same deploy. The first undo writes its own `deploy`
+  record, so a plain `modn undo` reverses the undo and puts the deployed bytes
+  back. An explicit second undo of the original target is refused with
+  `UNDO_CONFLICT`, because the undo record is the newer operation.
 
 `modn undo --dry-run` runs the restore preflight checks, including the selected
 archive member digests and the native-injector policy, and reports the same
@@ -179,14 +198,19 @@ History lives in `state.sqlite`:
 | `history_files` | One row per owned file with before/after BLAKE3 digests. |
 | `history_profile_switches` | The from and to profile name of one `profile_switch` operation, keyed by its operation ID. |
 | `managed_package_releases` | Release version, source descriptor, archive BLAKE3, qualified catalog reference and declared dependencies, conflicts and native-injector flag for each installed package, so a later update or uninstall can record the side it removes. |
+| `generated_files` | One row per file that a deploy wrote, with its game root, path, the deploy operation ID, BLAKE3 digest and size. It is reported, never claimed. |
+| `pending_deploys` | The snapshot, tool, arguments and outputs of a pending deploy or deploy undo, keyed by the pending transaction ID. |
 
-`history_profile_switches` belongs to state schema 8. The earlier history tables
-are additive: a writable open creates them when they are missing, and it also
-creates the approvals table. This build writes manager schema version 8. A
+`history_profile_switches` belongs to state schema 8, and `generated_files` and
+`pending_deploys` belong to state schema 9. The earlier history tables are
+additive: a writable open creates them when they are missing, and it also
+creates the approvals table. This build writes manager schema version 9. A
 state database with any other schema version is refused at read-write and
 read-only open with one message; Modn does not read or change it.
 Move the file aside to start a new state; the files Modn installed stay on
-disk but are no longer tracked. See [the data model](data-model.md). The `catalog` and `declarations` columns were added
+disk but are no longer tracked. A pending transaction in a version 8 database
+needs `modn recover` from the earlier build before you move the file aside. See
+[the data model](data-model/persistence.md#state-schema). The `catalog` and `declarations` columns were added
 to `managed_package_releases` in a later release; a writable open adds them
 only when they are absent, and a read-only open writes nothing. Rows written
 before that change have no values there, like packages installed before the
@@ -208,6 +232,9 @@ The record is inserted in the same SQLite transaction that changes ownership:
   inserts one record for all members in the transaction that removes the stack
   marker. An interrupted stack is rolled back by `modn recover` and leaves no
   record.
+- Deploy: the transaction that replaces the installation's generated rows also
+  inserts the record and deletes the pending deploy rows. A failure, timeout or
+  cancellation before it restores the snapshot and writes no record.
 
 A cancelled operation before its commit point, a refused or dry-run command,
 and an automatic or explicit rollback therefore write no record. If history
