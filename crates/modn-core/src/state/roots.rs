@@ -1,3 +1,4 @@
+use crate::path_text;
 use crate::transactions::{ownership_key, validate_transaction_root};
 use anyhow::{bail, Result};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -140,7 +141,10 @@ pub(crate) fn resolve_root(
         (Some(path), _) => PathBuf::from(path),
         (None, RootKind::Game) => return validate_transaction_root(installation),
         (None, RootKind::Content) => {
-            bail!("installation {installation:?} has no recorded content root")
+            bail!(
+                "installation {} has no recorded content root",
+                path_text::display(installation)
+            )
         }
     };
     let canonical = validate_transaction_root(&path)?;
