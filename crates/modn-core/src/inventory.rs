@@ -272,14 +272,14 @@ pub fn doctor_with_ownership_appdata(
         });
     }
     let selection = ModuleSelection::resolve(roots, game_id)?;
-    let scan = scan_inner_selected(&selection, store, installation, appdata)?;
-    let mut report = scan::diagnose_checked(&selection, scan.report)?;
+    let outcome = scan_inner_selected(&selection, store, installation, appdata)?;
+    let mut report = scan::diagnose_checked(&selection, outcome.report)?;
     report
         .diagnostics
-        .extend(scan::content_root_diagnostics(scan.health.as_ref()));
+        .extend(scan::content_root_diagnostics(outcome.health.as_ref()));
     report
         .diagnostics
-        .extend(generated::drift_diagnostics(&scan.generated));
+        .extend(generated::drift_diagnostics(&outcome.generated));
     let missing = report
         .scan
         .owned_files
