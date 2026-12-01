@@ -321,6 +321,45 @@ to `launch` is a module release, so increment `version`. Modn 0.5.0 and earlier
 refuse the field as an unknown manifest field; Modn 0.6.0 reads it. The matching
 `main` bucket release ships only after Modn 0.6.0 is published.
 
+## Deploy tools
+
+A module can declare how to run its game's own deployment tool as data in
+`module.json`. Rust validates the declaration, snapshots the declared outputs
+and runs the tool; Lua never receives the tool or its arguments.
+
+```json
+{"game_id":"cyberpunk-2077","version":"0.9.0","api_version":3,"entrypoint":"module.lua",
+ "deploy":{"tool":"tools/redmod/bin/redMod.exe","args":["deploy"],
+           "outputs":["mods","r6/cache/modded"],"timeout_seconds":900}}
+```
+
+`deploy` is optional and needs `api_version` 3 or later. An earlier API version
+is refused with `DEPLOY_MODULE_INVALID` and the message `deploy requires
+api_version 3`. An earlier Modn release refuses the field as an unknown manifest
+field, so a module that declares it needs this release or later.
+
+| Key | Required | Rule |
+| --- | --- | --- |
+| `tool` | yes | Game-relative `.exe` path, at most 1024 bytes. Absolute paths, `..`, backslashes, reserved Windows names and non-`.exe` files are refused, as for `launch.executable`. |
+| `args` | no | At most 32 strings, each at most 512 bytes, without control characters. Rust passes each as one separate argument and never through a shell. |
+| `outputs` | yes | 1 to 16 game-relative directories, each at most 256 bytes. Each must be normalized, must not be `.`, and no two may be equal or nested. |
+| `timeout_seconds` | no | Whole seconds from 1 to 3600. The default is 900. |
+
+`DEPLOY_MODULE_INVALID` names the offending key, for example
+`deploy.outputs[1]` or `deploy.args[0]`. The same code refuses an `outputs`
+entry that is a duplicate or nested inside another declared output; the
+comparison uses the ownership key, so Windows spellings fold case.
+
+Rust then checks the installed tool and outputs at run time. A missing tool,
+a linked or non-file tool, a path outside the installation, a non-`.exe` tool,
+and an output that holds a link are refused with `DEPLOY_TOOL_UNSAFE` or
+`DEPLOY_OUTPUT_UNSAFE` before anything is written. A tool result that overlaps
+a manager-owned file is refused with `DEPLOY_OUTPUT_UNSAFE`, and the pre-run
+bytes are restored. `modn deploy` runs the tool; see
+[cli.md](cli.md#deploy) and [transactions.md](transactions.md#deploy-transactions).
+
+A change to `deploy` is a module release, so increment `version`.
+
 ## Skyrim example
 
 Source: `examples/game-modules/skyrim-special-edition/`.
