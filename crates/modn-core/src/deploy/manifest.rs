@@ -3,7 +3,6 @@
 //! The manifest names every file and directory that existed inside the
 //! declared outputs before the deploy ran, and keeps the exact
 //! `generated_files` rows of the installation. The commit adds the exact diff.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use crate::error::{coded, ErrorCode};
 use crate::state::generated::GeneratedFileRecord;

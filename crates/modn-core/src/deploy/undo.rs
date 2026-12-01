@@ -130,6 +130,9 @@ impl Store {
             ));
         }
         self.committed_operation = Some(before_id);
+        // Retention is best effort after the commit: a prune failure must not
+        // roll back an undo that is already recorded in history.
+        let _ = prune_deploy_snapshots(self, &target.installation);
         Ok(undo_changed)
     }
 }
@@ -266,7 +269,6 @@ fn commit_undo(
     delete_pending_deploy(&tx, before_id)?;
     tx.execute("DELETE FROM pending_transactions WHERE id=?1", [before_id])?;
     tx.commit()?;
-    prune_deploy_snapshots(store, &target.installation)?;
     Ok(())
 }
 

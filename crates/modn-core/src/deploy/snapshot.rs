@@ -5,7 +5,6 @@
 //! before the tool ran. The snapshot is written under the manager state root
 //! as `deploy-<random>`, so a crash cannot lose the evidence needed to restore
 //! the game.
-#![cfg_attr(not(test), allow(dead_code))]
 
 use super::manifest::{directory_key, file_key, snapshot_file, write_manifest, PathKey};
 #[cfg_attr(not(test), allow(unused_imports))]
