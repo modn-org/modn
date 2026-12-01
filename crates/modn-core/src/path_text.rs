@@ -26,25 +26,38 @@ impl fmt::Display for Display<'_> {
     }
 }
 
-/// Remove every Windows verbatim prefix from text that names paths.
+/// Remove the Windows verbatim prefixes from text that names paths.
+///
+/// A prefix inside a Debug-escaped path, such as `"\\\\?\\C:\\Games"`, is left
+/// alone: its backslashes are escaped and the text is not a path.
 #[must_use]
 pub fn simplify(text: &str) -> Cow<'_, str> {
     if !cfg!(windows) || !text.contains(VERBATIM) {
         return Cow::Borrowed(text);
     }
+    let bytes = text.as_bytes();
     let mut simplified = String::with_capacity(text.len());
-    let mut rest = text;
-    while let Some(index) = rest.find(VERBATIM) {
-        simplified.push_str(&rest[..index]);
-        let path = &rest[index..];
-        if let Some(unc) = path.strip_prefix(VERBATIM_UNC) {
-            simplified.push_str(r"\\");
-            rest = unc;
-        } else {
-            rest = &path[VERBATIM.len()..];
+    let mut copied = 0;
+    let mut search = 0;
+    while let Some(found) = text[search..].find(VERBATIM) {
+        let start = search + found;
+        if start > 0 && bytes[start - 1] == b'\\' {
+            search = start + VERBATIM.len();
+            continue;
         }
+        simplified.push_str(&text[copied..start]);
+        if text[start..].starts_with(VERBATIM_UNC) {
+            simplified.push_str(r"\\");
+            copied = start + VERBATIM_UNC.len();
+        } else {
+            copied = start + VERBATIM.len();
+        }
+        search = copied;
     }
-    simplified.push_str(rest);
+    if copied == 0 {
+        return Cow::Borrowed(text);
+    }
+    simplified.push_str(&text[copied..]);
     Cow::Owned(simplified)
 }
 
@@ -71,13 +84,25 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn simplify_rewrites_every_path_in_text() {
+    fn simplify_rewrites_plain_paths_in_text() {
         let text = r"cannot move \\?\C:\Games\Balatro\a.lua to \\?\UNC\server\share\b.lua";
         assert_eq!(
             simplify(text),
             r"cannot move C:\Games\Balatro\a.lua to \\server\share\b.lua"
         );
         assert_eq!(simplify("no path here"), "no path here");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn simplify_leaves_debug_escaped_paths_alone() {
+        let escaped = r#"installation "\\\\?\\C:\\Games\\X" has no recorded content root"#;
+        assert_eq!(simplify(escaped), escaped);
+        let mixed = r#"first "\\\\?\\C:\\Games\\X", then \\?\C:\Games\Y"#;
+        assert_eq!(
+            simplify(mixed),
+            r#"first "\\\\?\\C:\\Games\\X", then C:\Games\Y"#
+        );
     }
 
     #[cfg(not(windows))]
