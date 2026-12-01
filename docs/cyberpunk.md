@@ -57,9 +57,9 @@ declared outputs is not detected or reversed. See
 Two limits apply until the same `main` release lands:
 
 - The Cyberpunk Lua policy still reports `mods/` entries as `UNMANAGED_CONTENT`,
-  because it does not yet know about generated files. `modn doctor` lists the
-  generated files it recorded separately, with `GENERATED_FILE_DRIFT` for a
-  changed or missing output.
+  because it does not yet know about generated files. `modn doctor` leaves the
+  generated entries out of its unmanaged count and reports
+  `GENERATED_FILE_DRIFT` for a changed or missing recorded output.
 - Modn does not re-deploy after an install, update or uninstall. Run
   `modn deploy cyberpunk-2077 --yes` again when the installed mods change.
 
