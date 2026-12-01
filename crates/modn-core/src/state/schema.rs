@@ -1,4 +1,4 @@
-use super::{profiles, roots};
+use super::{generated, profiles, roots};
 use anyhow::Result;
 use rusqlite::Connection;
 use std::path::Path;
@@ -61,6 +61,26 @@ pub(super) fn validate_package_schema(connection: &Connection, path: &Path) -> R
     )?;
     if profile_column != Some(1) || archive_entry_column != Some(1) {
         return Err(layout_refusal(path, version));
+    }
+    for (table, columns) in generated::REQUIRED_COLUMNS {
+        let present: bool = connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+            [table],
+            |row| row.get(0),
+        )?;
+        if !present {
+            return Err(layout_refusal(path, version));
+        }
+        for &column in columns {
+            let present: bool = connection.query_row(
+                &format!("SELECT EXISTS(SELECT 1 FROM pragma_table_info('{table}') WHERE name=?1)"),
+                [column],
+                |row| row.get(0),
+            )?;
+            if !present {
+                return Err(layout_refusal(path, version));
+            }
+        }
     }
     Ok(())
 }
