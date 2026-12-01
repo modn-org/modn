@@ -196,7 +196,7 @@ fn history_operation(
 }
 
 /// Delete deploy snapshots of `installation` beyond the newest three records.
-fn prune_deploy_snapshots(store: &Store, installation: &Path) -> Result<usize> {
+pub(super) fn prune_deploy_snapshots(store: &Store, installation: &Path) -> Result<usize> {
     let mut statement = store.connection.prepare(
         "SELECT id FROM history_operations
          WHERE kind='deploy' AND installation=?1
