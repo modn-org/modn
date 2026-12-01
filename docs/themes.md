@@ -881,6 +881,14 @@ The base layer order is `@layer app, theme, protected;`, declared once in `apps/
 The sheet order is: app sheets (the `link` elements), then `theme.css`, then the variant CSS.
 The variant sheet is omitted when the theme has no selected variant.
 
+#### App stylesheet rules
+
+These rules keep the app stylesheets compatible with the theme validator and the layer tests.
+
+- Every app stylesheet under `apps/modn-desktop/ui/css/`, except `protected.css`, keeps every rule inside one `@layer app { ... }` block; `apps/modn-desktop/tests/ui_layers.rs` checks this.
+- Every new `.modn-*` class or `data-*` attribute needs a row in both the stable hook tables on this page and `crates/modn-core/src/themes/hooks.rs`; `apps/modn-desktop/tests/ui_hooks.rs` checks this.
+- An element whose CSS sets `display`, such as `display: flex` or `display: grid`, needs an explicit `[hidden] { display: none; }` rule, because that `display` value overrides the HTML `hidden` attribute.
+
 ### Fallback
 
 A load error removes the theme sheets and shows the default theme.

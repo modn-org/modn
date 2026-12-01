@@ -1,0 +1,4 @@
+# Fetch the official `main` bucket submodule before work starts. The CLI tests
+# copy their fixtures from it, so a fresh worktree needs it initialized.
+[pre-start]
+submodule = "git submodule update --init buckets/main"
