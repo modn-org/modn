@@ -308,6 +308,8 @@ export function createThemePanel(host, deps = {}) {
     const block = element('div', 'modn-theme-appearance');
     block.append(element('span', 'modn-theme-source', 'Appearance'));
     const row = element('div', 'modn-theme-actions');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', 'Appearance');
     for (const [value, label] of [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]) {
       const picked = appearance === value;
       const button = element(

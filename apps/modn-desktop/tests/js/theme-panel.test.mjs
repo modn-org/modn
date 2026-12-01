@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createThemePanel } from '../../ui/js/theme/panel.js';
 import {
+  find,
   findAllByClass,
   findByTestId,
   deferred,
@@ -346,6 +347,14 @@ test('without an active game the panel still offers the appearance choices', asy
   }
   assert.equal(findByTestId(panel, 'appearance-system').getAttribute('aria-pressed'), 'true');
   assert.equal(findByTestId(panel, 'appearance-dark').getAttribute('aria-pressed'), 'false');
+});
+
+test('the appearance choices form one named group', async () => {
+  const { control, trigger, panel } = setup();
+  await open(control, trigger);
+  const group = find(panel, (node) => node.getAttribute('role') === 'group');
+  assert.ok(group, 'the appearance choices need a group');
+  assert.equal(group.getAttribute('aria-label'), 'Appearance');
 });
 
 test('choosing Dark stores and marks the app appearance', async () => {
