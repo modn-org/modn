@@ -49,6 +49,7 @@ LICENSE_FILES = [
     "ISC",
     "Unlicense",
 ]
+SHIPPED_LICENSE_TOKENS = frozenset(LICENSE_FILES)
 
 EXPECTED_NOTICES: dict[str, str] = {}
 TOKEN_PATTERN = re.compile(r"\(|\)|\bAND\b|\bOR\b|/|[^()/\s]+")
@@ -114,10 +115,15 @@ def validate_spdx(expr: str, crate_name: str) -> None:
             raise SystemExit(
                 f"Crate {crate_name} uses unapproved license token {tok!r} in {expr!r}"
             )
-        return True
+        return tok in SHIPPED_LICENSE_TOKENS
 
-    if not parse_or() or pos != len(tokens):
+    has_shipped_text = parse_or()
+    if pos != len(tokens):
         raise SystemExit(f"Unsupported SPDX expression for {crate_name}: {expr!r}")
+    if not has_shipped_text:
+        raise SystemExit(
+            f"Crate {crate_name} requires license text not present in LICENSE_FILES: {expr!r}"
+        )
 
 
 def collect_windows_crates() -> tuple[str, list[dict]]:
@@ -162,7 +168,7 @@ def check_notice_files(crates: list[dict]) -> None:
     for pkg in crates:
         manifest_dir = Path(pkg["manifest_path"]).parent
         if not manifest_dir.is_dir():
-            continue
+            raise SystemExit(f"Missing crate source directory on disk: {manifest_dir}")
         for entry in sorted(os.listdir(manifest_dir)):
             if entry.upper().startswith("NOTICE"):
                 key = f"{pkg['name']}@{pkg['version']}/{entry}"

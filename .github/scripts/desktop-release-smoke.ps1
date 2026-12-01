@@ -91,12 +91,6 @@ try {
   Assert-That ($zipCliHash -eq $cliHash) 'portable ZIP modn.exe matches released modn.exe'
   Assert-That ($zipDesktopHash -eq $desktopHash) 'portable ZIP modn-desktop.exe matches released modn-desktop.exe'
 
-  $env:LOCALAPPDATA = Join-Path $work 'portable-data'
-  $portableProc = Start-Process -FilePath (Join-Path $portableDir 'modn-desktop.exe') `
-    -ArgumentList @('--unregister-nxm-handler', '--silent') `
-    -WorkingDirectory $portableDir -Wait -PassThru
-  Assert-That ($portableProc.ExitCode -eq 0) 'portable modn-desktop.exe --unregister-nxm-handler --silent exits 0'
-
   $sevenZip = Get-Command 7z -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source -First 1
   if (-not $sevenZip) {
     $candidate7z = Join-Path $env:ProgramFiles '7-Zip\7z.exe'
@@ -113,6 +107,12 @@ try {
   }
 
   if ($RunInstallerSmoke) {
+    $env:LOCALAPPDATA = Join-Path $work 'portable-data'
+    $portableProc = Start-Process -FilePath (Join-Path $portableDir 'modn-desktop.exe') `
+      -ArgumentList @('--unregister-nxm-handler', '--silent') `
+      -WorkingDirectory $portableDir -Wait -PassThru
+    Assert-That ($portableProc.ExitCode -eq 0) 'portable modn-desktop.exe --unregister-nxm-handler --silent exits 0'
+
     $installedDir = Join-Path $work 'installed'
     $env:LOCALAPPDATA = Join-Path $work 'installer-data'
     if ($bucketSource) {

@@ -276,15 +276,9 @@ fn the_child_environment_is_cleared_except_for_the_allowlist() {
     .expect("environment JSON");
     assert_eq!(environment["SystemRoot"], true);
     let valid_drive = std::env::var_os("SystemDrive")
-        .and_then(|value| value.into_string().ok())
-        .is_some_and(|value| {
-            let bytes = value.as_bytes();
-            bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
-        });
-    assert_eq!(
-        environment["SystemDrive"], valid_drive,
-        "SystemDrive is forwarded only as a Windows drive letter"
-    );
+        .and_then(|v| v.into_string().ok())
+        .is_some_and(|v| matches!(v.as_bytes(), [drive, b':'] if drive.is_ascii_alphabetic()));
+    assert_eq!(environment["SystemDrive"], valid_drive);
     for name in [
         "TEMP",
         "TMP",
@@ -295,11 +289,8 @@ fn the_child_environment_is_cleared_except_for_the_allowlist() {
         "USERPROFILE",
     ] {
         let absolute =
-            std::env::var_os(name).is_some_and(|value| std::path::Path::new(&value).is_absolute());
-        assert_eq!(
-            environment[name], absolute,
-            "{name} is forwarded only as an absolute Windows path"
-        );
+            std::env::var_os(name).is_some_and(|v| std::path::Path::new(&v).is_absolute());
+        assert_eq!(environment[name], absolute, "{name} path must be absolute");
     }
     for name in [
         "LOCALAPPDATA",
@@ -308,31 +299,22 @@ fn the_child_environment_is_cleared_except_for_the_allowlist() {
         "MODN_APPDATA",
         "MODN_GAME_MODULES_DIR",
     ] {
-        let present = std::env::var_os(name).is_some();
         assert_eq!(
-            environment[name], present,
-            "{name} is part of the fixed allowlist"
+            environment[name],
+            std::env::var_os(name).is_some(),
+            "{name}"
         );
     }
-    let nexus_key = std::env::var_os("MODN_NEXUS_API_KEY").is_some_and(|value| !value.is_empty());
-    assert_eq!(
-        environment["MODN_NEXUS_API_KEY"], nexus_key,
-        "MODN_NEXUS_API_KEY is forwarded only when non-empty"
-    );
-    let has_absolute_path = std::env::var_os("PATH").is_some_and(|raw| {
-        let entries: Vec<_> = std::env::split_paths(&raw)
-            .filter(|entry| entry.is_absolute())
+    let nexus_key = std::env::var_os("MODN_NEXUS_API_KEY").is_some_and(|v| !v.is_empty());
+    assert_eq!(environment["MODN_NEXUS_API_KEY"], nexus_key);
+    let has_abs_path = std::env::var_os("PATH").is_some_and(|raw| {
+        let kept: Vec<_> = std::env::split_paths(&raw)
+            .filter(|e| e.is_absolute())
             .collect();
-        !entries.is_empty() && std::env::join_paths(entries).is_ok()
+        !kept.is_empty() && std::env::join_paths(kept).is_ok()
     });
-    assert_eq!(
-        environment["PATH"], has_absolute_path,
-        "PATH is forwarded when it contains at least one absolute Windows entry"
-    );
-    assert_eq!(
-        environment["COMPUTERNAME"], false,
-        "The child environment must be cleared except for the allowlist"
-    );
+    assert_eq!(environment["PATH"], has_abs_path);
+    assert_eq!(environment["COMPUTERNAME"], false);
 }
 
 #[test]

@@ -14,9 +14,10 @@ on `PATH`. It checks the checksum, the absence of C runtime DLL imports,
 `doctor` on a fake game. It also checks that the fake game's files and their
 contents are unchanged. The desktop smoke test (`desktop-release-smoke.ps1`)
 verifies checksums, no `vcruntime`/`msvcp`/`WebView2Loader` DLL imports, no
-`MODN_VERIFY_*` markers, PE `FileVersion`, the portable ZIP contents, a silent
-`--unregister-nxm-handler --silent` run without `cargo`/`rustc`, and (on CI) a
-silent NSIS install and uninstall cycle. The smoke test needs a contract v2 `main`
+`MODN_VERIFY_*` markers, PE `FileVersion`, the portable ZIP contents, and `7z` NSIS
+archive listing locally without touching `HKCU` or `cargo`/`rustc`, and (under
+`-RunInstallerSmoke` on CI) runs the silent `--unregister-nxm-handler --silent`
+checks and silent NSIS install and uninstall cycle. The smoke test needs a contract v2 `main`
 bucket. It installs the pinned `buckets/main` submodule, packed with the bucket
 repository's v2 packer and signed with an ephemeral test key. **Precondition
 for a Modn release:** `modn-org/main` must publish a contract v2 bucket, and

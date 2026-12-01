@@ -4,7 +4,9 @@
 !macroend
 
 !macro NSIS_HOOK_PREUNINSTALL
-  nsExec::ExecToStack '"$INSTDIR\modn-desktop.exe" --unregister-nxm-handler --silent'
-  Pop $0
-  Pop $1
+  ${If} $UpdateMode <> 1
+    nsExec::ExecToStack '"$INSTDIR\modn-desktop.exe" --unregister-nxm-handler --silent'
+    Pop $0
+    Pop $1
+  ${EndIf}
 !macroend

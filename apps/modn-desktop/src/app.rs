@@ -17,15 +17,18 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 pub(crate) fn run() {
     let launch_args: Vec<_> = std::env::args_os().collect();
-    if let Some(action) = nxm_handler::action_in(&launch_args) {
-        if has_silent_flag(&launch_args) {
-            run_silent_nxm_handler(action);
-        } else {
-            change_nxm_handler(action, tauri::generate_context!());
-        }
+    let nxm_action = nxm_handler::action_in(&launch_args);
+    if let Some(action) = nxm_action
+        && has_silent_flag(&launch_args)
+    {
+        run_silent_nxm_handler(action);
         return;
     }
     let context = tauri::generate_context!();
+    if let Some(action) = nxm_action {
+        change_nxm_handler(action, context);
+        return;
+    }
     let default_theme = has_default_theme_flag(&launch_args);
     let (backend, startup_error) = match Backend::from_args() {
         Ok(backend) => (Some(backend), None),

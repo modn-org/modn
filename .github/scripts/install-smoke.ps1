@@ -144,6 +144,47 @@ try {
   Assert-That ((Get-FileHash $exe -Algorithm SHA256).Hash -eq $hash) 'tampered modn-desktop.exe checksum leaves modn.exe unchanged'
   Assert-That ((Get-FileHash $desktopExe -Algorithm SHA256).Hash -eq $desktopHash) 'tampered modn-desktop.exe checksum leaves modn-desktop.exe unchanged'
 
+  [IO.File]::WriteAllText((Join-Path $assets 'modn.exe.sha256'), "$hash *modn.exe`n")
+  [IO.File]::WriteAllText((Join-Path $assets 'modn-desktop.exe.sha256'), "$desktopHash *modn-desktop.exe`n")
+
+  $lockedCliAssets = Join-Path $work 'assets-locked-cli'
+  Copy-Item -LiteralPath $assets -Destination $lockedCliAssets -Recurse
+  $cliUpdateBytes = [IO.File]::ReadAllBytes((Join-Path $lockedCliAssets 'modn.exe')) + [byte[]](0x0a)
+  [IO.File]::WriteAllBytes((Join-Path $lockedCliAssets 'modn.exe'), $cliUpdateBytes)
+  $updatedCliHash = (Get-FileHash (Join-Path $lockedCliAssets 'modn.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+  [IO.File]::WriteAllText((Join-Path $lockedCliAssets 'modn.exe.sha256'), "$updatedCliHash *modn.exe`n")
+  $desktopLock = [IO.File]::Open($desktopExe, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+  $failed = $false
+  try {
+    & $script -ReleaseBase $lockedCliAssets -InstallDir $install -ShortcutDir $programs -NoModifyPath
+  } catch {
+    $failed = $true
+  } finally {
+    $desktopLock.Dispose()
+  }
+  Assert-That $failed 'locked modn-desktop.exe aborts before replacing modn.exe'
+  Assert-That ((Get-FileHash $exe -Algorithm SHA256).Hash -eq $hash) 'locked modn-desktop.exe keeps original modn.exe'
+  Assert-That ((Get-FileHash $desktopExe -Algorithm SHA256).Hash -eq $desktopHash) 'locked modn-desktop.exe keeps original modn-desktop.exe'
+
+  $lockedDesktopAssets = Join-Path $work 'assets-locked-desktop'
+  Copy-Item -LiteralPath $assets -Destination $lockedDesktopAssets -Recurse
+  $desktopUpdateBytes = [IO.File]::ReadAllBytes((Join-Path $lockedDesktopAssets 'modn-desktop.exe')) + [byte[]](0x0a)
+  [IO.File]::WriteAllBytes((Join-Path $lockedDesktopAssets 'modn-desktop.exe'), $desktopUpdateBytes)
+  $updatedDesktopHash = (Get-FileHash (Join-Path $lockedDesktopAssets 'modn-desktop.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+  [IO.File]::WriteAllText((Join-Path $lockedDesktopAssets 'modn-desktop.exe.sha256'), "$updatedDesktopHash *modn-desktop.exe`n")
+  $cliLock = [IO.File]::Open($exe, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+  $failed = $false
+  try {
+    & $script -ReleaseBase $lockedDesktopAssets -InstallDir $install -ShortcutDir $programs -NoModifyPath
+  } catch {
+    $failed = $true
+  } finally {
+    $cliLock.Dispose()
+  }
+  Assert-That $failed 'locked modn.exe aborts replacement'
+  Assert-That ((Get-FileHash $exe -Algorithm SHA256).Hash -eq $hash) 'locked modn.exe keeps original modn.exe'
+  Assert-That ((Get-FileHash $desktopExe -Algorithm SHA256).Hash -eq $desktopHash) 'locked modn.exe rolls back modn-desktop.exe'
+
   $cliInstall = Join-Path $work 'bin-cli-only'
   $cliPrograms = Join-Path $work 'programs-cli-only'
   & $script -ReleaseBase $cliOnlyAssets -InstallDir $cliInstall -ShortcutDir $cliPrograms -CliOnly -NoModifyPath
