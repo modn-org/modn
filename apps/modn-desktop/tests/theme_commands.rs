@@ -18,6 +18,7 @@ mod args;
 // The path names an existing directory, so rustfmt on Linux can resolve it.
 #[path = "../src/app"]
 mod app {
+    pub(crate) mod appearance;
     pub(crate) mod blocking;
     pub(crate) mod error;
     pub(crate) mod media;

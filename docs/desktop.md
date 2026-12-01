@@ -14,7 +14,7 @@ Windows targets only. `cargo build -p modn-desktop --locked` builds
 `tauri.conf.json` sets `frontendDist` to `ui`, so the executable embeds the
 frontend. The UI is plain HTML, CSS and ES modules in `apps/modn-desktop/ui/`.
 It uses no bundler, no package manager and no Node toolchain. `build.rs`
-declares the 44 commands to `tauri-build`.
+declares the 45 commands to `tauri-build`.
 
 On other platforms the entry point prints that Modn Desktop requires Windows
 and exits 1. Linux builds compile no webview library.
@@ -26,7 +26,7 @@ The webview runs under a strict content security policy. It allows only
 `http://modn-theme.localhost` and `http://modn-media.localhost`. It connects only to `ipc:` and `http://ipc.localhost`. Object, base,
 frame and form sources are `'none'`.
 
-The main window capability grants `core:default` and the app's own 44 commands.
+The main window capability grants `core:default` and the app's own 45 commands.
 `build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
 and the command tests compare those lists. The app loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
@@ -216,9 +216,15 @@ not logged. A build with the `verification` feature writes the folder path to
 the file named by `MODN_VERIFY_OPEN_FILE` instead of opening Explorer, and an
 unset or unwritable path returns `LOG_OPEN_FAILED`.
 
+## Appearance
+**Theme** also sets the app appearance: **System**, **Light** or **Dark**. System is the default and follows the Windows app theme.
+The choice belongs to the app, not to a game. Modn stores it as `appearance.json` in the manager profile.
+Modn applies it before the first paint, so the title bar, the window background and the page agree. It reacts to an OS theme change while System is selected.
+A game theme still overrides the appearance colours in the `theme` cascade layer.
+
 ## Themes
 A game can carry a theme for the app. A theme changes colours, typography, spacing and layout through the stable hooks in [themes.md](themes.md).
-**Theme** in the top bar opens the Theme panel. The panel shows the active theme name and its source label, such as `main bucket` or `local registry`, or `Default theme`.
+**Theme** in the top bar opens the Theme panel. The panel shows the appearance choices, then the active theme name and its source label, such as `main bucket` or `local registry`, or `Default theme`.
 It lists the themes that the active game has in the `main` bucket, in trusted buckets and in the local registry.
 Choose a theme, choose one of its variants or `No variant`, then select **Use theme**. The selection belongs to the game, so every other game keeps its own theme or the default.
 Two overlapping resolves keep the newest answer. The older call answers `{"stale": true, "game": "<game>"}`, changes nothing in Rust and applies nothing.
@@ -409,9 +415,9 @@ inactivity timeout.
 
 The checked-in
 [desktop verifier skill](../.agents/skills/verify-modn-desktop/SKILL.md) drives
-the Tauri window through Windows UI Automation. It runs eleven journeys against
-disposable fixtures: detection, progress, cancel, finishing, lifecycle,
-blocked, approval, no-cli-output, play, remove and catalog. The fixtures supply
+the Tauri window through Windows UI Automation. It runs journeys against
+disposable fixtures: detection, progress and cancel, lifecycle, approvals,
+themes, appearance, collections and recovery. The fixtures supply
 a generated bucket contract v2 `main` bucket, a fake Steam library and the real
 `modn.exe` where a journey needs them. The verifier never reads the real
 `%LOCALAPPDATA%\modn`, a real game or a real store. It refuses a `modn.exe`
@@ -449,7 +455,7 @@ The app does not offer adoption from a local archive, forced cleanup, bucket
 update, module management, Nexus authentication or cache commands. Use the CLI
 for each of them.
 
-It has one window, one light theme and no built-in updater. `tauri.conf.json`
+It has one window and no built-in updater. `tauri.conf.json`
 keeps bundling inactive for fast local builds and tests, while
 `tauri.bundle.conf.json` builds the per-user NSIS installer
 (`Modn_<version>_x64-setup.exe`) with `modn.exe` bundled as a sidecar. The

@@ -1,3 +1,4 @@
+mod appearance;
 mod blocking;
 mod commands;
 mod error;
@@ -34,7 +35,9 @@ pub(crate) fn run() {
         Ok(backend) => (Some(backend), None),
         Err(error) => (None, Some(format!("{error:#}"))),
     };
-    let state = AppState::new(backend, default_theme);
+    let appearance =
+        appearance::Appearance::load(backend.as_ref().map(|backend| backend.state.as_path()));
+    let state = AppState::new(backend, default_theme, appearance);
     let launch: Vec<String> = std::env::args().skip(1).collect();
     if let Some(link) = nxm_links::link_in(&launch) {
         state.nxm.receive(link);
@@ -81,6 +84,7 @@ pub(crate) fn run() {
         commands::themes::select_theme,
         commands::themes::reset_theme,
         commands::themes::import_theme,
+        commands::appearance::set_appearance,
         commands::nxm::take_nxm_links,
         commands::nxm::resolve_nxm,
         commands::nxm::dismiss_nxm,
@@ -91,7 +95,8 @@ pub(crate) fn run() {
         commands::nxm::set_nxm_handler,
     ])
     .setup(move |app| {
-        window::create(app)?;
+        let appearance = app.state::<AppState>().appearance();
+        window::create(app, appearance)?;
         if let Some(message) = startup_error.as_deref() {
             app.dialog()
                 .message(format!("Cannot start Modn Desktop: {message}"))
