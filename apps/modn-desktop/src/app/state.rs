@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use super::appearance::{Appearance, AppearanceMode};
 use super::error::CommandError;
 use super::media::MediaFiles;
 use super::nxm_links::NxmLinks;
@@ -11,6 +12,7 @@ use super::nxm_links::NxmLinks;
 pub(crate) struct AppState {
     backend: Option<Backend>,
     default_theme: bool,
+    appearance: Mutex<Appearance>,
     themes: Mutex<ThemeAssets>,
     theme_ticket: AtomicU64,
     pub(crate) busy: Arc<Busy>,
@@ -20,10 +22,15 @@ pub(crate) struct AppState {
 }
 
 impl AppState {
-    pub(crate) fn new(backend: Option<Backend>, default_theme: bool) -> Self {
+    pub(crate) fn new(
+        backend: Option<Backend>,
+        default_theme: bool,
+        appearance: Appearance,
+    ) -> Self {
         Self {
             backend,
             default_theme,
+            appearance: Mutex::new(appearance),
             themes: Mutex::new(ThemeAssets::default()),
             theme_ticket: AtomicU64::new(0),
             busy: Arc::new(Busy::default()),
@@ -41,6 +48,23 @@ impl AppState {
 
     pub(crate) fn default_theme(&self) -> bool {
         self.default_theme
+    }
+
+    pub(crate) fn appearance(&self) -> AppearanceMode {
+        self.appearance
+            .lock()
+            .map(|appearance| appearance.mode())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn set_appearance(&self, mode: AppearanceMode) -> Result<(), CommandError> {
+        let mut appearance = self
+            .appearance
+            .lock()
+            .map_err(|_| CommandError::new("IO_ERROR"))?;
+        appearance
+            .set(mode)
+            .map_err(|_| CommandError::new("IO_ERROR"))
     }
 
     pub(crate) fn next_theme_ticket(&self) -> u64 {
@@ -169,7 +193,7 @@ impl Drop for RunGuard {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppState, Busy, Runs};
+    use super::{AppState, Appearance, AppearanceMode, Busy, Runs};
     use std::sync::Arc;
 
     #[test]
@@ -232,7 +256,7 @@ mod tests {
 
     #[test]
     fn the_latest_ticket_stores_replaces_and_clears_the_theme_root() {
-        let state = AppState::new(None, false);
+        let state = AppState::new(None, false, Appearance::load(None));
         assert!(state.theme_root().is_none());
         let first = std::env::temp_dir().join("modn-desktop-themed-first");
         let second = std::env::temp_dir().join("modn-desktop-themed-second");
@@ -249,7 +273,7 @@ mod tests {
 
     #[test]
     fn an_older_ticket_finishing_last_leaves_the_newer_root() {
-        let state = AppState::new(None, false);
+        let state = AppState::new(None, false, Appearance::load(None));
         let older = state.next_theme_ticket();
         let newer = state.next_theme_ticket();
         let older_root = std::env::temp_dir().join("modn-desktop-themed-older");
@@ -261,7 +285,7 @@ mod tests {
 
     #[test]
     fn a_superseded_failure_does_not_clear_the_newer_root() {
-        let state = AppState::new(None, false);
+        let state = AppState::new(None, false, Appearance::load(None));
         let older = state.next_theme_ticket();
         let newer = state.next_theme_ticket();
         let newer_root = std::env::temp_dir().join("modn-desktop-themed-newer");
@@ -272,7 +296,17 @@ mod tests {
 
     #[test]
     fn the_default_theme_flag_is_read_from_the_state() {
-        assert!(AppState::new(None, true).default_theme());
-        assert!(!AppState::new(None, false).default_theme());
+        assert!(AppState::new(None, true, Appearance::load(None)).default_theme());
+        assert!(!AppState::new(None, false, Appearance::load(None)).default_theme());
+    }
+
+    #[test]
+    fn the_appearance_mode_starts_from_the_saved_value_and_changes() {
+        let state = AppState::new(None, false, Appearance::load(None));
+        assert_eq!(state.appearance(), AppearanceMode::System);
+        state
+            .set_appearance(AppearanceMode::Dark)
+            .expect("save the appearance");
+        assert_eq!(state.appearance(), AppearanceMode::Dark);
     }
 }

@@ -1,4 +1,9 @@
 import * as api from '../api.js';
+import {
+  applyAppearance,
+  appearanceMode,
+  watchSystemTheme,
+} from '../appearance.js';
 import { messageFor } from '../messages.js';
 import { element } from '../details/dom.js';
 import {
@@ -32,7 +37,7 @@ export function createThemePanel(host, deps = {}) {
   const panel = element('section', 'modn-theme-panel');
   panel.id = PANEL_ID;
   panel.hidden = true;
-  panel.setAttribute('aria-label', 'Theme');
+  panel.setAttribute('aria-label', 'Theme and appearance');
   root.append(trigger, panel);
   if (host) {
     host.append(root);
@@ -46,6 +51,8 @@ export function createThemePanel(host, deps = {}) {
   let chosen = null;
   let variant = '';
   let current = { name: null, sourceLabel: null };
+  let appearance = appearanceMode();
+  let appearanceMessage = null;
   let unavailable = null;
   let disabled = null;
   let message = null;
@@ -279,9 +286,55 @@ export function createThemePanel(host, deps = {}) {
     actions.append(use, defaultButton, importButton);
     panel.append(actions);
   }
+  async function chooseAppearance(next) {
+    if (pending || next === appearance) {
+      return;
+    }
+    pending = true;
+    appearanceMessage = null;
+    render();
+    try {
+      await client.setAppearance(next);
+      appearance = next;
+      applyAppearance(next);
+    } catch (error) {
+      appearanceMessage = messageFor(error);
+    } finally {
+      pending = false;
+      render();
+    }
+  }
+  function renderAppearance() {
+    const block = element('div', 'modn-theme-appearance');
+    block.append(element('span', 'modn-theme-source', 'Appearance'));
+    const row = element('div', 'modn-theme-actions');
+    for (const [value, label] of [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]) {
+      const picked = appearance === value;
+      const button = element(
+        'button',
+        `modn-button modn-theme-action${picked ? '' : ' modn-button--quiet'}`,
+        label,
+      );
+      button.type = 'button';
+      button.dataset.testid = `appearance-${value}`;
+      button.setAttribute('aria-pressed', String(picked));
+      button.disabled = pending;
+      button.setAttribute('aria-disabled', String(pending));
+      button.addEventListener('click', () => {
+        void chooseAppearance(value);
+      });
+      row.append(button);
+    }
+    block.append(row);
+    if (appearanceMessage) {
+      block.append(element('p', 'modn-theme-status', appearanceMessage));
+    }
+    panel.append(block);
+  }
   function render() {
     trigger.setAttribute('aria-expanded', String(open));
     panel.replaceChildren();
+    renderAppearance();
     if (unavailable) {
       line(panel, 'modn-theme-status', `Themes are unavailable: ${unavailable}`);
       return;
@@ -339,6 +392,10 @@ export function createThemePanel(host, deps = {}) {
     event.preventDefault();
     setOpen(false);
     trigger.focus();
+  });
+  watchSystemTheme(() => {
+    appearance = appearanceMode();
+    render();
   });
   render();
   return {
