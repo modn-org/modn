@@ -327,9 +327,9 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-suggestion__list` | Library | `css/library.css` | `js/library/suggestion.js` | Suggested mods list |
 | `.modn-suggestion__item` | Library | `css/library.css` | `js/library/suggestion.js` | One suggested mod with its checkbox |
 | `.modn-op` | Library | `css/library.css` | `js/op-button.js` | Operation button group |
-| `.modn-op__bar` | Library | `css/library.css` | `js/op-button.js` | Download progress fill |
+| `.modn-op__bar` | Library | `css/library.css` | `js/op-button.js` | Download progress fill inside the button |
 | `.modn-op__button` | Library | `css/library.css` | `js/op-button.js` | Operation action button |
-| `.modn-op__progress` | Library | `css/library.css` | `js/op-button.js` | Download progress track |
+| `.modn-op__progress` | Library | `css/library.css` | `js/op-button.js` | Download progress track on the button's bottom edge |
 | `.modn-recent` | Library | `css/library.css` | `js/library/recent.js` | Recent operations list |
 | `.modn-recent__entry` | Library | `css/library.css` | `js/library/recent.js` | Recent operation row |
 | `.modn-recent__menu` | Library | `css/library.css` | `js/library/recent.js` | Recent operation menu |

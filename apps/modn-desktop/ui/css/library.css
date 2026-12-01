@@ -232,11 +232,12 @@
 .modn-op {
   display: flex;
   flex-direction: column;
-  gap: var(--modn-space-2xs);
   min-width: calc(var(--modn-space-4xl) * 2);
 }
 
 .modn-op__button {
+  position: relative;
+  overflow: hidden;
   width: 100%;
   max-width: 100%;
   white-space: normal;
@@ -249,18 +250,19 @@
 }
 
 .modn-op__progress {
-  width: 100%;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
   height: var(--modn-space-xs);
-  overflow: hidden;
-  border-radius: var(--modn-radius-l);
-  background: var(--modn-color-border);
+  background: transparent;
 }
 
 .modn-op__bar {
   display: block;
   width: var(--op-progress, 0%);
   height: 100%;
-  background: var(--modn-color-primary);
+  background: currentColor;
   transition: width 120ms linear;
 }
 
