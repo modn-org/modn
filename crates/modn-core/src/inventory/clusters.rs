@@ -46,12 +46,13 @@ fn is_game(root: &ScanRoot) -> bool {
     *root == ScanRoot::Game
 }
 
-/// Cluster the unmanaged files of `report`. Directories, managed entries and
-/// files whose metadata cannot be read are left out.
+/// Cluster the unmanaged files of `report`. Directories, managed entries,
+/// generated deploy output and files whose metadata cannot be read are left
+/// out.
 #[must_use]
 pub fn unmanaged_clusters(report: &ScanReport) -> Vec<FileCluster> {
     let mut by_folder: BTreeMap<(u8, String), Vec<ClusterFile>> = BTreeMap::new();
-    for entry in report.mods.iter().filter(|entry| !entry.managed) {
+    for entry in report.unmanaged_entries() {
         let base = match entry.root {
             ScanRoot::Content => match &report.content_root {
                 Some(root) => root.as_path(),
