@@ -3,6 +3,7 @@ use rusqlite::Connection;
 use std::fs;
 use tempfile::tempdir;
 
+mod generated;
 mod pins;
 mod profiles;
 mod schema;
