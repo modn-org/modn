@@ -262,7 +262,7 @@
   display: block;
   width: var(--op-progress, 0%);
   height: 100%;
-  background: var(--modn-color-on-primary);
+  background: currentColor;
   transition: width 120ms linear;
 }
 
