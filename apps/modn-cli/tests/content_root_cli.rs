@@ -209,6 +209,14 @@ fn adoption_requires_acknowledgement_and_force_removes_only_owned_content_files(
 }
 
 #[test]
+fn fixture_bucket_registration_is_idempotent() {
+    let mut fixture = Fixture::new();
+    fixture.register();
+    fixture.bucket();
+    fixture.bucket();
+}
+
+#[test]
 fn catalog_update_under_content_root_replaces_files_and_rolls_back_a_fault() {
     let mut fixture = Fixture::new();
     fixture.register();
