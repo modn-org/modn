@@ -52,11 +52,93 @@ fn js_files() -> Vec<(PathBuf, String)> {
 #[test]
 fn tauri_config_matches_the_security_decisions() {
     let config: Value = serde_json::from_str(&read("tauri.conf.json")).expect("valid config");
+    assert_eq!(config["version"].as_str(), Some(env!("CARGO_PKG_VERSION")));
     assert_eq!(config["app"]["security"]["csp"].as_str(), Some(CSP));
     assert_eq!(config["build"]["frontendDist"].as_str(), Some("ui"));
     assert_eq!(config["bundle"]["active"].as_bool(), Some(false));
     assert_eq!(config["app"]["withGlobalTauri"].as_bool(), Some(true));
     assert_eq!(config["app"]["windows"][0]["title"].as_str(), Some("Modn"));
+}
+
+#[test]
+fn bundle_config_enables_nsis_with_cli_sidecar_and_notices() {
+    let bundle_cfg: Value =
+        serde_json::from_str(&read("tauri.bundle.conf.json")).expect("valid bundle config");
+    assert!(
+        bundle_cfg.get("app").is_none(),
+        "bundle overlay must not override app security settings"
+    );
+    let bundle = &bundle_cfg["bundle"];
+    assert_eq!(bundle["active"].as_bool(), Some(true));
+    assert_eq!(bundle["targets"], serde_json::json!(["nsis"]));
+    assert_eq!(bundle["externalBin"], serde_json::json!(["binaries/modn"]));
+    assert_eq!(
+        bundle["windows"]["nsis"]["installMode"].as_str(),
+        Some("currentUser")
+    );
+    assert_eq!(
+        bundle["resources"]["THIRD_PARTY_NOTICES.md"].as_str(),
+        Some("THIRD_PARTY_NOTICES.md")
+    );
+    assert_eq!(
+        bundle["resources"]["../../LICENSE"].as_str(),
+        Some("LICENSE")
+    );
+}
+
+#[test]
+fn icon_ico_has_multi_resolution_png_frames() {
+    let bytes = fs::read(Path::new(ROOT).join("icons/icon.ico"))
+        .expect("read apps/modn-desktop/icons/icon.ico");
+    assert!(bytes.len() >= 6, "icon.ico must have a 6-byte header");
+    let reserved = u16::from_le_bytes([bytes[0], bytes[1]]);
+    let icon_type = u16::from_le_bytes([bytes[2], bytes[3]]);
+    let count = usize::from(u16::from_le_bytes([bytes[4], bytes[5]]));
+    assert_eq!(reserved, 0);
+    assert_eq!(icon_type, 1);
+    assert!(count >= 4, "icon.ico must have multiple resolutions");
+    assert!(bytes.len() >= 6 + count * 16);
+
+    let mut sizes = Vec::new();
+    for index in 0..count {
+        let entry = &bytes[6 + index * 16..6 + (index + 1) * 16];
+        let width = if entry[0] == 0 {
+            256
+        } else {
+            usize::from(entry[0])
+        };
+        let height = if entry[1] == 0 {
+            256
+        } else {
+            usize::from(entry[1])
+        };
+        assert_eq!(width, height, "icon entry must be square");
+        let size = u32::from_le_bytes([entry[8], entry[9], entry[10], entry[11]]) as usize;
+        let offset = u32::from_le_bytes([entry[12], entry[13], entry[14], entry[15]]) as usize;
+        assert!(offset + size <= bytes.len());
+        assert_eq!(
+            &bytes[offset..offset + 8],
+            b"\x89PNG\r\n\x1a\n",
+            "icon entry {width}x{height} must contain a PNG payload"
+        );
+        sizes.push(width);
+    }
+    for required in [16, 32, 48, 256] {
+        assert!(
+            sizes.contains(&required),
+            "icon.ico missing required {required}px frame (found {sizes:?})"
+        );
+    }
+}
+
+#[test]
+fn installer_hooks_define_postinstall_and_preuninstall() {
+    let hooks = read("installer/hooks.nsh");
+    assert!(hooks.contains("!macro NSIS_HOOK_POSTINSTALL"));
+    assert!(hooks.contains("bucket update"));
+    assert!(hooks.contains("!macro NSIS_HOOK_PREUNINSTALL"));
+    assert!(hooks.contains("$UpdateMode <> 1"));
+    assert!(hooks.contains("--unregister-nxm-handler --silent"));
 }
 
 fn csp_directives(csp: &str) -> Vec<(String, Vec<String>)> {

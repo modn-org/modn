@@ -44,7 +44,7 @@ def main() -> int:
         text = CONTINUATION.sub(" ", doc.read_text(encoding="utf-8"))
         for line in text.splitlines():
             for name, sets in scripts.items():
-                if not sets or not re.search(rf"-File\s+\S*{re.escape(name)}", line):
+                if not sets or not re.search(rf"-File\s+(?:\S*[\\/])?{re.escape(name)}(?:\s|$)", line):
                     continue
                 checked += 1
                 given = {p.lower() for p in re.findall(r"(?<!\w)-(\w+)", line)}
