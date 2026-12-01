@@ -60,7 +60,7 @@ if (-not $local) {
     throw 'ReleaseBase must be an HTTPS URL or an existing local directory.'
   }
 }
-$binaries = if ($CliOnly) { @('modn.exe') } else { @('modn.exe', 'modn-desktop.exe') }
+$binaries = if ($CliOnly) { @('modn.exe') } else { @('modn-desktop.exe', 'modn.exe') }
 $work = Join-Path ([IO.Path]::GetTempPath()) ("modn-install-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
@@ -80,24 +80,40 @@ try {
   }
   $InstallDir = [IO.Path]::GetFullPath($InstallDir)
   New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
-  foreach ($name in $binaries) {
-    $binary = Join-Path $work $name
-    $target = Join-Path $InstallDir $name
-    $staged = Join-Path $InstallDir ('.' + $name + '-' + [guid]::NewGuid().ToString('N') + '.tmp')
-    try {
-      Copy-Item -LiteralPath $binary -Destination $staged
-      if (Test-Path -LiteralPath $target) {
-        $backup = Join-Path $work ($name + '.previous')
-        [IO.File]::Replace($staged, $target, $backup)
+  $replaced = [System.Collections.Generic.List[hashtable]]::new()
+  try {
+    foreach ($name in $binaries) {
+      $binary = Join-Path $work $name
+      $target = Join-Path $InstallDir $name
+      $staged = Join-Path $InstallDir ('.' + $name + '-' + [guid]::NewGuid().ToString('N') + '.tmp')
+      $backup = $null
+      $hadTarget = Test-Path -LiteralPath $target
+      try {
+        Copy-Item -LiteralPath $binary -Destination $staged
+        if ($hadTarget) {
+          $backup = Join-Path $work ($name + '.previous')
+          [IO.File]::Replace($staged, $target, $backup)
+        }
+        else { [IO.File]::Move($staged, $target) }
+        $replaced.Add(@{ Target = $target; Backup = $backup; HadTarget = $hadTarget })
+      } catch {
+        if ($name -eq 'modn-desktop.exe') {
+          throw "Could not replace $target ($($_.Exception.Message)). Close Modn Desktop and run install.ps1 again."
+        }
+        throw
+      } finally { if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Force } }
+      Write-Host "Installed $name to $target"
+    }
+  } catch {
+    for ($i = $replaced.Count - 1; $i -ge 0; $i--) {
+      $entry = $replaced[$i]
+      if ($entry.HadTarget -and (Test-Path -LiteralPath $entry.Backup)) {
+        [IO.File]::Copy($entry.Backup, $entry.Target, $true)
+      } elseif (-not $entry.HadTarget -and (Test-Path -LiteralPath $entry.Target)) {
+        Remove-Item -LiteralPath $entry.Target -Force -ErrorAction SilentlyContinue
       }
-      else { [IO.File]::Move($staged, $target) }
-    } catch {
-      if ($name -eq 'modn-desktop.exe') {
-        throw "Could not replace $target ($($_.Exception.Message)). Close Modn Desktop and run install.ps1 again."
-      }
-      throw
-    } finally { if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Force } }
-    Write-Host "Installed $name to $target"
+    }
+    throw
   }
   if (-not $CliOnly -and -not $NoShortcut -and $ShortcutDir) {
     $desktopTarget = Join-Path $InstallDir 'modn-desktop.exe'

@@ -137,6 +137,7 @@ fn installer_hooks_define_postinstall_and_preuninstall() {
     assert!(hooks.contains("!macro NSIS_HOOK_POSTINSTALL"));
     assert!(hooks.contains("bucket update"));
     assert!(hooks.contains("!macro NSIS_HOOK_PREUNINSTALL"));
+    assert!(hooks.contains("$UpdateMode <> 1"));
     assert!(hooks.contains("--unregister-nxm-handler --silent"));
 }
 
