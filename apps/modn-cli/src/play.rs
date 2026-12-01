@@ -5,6 +5,7 @@ use modn_core::detection::detect_installations;
 use modn_core::error::{coded, ErrorCode};
 use modn_core::launch::{execute_launch, launch_with_lock, system_launch, LaunchTarget};
 use modn_core::manager_roots::ManagerRoots;
+use modn_core::path_text;
 use modn_core::stores::StoreLibraries;
 use std::path::PathBuf;
 
@@ -74,7 +75,7 @@ pub(super) fn run(
                 println!("Launched {} via {}: {uri}", plan.game_id, store.as_str())
             }
             LaunchTarget::Executable { path, .. } => {
-                println!("Launched {}: {}", plan.game_id, path.display());
+                println!("Launched {}: {}", plan.game_id, path_text::display(path));
             }
             other => println!("Launched {}: {other:?}", plan.game_id),
         }

@@ -161,6 +161,12 @@ fn path_of(value: &Value) -> PathBuf {
     PathBuf::from(value.as_str().expect("path string"))
 }
 
+fn plain(path: &Path) -> String {
+    path.to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .to_owned()
+}
+
 fn installations(report: &Value) -> Vec<(String, String, String, PathBuf, String)> {
     report["installations"]
         .as_array()
@@ -364,4 +370,63 @@ fn an_unreadable_registered_module_is_skipped_without_hiding_official_games() {
             .starts_with("DETECT_MODULE_UNREADABLE:"),
         "{report:#}"
     );
+}
+
+#[test]
+fn human_detection_names_folders_without_the_windows_verbatim_prefix() {
+    let cli = Cli::new();
+
+    let output = cli.run(&["game", "detect"]);
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    assert!(
+        output.status.success(),
+        "{stdout}\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(!stdout.contains(r"\\?\"), "{stdout}");
+    for (_, _, _, path, _) in expected(&cli, ["new"; 3]) {
+        assert!(stdout.contains(&plain(&path)), "{stdout}");
+    }
+}
+
+#[test]
+fn human_listing_and_unregistration_hide_the_windows_verbatim_prefix() {
+    let cli = Cli::new();
+    assert!(cli.run(&["game", "detect", "--register"]).status.success());
+    let steam = cli.libraries.steam.to_str().expect("steam path").to_owned();
+
+    let listed = cli.run(&["game", "list"]);
+    let stdout = String::from_utf8_lossy(&listed.stdout);
+
+    assert!(listed.status.success(), "{stdout}");
+    assert!(!stdout.contains(r"\\?\"), "{stdout}");
+    assert!(stdout.contains(&plain(&cli.libraries.steam)), "{stdout}");
+
+    let removed = cli.run(&["game", "remove", "cyberpunk-2077", "--path", &steam]);
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&removed.stdout),
+        String::from_utf8_lossy(&removed.stderr)
+    );
+
+    assert!(removed.status.success(), "{output}");
+    assert!(!output.contains(r"\\?\"), "{output}");
+    assert!(output.contains(&plain(&cli.libraries.steam)), "{output}");
+}
+
+#[test]
+fn errors_name_paths_without_the_windows_verbatim_prefix() {
+    let cli = Cli::new();
+    let empty = cli.data.path().join("not-a-game");
+    fs::create_dir_all(&empty).expect("empty game folder");
+    let empty = empty.canonicalize().expect("canonical empty folder");
+    let empty_text = empty.to_str().expect("empty path").to_owned();
+
+    let output = cli.run(&["game", "add", "cyberpunk-2077", "--path", &empty_text]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+
+    assert!(!output.status.success(), "{stderr}");
+    assert!(!stderr.contains(r"\\?\"), "{stderr}");
+    assert!(stderr.contains(&plain(&empty)), "{stderr}");
 }

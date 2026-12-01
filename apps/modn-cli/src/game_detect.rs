@@ -3,6 +3,7 @@ use anyhow::Result;
 use modn_core::detection::{detect_installations, DetectedInstallation, Detection};
 use modn_core::game_modules::available_games;
 use modn_core::manager_roots::ManagerRoots;
+use modn_core::path_text;
 use modn_core::state::Store;
 use modn_core::stores::StoreLibraries;
 use serde_json::{json, Value};
@@ -141,7 +142,7 @@ fn print_human(detection: &Detection, statuses: &[Status]) {
         println!(
             "{}: {} ({} {}) - {note}",
             found.game_id,
-            found.path.display(),
+            path_text::display(&found.path),
             found.store.as_str(),
             found.store_id
         );
@@ -150,7 +151,7 @@ fn print_human(detection: &Detection, statuses: &[Status]) {
         println!(
             "Refused {}: {} ({} {}): {}",
             refused.game_id,
-            refused.path.display(),
+            path_text::display(&refused.path),
             refused.store.as_str(),
             refused.store_id,
             refused.reason
