@@ -12,6 +12,7 @@ import {
 import { fomodInstaller } from './api/onboarding.js';
 import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
+import { displayPath } from './path.js';
 import { showToast } from './toast.js';
 import { createBrowseControls } from './library/browse.js';
 import { createCollectionsCard } from './library/collections.js';
@@ -49,7 +50,13 @@ export async function render(root, ctx) {
   const header = element('header', 'modn-view__header modn-library__hero');
   const titles = element('div', 'modn-row__text');
   titles.append(element('h1', 'modn-library__title', ctx.gameId));
-  titles.append(element('p', 'modn-muted', ctx.path || 'No installation selected.'));
+  titles.append(
+    element(
+      'p',
+      'modn-muted',
+      ctx.path ? displayPath(ctx.path) : 'No installation selected.',
+    ),
+  );
   let installations = [];
   try {
     installations = await listInstallations({ gameId: ctx.gameId });
@@ -66,7 +73,7 @@ export async function render(root, ctx) {
     for (const game of installations) {
       const option = document.createElement('option');
       option.value = game.path;
-      option.textContent = game.path;
+      option.textContent = displayPath(game.path);
       option.selected = game.path === ctx.path;
       select.append(option);
     }
@@ -422,7 +429,7 @@ function installationList(installations, ctx) {
   }
   for (const game of installations) {
     const item = element('li', 'modn-row');
-    const link = element('a', 'modn-link', game.path);
+    const link = element('a', 'modn-link', displayPath(game.path));
     link.href =
       `#/game/${encodeURIComponent(ctx.gameId)}?path=${encodeURIComponent(game.path)}`;
     link.dataset.testid = 'open-installation';
