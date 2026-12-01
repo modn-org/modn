@@ -48,23 +48,37 @@ pub(crate) struct SnapshotDirectory {
 }
 
 /// What the deploy did to one path.
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "the three file actions are one closed serialized wire format"
+)]
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum DeployChangeAction {
+pub enum DeployChangeAction {
+    /// The deploy created the file.
     Created,
+    /// The deploy replaced the file contents.
     Replaced,
+    /// The deploy deleted the file.
     Deleted,
 }
 
 /// One path that the committed deploy created, replaced or deleted.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
-pub(crate) struct DeployFileChange {
-    pub(crate) root: String,
-    pub(crate) path: String,
-    pub(crate) action: DeployChangeAction,
-    pub(crate) blake3_before: Option<String>,
-    pub(crate) blake3_after: Option<String>,
-    pub(crate) bytes_after: Option<u64>,
+#[non_exhaustive]
+pub struct DeployFileChange {
+    /// Installation root label, always `game` today.
+    pub root: String,
+    /// Root-relative path.
+    pub path: String,
+    /// What the deploy did to the path.
+    pub action: DeployChangeAction,
+    /// Content digest before the deploy, when the file existed.
+    pub blake3_before: Option<String>,
+    /// Content digest after the deploy, when the file remains.
+    pub blake3_after: Option<String>,
+    /// Size after the deploy, when the file remains.
+    pub bytes_after: Option<u64>,
 }
 
 /// Read and validate a snapshot manifest.
