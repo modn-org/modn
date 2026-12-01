@@ -113,6 +113,19 @@ fn verify_owned(
     }
 }
 
+/// Verify a recorded generated file, using the same rules as an owned file.
+///
+/// Generated files are reported by deploy records, not claimed, but their
+/// integrity check is identical: size, then BLAKE3 over the bytes.
+pub(crate) fn verify_generated(
+    root: &Path,
+    relative: &str,
+    expected_bytes: u64,
+    expected_blake3: &str,
+) -> IntegrityStatus {
+    verify_owned(root, relative, expected_bytes, expected_blake3)
+}
+
 fn directory_root_checks(
     store: &Store,
     game: &Path,
