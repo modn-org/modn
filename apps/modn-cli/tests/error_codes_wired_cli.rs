@@ -160,3 +160,46 @@ fn a_catalog_reinstall_reports_already_installed() {
         error(&output)
     );
 }
+
+#[test]
+fn an_earlier_state_schema_reports_state_schema_mismatch() {
+    let fixture = Fixture::new();
+    let db = fixture.state.join("state.sqlite");
+    let connection = rusqlite::Connection::open(&db).expect("state database");
+    connection
+        .execute_batch("PRAGMA user_version = 5;")
+        .expect("old user_version");
+    drop(connection);
+    fs::write(fixture.state.join(".schema.lock"), b"").expect("schema lock");
+    let before = fs::read(&db).expect("state bytes before");
+    let libraries = fixture.temp.path().join("libraries.json");
+    fs::write(
+        &libraries,
+        r#"{"steam_roots":[],"epic_manifest_dirs":[],"gog_records":[]}"#,
+    )
+    .expect("empty libraries");
+
+    let list = fixture.run(&["--json", "game", "list"]);
+    let detect = main_bucket::command(env!("CARGO_BIN_EXE_modn"))
+        .arg("--state-dir")
+        .arg(&fixture.state)
+        .env("MODN_GAME_MODULES_DIR", &fixture.modules)
+        .env("MODN_STORE_LIBRARIES", &libraries)
+        .args(["--json", "game", "detect"])
+        .output()
+        .expect("detect");
+    let add = fixture.run_paths(
+        &["--json", "game", "add", "test-game", "--path"],
+        &[&fixture.game],
+    );
+
+    for output in [&list, &detect, &add] {
+        assert_eq!(
+            error_code(output),
+            "STATE_SCHEMA_MISMATCH",
+            "{}",
+            error(output)
+        );
+    }
+    assert_eq!(fs::read(&db).expect("state bytes after"), before);
+}
