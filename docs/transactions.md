@@ -10,11 +10,11 @@ shadowed claim. Installation verifies archive content into manager-owned
 staging before creating game files; destination creation uses exclusive hard
 links rather than replacing unmanaged files. Backups/witnesses remain until the SQLite ownership update commits. An interrupted transaction blocks further writes until `modn recover --yes` can safely roll it back or finish cleanup. If a witness or owned file was modified, recovery deliberately fails without deleting it; resolve that state manually before continuing.
 
-The transaction executor is game-agnostic: Rust callers may submit an explicitly approved `InstallPlan` to `Store::install_operations_zip` for any real installation root. Under the exclusive store lock it independently re-inspects the archive, verifies archive hashes and all source sizes, validates destinations, collisions, executable payloads, ownership conflicts, and size limits before staging. The ownership ledger, rollback, crash recovery, and uninstall operate on generic installation roots. The CLI now resolves installation operations from Lua; no Cyberpunk-specific Rust installation planner or legacy compatibility adapter remains. ZIP and 7z extraction are supported; REDmod deployment remains unsupported. CET/RED4ext `.dll` plugin files are permitted within the recognized plugin layout, but neither Modn nor its preview executes them or certifies their compatibility; prohibited executable payloads remain blocked unless explicitly approved as an exact tool path by the caller.
+The transaction executor is game-agnostic: Rust callers may submit an explicitly approved `InstallPlan` to `Store::install_operations_zip` for any real installation root. Under the exclusive store lock it independently re-inspects the archive, verifies archive hashes and all source sizes, validates destinations, collisions, executable payloads, ownership conflicts, and size limits before staging. The ownership ledger, rollback, crash recovery, and uninstall operate on generic installation roots. The CLI now resolves installation operations from Lua; no Cyberpunk-specific Rust installation planner or legacy compatibility adapter remains. ZIP and 7z extraction are supported. REDmod deployment is a separate operation: `modn deploy` runs the module's declared tool, and a `mods/` payload is still not an install package. CET/RED4ext `.dll` plugin files are permitted within the recognized plugin layout, but neither Modn nor its preview executes them or certifies their compatibility; prohibited executable payloads remain blocked unless explicitly approved as an exact tool path by the caller.
 
 Each committed install records the installation's game root in manager state. Install, uninstall, update and `modn recover` resolve the game root through that record. If the recorded root no longer exists, is a link or junction, or now resolves to a different canonical path, for example because a parent folder was moved and replaced by a junction, the operation refuses before it writes any file or state. Restore the folder at its recorded path, then run the command again. Interrupted installs roll back as before.
 
-Transactions are **recoverable** rather than one single filesystem-wide atomic visibility event; during a multi-file operation, some files may briefly appear before all are committed. Hard links must be supported by the game volume. This implementation does not perform REDmod deployment, runtime/compatibility verification (only framework marker presence checks), automatic adoption, migration, or automatic recovery. Package updates use the same journals; see [Pinning and updating mods](updating.md). Always try it on a disposable game fixture before testing against a real game.
+Transactions are **recoverable** rather than one single filesystem-wide atomic visibility event; during a multi-file operation, some files may briefly appear before all are committed. Hard links must be supported by the game volume. This implementation does not perform runtime or compatibility verification (only framework marker presence checks), automatic adoption, migration, or automatic recovery. A deploy is not an install: it writes generated files, and Modn does not run it automatically after an install, update or uninstall. Package updates use the same journals; see [Pinning and updating mods](updating.md). Always try it on a disposable game fixture before testing against a real game.
 
 ## Catalog install entry points
 
@@ -66,6 +66,80 @@ files, manager state and ownership records as they were. From the commit
 point on, Modn ignores cancellation and finishes, or rolls back, the
 operation as it does without one. [cli.md](cli.md#progress-events-and-cancellation)
 defines the CLI protocol and the event schema.
+
+## Deploy transactions
+
+A deploy is a managed operation over an external tool. Modn does not own the
+tool's writes in the way it owns an installed file, so it snapshots the declared
+outputs first and can put the game back exactly as it was.
+
+The journal action is `deploy`. Before the tool starts, Modn:
+
+1. takes the store lock and refuses a pending transaction with
+   `PENDING_TRANSACTION`;
+2. copies every regular file inside the declared outputs, with its BLAKE3
+   digest, and the set of directories that already exist, into
+   `<state_root>/deploy-<id>/`;
+3. writes one `pending_transactions` row with action `deploy` and one
+   `pending_deploys` row that names the snapshot, the tool, its arguments and
+   the outputs, in one SQLite transaction.
+
+A link or reparse point inside an output is refused with `DEPLOY_OUTPUT_UNSAFE`
+before any copy. From step 3 a crash leaves recoverable evidence.
+
+The tool then runs with the installation root as its working directory, with a
+null stdin and piped stdout and stderr. Modn confines the whole process tree: a
+Windows job object or a Unix process group stops the tool and any helper it
+started. It keeps at most 64 KiB of each stream and marks a truncated stream.
+The deadline is the module's `timeout_seconds`, or the lower `--timeout` value.
+A `cancel` line under `--progress json`, Ctrl-C, `SIGTERM`, `SIGHUP` or a
+Ctrl-Break event cancels the run before the commit point with `CANCELLED`.
+
+**Modn does not sandbox the tool.** It runs with your user rights and can read
+and write anything you can. Modn detects a changed path inside a declared output
+only, refuses a link or an escape there with `DEPLOY_OUTPUT_UNSAFE`, and refuses
+a changed path that a managed package owns. A write outside the declared outputs
+is not detected or reversed. Treat a deploy tool as trusted game software.
+
+On a non-zero exit, a timeout, a cancellation or an unconfirmed process tree,
+Modn restores the snapshot, deletes the pending rows and the snapshot directory
+and reports `DEPLOY_FAILED`, `CANCELLED` or `DEPLOY_PROCESS_TREE_NOT_STOPPED`.
+An unconfirmed process tree keeps the snapshot and the journal for
+`modn recover`.
+
+On success, one SQLite transaction replaces the `generated_files` rows of the
+installation with the post-run set, writes one `deploy` history record and
+deletes the pending rows. The snapshot stays for undo. Modn then keeps the
+snapshots of the newest three deploys of that installation and deletes older
+ones; a prune failure does not fail the committed deploy. An undo of a pruned
+deploy is refused with `DEPLOY_SNAPSHOT_MISSING`. Each retained snapshot costs
+one copy of the declared output trees, so a large output grows the state
+directory.
+
+An undo of a deploy uses the journal action `deploy_restore`. It verifies the
+target snapshot, snapshots the current outputs as the before-state of the undo,
+restores the target bytes through the journal, and commits a new `deploy`
+history record. A crash during the undo is restored by `modn recover`, which
+handles both actions with the snapshot named by `pending_deploys`.
+
+Generated files never enter `managed_files`, so uninstall, conflicts and profile
+switching ignore them. `modn scan` marks them `generated` and `modn doctor`
+reports drift in them; see [inventory.md](inventory.md).
+
+## State schema 9
+
+The current manager schema is version 9. It adds the `generated_files` and
+`pending_deploys` tables to the version 8 schema. A writable open creates the
+current schema in one transaction. An earlier or later version is refused at
+read-write and read-only open, and Modn does not read or change the database.
+There is no migration path.
+
+A state database written by an earlier build, including version 8, must be
+resolved before this build reads it: run `modn recover` with the earlier build
+first if a transaction is pending, then move `state.sqlite` aside to start a new
+state. The files Modn installed stay on disk but are no longer tracked. See
+[history.md](history.md#storage-and-consistency) and
+[the data model](data-model/persistence.md#state-schema).
 
 ## Profile switch transactions
 

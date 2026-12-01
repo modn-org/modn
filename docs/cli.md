@@ -13,6 +13,9 @@ modn game list
 modn game remove cyberpunk-2077
 modn play cyberpunk-2077
 modn play cyberpunk-2077 --path "/path/to/game"
+modn deploy cyberpunk-2077 --dry-run --json --path "/path/to/game"
+modn deploy cyberpunk-2077 --yes
+modn deploy cyberpunk-2077 --timeout 120 --yes --progress json
 
 modn bucket list
 modn bucket update
@@ -508,6 +511,74 @@ unsafe target with `LAUNCH_TARGET_UNAVAILABLE` or `LAUNCH_TARGET_UNSAFE`. When
 manager-owned files are missing or changed outside Modn, it warns with
 `LAUNCH_MANAGED_FILES_CHANGED` and still launches. Run `modn doctor` to inspect
 the changed files.
+
+## Deploy
+
+`modn deploy <game>` runs the deploy tool that the selected game module
+declares, and records what it wrote. See
+[game modules](game-modules.md#deploy-tools) for the `deploy` manifest object.
+
+```sh
+modn deploy cyberpunk-2077 --dry-run --json --path "<game>"
+modn deploy cyberpunk-2077 --yes
+modn deploy cyberpunk-2077 --timeout 120 --yes
+```
+
+| Flag | Rule |
+|---|---|
+| `<game>` | The game ID whose module declares a deploy tool. Global `--game` must equal it. |
+| `--path <DIR>` | Selects one registered installation when several are registered for the game. |
+| `--yes` | Confirms running the external tool and writing game outputs. Without it the command prints the plan and exits nonzero. |
+| `--dry-run` | Prints the same plan and changes nothing. It conflicts with `--yes`. |
+| `--timeout <SECONDS>` | Lowers the module's declared deadline. It must be at least 1 and never above the declared value. |
+
+The command holds the transaction lock for the whole run, so a concurrent
+install or uninstall cannot change the tool's input files. It refuses while a
+transaction is pending with `PENDING_TRANSACTION`. [transactions.md](transactions.md#deploy-transactions)
+describes the snapshot, the confinement of the process tree, the timeout and
+the restore on failure.
+
+`--dry-run` is read-only: it resolves the tool, validates it, measures the
+declared outputs and writes no game file, manager record or snapshot. The plan
+names the tool, its arguments, the outputs, the current size of each output and
+the effective timeout.
+
+A real run prints the tool, its arguments, the outputs, the snapshot size, the
+tool exit status and the count of created, replaced and deleted files. A
+non-empty stderr tail follows on stderr. Under `--json` a real run prints one
+object:
+
+```json
+{"game_id":"cyberpunk-2077","installation":"C:\\...\\Cyberpunk 2077",
+ "tool":"tools/redmod/bin/redMod.exe","args":["deploy"],
+ "outputs":["mods","r6/cache/modded"],"dry_run":false,
+ "operation_id":"deploy-3f9c1a","snapshot":{"id":"deploy-3f9c1a","files":412,"bytes":40058880},
+ "exit":{"code":0,"truncated":false},"duration_ms":12400,
+ "changed":[{"root":"game","path":"mods/foo/info.json","action":"created",
+             "blake3_before":null,"blake3_after":"…","bytes_after":812}]}
+```
+
+`action` is `created`, `replaced` or `deleted`. `blake3_before` is null for a
+created file and `blake3_after` is null for a deleted file. `exit.code` is null
+when the tool ended by a signal, and `exit.truncated` reports a stream longer
+than the kept 64 KiB tail. `--dry-run --json` prints the plan instead, with
+`"dry_run": true`, `existing`, `"changed": []`, no `operation_id` and no
+`snapshot`.
+
+A module with no `deploy` object is refused with `DEPLOY_UNSUPPORTED`. An
+invalid declaration is `DEPLOY_MODULE_INVALID`; an unsafe tool or output is
+`DEPLOY_TOOL_UNSAFE` or `DEPLOY_OUTPUT_UNSAFE`; a tool failure, timeout or
+unprepared run is `DEPLOY_FAILED`; an unconfirmed process tree is
+`DEPLOY_PROCESS_TREE_NOT_STOPPED`. A cancellation before the commit point is
+`CANCELLED`. The default code is `DEPLOY_FAILED`; `--game` that differs from
+the positional game is also `DEPLOY_FAILED`. A run without `--yes` exits
+nonzero with `INVALID_ARGUMENTS`, or with `APPROVAL_REQUIRED` when
+`--progress json` is enabled, because progress mode never prompts.
+
+Modn does not run the tool again after an install, update or uninstall. Run
+`modn deploy` again when the installed inputs change. `modn undo` restores a
+deploy from its snapshot without running the tool; see
+[history.md](history.md#undo).
 
 ## Themes
 
