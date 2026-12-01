@@ -88,11 +88,11 @@ impl Roots {
     }
 }
 
-pub(super) struct Journal {
-    pub(super) id: String,
+pub(crate) struct Journal {
+    pub(crate) id: String,
     pub(super) action: String,
     pub(super) status: String,
-    pub(super) game: PathBuf,
+    pub(crate) game: PathBuf,
     pub(super) files: Vec<JournalFile>,
     pub(super) directories: Vec<JournalDirectory>,
 }
