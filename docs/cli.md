@@ -167,14 +167,14 @@ an installer fails with `INVALID_ARGUMENTS`; other failures use
 ## Progress events and cancellation
 
 `--progress json` streams machine-readable events for `install`, `update`,
-`uninstall` and `profile switch`. Each event is one JSON object on one line on
-**stderr**. The command's normal output on stdout is unchanged, including under
-`--json`. Progress mode never prompts, so pass `--yes`, or use `--dry-run` to
-preview.
+`uninstall`, `undo`, `deploy` and `profile switch`. Each event is one JSON
+object on one line on **stderr**. The command's normal output on stdout is
+unchanged, including under `--json`. Progress mode never prompts, so pass
+`--yes`, or use `--dry-run` to preview.
 It also reports failures as the JSON error object described under
 [Error codes](#error-codes), without the human `error:` prefix.
 
-Every operation reports these phases in order:
+An install, update or uninstall reports these phases in order:
 
 | Event | Meaning |
 |---|---|
@@ -191,6 +191,11 @@ group per package. A `git` source reports one download phase for its fetch and
 pack; a verified cache hit reports none. A profile switch reports `resolve`,
 `extract`, `stage`, `commit` and `result`, without a download or `package`
 value. [transactions.md](transactions.md) defines the commit point.
+
+A deploy reports `resolve` and `result` only, because its work happens inside
+the tool. A `cancel` line stops a running tool before the commit point with
+`CANCELLED`; after the commit point, Modn finishes the restore as it does
+without a request.
 
 Write one line `cancel` to stdin to ask the operation to stop. Modn checks the
 request at the start and between phases. Before the commit point, the command
@@ -735,22 +740,25 @@ profile has a null `winner` and `consistent: true`. For the active profile,
 
 ## Operation history
 
-`modn history` lists committed install, update, uninstall and profile switch
-operations, newest first. `--json` prints one array; the default prints a short
-table of ID, kind, game, packages and time. `--game <game-id>` keeps one game.
-`--state-dir` selects the manager profile, including its history.
+`modn history` lists committed install, update, uninstall, profile switch and
+deploy operations, newest first. `--json` prints one array; the default prints a
+short table of ID, kind, game, packages and time. `--game <game-id>` keeps one
+game. `--state-dir` selects the manager profile, including its history.
 
 Each record holds the operation ID and kind, game ID, installation root, UTC
 time, and for every package the mod ID, package IDs before and after, release
 versions and source descriptors, the archive BLAKE3 pin, and the owned files
 with content digests before and after. A profile switch record holds only the
-files it changed and has no release data. A record is written in the
+files it changed and has no release data. A deploy record has one synthetic
+package with the mod ID `deploy` and lists the generated files it changed; the
+default output prints `deploy (N files)`. A record is written in the
 same SQLite transaction as the ownership change. A cancelled, refused,
 dry-run or rolled-back operation writes none. See
 [operation history](history.md) for the JSON shape and storage tables.
 
-Each successful `install`, `update`, `uninstall`, `undo` and `profile switch`
-under `--json` adds a top-level `operation_id` field to its result. It names the
+Each successful `install`, `update`, `uninstall`, `undo`, `deploy` and
+`profile switch` under `--json` adds a top-level `operation_id` field to its
+result. It names the
 history record that the write committed, so a caller can undo exactly that
 operation.
 The committing write reports the ID, so a concurrent write on the same game
@@ -769,10 +777,14 @@ are registered, a missing `--path` is refused instead of guessing. An explicit
 ID from another installation or game is refused with `UNDO_NOT_FOUND`, and the
 message names the installation that owns the record. The inverse follows the
 recorded kind: an install is removed, an update installs the earlier release
-again, and an uninstall installs the recorded release again. A
-`profile_switch` record is refused with `UNDO_CONFLICT`; switch profiles
-instead. The command writes one new history record whose `undoes` field names
-the target.
+again, and an uninstall installs the recorded release again. A `deploy` record
+restores the before-state in its snapshot and does not run the tool again: a
+pruned or unreadable snapshot is `DEPLOY_SNAPSHOT_MISSING`, and an output that
+changed outside Modn, or a later operation on a recorded path, is
+`UNDO_CONFLICT`. A `profile_switch` record is refused with `UNDO_CONFLICT`;
+switch profiles instead. The command writes one new history record whose
+`undoes` field names the target. An undo of a deploy is itself a deploy record,
+so a plain `modn undo` reverses the undo.
 
 Undo refuses before any change to game files, manager state, ownership or
 history when a later operation on the same installation
