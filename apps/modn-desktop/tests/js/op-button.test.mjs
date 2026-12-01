@@ -27,6 +27,38 @@ function makeButton(overrides = {}) {
   return { button, askHost, document };
 }
 
+test('the progress fill paints inside the button', async () => {
+  let emit = null;
+  installWindow({
+    listen: async (_event, callback) => {
+      emit = callback;
+      return () => {};
+    },
+  });
+  let runId = '';
+  const writing = deferred();
+  const { button } = makeButton({
+    run: async (args) => {
+      runId = args.runId;
+      return writing.promise;
+    },
+  });
+  const running = button.start();
+  await flush();
+  assert.equal(button.element.childElementCount, 1, 'the wrapper must hold only the button');
+  const track = findAllByClass(button.button, 'modn-op__progress');
+  assert.equal(track.length, 1, 'the progress track must sit inside the button');
+  assert.equal(track[0].getAttribute('aria-hidden'), 'true');
+  emit({ payload: { runId, event: { phase: 'download', bytes: 42, total: 100 } } });
+  assert.equal(button.button.textContent, 'Cancel · 42 %');
+  assert.equal(track[0].parentNode, button.button, 'a label update must keep the track');
+  emit({ payload: { runId, event: { phase: 'extract' } } });
+  assert.equal(button.button.textContent, 'Cancel · extract');
+  assert.equal(findAllByClass(button.button, 'modn-op__progress').length, 1);
+  writing.resolve({ operationId: 'op-1' });
+  await running;
+});
+
 test('reserves the run before the first await', async () => {
   installWindow();
   const preparing = deferred();

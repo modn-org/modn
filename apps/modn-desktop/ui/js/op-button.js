@@ -119,16 +119,19 @@ export function createOperationButton(options) {
   button.className = 'modn-button modn-op__button';
   button.dataset.testid = testId;
   button.dataset.state = 'idle';
-  button.textContent = label;
   button.setAttribute('aria-label', ariaLabel);
   button.disabled = disabled;
+  const caption = document.createElement('span');
+  caption.textContent = label;
   const progress = document.createElement('span');
   progress.className = 'modn-op__progress';
   progress.hidden = true;
+  progress.setAttribute('aria-hidden', 'true');
   const bar = document.createElement('span');
   bar.className = 'modn-op__bar';
   progress.append(bar);
-  wrapper.append(button, progress);
+  button.append(caption, progress);
+  wrapper.append(button);
 
   let runId = null;
   let unlisten = null;
@@ -148,7 +151,7 @@ export function createOperationButton(options) {
   function setIdle(text = label) {
     button.dataset.state = 'idle';
     button.disabled = disabled;
-    button.textContent = text;
+    caption.textContent = text;
     button.removeAttribute('title');
     button.setAttribute('aria-label', ariaLabel);
     progress.hidden = true;
@@ -163,7 +166,7 @@ export function createOperationButton(options) {
     if (phase === 'commit') {
       button.dataset.state = 'finishing';
       button.disabled = true;
-      button.textContent = 'Finishing...';
+      caption.textContent = 'Finishing...';
       setProgress(100);
       return;
     }
@@ -172,11 +175,11 @@ export function createOperationButton(options) {
     if (phase === 'download' && bytes !== null && total !== null && total > 0) {
       const percent = Math.round((bytes / total) * 100);
       setProgress(percent);
-      button.textContent = `Cancel · ${percent} %`;
+      caption.textContent = `Cancel · ${percent} %`;
       return;
     }
     if (phase) {
-      button.textContent = `Cancel · ${phase}`;
+      caption.textContent = `Cancel · ${phase}`;
     }
   }
 
@@ -187,7 +190,7 @@ export function createOperationButton(options) {
     const id = runId;
     cancelRequested = true;
     button.disabled = true;
-    button.textContent = 'Cancelling…';
+    caption.textContent = 'Cancelling…';
     if (!writeStarted) {
       return;
     }
@@ -196,7 +199,7 @@ export function createOperationButton(options) {
     } catch {
       if (id === runId && !settled) {
         button.disabled = false;
-        button.textContent = 'Cancel';
+        caption.textContent = 'Cancel';
       }
     }
   }
@@ -233,7 +236,7 @@ export function createOperationButton(options) {
     settled = false;
     button.dataset.state = 'running';
     button.disabled = true;
-    button.textContent = 'Preparing…';
+    caption.textContent = 'Preparing…';
     button.setAttribute('aria-label', `Preparing ${active.idleLabel}`);
     progress.hidden = false;
     setProgress(0);
@@ -256,7 +259,7 @@ export function createOperationButton(options) {
       lastParams = params;
       approvals = overrides.approvals ? { ...overrides.approvals } : { ...NO_APPROVAL };
       button.disabled = false;
-      button.textContent = 'Cancel';
+      caption.textContent = 'Cancel';
       button.setAttribute('aria-label', `Cancel ${active.idleLabel}`);
       const off = await onProgress(id, (event) => handleEvent(id, event));
       if (generationAtStart !== generation || destroyed) {
@@ -367,7 +370,7 @@ export function createOperationButton(options) {
         const reason = messageFor(code);
         button.dataset.state = 'blocked';
         button.disabled = true;
-        button.textContent = reason;
+        caption.textContent = reason;
         button.title = reason;
         button.setAttribute('aria-label', reason);
         progress.hidden = true;
@@ -412,7 +415,7 @@ export function createOperationButton(options) {
     setBlocked(reason) {
       button.dataset.state = 'blocked';
       button.disabled = true;
-      button.textContent = reason;
+      caption.textContent = reason;
       button.title = reason;
       button.setAttribute('aria-label', reason);
       progress.hidden = true;
