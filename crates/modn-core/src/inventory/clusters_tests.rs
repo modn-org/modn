@@ -24,6 +24,7 @@ fn entry(relative: &str, managed: bool) -> DetectedMod {
         relative_path: PathBuf::from(relative),
         root: ScanRoot::Game,
         managed,
+        generated: false,
         package_id: None,
         integrity: None,
     }
