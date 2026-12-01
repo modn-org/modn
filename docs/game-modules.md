@@ -190,6 +190,11 @@ signed Git catalogs the user trusts for modules supply game modules.
 
 `bucket trust-modules` prints the pinned signer key ID and refuses without `--yes`. Use `--fingerprint <KEY_ID>` to require an exact signer. Trust covers the whole bucket, so one acknowledgement covers every game in it. A signer key change ends trust. See [buckets.md](buckets.md#module-sources-and-trust).
 
+To find a catalog that publishes a module for a game, run
+`modn module discover --game <id>`. It lists the catalogs that `main` names,
+with their signer key IDs and the commands that trust them. It trusts nothing.
+See [buckets.md](buckets.md#module-catalogs).
+
 A catalog sync imports modules only from trusted buckets. For an untrusted
 catalog, sync reads game directory names and checks for `module.json` or
 `module.lua` presence. It never parses, validates or executes module content.
