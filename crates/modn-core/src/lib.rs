@@ -44,6 +44,8 @@ pub mod launch;
 pub mod manager_roots;
 /// Pinned catalog media, downloaded on request into the cache.
 pub mod media;
+/// Path text for people: Windows canonical paths without the verbatim prefix.
+pub mod path_text;
 /// The read-only installation plan document and its review identity.
 pub mod plan_document;
 pub mod planning;
