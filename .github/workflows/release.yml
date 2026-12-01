@@ -7,9 +7,17 @@ on:
     paths:
       - .github/workflows/release.yml
       - .github/scripts/release-smoke.ps1
+      - .github/scripts/desktop-release-smoke.ps1
       - .github/scripts/install-smoke.ps1
+      - .github/scripts/generate_desktop_notices.py
+      - .github/scripts/licenses/**
       - install.ps1
       - buckets/main
+      - apps/modn-desktop/tauri.conf.json
+      - apps/modn-desktop/tauri.bundle.conf.json
+      - apps/modn-desktop/installer/**
+      - apps/modn-desktop/icons/**
+      - apps/modn-desktop/THIRD_PARTY_NOTICES.md
 
 permissions:
   contents: read
@@ -22,28 +30,69 @@ jobs:
         with:
           submodules: true
       - uses: dtolnay/rust-toolchain@stable
-      - name: Check the tag matches the modn-cli version
+      - name: Check the tag matches modn-cli, modn-desktop and tauri.conf.json versions
         if: github.ref_type == 'tag'
         shell: pwsh
         run: |
           $metadata = cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json
-          $version = ($metadata.packages | Where-Object name -eq 'modn-cli').version
-          if ("v$version" -ne $env:GITHUB_REF_NAME) {
-            throw "Tag $env:GITHUB_REF_NAME does not match modn-cli version v$version"
+          $cliVersion = ($metadata.packages | Where-Object name -eq 'modn-cli').version
+          $desktopVersion = ($metadata.packages | Where-Object name -eq 'modn-desktop').version
+          $tauriConfig = Get-Content apps/modn-desktop/tauri.conf.json -Raw | ConvertFrom-Json
+          $tauriVersion = $tauriConfig.version
+          if ("v$cliVersion" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match modn-cli version v$cliVersion"
           }
+          if ("v$desktopVersion" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match modn-desktop version v$desktopVersion"
+          }
+          if ("v$tauriVersion" -ne $env:GITHUB_REF_NAME) {
+            throw "Tag $env:GITHUB_REF_NAME does not match tauri.conf.json version v$tauriVersion"
+          }
+      - name: Audit desktop third-party notices
+        shell: pwsh
+        run: python .github/scripts/generate_desktop_notices.py --check
       - name: Build modn.exe with a static C runtime
         env:
           RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release --locked -p modn-cli
+      - name: Stage modn.exe sidecar and build modn-desktop NSIS installer
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
         run: |
-          cargo build --release --locked -p modn-cli -p modn-mcp -p modn-desktop --features modn-desktop/verification
+          $binariesDir = 'apps/modn-desktop/binaries'
+          $tauriCliDir = Join-Path $env:RUNNER_TEMP 'tauri-cli'
+          New-Item -ItemType Directory -Force -Path $binariesDir | Out-Null
+          try {
+            Copy-Item target/release/modn.exe "$binariesDir/modn-x86_64-pc-windows-msvc.exe"
+            npm install --prefix $tauriCliDir --no-save '@tauri-apps/cli@2.13.0'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Push-Location apps/modn-desktop
+            try {
+              & "$tauriCliDir/node_modules/.bin/tauri.cmd" build --ci --config tauri.bundle.conf.json --bundles nsis --no-binary-patching -- --locked
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } finally {
+              Pop-Location
+            }
+          } finally {
+            if (Test-Path -LiteralPath $binariesDir) { Remove-Item -Recurse -Force -LiteralPath $binariesDir }
+            if (Test-Path -LiteralPath $tauriCliDir) { Remove-Item -Recurse -Force -LiteralPath $tauriCliDir }
+          }
+      - name: Build verifier binaries with a static C runtime
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          cargo build --release --locked --target-dir target/verifiers -p modn-mcp -p modn-desktop --features modn-desktop/verification
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          rustc -C opt-level=3 -C target-feature=+crt-static apps/modn-mcp/tests/fixtures/backend.rs -o target/release/modn-mcp-fault.exe
+          rustc -C opt-level=3 -C target-feature=+crt-static apps/modn-mcp/tests/fixtures/backend.rs -o target/verifiers/release/modn-mcp-fault.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package verifier binaries and SHA-256 checksums
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Path verifiers | Out-Null
           foreach ($name in @('modn-mcp.exe', 'modn-mcp-fault.exe', 'modn-desktop.exe', 'modn-desktop-test-backend.exe')) {
-            Copy-Item "target/release/$name" "verifiers/$name"
+            Copy-Item "target/verifiers/release/$name" "verifiers/$name"
             $hash = (Get-FileHash "verifiers/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
             [IO.File]::WriteAllText("$PWD/verifiers/$name.sha256", "$hash *$name`n")
           }
@@ -53,16 +102,37 @@ jobs:
           path: verifiers/
           retention-days: 30
           if-no-files-found: error
-      - name: Package modn.exe and its SHA-256 checksum
+      - name: Package release assets and SHA-256 checksums
         shell: pwsh
         run: |
+          $metadata = cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object name -eq 'modn-desktop').version
+          $installerName = "Modn_${version}_x64-setup.exe"
+          $installerPath = "target/release/bundle/nsis/$installerName"
+          if (-not (Test-Path -LiteralPath $installerPath)) {
+            throw "Missing NSIS installer at $installerPath"
+          }
           New-Item -ItemType Directory -Path dist | Out-Null
           Copy-Item target/release/modn.exe dist/modn.exe
-          $hash = (Get-FileHash dist/modn.exe -Algorithm SHA256).Hash.ToLowerInvariant()
-          [IO.File]::WriteAllText("$PWD/dist/modn.exe.sha256", "$hash *modn.exe`n")
-          Get-Content dist/modn.exe.sha256
-      - name: Package the installer
-        run: Copy-Item install.ps1 dist/install.ps1
+          Copy-Item target/release/modn-desktop.exe dist/modn-desktop.exe
+          Copy-Item $installerPath "dist/$installerName"
+          Copy-Item install.ps1 dist/install.ps1
+
+          $zipStage = Join-Path $env:RUNNER_TEMP 'portable-stage'
+          if (Test-Path -LiteralPath $zipStage) { Remove-Item -Recurse -Force -LiteralPath $zipStage }
+          New-Item -ItemType Directory -Path $zipStage | Out-Null
+          Copy-Item target/release/modn.exe "$zipStage/modn.exe"
+          Copy-Item target/release/modn-desktop.exe "$zipStage/modn-desktop.exe"
+          Copy-Item LICENSE "$zipStage/LICENSE"
+          Copy-Item apps/modn-desktop/THIRD_PARTY_NOTICES.md "$zipStage/THIRD_PARTY_NOTICES.md"
+          Compress-Archive -Path "$zipStage/*" -DestinationPath dist/modn-windows-x64.zip -Force
+          Remove-Item -Recurse -Force -LiteralPath $zipStage
+
+          foreach ($name in @('modn.exe', 'modn-desktop.exe', 'modn-windows-x64.zip', $installerName)) {
+            $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            [IO.File]::WriteAllText("$PWD/dist/$name.sha256", "$hash *$name`n")
+            Get-Content "dist/$name.sha256"
+          }
       - name: Package the smoke test with a signed ephemeral main bucket
         shell: pwsh
         env:
@@ -78,6 +148,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item target/smoke/release/modn.exe smoke/modn-test.exe
           Copy-Item .github/scripts/release-smoke.ps1 smoke/release-smoke.ps1
+          Copy-Item .github/scripts/desktop-release-smoke.ps1 smoke/desktop-release-smoke.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: modn-windows-x64
@@ -97,8 +168,6 @@ jobs:
         with:
           submodules: true
       - uses: dtolnay/rust-toolchain@stable
-      - name: Smoke-test the installer
-        run: pwsh -NoProfile -File .github/scripts/install-smoke.ps1
       - uses: actions/download-artifact@v4
         with:
           name: modn-windows-x64
@@ -107,6 +176,8 @@ jobs:
         with:
           name: release-smoke
           path: ${{ runner.temp }}/smoke
+      - name: Smoke-test the installer script
+        run: pwsh -NoProfile -File .github/scripts/install-smoke.ps1 -DesktopBinary "${{ runner.temp }}/dist/modn-desktop.exe"
       - name: Smoke-test modn.exe without a repository or Rust toolchain
         shell: pwsh
         working-directory: ${{ runner.temp }}
@@ -117,6 +188,24 @@ jobs:
           -MainBucket ./smoke/main-bucket.zip
           -BucketBinary ./smoke/modn-test.exe
           -PublicKey ./smoke/main-bucket.pub
+      - name: Smoke-test modn-desktop.exe, portable ZIP and NSIS installer
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        run: |
+          $metadata = cargo metadata --manifest-path "${{ github.workspace }}/Cargo.toml" --no-deps --format-version 1 --locked | ConvertFrom-Json
+          $version = ($metadata.packages | Where-Object name -eq 'modn-desktop').version
+          $installer = "./dist/Modn_${version}_x64-setup.exe"
+          ./smoke/desktop-release-smoke.ps1 `
+            -DesktopBinary ./dist/modn-desktop.exe `
+            -DesktopChecksum ./dist/modn-desktop.exe.sha256 `
+            -CliBinary ./dist/modn.exe `
+            -PortableZip ./dist/modn-windows-x64.zip `
+            -PortableChecksum ./dist/modn-windows-x64.zip.sha256 `
+            -Installer $installer `
+            -InstallerChecksum "$installer.sha256" `
+            -ExpectedVersion $version `
+            -MainBucket ./smoke/main-bucket.zip `
+            -RunInstallerSmoke
 
   release:
     needs: smoke
@@ -135,6 +224,14 @@ jobs:
         run: |
           prerelease=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then prerelease=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" dist/modn.exe dist/modn.exe.sha256 dist/install.ps1 \
+          shopt -s nullglob
+          assets=(
+            dist/modn.exe dist/modn.exe.sha256
+            dist/modn-desktop.exe dist/modn-desktop.exe.sha256
+            dist/modn-windows-x64.zip dist/modn-windows-x64.zip.sha256
+            dist/Modn_*_x64-setup.exe dist/Modn_*_x64-setup.exe.sha256
+            dist/install.ps1
+          )
+          gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \
             --title "modn $GITHUB_REF_NAME" "${prerelease[@]}"

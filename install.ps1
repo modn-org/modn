@@ -2,7 +2,10 @@
 param(
   [string] $InstallDir = (Join-Path $env:LOCALAPPDATA 'modn\bin'),
   [string] $ReleaseBase = 'https://github.com/modn-org/modn/releases/latest/download',
-  [switch] $NoModifyPath
+  [switch] $NoModifyPath,
+  [switch] $CliOnly,
+  [switch] $NoShortcut,
+  [string] $ShortcutDir = [Environment]::GetFolderPath('Programs')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,41 +60,71 @@ if (-not $local) {
     throw 'ReleaseBase must be an HTTPS URL or an existing local directory.'
   }
 }
+$binaries = if ($CliOnly) { @('modn.exe') } else { @('modn.exe', 'modn-desktop.exe') }
 $work = Join-Path ([IO.Path]::GetTempPath()) ("modn-install-" + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $work | Out-Null
 try {
-  foreach ($name in @('modn.exe', 'modn.exe.sha256')) {
-    $destination = Join-Path $work $name
-    if ($local) { Copy-Item -LiteralPath (Join-Path $ReleaseBase $name) -Destination $destination }
-    else { Invoke-WebRequest -Uri ($ReleaseBase.TrimEnd('/') + '/' + $name) -OutFile $destination -UseBasicParsing }
-  }
-  $checksum = Get-Content -LiteralPath (Join-Path $work 'modn.exe.sha256') -Raw
-  if ($checksum -cnotmatch '^([0-9a-f]{64})(?:\s+\S+)?\s*$') { throw 'Invalid modn.exe.sha256.' }
-  $expected = $Matches[1]
-  $binary = Join-Path $work 'modn.exe'
-  if ((Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) {
-    throw 'modn.exe SHA-256 mismatch; installation was not changed.'
+  foreach ($name in $binaries) {
+    foreach ($file in @($name, "$name.sha256")) {
+      $destination = Join-Path $work $file
+      if ($local) { Copy-Item -LiteralPath (Join-Path $ReleaseBase $file) -Destination $destination }
+      else { Invoke-WebRequest -Uri ($ReleaseBase.TrimEnd('/') + '/' + $file) -OutFile $destination -UseBasicParsing }
+    }
+    $checksum = Get-Content -LiteralPath (Join-Path $work "$name.sha256") -Raw
+    if ($checksum -cnotmatch '^([0-9a-f]{64})(?:\s+\S+)?\s*$') { throw "Invalid $name.sha256." }
+    $expected = $Matches[1]
+    $binary = Join-Path $work $name
+    if ((Get-FileHash -LiteralPath $binary -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected) {
+      throw "$name SHA-256 mismatch; installation was not changed."
+    }
   }
   $InstallDir = [IO.Path]::GetFullPath($InstallDir)
   New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
-  $target = Join-Path $InstallDir 'modn.exe'
-  $staged = Join-Path $InstallDir ('.modn-' + [guid]::NewGuid().ToString('N') + '.tmp')
-  try {
-    Copy-Item -LiteralPath $binary -Destination $staged
-    if (Test-Path -LiteralPath $target) {
-      $backup = Join-Path $work 'previous.exe'
-      [IO.File]::Replace($staged, $target, $backup)
+  foreach ($name in $binaries) {
+    $binary = Join-Path $work $name
+    $target = Join-Path $InstallDir $name
+    $staged = Join-Path $InstallDir ('.' + $name + '-' + [guid]::NewGuid().ToString('N') + '.tmp')
+    try {
+      Copy-Item -LiteralPath $binary -Destination $staged
+      if (Test-Path -LiteralPath $target) {
+        $backup = Join-Path $work ($name + '.previous')
+        [IO.File]::Replace($staged, $target, $backup)
+      }
+      else { [IO.File]::Move($staged, $target) }
+    } catch {
+      if ($name -eq 'modn-desktop.exe') {
+        throw "Could not replace $target ($($_.Exception.Message)). Close Modn Desktop and run install.ps1 again."
+      }
+      throw
+    } finally { if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Force } }
+    Write-Host "Installed $name to $target"
+  }
+  if (-not $CliOnly -and -not $NoShortcut -and $ShortcutDir) {
+    $desktopTarget = Join-Path $InstallDir 'modn-desktop.exe'
+    $ShortcutDir = [IO.Path]::GetFullPath($ShortcutDir)
+    New-Item -ItemType Directory -Path $ShortcutDir -Force | Out-Null
+    $shortcutPath = Join-Path $ShortcutDir 'Modn.lnk'
+    $shell = New-Object -ComObject WScript.Shell
+    try {
+      $shortcut = $shell.CreateShortcut($shortcutPath)
+      $shortcut.TargetPath = $desktopTarget
+      $shortcut.WorkingDirectory = $InstallDir
+      $shortcut.IconLocation = "$desktopTarget,0"
+      $shortcut.Description = 'Modn mod manager'
+      $shortcut.Save()
+    } finally {
+      [void] [Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
     }
-    else { [IO.File]::Move($staged, $target) }
-  } finally { if (Test-Path -LiteralPath $staged) { Remove-Item -LiteralPath $staged -Force } }
-  Write-Host "Installed modn.exe to $target"
+    Write-Host "Created Start Menu shortcut $shortcutPath"
+  }
   if (-not $NoModifyPath) {
     Add-ModnUserPath -RegistryKeyPath 'HKCU:\Environment' -InstallDir $InstallDir
   }
+  $cliTarget = Join-Path $InstallDir 'modn.exe'
   $previousSource = $env:MODN_MAIN_BUCKET_SOURCE
   try {
     if ($local) { $env:MODN_MAIN_BUCKET_SOURCE = (Resolve-Path -LiteralPath (Join-Path $ReleaseBase 'main-bucket.zip')).Path }
-    & $target bucket update
+    & $cliTarget bucket update
     if ($LASTEXITCODE -ne 0) { throw "modn bucket update failed with exit code $LASTEXITCODE." }
   } finally { $env:MODN_MAIN_BUCKET_SOURCE = $previousSource }
   Write-Host 'Run modn search to discover packages. Open a new terminal if PATH changed.'

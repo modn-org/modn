@@ -1,3 +1,8 @@
+[CmdletBinding()]
+param(
+  [string] $DesktopBinary
+)
+
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
@@ -17,7 +22,9 @@ function Assert-That([bool] $Condition, [string] $Message) {
 try {
   New-Item -ItemType Directory -Path $work | Out-Null
   $assets = Join-Path $work 'assets'
+  $cliOnlyAssets = Join-Path $work 'assets-cli-only'
   $install = Join-Path $work 'bin'
+  $programs = Join-Path $work 'programs'
   $script = Join-Path $root 'install.ps1'
   $tokens = $null
   $parseErrors = $null
@@ -61,12 +68,26 @@ try {
     Assert-That ($key.GetValue('Path') -ceq $install) 'empty PATH has no leading separator'
     Assert-That (($env:Path -split ';') -contains $install) 'current process PATH includes install directory'
   } finally { $key.Dispose() }
+
   New-Item -ItemType Directory -Path $assets | Out-Null
+  New-Item -ItemType Directory -Path $cliOnlyAssets | Out-Null
   cargo build --release --locked -p modn-cli --features modn-core/test-main-key --target-dir target/install-smoke
-  if ($LASTEXITCODE -ne 0) { throw 'cargo build failed' }
+  if ($LASTEXITCODE -ne 0) { throw 'cargo build failed for modn-cli' }
   Copy-Item (Join-Path $root 'target/install-smoke/release/modn.exe') (Join-Path $assets 'modn.exe')
   $hash = (Get-FileHash (Join-Path $assets 'modn.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
   [IO.File]::WriteAllText((Join-Path $assets 'modn.exe.sha256'), "$hash *modn.exe`n")
+
+  $desktopSource = if ($DesktopBinary) {
+    (Resolve-Path -LiteralPath $DesktopBinary).Path
+  } else {
+    cargo build --release --locked -p modn-desktop --target-dir target/install-smoke
+    if ($LASTEXITCODE -ne 0) { throw 'cargo build failed for modn-desktop' }
+    (Join-Path $root 'target/install-smoke/release/modn-desktop.exe')
+  }
+  Copy-Item -LiteralPath $desktopSource -Destination (Join-Path $assets 'modn-desktop.exe')
+  $desktopHash = (Get-FileHash (Join-Path $assets 'modn-desktop.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+  [IO.File]::WriteAllText((Join-Path $assets 'modn-desktop.exe.sha256'), "$desktopHash *modn-desktop.exe`n")
+
   $bucketZip = Join-Path $assets 'main-bucket.zip'
   python (Join-Path $root 'buckets/main/.github/scripts/pack.py') (Join-Path $root 'buckets/main') $bucketZip
   if ($LASTEXITCODE -ne 0) { throw 'bucket packing failed' }
@@ -75,22 +96,61 @@ try {
   $publicKey = Join-Path $assets 'main-bucket.pub'
   cargo run --quiet --locked -p modn-core --example sign_catalog -- $extracted "$bucketZip.minisig" $publicKey
   if ($LASTEXITCODE -ne 0) { throw 'bucket signing failed' }
+
+  foreach ($item in @('modn.exe', 'modn.exe.sha256', 'main-bucket.zip', 'main-bucket.zip.minisig')) {
+    Copy-Item -LiteralPath (Join-Path $assets $item) -Destination (Join-Path $cliOnlyAssets $item)
+  }
+
   $env:MODN_TEST_MAIN_BUCKET_PUBLIC_KEY = (Get-Content -LiteralPath $publicKey -Raw).Trim()
   $env:LOCALAPPDATA = Join-Path $work 'data'
   $env:MODN_MAIN_BUCKET_SOURCE = $null
-  $script = Join-Path $root 'install.ps1'
-  & $script -ReleaseBase $assets -InstallDir $install -NoModifyPath
+
+  & $script -ReleaseBase $assets -InstallDir $install -ShortcutDir $programs -NoModifyPath
   $exe = Join-Path $install 'modn.exe'
-  Assert-That (Test-Path -LiteralPath $exe) 'installed executable exists'
+  $desktopExe = Join-Path $install 'modn-desktop.exe'
+  $shortcutPath = Join-Path $programs 'Modn.lnk'
+  Assert-That (Test-Path -LiteralPath $exe) 'installed modn.exe exists'
+  Assert-That (Test-Path -LiteralPath $desktopExe) 'installed modn-desktop.exe exists'
+  Assert-That (Test-Path -LiteralPath $shortcutPath) 'installed Start Menu shortcut exists'
+
+  $shell = New-Object -ComObject WScript.Shell
+  try {
+    $shortcut = $shell.CreateShortcut($shortcutPath)
+    Assert-That ($shortcut.TargetPath -ieq $desktopExe) 'shortcut targets installed modn-desktop.exe'
+    Assert-That ($shortcut.WorkingDirectory -ieq [IO.Path]::GetFullPath($install)) 'shortcut working directory matches install directory'
+  } finally {
+    [void] [Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
+  }
+
   $search = & $exe --json --game cyberpunk-2077 search | ConvertFrom-Json
   Assert-That ($LASTEXITCODE -eq 0 -and @($search | Where-Object { $_.id -eq 'red4ext' -and $_.bucket -eq 'main' }).Count -eq 1) 'search lists main/red4ext'
-  & $script -ReleaseBase $assets -InstallDir $install -NoModifyPath
-  Assert-That ((Get-FileHash $exe -Algorithm SHA256).Hash -eq $hash) 'reinstall preserves executable'
+
+  & $script -ReleaseBase $assets -InstallDir $install -ShortcutDir $programs -NoModifyPath
+  Assert-That ((Get-FileHash $exe -Algorithm SHA256).Hash -eq $hash) 'reinstall preserves modn.exe'
+  Assert-That ((Get-FileHash $desktopExe -Algorithm SHA256).Hash -eq $desktopHash) 'reinstall preserves modn-desktop.exe'
+
   [IO.File]::WriteAllText((Join-Path $assets 'modn.exe.sha256'), ('0' * 64))
   $failed = $false
-  try { & $script -ReleaseBase $assets -InstallDir $install -NoModifyPath } catch { $failed = $true }
-  Assert-That $failed 'tampered checksum fails'
-  Assert-That ((Get-FileHash $exe -Algorithm SHA256).Hash -eq $hash) 'tampered checksum leaves executable unchanged'
+  try { & $script -ReleaseBase $assets -InstallDir $install -ShortcutDir $programs -NoModifyPath } catch { $failed = $true }
+  Assert-That $failed 'tampered modn.exe checksum fails'
+  Assert-That ((Get-FileHash $exe -Algorithm SHA256).Hash -eq $hash) 'tampered modn.exe checksum leaves modn.exe unchanged'
+  Assert-That ((Get-FileHash $desktopExe -Algorithm SHA256).Hash -eq $desktopHash) 'tampered modn.exe checksum leaves modn-desktop.exe unchanged'
+
+  [IO.File]::WriteAllText((Join-Path $assets 'modn.exe.sha256'), "$hash *modn.exe`n")
+  [IO.File]::WriteAllText((Join-Path $assets 'modn-desktop.exe.sha256'), ('0' * 64))
+  $failed = $false
+  try { & $script -ReleaseBase $assets -InstallDir $install -ShortcutDir $programs -NoModifyPath } catch { $failed = $true }
+  Assert-That $failed 'tampered modn-desktop.exe checksum fails'
+  Assert-That ((Get-FileHash $exe -Algorithm SHA256).Hash -eq $hash) 'tampered modn-desktop.exe checksum leaves modn.exe unchanged'
+  Assert-That ((Get-FileHash $desktopExe -Algorithm SHA256).Hash -eq $desktopHash) 'tampered modn-desktop.exe checksum leaves modn-desktop.exe unchanged'
+
+  $cliInstall = Join-Path $work 'bin-cli-only'
+  $cliPrograms = Join-Path $work 'programs-cli-only'
+  & $script -ReleaseBase $cliOnlyAssets -InstallDir $cliInstall -ShortcutDir $cliPrograms -CliOnly -NoModifyPath
+  Assert-That (Test-Path -LiteralPath (Join-Path $cliInstall 'modn.exe')) '-CliOnly installs modn.exe'
+  Assert-That (-not (Test-Path -LiteralPath (Join-Path $cliInstall 'modn-desktop.exe'))) '-CliOnly skips modn-desktop.exe'
+  Assert-That (-not (Test-Path -LiteralPath (Join-Path $cliPrograms 'Modn.lnk'))) '-CliOnly creates no shortcut'
+
   Write-Host "Passed $checks assertions."
 } finally {
   $env:LOCALAPPDATA = $previousData

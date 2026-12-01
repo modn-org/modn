@@ -1,0 +1,31 @@
+{
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Modn",
+    "homepage": "https://github.com/modn-org/modn",
+    "copyright": "Copyright (c) Modn Contributors",
+    "license": "MIT",
+    "licenseFile": "../../LICENSE",
+    "shortDescription": "Game-agnostic mod manager for Windows",
+    "icon": ["icons/icon.ico"],
+    "externalBin": ["binaries/modn"],
+    "resources": {
+      "THIRD_PARTY_NOTICES.md": "THIRD_PARTY_NOTICES.md",
+      "../../LICENSE": "LICENSE"
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "allowDowngrades": false,
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "installerHooks": "installer/hooks.nsh"
+      }
+    }
+  }
+}
