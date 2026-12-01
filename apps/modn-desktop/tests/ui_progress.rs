@@ -27,12 +27,8 @@ fn progress_fill_sits_on_the_button_bottom_edge() {
         );
     }
     assert!(
-        rule_declares(
-            &css,
-            ".modn-op__bar",
-            "background: var(--modn-color-on-primary);"
-        ),
-        "the fill must use the button text colour"
+        rule_declares(&css, ".modn-op__bar", "background: currentColor;"),
+        "the fill must match the button text colour"
     );
     let op = read("ui/js/op-button.js");
     assert!(
