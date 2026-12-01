@@ -51,14 +51,22 @@ fn main() -> anyhow::Result<()> {
     if args.iter().any(|arg| arg == "--record-env") {
         let names = [
             "SystemRoot",
+            "SystemDrive",
             "TEMP",
             "TMP",
             "LOCALAPPDATA",
+            "APPDATA",
+            "PROGRAMDATA",
+            "PROGRAMFILES",
+            "PROGRAMFILES(X86)",
+            "USERPROFILE",
+            "PATH",
             "MODN_CACHE",
             "MODN_STORE_LIBRARIES",
             "MODN_APPDATA",
             "MODN_GAME_MODULES_DIR",
-            "PATH",
+            "MODN_NEXUS_API_KEY",
+            "COMPUTERNAME",
         ];
         let record: serde_json::Map<String, serde_json::Value> = names
             .iter()

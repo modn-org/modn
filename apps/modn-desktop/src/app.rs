@@ -10,18 +10,22 @@ mod theme_diagnostics;
 mod theme_protocol;
 mod window;
 
-use crate::backend::{Backend, has_default_theme_flag};
+use crate::backend::{Backend, has_default_theme_flag, has_silent_flag};
 use state::AppState;
 use tauri::{Emitter, Manager, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 pub(crate) fn run() {
     let launch_args: Vec<_> = std::env::args_os().collect();
-    let context = tauri::generate_context!();
     if let Some(action) = nxm_handler::action_in(&launch_args) {
-        change_nxm_handler(action, context);
+        if has_silent_flag(&launch_args) {
+            run_silent_nxm_handler(action);
+        } else {
+            change_nxm_handler(action, tauri::generate_context!());
+        }
         return;
     }
+    let context = tauri::generate_context!();
     let default_theme = has_default_theme_flag(&launch_args);
     let (backend, startup_error) = match Backend::from_args() {
         Ok(backend) => (Some(backend), None),
@@ -120,6 +124,15 @@ fn forward_launch(app: &tauri::AppHandle, args: Vec<String>, _cwd: String) {
 }
 
 const NXM_EVENT: &str = "modn://nxm";
+
+fn run_silent_nxm_handler(action: nxm_handler::Action) {
+    let result = nxm_handler_command(action)
+        .and_then(|command| nxm_handler::Handler::current_user().apply(action, &command));
+    if let Err(error) = result {
+        eprintln!("Modn could not change the nxm:// handler: {error:#}");
+        std::process::exit(1);
+    }
+}
 
 /// Run a `--register-nxm-handler` or `--unregister-nxm-handler` launch: change
 /// the handler, report the result in a dialog and exit without a window.

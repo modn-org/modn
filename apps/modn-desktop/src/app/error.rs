@@ -281,6 +281,7 @@ fn short_message(code: &str) -> &'static str {
         "BACKEND_TIMEOUT" => "The operation took too long. Check diagnostics before trying again.",
         "BACKEND_FAILED" => "The operation could not be completed.",
         "MOD_NOT_FOUND" => "The catalog does not list that package.",
+        "PACKAGE_NOT_FOUND" => "Modn could not find this installed package.",
         "UPDATE_FAILED" => "This package cannot be updated from the catalog.",
         "PLAN_BLOCKED" => "Modn blocked this operation. Open details for the reason.",
         "PLAN_STALE" => "The plan changed since it was made. Run the operation again.",
@@ -290,6 +291,32 @@ fn short_message(code: &str) -> &'static str {
         "PENDING_TRANSACTION" => "An earlier operation needs recovery.",
         "THEME_INVALID" => "The theme was refused. Its diagnostics name each problem.",
         "STATE_ERROR" | "IO_ERROR" => "Modn could not read or write its files.",
+        "DOWNLOAD_FAILED" => {
+            "Modn could not download this archive. Check your connection or Nexus sign-in."
+        }
+        "AUTH_FAILED" => "Modn could not authenticate with Nexus Mods. Check your Nexus API key.",
+        "BUCKET_FAILED" => "Modn could not read the mod catalog. Update buckets and try again.",
+        "CATALOG_UNREACHABLE" => {
+            "Modn could not reach this mod catalog. Check your internet connection and try again."
+        }
+        "GIT_SOURCE_FETCH_FAILED" => {
+            "Modn could not fetch this mod from Git. Make sure Git is installed and check your connection."
+        }
+        "GIT_SOURCE_COMMIT_MISMATCH" => {
+            "The downloaded Git revision did not match the catalog pin."
+        }
+        "GIT_SOURCE_UNSUPPORTED_ENTRY" => {
+            "The Git repository contains an entry Modn cannot install."
+        }
+        "LAUNCH_START_FAILED" | "PLAY_FAILED" => "Modn could not start the game.",
+        "LAUNCH_TARGET_UNSAFE" => "Modn refused to launch an unsafe or missing game target.",
+        "ADOPT_FAILED" => "Modn could not adopt the existing files into managed state.",
+        "MEDIA_INVALID" => "A preview image failed validation and could not be loaded.",
+        "COLLECTION_NOT_FOUND" => "Modn could not find this collection in the catalog.",
+        "PACK_SIGNATURE_INVALID" => "This modpack signature could not be verified.",
+        "SEARCH_FAILED" => "Modn could not search the catalog.",
+        "PIN_FAILED" => "Modn could not update the pin state for this package.",
+        "INVALID_ARGUMENTS" => "Modn rejected invalid parameters for this operation.",
         "CANCELLED" => "The operation was cancelled.",
         "CLIPBOARD_FAILED" => "Modn could not copy diagnostics to the clipboard.",
         "LOG_OPEN_FAILED" => "Modn could not open the diagnostics log folder.",

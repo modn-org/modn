@@ -47,3 +47,31 @@ test('unknown codes keep the generic fallback', () => {
   assert.match(messageFor('NOT_A_REAL_CODE'), /Something went wrong/);
   assert.match(messageFor({ code: 'NOT_A_REAL_CODE' }), /Something went wrong/);
 });
+
+test('user-reachable CLI codes map to specific messages instead of the fallback', () => {
+  const fallback = messageFor('NOT_A_REAL_CODE');
+  for (const code of [
+    'DOWNLOAD_FAILED',
+    'AUTH_FAILED',
+    'BUCKET_FAILED',
+    'CATALOG_UNREACHABLE',
+    'GIT_SOURCE_FETCH_FAILED',
+    'GIT_SOURCE_COMMIT_MISMATCH',
+    'GIT_SOURCE_UNSUPPORTED_ENTRY',
+    'LAUNCH_START_FAILED',
+    'LAUNCH_TARGET_UNSAFE',
+    'PLAY_FAILED',
+    'ADOPT_FAILED',
+    'MEDIA_INVALID',
+    'COLLECTION_NOT_FOUND',
+    'PACK_SIGNATURE_INVALID',
+    'SEARCH_FAILED',
+    'PIN_FAILED',
+    'PACKAGE_NOT_FOUND',
+    'INVALID_ARGUMENTS',
+  ]) {
+    const mapped = messageFor({ code });
+    assert.ok(mapped.length > 0, `${code} must return a message`);
+    assert.notEqual(mapped, fallback, `${code} must not fall back to generic error text`);
+  }
+});

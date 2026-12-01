@@ -1,3 +1,5 @@
+#[path = "backend/config.rs"]
+mod config;
 #[path = "backend/error.rs"]
 pub(crate) mod error;
 #[path = "backend/failure_log.rs"]
@@ -9,6 +11,9 @@ mod plan;
 #[path = "backend/progress.rs"]
 mod progress;
 
+#[cfg(test)]
+pub(crate) use config::{DEFAULT_THEME_FLAG, SILENT_FLAG};
+pub(crate) use config::{NXM_HANDLER_FLAGS, has_default_theme_flag, has_silent_flag};
 pub(crate) use error::{BackendError, BackendErrorKind};
 pub(crate) use plan::PlanDocument;
 pub(crate) use progress::{CancelToken, ProgressEvent};
@@ -17,7 +22,7 @@ use anyhow::{Context, Result, bail};
 use blake3::Hasher;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsString;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -30,23 +35,6 @@ use std::time::{Duration, Instant};
 pub(crate) const OUTPUT_LIMIT: u64 = 1024 * 1024;
 const ARCHIVE_LIMIT: u64 = 4 * 1024 * 1024 * 1024;
 static SEQUENCE: AtomicU64 = AtomicU64::new(1);
-
-pub(crate) const DEFAULT_THEME_FLAG: &str = "--default-theme";
-/// Launch flags that change the `nxm://` handler and take no value (#247).
-pub(crate) const NXM_HANDLER_FLAGS: [&str; 2] =
-    ["--register-nxm-handler", "--unregister-nxm-handler"];
-
-/// A clicked `nxm://` link that Windows appends to the launch arguments (#247).
-fn is_nxm_link(value: &str) -> bool {
-    value
-        .get(..6)
-        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("nxm://"))
-}
-
-pub(crate) fn has_default_theme_flag(args: &[OsString]) -> bool {
-    args.iter()
-        .any(|arg| arg.as_os_str() == OsStr::new(DEFAULT_THEME_FLAG))
-}
 
 #[derive(Clone, Debug)]
 pub(crate) struct Backend {
@@ -87,64 +75,37 @@ pub(crate) struct Review {
 }
 
 impl Backend {
-    pub fn from_args() -> Result<Self> {
-        Self::parse_args(std::env::args_os().skip(1))
-    }
-
-    fn parse_args<I>(args: I) -> Result<Self>
-    where
-        I: IntoIterator<Item = OsString>,
-    {
-        let mut args = args.into_iter();
-        let mut result = Self {
+    pub(super) fn empty() -> Self {
+        Self {
             binary: PathBuf::new(),
             state: PathBuf::new(),
             data: None,
             modules: None,
             evidence: None,
             inactivity_timeout: None,
+        }
+    }
+
+    pub fn from_args() -> Result<Self> {
+        let exe_dir = std::env::current_exe()
+            .ok()
+            .and_then(|path| path.parent().map(Path::to_path_buf));
+        let local_app_data = std::env::var_os("LOCALAPPDATA")
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from);
+        let defaults = config::LaunchDefaults {
+            exe_dir: exe_dir.as_deref(),
+            local_app_data: local_app_data.as_deref(),
         };
-        while let Some(flag) = args.next() {
-            if flag.as_os_str() == OsStr::new(DEFAULT_THEME_FLAG)
-                || flag.to_str().is_some_and(is_nxm_link)
-                || flag
-                    .to_str()
-                    .is_some_and(|flag| NXM_HANDLER_FLAGS.contains(&flag))
-            {
-                continue;
-            }
-            let value = PathBuf::from(
-                args.next()
-                    .context("Each option requires an absolute path")?,
-            );
-            if !value.is_absolute() {
-                bail!("Configuration paths must be absolute");
-            }
-            match flag.to_str() {
-                Some("--backend") => result.binary = fs::canonicalize(value)?,
-                Some("--state-dir") => result.state = value,
-                Some("--data-dir") => result.data = Some(value),
-                Some("--module-dir") => result.modules = Some(fs::canonicalize(value)?),
-                Some("--evidence-dir") => result.evidence = Some(value),
-                _ => bail!(
-                    "Unknown option. Use --backend EXE --state-dir DIR; optional --data-dir, --module-dir, --evidence-dir, --default-theme, --register-nxm-handler, --unregister-nxm-handler"
-                ),
-            }
-        }
-        if !result.binary.is_file() || !result.state.is_absolute() {
-            bail!(
-                "Launch with --backend <absolute modn.exe> --state-dir <absolute manager directory>"
-            );
-        }
-        #[cfg(windows)]
-        if !result
-            .binary
-            .extension()
-            .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
-        {
-            bail!("The fixed Windows backend must be an .exe file");
-        }
-        Ok(result)
+        config::parse_args_with(std::env::args_os().skip(1), defaults)
+    }
+
+    #[cfg(test)]
+    fn parse_args<I>(args: I) -> Result<Self>
+    where
+        I: IntoIterator<Item = OsString>,
+    {
+        config::parse_args_with(args, config::LaunchDefaults::empty())
     }
 
     #[must_use]
