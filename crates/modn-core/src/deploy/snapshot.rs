@@ -13,9 +13,10 @@ pub(crate) use super::manifest::{
     load_manifest, DeployChangeAction, DeployFileChange, SnapshotDirectory, SnapshotFile,
     SnapshotManifest,
 };
+use super::paths::{resolve_target, root_base, unsafe_output};
+pub(crate) use super::RestoreSummary;
 use crate::error::{coded, ErrorCode};
 use crate::state::generated::GeneratedFileRecord;
-use crate::transactions::journal::target_path;
 use anyhow::{Context, Result};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::{self, File};
@@ -24,15 +25,6 @@ use std::path::{Path, PathBuf};
 use tempfile::Builder;
 
 const OBJECTS: &str = "objects";
-
-/// Counts of what one restore changed.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct RestoreSummary {
-    pub(crate) files_restored: usize,
-    pub(crate) files_deleted: usize,
-    pub(crate) directories_created: usize,
-    pub(crate) directories_removed: usize,
-}
 
 /// Snapshot the declared `outputs` of `installation_root` before a deploy.
 ///
@@ -463,25 +455,6 @@ fn remove_dir_if_empty(path: &Path) -> Result<bool> {
     }
 }
 
-fn resolve_target(base: &Path, relative: &str) -> Result<PathBuf> {
-    target_path(base, relative).map_err(|error| {
-        coded(
-            ErrorCode::DeployOutputUnsafe,
-            format!("deploy output path {relative} is unsafe: {error:#}"),
-        )
-    })
-}
-
-fn root_base(installation_root: &Path, root: &str) -> Result<PathBuf> {
-    if root == "game" {
-        return Ok(installation_root.to_path_buf());
-    }
-    Err(coded(
-        ErrorCode::DeployOutputUnsafe,
-        format!("deploy snapshot names unsupported installation root {root}"),
-    ))
-}
-
 fn digest_file(path: &Path) -> io::Result<String> {
     let mut reader = File::open(path)?;
     let mut hasher = blake3::Hasher::new();
@@ -506,13 +479,6 @@ fn is_link_or_reparse(metadata: &fs::Metadata) -> bool {
         }
     }
     false
-}
-
-fn unsafe_output(path: &str, reason: &str) -> anyhow::Error {
-    coded(
-        ErrorCode::DeployOutputUnsafe,
-        format!("deploy output {path} {reason}"),
-    )
 }
 
 fn undo_conflict(path: &str, reason: &str) -> anyhow::Error {

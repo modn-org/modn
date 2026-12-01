@@ -6,8 +6,19 @@
 //! pre-run bytes.
 
 mod manifest;
+mod paths;
 mod snapshot;
 
 #[cfg(test)]
 #[path = "snapshot_tests.rs"]
 mod snapshot_tests;
+
+/// Counts of what one deploy snapshot restore changed.
+#[cfg_attr(not(test), allow(dead_code))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RestoreSummary {
+    pub(crate) files_restored: usize,
+    pub(crate) files_deleted: usize,
+    pub(crate) directories_created: usize,
+    pub(crate) directories_removed: usize,
+}
