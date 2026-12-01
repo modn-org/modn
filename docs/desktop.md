@@ -338,8 +338,8 @@ in with Nexus SSO, or `modn auth nexus set` to store an API key.
 ## Progress, cancel and time limits
 
 The button shows the running phase. A download with known bytes shows a
-percentage; other phases show their name. The button is **Cancel** while the
-operation runs.
+percentage; other phases show their name. A thin progress bar fills the bottom
+edge inside the button. The button is **Cancel** while the operation runs.
 
 The app writes one `cancel` line on stdin. The CLI stops at its next safe
 point, and a cancel before the commit leaves the game unchanged. A cancelled
