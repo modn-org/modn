@@ -115,7 +115,6 @@ impl ScanReport {
     ///
     /// Deploy-generated files are reported and counted separately, so they are
     /// not unmanaged entries.
-    #[must_use]
     pub fn unmanaged_entries(&self) -> impl Iterator<Item = &DetectedMod> {
         self.mods
             .iter()
