@@ -5,13 +5,24 @@
 //! failure, a cancellation, a crash or `modn undo` can restore the exact
 //! pre-run bytes.
 
+mod commit;
 mod manifest;
 mod paths;
+mod plan;
+mod run;
 mod snapshot;
+mod walk;
 
 #[cfg(test)]
 #[path = "snapshot_tests.rs"]
 mod snapshot_tests;
+
+#[cfg(test)]
+mod tests;
+
+pub use manifest::{DeployChangeAction, DeployFileChange};
+pub use plan::{plan_deploy, DeployOutputSummary, DeployPlan};
+pub use run::{run_deploy, run_deploy_default, DeployExit, DeployResult};
 
 /// Counts of what one deploy snapshot restore changed.
 #[cfg_attr(not(test), allow(dead_code))]
