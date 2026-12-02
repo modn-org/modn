@@ -211,6 +211,7 @@ fn refuses_a_linked_tool_file() {
     let fixture = Fixture::new(deploy(&["mods"], 60));
     let outside = fixture.temp.path().join("outside-redMod.exe");
     fs::write(&outside, b"fixture").expect("outside tool");
+    fs::create_dir_all(fixture.game.join("tools")).expect("tools directory");
     std::os::unix::fs::symlink(&outside, fixture.game.join("tools/redMod.exe"))
         .expect("tool symlink");
 
