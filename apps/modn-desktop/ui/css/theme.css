@@ -46,6 +46,12 @@
   gap: var(--modn-space-2xs);
 }
 
+.modn-theme-appearance {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-2xs);
+}
+
 .modn-theme-name {
   color: var(--modn-color-text);
   font-family: var(--modn-font-heading), Georgia, serif;

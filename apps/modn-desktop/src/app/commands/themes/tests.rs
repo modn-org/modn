@@ -2,6 +2,7 @@ use super::{
     ImportPlan, cancelled_answer, default_theme_answer, import_plan, resolve_failure,
     resolve_request, resolved_theme, select_request, stale_answer,
 };
+use crate::app::appearance::Appearance;
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
 use crate::app::theme_assets::ASSET_BASE;
@@ -245,7 +246,7 @@ fn a_superseded_resolve_answers_with_only_stale_and_game() {
 
 #[test]
 fn a_failed_resolve_clears_the_root_of_its_own_ticket() {
-    let state = AppState::new(None, false);
+    let state = AppState::new(None, false, Appearance::load(None));
     let folder = unique_folder();
     let ticket = state.next_theme_ticket();
     assert!(state.store_theme_root_if_latest(ticket, Some(folder.clone())));
@@ -266,7 +267,7 @@ fn a_failed_resolve_clears_the_root_of_its_own_ticket() {
 
 #[test]
 fn a_superseded_failed_resolve_keeps_the_newer_root() {
-    let state = AppState::new(None, false);
+    let state = AppState::new(None, false, Appearance::load(None));
     let folder = unique_folder();
     let older = state.next_theme_ticket();
     let newer = state.next_theme_ticket();

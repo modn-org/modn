@@ -250,3 +250,160 @@ fn the_nxm_handler_flags_take_no_value() {
         assert!(backend.state.is_absolute());
     }
 }
+
+fn scratch_dir(label: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!(
+        "modn-desktop-{label}-{}-{}",
+        std::process::id(),
+        SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir_all(&dir).expect("create scratch dir");
+    dir
+}
+
+#[test]
+fn defaults_resolve_sibling_modn_exe_and_local_app_data_state() {
+    let root = scratch_dir("defaults");
+    let bin_dir = root.join("bin");
+    let local_app_data = root.join("local");
+    fs::create_dir_all(&bin_dir).expect("bin dir");
+    fs::create_dir_all(&local_app_data).expect("local dir");
+    let sibling_exe = bin_dir.join("modn.exe");
+    fs::write(&sibling_exe, b"stub").expect("sibling modn.exe");
+
+    let backend = config::parse_args_with(
+        Vec::<OsString>::new(),
+        config::LaunchDefaults {
+            exe_dir: Some(&bin_dir),
+            local_app_data: Some(&local_app_data),
+        },
+    )
+    .expect("resolve sibling modn.exe and default state");
+    assert_eq!(
+        backend.binary,
+        fs::canonicalize(&sibling_exe).expect("canonical exe")
+    );
+    assert_eq!(backend.state, local_app_data.join("modn"));
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn omitted_state_dir_falls_back_to_data_dir_before_local_app_data() {
+    let root = scratch_dir("data-default");
+    let bin_dir = root.join("bin");
+    let data_dir = root.join("custom-data");
+    let local_app_data = root.join("local");
+    fs::create_dir_all(&bin_dir).expect("bin dir");
+    fs::create_dir_all(&data_dir).expect("data dir");
+    fs::write(bin_dir.join("modn.exe"), b"stub").expect("sibling modn.exe");
+
+    let backend = config::parse_args_with(
+        args(&["--data-dir", &data_dir.to_string_lossy()]),
+        config::LaunchDefaults {
+            exe_dir: Some(&bin_dir),
+            local_app_data: Some(&local_app_data),
+        },
+    )
+    .expect("resolve state under --data-dir");
+    assert_eq!(backend.data.as_deref(), Some(data_dir.as_path()));
+    assert_eq!(backend.state, data_dir.join("modn"));
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn missing_sibling_backend_or_missing_relative_local_app_data_refuses_clearly() {
+    let root = scratch_dir("missing-defaults");
+    let empty_bin = root.join("empty-bin");
+    let populated_bin = root.join("populated-bin");
+    let local_app_data = root.join("local");
+    fs::create_dir_all(&empty_bin).expect("empty bin dir");
+    fs::create_dir_all(&populated_bin).expect("populated bin dir");
+    fs::write(populated_bin.join("modn.exe"), b"stub").expect("sibling modn.exe");
+
+    let no_exe_dir = config::parse_args_with(
+        Vec::<OsString>::new(),
+        config::LaunchDefaults {
+            exe_dir: None,
+            local_app_data: Some(&local_app_data),
+        },
+    )
+    .expect_err("missing exe dir must refuse");
+    assert!(format!("{no_exe_dir:#}").contains("Cannot find modn.exe next to modn-desktop.exe"));
+
+    let missing_sibling = config::parse_args_with(
+        Vec::<OsString>::new(),
+        config::LaunchDefaults {
+            exe_dir: Some(&empty_bin),
+            local_app_data: Some(&local_app_data),
+        },
+    )
+    .expect_err("missing sibling modn.exe must refuse");
+    assert!(
+        format!("{missing_sibling:#}").contains("Cannot find modn.exe next to modn-desktop.exe")
+    );
+
+    let missing_local = config::parse_args_with(
+        Vec::<OsString>::new(),
+        config::LaunchDefaults {
+            exe_dir: Some(&populated_bin),
+            local_app_data: None,
+        },
+    )
+    .expect_err("missing LOCALAPPDATA must refuse");
+    assert!(format!("{missing_local:#}").contains("LOCALAPPDATA is not set"));
+
+    let relative_local = config::parse_args_with(
+        Vec::<OsString>::new(),
+        config::LaunchDefaults {
+            exe_dir: Some(&populated_bin),
+            local_app_data: Some(Path::new("relative-local")),
+        },
+    )
+    .expect_err("relative LOCALAPPDATA must refuse");
+    assert!(format!("{relative_local:#}").contains("LOCALAPPDATA is not set"));
+
+    let _ = fs::remove_dir_all(&root);
+}
+
+#[test]
+fn explicit_args_override_defaults_and_silent_flag_is_bare() {
+    let root = scratch_dir("override-defaults");
+    let default_bin = root.join("default-bin");
+    let custom_bin = root.join("custom-bin");
+    let default_local = root.join("default-local");
+    let custom_state = root.join("custom-state");
+    fs::create_dir_all(&default_bin).expect("default bin dir");
+    fs::create_dir_all(&custom_bin).expect("custom bin dir");
+    fs::write(default_bin.join("modn.exe"), b"default").expect("default modn.exe");
+    let custom_exe = custom_bin.join("custom-modn.exe");
+    fs::write(&custom_exe, b"custom").expect("custom modn.exe");
+
+    let list = vec![
+        OsString::from("--unregister-nxm-handler"),
+        OsString::from(SILENT_FLAG),
+        OsString::from("--backend"),
+        custom_exe.clone().into_os_string(),
+        OsString::from("--state-dir"),
+        custom_state.clone().into_os_string(),
+    ];
+    assert!(has_silent_flag(&list));
+    assert!(!has_silent_flag(&args(&["--default-theme"])));
+
+    let backend = config::parse_args_with(
+        list,
+        config::LaunchDefaults {
+            exe_dir: Some(&default_bin),
+            local_app_data: Some(&default_local),
+        },
+    )
+    .expect("explicit args override defaults");
+    assert_eq!(
+        backend.binary,
+        fs::canonicalize(&custom_exe).expect("canonical custom exe")
+    );
+    assert_eq!(backend.state, custom_state);
+
+    let _ = fs::remove_dir_all(&root);
+}

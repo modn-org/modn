@@ -145,6 +145,7 @@ class Fixture:
         stores = self.root / "store-libraries.json"
         stores.write_text(json.dumps({"steam_roots": [str(self.steam)]}), encoding="utf-8")
         env["MODN_STORE_LIBRARIES"] = str(stores)
+        env["APPDATA"] = str(self.root / "appdata")
         env["MODN_APPDATA"] = str(self.root / "appdata")
         env["MODN_VERIFY_CLIPBOARD_FILE"] = str(self.clipboard_file)
         env["MODN_VERIFY_OPEN_FILE"] = str(self.open_file)

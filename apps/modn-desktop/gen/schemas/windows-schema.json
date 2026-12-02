@@ -405,6 +405,12 @@
           "markdownDescription": "Enables the select_theme command without any pre-configured scope."
         },
         {
+          "description": "Enables the set_appearance command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-set-appearance",
+          "markdownDescription": "Enables the set_appearance command without any pre-configured scope."
+        },
+        {
           "description": "Enables the set_nxm_handler command without any pre-configured scope.",
           "type": "string",
           "const": "allow-set-nxm-handler",
@@ -667,6 +673,12 @@
           "type": "string",
           "const": "deny-select-theme",
           "markdownDescription": "Denies the select_theme command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the set_appearance command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-set-appearance",
+          "markdownDescription": "Denies the set_appearance command without any pre-configured scope."
         },
         {
           "description": "Denies the set_nxm_handler command without any pre-configured scope.",

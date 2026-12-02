@@ -27,12 +27,31 @@ pub(crate) fn spawn(backend: &Backend, args: &[OsString], stdin: Stdio) -> io::R
             command.env(name, value);
         }
     }
-    for name in ["TEMP", "TMP"] {
+    if let Some(value) = std::env::var_os("MODN_NEXUS_API_KEY").filter(|value| !value.is_empty()) {
+        command.env("MODN_NEXUS_API_KEY", value);
+    }
+    if let Some(value) = std::env::var_os("SystemDrive").filter(|value| is_windows_drive(value)) {
+        command.env("SystemDrive", value);
+    }
+    for name in [
+        "TEMP",
+        "TMP",
+        "APPDATA",
+        "PROGRAMDATA",
+        "PROGRAMFILES",
+        "PROGRAMFILES(X86)",
+        "USERPROFILE",
+    ] {
         if let Some(value) = std::env::var_os(name)
             && is_absolute_windows_path(&value)
         {
             command.env(name, value);
         }
+    }
+    if let Some(raw_path) = std::env::var_os("PATH")
+        && let Some(sanitized) = sanitize_path(&raw_path)
+    {
+        command.env("PATH", sanitized);
     }
     if let Some(modules) = &backend.modules {
         command.env("MODN_GAME_MODULES_DIR", modules);
@@ -56,6 +75,23 @@ fn is_absolute_windows_path(value: &OsStr) -> bool {
     Path::new(value).is_absolute()
 }
 
+fn is_windows_drive(value: &OsStr) -> bool {
+    value.to_str().is_some_and(|text| {
+        let bytes = text.as_bytes();
+        bytes.len() == 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+    })
+}
+
+fn sanitize_path(raw: &OsStr) -> Option<OsString> {
+    let entries: Vec<std::path::PathBuf> = std::env::split_paths(raw)
+        .filter(|entry| is_absolute_windows_path(entry.as_os_str()))
+        .collect();
+    if entries.is_empty() {
+        return None;
+    }
+    std::env::join_paths(entries).ok()
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -72,6 +108,33 @@ mod tests {
             assert!(
                 !is_absolute_windows_path(OsStr::new(relative)),
                 "must not forward a non-absolute Windows path: {relative}"
+            );
+        }
+    }
+
+    #[test]
+    fn sanitize_path_keeps_only_absolute_and_unc_entries() {
+        let raw = OsStr::new(r".;relative\bin;C:rel;;C:\Program Files\Git\cmd;\\server\share\bin");
+        let sanitized = sanitize_path(raw).expect("absolute entries remain");
+        let kept: Vec<_> = std::env::split_paths(&sanitized).collect();
+        assert_eq!(
+            kept,
+            vec![
+                std::path::PathBuf::from(r"C:\Program Files\Git\cmd"),
+                std::path::PathBuf::from(r"\\server\share\bin"),
+            ]
+        );
+        assert_eq!(sanitize_path(OsStr::new(".;relative;C:rel;;")), None);
+    }
+
+    #[test]
+    fn windows_drive_check_accepts_only_drive_colon() {
+        assert!(is_windows_drive(OsStr::new("C:")));
+        assert!(is_windows_drive(OsStr::new("d:")));
+        for invalid in ["", "C", "C:\\", "1:", "CC:"] {
+            assert!(
+                !is_windows_drive(OsStr::new(invalid)),
+                "must reject invalid SystemDrive: {invalid}"
             );
         }
     }
