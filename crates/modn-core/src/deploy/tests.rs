@@ -1,5 +1,3 @@
-//! Plan, run, rollback and commit tests for one deploy.
-
 use super::manifest::DeployChangeAction;
 use super::snapshot::load_manifest;
 use super::{plan_deploy, run_deploy, DeployResult};

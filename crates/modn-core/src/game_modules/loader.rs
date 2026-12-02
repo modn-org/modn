@@ -164,8 +164,6 @@ pub(super) fn validate_manifest(manifest: &ModuleManifest) -> Result<()> {
             );
         }
     }
-    // A declared deploy object is checked before the shared host API gate so
-    // its own version rule reports DEPLOY_MODULE_INVALID, not a generic refusal.
     if let Some(deploy) = &manifest.deploy {
         if manifest.api_version < 3 {
             return Err(deploy_invalid("deploy requires api_version 3"));

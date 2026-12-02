@@ -1,11 +1,3 @@
-//! Durable snapshots of declared deploy outputs.
-//!
-//! A snapshot stores the manifest, the exact pre-run bytes of every regular
-//! file inside the declared outputs, and the set of directories that existed
-//! before the tool ran. The snapshot is written under the manager state root
-//! as `deploy-<random>`, so a crash cannot lose the evidence needed to restore
-//! the game.
-
 use super::manifest::{directory_key, file_key, snapshot_file, write_manifest, PathKey};
 #[cfg_attr(not(test), allow(unused_imports))]
 pub(crate) use super::manifest::{
@@ -26,10 +18,6 @@ use tempfile::Builder;
 
 const OBJECTS: &str = "objects";
 
-/// Snapshot the declared `outputs` of `installation_root` before a deploy.
-///
-/// The snapshot directory is persisted only after every output has been
-/// copied and the manifest has been written.
 pub(crate) fn take(
     state_root: &Path,
     id: &str,
@@ -76,10 +64,6 @@ pub(crate) fn take(
     Ok(snapshot_dir)
 }
 
-/// Rewrite the manifest so its ID is the snapshot directory name.
-///
-/// The directory name is the operation ID, so history records, `modn undo` and
-/// `prune` all name the same snapshot.
 pub(super) fn adopt_directory_id(snapshot_dir: &Path) -> Result<String> {
     let id = snapshot_dir
         .file_name()
@@ -92,20 +76,12 @@ pub(super) fn adopt_directory_id(snapshot_dir: &Path) -> Result<String> {
     Ok(id)
 }
 
-/// Record the committed diff in the snapshot manifest.
-///
-/// The new manifest reaches its path by an atomic rename, so a crash keeps
-/// either the old manifest or the complete new one.
 pub(crate) fn record_changed(snapshot_dir: &Path, changed: &[DeployFileChange]) -> Result<()> {
     let mut manifest = load_manifest(snapshot_dir)?;
     manifest.changed = Some(changed.to_vec());
     write_manifest(snapshot_dir, &manifest)
 }
 
-/// Refuse to undo unless every changed path still matches the commit record.
-///
-/// No file is touched here. A missing or externally edited output, or a link
-/// on any recorded path, refuses the undo before the first write.
 pub(crate) fn verify_undo_preconditions(
     snapshot_dir: &Path,
     installation_root: &Path,
@@ -114,11 +90,6 @@ pub(crate) fn verify_undo_preconditions(
     verify_changed(&manifest, installation_root)
 }
 
-/// Restore the exact pre-run state of every declared output.
-///
-/// Used after a failed, cancelled or crashed deploy. Files that the tool
-/// created are deleted, every recorded file is restored from its verified
-/// object, and the recorded directory set is reproduced.
 pub(crate) fn restore_full(
     snapshot_dir: &Path,
     installation_root: &Path,
@@ -164,11 +135,6 @@ pub(crate) fn restore_full(
     Ok(summary)
 }
 
-/// Reverse only the paths that the committed deploy changed.
-///
-/// Used by `modn undo`. The preconditions run first, so an externally edited
-/// output refuses with [`ErrorCode::UndoConflict`] before anything is written.
-/// Unrelated files and non-empty directories stay untouched.
 pub(crate) fn restore_undo(
     snapshot_dir: &Path,
     installation_root: &Path,
@@ -213,10 +179,6 @@ pub(crate) fn restore_undo(
     Ok(summary)
 }
 
-/// Delete snapshots of `installation` whose directory name is not kept.
-///
-/// Snapshots of other installations and directories without a readable
-/// manifest are left alone.
 pub(crate) fn prune(
     state_root: &Path,
     installation: &Path,

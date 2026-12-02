@@ -19,7 +19,6 @@ pub mod profile_health;
 #[cfg(test)]
 mod profile_health_tests;
 
-/// One reconciliation of an installation, read-only for the game.
 struct OwnershipScan {
     report: ScanReport,
     health: Option<ContentRootHealth>,
