@@ -41,6 +41,7 @@
     "allow-select-theme",
     "allow-reset-theme",
     "allow-import-theme",
+    "allow-set-appearance",
     "allow-take-nxm-links",
     "allow-resolve-nxm",
     "allow-dismiss-nxm",
