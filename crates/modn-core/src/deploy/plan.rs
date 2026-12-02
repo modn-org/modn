@@ -1,9 +1,3 @@
-//! Read-only deploy plan for one installed game.
-//!
-//! Planning resolves the selected game module, validates the installation, the
-//! timeout and the declared tool, and measures the declared outputs. It never
-//! writes a game file or manager state.
-
 use super::walk::{is_link_or_reparse, walk_output_files};
 use crate::discovery;
 use crate::error::{coded, ErrorCode};
@@ -193,7 +187,6 @@ fn measure_outputs(installation: &Path, outputs: &[String]) -> Result<Vec<Deploy
     Ok(summaries)
 }
 
-/// Whether `relative` names a path at or below `output`.
 fn within_output(relative: &str, output: &str) -> bool {
     relative == output
         || relative

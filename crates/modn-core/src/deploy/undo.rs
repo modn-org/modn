@@ -1,23 +1,18 @@
-//! Undo one committed deploy by restoring its recorded before-state.
-//!
-//! The undo snapshots the current outputs first, so the undo itself can be
-//! undone. The restore runs through the pending journal, so a crash during an
-//! undo is rolled back by `modn recover`.
-
 use super::commit::prune_deploy_snapshots;
 use super::manifest::{snapshot_file, DeployChangeAction, DeployFileChange, SnapshotManifest};
 use super::snapshot;
 use crate::error::{code_of, coded, ErrorCode};
 use crate::history::{self, HistoryFile, HistoryKind, HistoryOperation, HistoryPackage};
 use crate::state::generated::{
-    delete_pending_deploy, insert_pending_deploy, replace_generated_files, PendingDeployRecord,
+    delete_pending_deploy, insert_pending_deploy, list_generated_files, replace_generated_files,
+    GeneratedFileRecord, PendingDeployRecord,
 };
 use crate::state::Store;
 use crate::transactions::undo::ensure_undo_target;
 use crate::transactions::{lock_store, ownership_key};
 use anyhow::Result;
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -130,14 +125,11 @@ impl Store {
             ));
         }
         self.committed_operation = Some(before_id);
-        // Retention is best effort after the commit: a prune failure must not
-        // roll back an undo that is already recorded in history.
         let _ = prune_deploy_snapshots(self, &target.installation);
         Ok(undo_changed)
     }
 }
 
-/// Validate the target and read the snapshot that its undo restores.
 fn load_target(
     store: &Store,
     target: &HistoryOperation,
@@ -168,7 +160,6 @@ fn load_target(
     Ok((manifest, changes))
 }
 
-/// Refuse a recorded path that a managed package owns.
 fn refuse_managed_overlap(
     store: &Store,
     target: &HistoryOperation,
@@ -194,7 +185,6 @@ fn refuse_managed_overlap(
     Ok(())
 }
 
-/// Record the undo journal before the restore starts.
 fn record_pending(store: &Store, before_id: &str, manifest: &SnapshotManifest) -> Result<()> {
     let pending = PendingDeployRecord {
         transaction_id: before_id.to_owned(),
@@ -215,7 +205,6 @@ fn record_pending(store: &Store, before_id: &str, manifest: &SnapshotManifest) -
     Ok(())
 }
 
-/// Express what the undo changed in the same convention as a deploy commit.
 fn invert_changes(
     manifest: &SnapshotManifest,
     changes: &[DeployFileChange],
@@ -254,7 +243,6 @@ fn invert_changes(
     Ok(inverted)
 }
 
-/// Commit the restored generated rows and the undo history record.
 fn commit_undo(
     store: &Store,
     target: &HistoryOperation,
@@ -264,12 +252,49 @@ fn commit_undo(
 ) -> Result<()> {
     let operation = history_operation(target, before_id, changed);
     let tx = store.connection.unchecked_transaction()?;
-    replace_generated_files(&tx, &target.installation, &manifest.generated_before)?;
+    let next_rows = undo_generated_rows(&tx, target, changed, manifest)?;
+    replace_generated_files(&tx, &target.installation, &next_rows)?;
     history::insert(&tx, &operation)?;
     delete_pending_deploy(&tx, before_id)?;
     tx.execute("DELETE FROM pending_transactions WHERE id=?1", [before_id])?;
     tx.commit()?;
     Ok(())
+}
+
+fn undo_generated_rows(
+    connection: &rusqlite::Connection,
+    target: &HistoryOperation,
+    changed: &[DeployFileChange],
+    manifest: &SnapshotManifest,
+) -> Result<Vec<GeneratedFileRecord>> {
+    let key_of =
+        |record: &GeneratedFileRecord| (record.root.clone(), ownership_key(&record.relative_path));
+    let mut next: BTreeMap<(String, String), GeneratedFileRecord> =
+        list_generated_files(connection, &target.installation)?
+            .into_iter()
+            .map(|record| (key_of(&record), record))
+            .collect();
+    let before: BTreeMap<(String, String), GeneratedFileRecord> = manifest
+        .generated_before
+        .iter()
+        .map(|record| (key_of(record), record.clone()))
+        .collect();
+    for change in changed {
+        let key = (change.root.clone(), ownership_key(&change.path));
+        match change.action {
+            DeployChangeAction::Deleted => {
+                next.remove(&key);
+            }
+            DeployChangeAction::Created | DeployChangeAction::Replaced => {
+                if let Some(record) = before.get(&key) {
+                    next.insert(key, record.clone());
+                } else {
+                    next.remove(&key);
+                }
+            }
+        }
+    }
+    Ok(next.into_values().collect())
 }
 
 fn history_operation(
@@ -304,7 +329,6 @@ fn history_operation(
     }
 }
 
-/// Restore the pre-undo state, then clear the journal, or keep it for recovery.
 fn abort_undo(
     store: &Store,
     before_id: &str,

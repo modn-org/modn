@@ -87,10 +87,8 @@ fn approval(
     ))
 }
 
-/// Who checks the restored archive members against the history record.
 #[derive(Clone, Copy)]
 pub(super) enum RestoreCheck {
-    /// The dry run hashes the members here, because no core write runs.
     Here,
     /// The core preflight of the real undo hashes them once (#177).
     InCore,

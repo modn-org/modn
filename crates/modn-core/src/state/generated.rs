@@ -1,8 +1,3 @@
-//! Generated deploy files and pending deploy records of the state database.
-//!
-//! Generated files are reported, never claimed: they never enter
-//! `managed_files`, so uninstall, conflicts and profile switching ignore them.
-
 use super::Store;
 use crate::transactions::ownership_key;
 use anyhow::{Context, Result};
@@ -10,7 +5,6 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// Required columns of the deploy tables, for layout validation.
 pub(super) const REQUIRED_COLUMNS: [(&str, &[&str]); 2] = [
     (
         "generated_files",
@@ -30,7 +24,6 @@ pub(super) const REQUIRED_COLUMNS: [(&str, &[&str]); 2] = [
     ),
 ];
 
-/// One file that a committed deploy produced.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct GeneratedFileRecord {
     pub(crate) root: String,
@@ -40,7 +33,6 @@ pub(crate) struct GeneratedFileRecord {
     pub(crate) bytes: u64,
 }
 
-/// The snapshot and command of a deploy that has not committed yet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct PendingDeployRecord {
     pub(crate) transaction_id: String,

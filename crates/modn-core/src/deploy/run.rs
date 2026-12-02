@@ -1,11 +1,3 @@
-//! Bounded execution of one deploy tool with snapshot and rollback.
-//!
-//! The run holds the transaction lock, snapshots the declared outputs, records
-//! the pending journal, then runs the tool under the shared bounded runner. A
-//! failure, timeout or cancellation restores the exact pre-run bytes; the only
-//! exception is an unconfirmed process tree, which keeps the evidence for
-//! `modn recover`.
-
 use super::commit;
 use super::manifest::DeployFileChange;
 use super::plan::{plan_deploy, DeployPlan};
@@ -253,10 +245,6 @@ fn record_pending(store: &Store, plan: &DeployPlan, operation_id: &str) -> Resul
     Ok(())
 }
 
-/// Restore the outputs, clear the journal and remove the snapshot.
-///
-/// A restore failure keeps the snapshot and journal for `modn recover` and
-/// reports [`ErrorCode::DeployFailed`].
 fn fail(
     store: &Store,
     plan: &DeployPlan,
@@ -292,7 +280,6 @@ fn fail(
     }
 }
 
-/// Restore after a post-run output was refused, keeping `DeployOutputUnsafe`.
 fn refuse_outputs(
     store: &Store,
     plan: &DeployPlan,

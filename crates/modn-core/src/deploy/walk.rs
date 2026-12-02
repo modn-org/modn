@@ -1,5 +1,3 @@
-//! Link-checking walk of the declared deploy outputs.
-
 use super::manifest::PathKey;
 use super::paths::{resolve_target, root_base, unsafe_output};
 use anyhow::Result;
@@ -8,23 +6,17 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Every regular file and directory that exists below the declared outputs.
 pub(super) struct CurrentState {
     pub(super) files: BTreeMap<PathKey, PathBuf>,
     pub(super) directories: BTreeSet<PathKey>,
 }
 
-/// One regular file inside a declared output.
 pub(super) struct OutputFile {
     pub(super) root: String,
     pub(super) relative: String,
     pub(super) path: PathBuf,
 }
 
-/// Walk every declared output of `installation_root`.
-///
-/// Refuses a linked output, a linked entry, a non-directory output and any
-/// entry that is not a regular file or directory.
 pub(super) fn walk_declared(installation_root: &Path, outputs: &[String]) -> Result<CurrentState> {
     let mut state = CurrentState {
         files: BTreeMap::new(),
@@ -46,7 +38,6 @@ pub(super) fn walk_declared(installation_root: &Path, outputs: &[String]) -> Res
     Ok(state)
 }
 
-/// Every regular file inside the declared outputs, sorted by root and path.
 pub(super) fn walk_output_files(
     installation_root: &Path,
     outputs: &[String],
@@ -101,7 +92,6 @@ fn walk_entry(root: &str, relative: &str, path: &Path, state: &mut CurrentState)
     Ok(())
 }
 
-/// Whether metadata names a symbolic link or a Windows reparse point.
 pub(super) fn is_link_or_reparse(metadata: &fs::Metadata) -> bool {
     if metadata.file_type().is_symlink() {
         return true;

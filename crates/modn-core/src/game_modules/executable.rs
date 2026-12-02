@@ -1,11 +1,8 @@
-//! The game-relative `.exe` path rules shared by launch and deploy declarations.
-
 use crate::error::{coded, ErrorCode};
 use anyhow::Result;
 
 pub(super) const MAX_EXECUTABLE_BYTES: usize = 1024;
 
-/// Validate a game-relative `.exe` path, reporting `code` and naming `key`.
 pub(super) fn validate_executable(executable: &str, key: &str, code: ErrorCode) -> Result<()> {
     if executable.len() > MAX_EXECUTABLE_BYTES {
         return Err(invalid(

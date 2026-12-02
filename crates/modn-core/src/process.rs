@@ -1,18 +1,3 @@
-//! Run one child process with bounded output and a confined process tree.
-//!
-//! A child can write to its piped streams without limit, so Modn drains both
-//! continuously on their own threads and keeps only the last
-//! [`OUTPUT_TAIL_LIMIT`] bytes of each. A caller can watch the error stream for
-//! byte markers while it drains, because a flood of later output can push a
-//! marker out of the kept tail.
-//!
-//! The wait loop observes the operation's cancellation token, the process-wide
-//! interrupt token and the hard deadline, so a cancelled, interrupted or
-//! overlong child stops at once. Every child starts inside its own process tree
-//! confinement, reused from the Git acquisition runner: a Windows job object or
-//! a Unix process group. A stop terminates the whole tree and confirms that it
-//! is empty before this module returns.
-
 use crate::acquisition::git::tree::{self, TreeError, TreeGuard};
 use crate::progress::{interrupt_token, CancellationToken};
 use std::io::{self, Read};
@@ -20,31 +5,21 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// The most bytes Modn keeps from the end of each piped stream.
 pub(crate) const OUTPUT_TAIL_LIMIT: usize = 64 * 1024;
 
 const READ_CHUNK: usize = 8 * 1024;
 
-/// How long the wait loop sleeps before it checks the child and the tokens.
 pub(crate) const CHILD_POLL_INTERVAL: Duration = Duration::from_millis(25);
 
-/// The bounded output of a child that exited on its own.
 pub(crate) struct ProcessOutput {
-    /// The exit status the operating system reported.
     pub(crate) status: ExitStatus,
-    /// Kept standard output tail.
     pub(crate) stdout: Vec<u8>,
-    /// Kept standard error tail.
     pub(crate) stderr: Vec<u8>,
-    /// Whether standard output lost bytes before the kept tail.
     pub(crate) stdout_truncated: bool,
-    /// Whether standard error lost bytes before the kept tail.
     pub(crate) stderr_truncated: bool,
-    /// Whether the error stream held one of the caller's markers at any point.
     pub(crate) stderr_marker_found: bool,
 }
 
-/// The bounded tails a child had written when the runner stopped it.
 #[derive(Debug, Default)]
 pub(crate) struct Streams {
     pub(crate) stdout: Vec<u8>,
@@ -54,38 +29,15 @@ pub(crate) struct Streams {
     pub(crate) stderr_marker_found: bool,
 }
 
-/// Why the runner returned no finished child.
 #[derive(Debug)]
 pub(crate) enum RunError {
-    /// The operating system could not spawn the child.
     Spawn(io::Error),
-    /// The operation token or the process-wide interrupt asked to stop.
     Cancelled(Streams),
-    /// The child ran past the hard deadline and was stopped.
     Timeout(Streams),
-    /// The operating system could not wait for the child; it was stopped.
-    Io {
-        /// The wait error.
-        error: io::Error,
-        /// What the child printed before it was stopped.
-        streams: Streams,
-    },
-    /// The process tree could not be confined or confirmed stopped.
+    Io { error: io::Error, streams: Streams },
     Tree(TreeError),
 }
 
-/// Run `command` with a null stdin and piped output streams.
-///
-/// Both readers run on their own threads, so neither pipe fills while the
-/// child runs. The caller's own stdio settings are replaced. The child starts
-/// inside its own process tree. The wait loop checks `token` and
-/// [`interrupt_token`] every [`CHILD_POLL_INTERVAL`] and stops the tree when
-/// either is cancelled, or when the `deadline` passes. A child that exits on
-/// its own still has its tree stopped and confirmed, because a helper can
-/// outlive it and keep writing.
-///
-/// Both readers are joined before this returns, unless the tree cannot be
-/// confirmed stopped; then the readers are detached so the error can return.
 pub(crate) fn run(
     command: &mut Command,
     token: &CancellationToken,
@@ -94,11 +46,6 @@ pub(crate) fn run(
     run_with_markers(command, token, deadline, &[])
 }
 
-/// Run `command` and report whether its error stream held one of `markers`.
-///
-/// Markers are lowercase byte strings. Matching is ASCII case-insensitive and
-/// spans read boundaries, and a marker that later scrolled out of the kept
-/// tail is still found.
 pub(crate) fn run_with_markers(
     command: &mut Command,
     token: &CancellationToken,
@@ -137,7 +84,6 @@ pub(crate) fn run_with_markers(
         // lets the stable error return instead of blocking forever.
         Err(WaitFailure::Tree(error)) => return Err(RunError::Tree(error)),
         Err(WaitFailure::Stopped(reason)) => {
-            // The tree is confirmed empty, so both readers see end-of-file.
             let streams = join(reader, error_reader);
             return Err(reason.into_error(streams));
         }
@@ -153,12 +99,10 @@ pub(crate) fn run_with_markers(
     })
 }
 
-/// Whether the operation or the process-wide interrupt asks to stop.
 fn cancelled(token: &CancellationToken) -> bool {
     token.is_cancelled() || interrupt_token().is_cancelled()
 }
 
-/// Why the wait loop stopped a child that did not exit.
 #[derive(Debug)]
 enum StopReason {
     Cancelled,
@@ -176,15 +120,12 @@ impl StopReason {
     }
 }
 
-/// Either a stopped child, or a tree that could not be confirmed empty.
 #[derive(Debug)]
 enum WaitFailure {
     Stopped(StopReason),
     Tree(TreeError),
 }
 
-/// Wait for the child, and stop its tree on a cancel, the deadline or a poll
-/// error. A normal exit still stops and confirms the tree.
 fn wait_for_child(
     child: &mut Child,
     token: &CancellationToken,
@@ -212,7 +153,6 @@ fn wait_for_child(
     }
 }
 
-/// Stop the tree and keep `reason`, unless the stop itself fails.
 fn stop(guard: &mut TreeGuard, child: &mut Child, reason: StopReason) -> WaitFailure {
     match guard.stop(child) {
         Ok(()) => WaitFailure::Stopped(reason),
@@ -220,14 +160,11 @@ fn stop(guard: &mut TreeGuard, child: &mut Child, reason: StopReason) -> WaitFai
     }
 }
 
-/// Kill and reap a child whose tree was never adopted.
 fn stop_unattached(child: &mut Child) {
     let _ = child.kill();
     let _ = child.wait();
 }
 
-/// Spawn the confined child.
-///
 /// A test build on Unix retries [`io::ErrorKind::ExecutableFileBusy`]: sibling
 /// test threads write executable stubs while other threads fork, and a child
 /// that inherits the stub's write descriptor keeps the file busy until it execs.
@@ -249,19 +186,16 @@ fn spawn(command: &mut Command) -> io::Result<Child> {
     }
 }
 
-/// Spawn the confined child.
 #[cfg(not(all(test, unix)))]
 fn spawn(command: &mut Command) -> io::Result<Child> {
     command.spawn()
 }
 
-/// One drained stream: the kept tail and whether a marker was found.
 struct Drained {
     tail: Tail,
     marker_found: bool,
 }
 
-/// Read one stream to its end, keeping the bounded tail and the markers.
 fn drain(mut stream: impl Read, markers: &'static [&'static [u8]]) -> Drained {
     let mut tail = Tail::default();
     let mut scan = MarkerScan::new(markers);
@@ -283,7 +217,6 @@ fn drain(mut stream: impl Read, markers: &'static [&'static [u8]]) -> Drained {
     }
 }
 
-/// Join both reader threads into the bounded tails.
 fn join(reader: thread::JoinHandle<Drained>, error_reader: thread::JoinHandle<Drained>) -> Streams {
     let reader = reader.join().expect("the stdout reader does not panic");
     let error_reader = error_reader
@@ -298,7 +231,6 @@ fn join(reader: thread::JoinHandle<Drained>, error_reader: thread::JoinHandle<Dr
     }
 }
 
-/// The last bytes of one stream, never more than [`OUTPUT_TAIL_LIMIT`].
 #[derive(Default)]
 struct Tail {
     bytes: Vec<u8>,
@@ -323,7 +255,6 @@ impl Tail {
     }
 }
 
-/// Find one of `markers` in a stream of chunks, across chunk boundaries.
 struct MarkerScan {
     markers: &'static [&'static [u8]],
     carry: Vec<u8>,
@@ -356,7 +287,6 @@ impl MarkerScan {
     }
 }
 
-/// The length of the longest marker.
 fn longest(markers: &[&[u8]]) -> usize {
     markers.iter().map(|marker| marker.len()).max().unwrap_or(1)
 }

@@ -1,5 +1,3 @@
-//! The optional `deploy` object of a game module manifest.
-
 use super::executable::validate_executable;
 use crate::error::{coded, ErrorCode};
 use anyhow::Result;
@@ -24,14 +22,10 @@ const fn default_timeout_seconds() -> u64 {
 #[derive(Debug, Clone, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct DeploySpec {
-    /// Game-relative `.exe` path of the deploy tool.
     tool: String,
-    /// Arguments passed as separate `argv` elements, never through a shell.
     #[serde(default)]
     args: Vec<String>,
-    /// Game-relative directories the tool writes.
     outputs: Vec<String>,
-    /// Deadline for one run, in seconds.
     #[serde(default = "default_timeout_seconds")]
     timeout_seconds: u64,
 }

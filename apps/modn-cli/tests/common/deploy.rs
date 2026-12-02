@@ -12,9 +12,7 @@ use std::thread::sleep;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
-/// Registered game ID of the disposable fixture installation.
 pub const GAME: &str = "deploy-fixture-game";
-/// The single declared deploy output, relative to the game root.
 pub const OUTPUT: &str = "r6/cache/modded";
 const TOOL: &str = "tools/redmod/bin/redMod.exe";
 const PRE_RUN: [(&str, &[u8]); 3] = [
@@ -77,21 +75,14 @@ end
 return policy
 "#;
 
-/// What the fixture deploy script does.
 pub enum Tool {
-    /// Create two files, replace one and delete one.
     Success,
-    /// Create only the named files.
     Create(Vec<String>),
-    /// Create one file, then exit with code 3.
     Fail,
-    /// Create one file, then sleep past a 1-second deadline.
     Hang,
-    /// Create a sentinel, then sleep until the test cancels the run.
     Cancel,
 }
 
-/// A disposable game installation, state directory and development module.
 pub struct Fixture {
     root: TempDir,
     game: PathBuf,
@@ -100,7 +91,6 @@ pub struct Fixture {
 }
 
 impl Fixture {
-    /// Create the fixture; `declare_deploy` controls the module's `deploy` object.
     pub fn new(declare_deploy: bool) -> Self {
         let root = tempfile::tempdir().expect("fixture root");
         let game = root.path().join("game");
@@ -152,27 +142,22 @@ impl Fixture {
         fixture
     }
 
-    /// The disposable installation root.
     pub fn game(&self) -> &Path {
         &self.game
     }
 
-    /// The manager state database of this fixture.
     pub fn state_database(&self) -> PathBuf {
         self.state.join("state.sqlite")
     }
 
-    /// One file inside the declared deploy output.
     pub fn output_path(&self, name: &str) -> PathBuf {
         self.game.join(OUTPUT).join(name)
     }
 
-    /// One deploy snapshot directory.
     pub fn snapshot(&self, id: &str) -> PathBuf {
         self.state.join(id)
     }
 
-    /// A `modn` command isolated to this fixture.
     pub fn command(&self) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_modn"));
         command
@@ -190,12 +175,10 @@ impl Fixture {
         command
     }
 
-    /// Run `modn` with `args`.
     pub fn output(&self, args: &[&str]) -> Output {
         self.command().args(args).output().expect("run modn")
     }
 
-    /// Register the installation through the development module.
     pub fn register(&self) -> Output {
         let mut command = self.command();
         command
@@ -204,7 +187,6 @@ impl Fixture {
         command.output().expect("run modn game add")
     }
 
-    /// Replace the deploy tool script with `tool`.
     pub fn write_tool(&self, tool: Tool) {
         let script = script_text(tool);
         #[cfg(windows)]
@@ -222,17 +204,14 @@ impl Fixture {
         }
     }
 
-    /// Run one confirmed deploy and return its JSON result.
     pub fn deploy(&self) -> Value {
         success(&self.output(&["--json", "deploy", GAME, "--yes"]))
     }
 
-    /// Return `modn history --json`.
     pub fn history(&self) -> Value {
         success(&self.output(&["--json", "history"]))
     }
 
-    /// Run one deploy that waits for a sentinel, then cancel it through stdin.
     pub fn cancel_deploy(&self) -> Output {
         let mut child = self
             .command()
@@ -247,7 +226,6 @@ impl Fixture {
         child.wait_with_output().expect("wait for cancelled deploy")
     }
 
-    /// Wait until the running tool created `relative` inside the game.
     pub fn wait_for(&self, relative: &str) {
         let path = self.game.join(relative);
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -261,7 +239,6 @@ impl Fixture {
         }
     }
 
-    /// Assert the declared outputs still hold their pre-run bytes.
     pub fn assert_pre_state(&self) {
         for (name, bytes) in PRE_RUN {
             assert_eq!(
@@ -274,7 +251,6 @@ impl Fixture {
         assert!(!self.output_path("two.txt").exists());
     }
 
-    /// Assert the outputs hold the bytes the successful tool wrote.
     pub fn assert_post_state(&self) {
         assert_eq!(
             fs::read_to_string(self.output_path("one.txt"))
@@ -301,7 +277,6 @@ impl Fixture {
         assert!(!self.output_path("obsolete.txt").exists());
     }
 
-    /// Count the rows that `sql` selects.
     pub fn count(&self, sql: &str) -> i64 {
         let connection =
             rusqlite::Connection::open(self.state_database()).expect("open state database");
@@ -310,7 +285,6 @@ impl Fixture {
             .expect("count rows")
     }
 
-    /// Record a pending deploy that references an existing snapshot.
     pub fn simulate_pending_deploy(&self, snapshot: &str) {
         let connection =
             rusqlite::Connection::open(self.state_database()).expect("open state database");
@@ -354,7 +328,6 @@ impl Fixture {
     }
 }
 
-/// Assert success and parse standard output as JSON.
 pub fn success(output: &Output) -> Value {
     assert!(
         output.status.success(),
@@ -364,7 +337,6 @@ pub fn success(output: &Output) -> Value {
     serde_json::from_slice(&output.stdout).expect("JSON output")
 }
 
-/// Return the `error` code of the last JSON error line on standard error.
 pub fn error_code(output: &Output) -> String {
     for line in String::from_utf8_lossy(&output.stderr).lines() {
         if let Ok(value) = serde_json::from_str::<Value>(line) {

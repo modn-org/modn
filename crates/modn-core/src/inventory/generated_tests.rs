@@ -1,8 +1,3 @@
-//! Tests of deploy-generated file classification and drift reporting.
-//!
-//! Every test builds a disposable game tree and manager state, so no scan or
-//! doctor run touches the real installation or appdata directory.
-
 use super::*;
 use crate::integrity;
 use crate::inventory::{doctor_with_ownership_appdata, scan_with_ownership_appdata};
@@ -54,7 +49,6 @@ impl Fixture {
         blake3::hash(bytes).to_hex().to_string()
     }
 
-    /// Write a file and record it as deploy output.
     fn record(&self, root: ScanRoot, relative: &str, bytes: &[u8]) {
         let blake3 = self.write(root, relative, bytes);
         self.store

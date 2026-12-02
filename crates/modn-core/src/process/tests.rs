@@ -1,11 +1,3 @@
-//! Real child processes for the bounded runner.
-//!
-//! Each stub is this test binary, re-run with [`STUB_ROLE`] as the filter that
-//! selects [`stub_entry`]. A parent stub can start a grandchild, so a stop test
-//! checks that the whole tree is gone and not just the direct child. The pids
-//! are written to one file, so the test can check every member after the
-//! runner returns. This is the same stub pattern as the Git tree tests, with no
-//! external program and identical behavior on Windows and Unix.
 #![cfg_attr(
     windows,
     expect(
@@ -19,25 +11,16 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// The environment variable that names the role of a re-run stub process.
 const STUB_ROLE: &str = "MODN_TEST_PROCESS_STUB";
-/// The environment variable that names the pid file shared by a stub tree.
 const STUB_PIDS: &str = "MODN_TEST_PROCESS_PIDS";
-/// The test filter that turns a re-run of this binary into a stub.
 const STUB_TEST: &str = "process::tests::stub_entry";
 
-/// A deadline that is long enough for the stub tree to form on a slow CI
-/// machine, and short enough that the test is quick.
 const STUB_DEADLINE: Duration = Duration::from_secs(10);
 
-/// A deadline that only guards against a broken test that never finishes.
 const NO_DEADLINE: Duration = Duration::from_secs(120);
 
-/// The bounded wait for a stub tree to report its pids.
 const PID_WAIT: Duration = Duration::from_secs(30);
 
-/// The stub entry point. A normal test run has no role and returns at once;
-/// a re-run with [`STUB_ROLE`] becomes the requested child.
 #[test]
 fn stub_entry() {
     let Ok(role) = std::env::var(STUB_ROLE) else {
@@ -47,7 +30,6 @@ fn stub_entry() {
     act_as_stub(&role, &pids);
 }
 
-/// Run the role of one stub process. Only `exit` returns out of this.
 fn act_as_stub(role: &str, pids: &Path) -> ! {
     match role {
         "exit-zero" => {
@@ -119,7 +101,6 @@ fn spawn_stub(role: &str, pids: &Path) {
         .expect("stub process");
 }
 
-/// A command that re-runs this test binary in the requested stub role.
 fn stub_command(role: &str, pids: &Path) -> Command {
     let mut command = Command::new(std::env::current_exe().expect("the test binary path"));
     command
@@ -129,8 +110,6 @@ fn stub_command(role: &str, pids: &Path) -> Command {
     command
 }
 
-/// Read the pids that the stub tree reported, and fail clearly when it did not
-/// report at least `minimum` members.
 fn stub_pids(pids: &Path, minimum: usize) -> Vec<u32> {
     let contents = fs::read_to_string(pids).unwrap_or_default();
     let pids: Vec<u32> = contents
@@ -145,8 +124,6 @@ fn stub_pids(pids: &Path, minimum: usize) -> Vec<u32> {
     pids
 }
 
-/// Poll until the stub tree reported both descendants, or the bounded wait
-/// elapses.
 fn wait_for_pids(pids: &Path) -> bool {
     let deadline = Instant::now() + PID_WAIT;
     loop {
@@ -166,7 +143,6 @@ fn wait_for_pids(pids: &Path) -> bool {
     }
 }
 
-/// Check that every pid of the stub tree is gone.
 fn assert_tree_dead(pids: &Path, minimum: usize) {
     for pid in stub_pids(pids, minimum) {
         assert!(

@@ -25,13 +25,15 @@ mod tests;
 #[cfg(test)]
 mod undo_tests;
 
+#[cfg(test)]
+mod undo_delta_tests;
+
 pub use manifest::{DeployChangeAction, DeployFileChange};
 pub use plan::{plan_deploy, DeployOutputSummary, DeployPlan};
 pub(crate) use recover::recover_pending;
 pub use run::{run_deploy, run_deploy_default, DeployExit, DeployResult};
 pub use undo::{preview_undo_deploy, DeployUndoPlan};
 
-/// Counts of what one deploy snapshot restore changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RestoreSummary {
     pub(crate) files_restored: usize,

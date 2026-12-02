@@ -70,7 +70,6 @@ fn print_plan(target: &HistoryOperation, json: bool, dry_run: bool) -> Result<()
     Ok(())
 }
 
-/// Print the inverse of one deploy, which restores its recorded before-state.
 fn print_deploy_plan(plan: &DeployUndoPlan, json: bool) -> Result<()> {
     if json {
         let mut report = serde_json::to_value(plan)?;
