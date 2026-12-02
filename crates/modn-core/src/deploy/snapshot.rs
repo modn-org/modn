@@ -140,18 +140,18 @@ pub(crate) fn restore_full(
             summary.files_deleted += 1;
         }
     }
-    for file in &manifest.files {
-        let base = root_base(installation_root, &file.root)?;
-        let target = resolve_target(&base, &file.path)?;
-        write_object(&objects, file, &target)?;
-        summary.files_restored += 1;
-    }
     remove_extra_directories(
         installation_root,
         &current.directories,
         &expected_directories,
         &mut summary,
     )?;
+    for file in &manifest.files {
+        let base = root_base(installation_root, &file.root)?;
+        let target = resolve_target(&base, &file.path)?;
+        write_object(&objects, file, &target)?;
+        summary.files_restored += 1;
+    }
     for directory in &manifest.directories {
         let base = root_base(installation_root, &directory.root)?;
         let target = resolve_target(&base, &directory.path)?;

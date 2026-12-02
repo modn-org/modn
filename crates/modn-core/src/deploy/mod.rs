@@ -25,6 +25,9 @@ mod tests;
 #[cfg(test)]
 mod undo_tests;
 
+#[cfg(test)]
+mod undo_delta_tests;
+
 pub use manifest::{DeployChangeAction, DeployFileChange};
 pub use plan::{plan_deploy, DeployOutputSummary, DeployPlan};
 pub(crate) use recover::recover_pending;

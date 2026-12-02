@@ -16,10 +16,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
-const GAME_ID: &str = "deploy-game";
-const OUTPUTS: [&str; 1] = ["mods"];
+pub(super) const GAME_ID: &str = "deploy-game";
+pub(super) const OUTPUTS: [&str; 1] = ["mods"];
 
-struct Fixture {
+pub(super) struct Fixture {
     temp: TempDir,
     module: PathBuf,
     game: PathBuf,
@@ -27,7 +27,7 @@ struct Fixture {
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let temp = tempfile::tempdir().expect("fixture");
         let module = temp.path().join("module");
         fs::create_dir_all(&module).expect("module directory");
@@ -69,20 +69,20 @@ impl Fixture {
         }
     }
 
-    fn roots(&self) -> ManagerRoots {
+    pub(super) fn roots(&self) -> ManagerRoots {
         ManagerRoots::new(self.temp.path(), Some(&self.profile))
             .with_development_modules(Some(self.module.clone()))
     }
 
-    fn store(&self) -> Store {
+    pub(super) fn store(&self) -> Store {
         Store::open(&self.profile.join("state.sqlite")).expect("state store")
     }
 
-    fn installation(&self) -> PathBuf {
+    pub(super) fn installation(&self) -> PathBuf {
         self.game.canonicalize().expect("canonical installation")
     }
 
-    fn install_tool(&self, script: &str) {
+    pub(super) fn install_tool(&self, script: &str) {
         let tool = self.game.join("tools/redMod.exe");
         fs::create_dir_all(tool.parent().expect("tool parent")).expect("tools directory");
         #[cfg(windows)]
@@ -104,13 +104,13 @@ impl Fixture {
         }
     }
 
-    fn write(&self, relative: &str, contents: &[u8]) {
+    pub(super) fn write(&self, relative: &str, contents: &[u8]) {
         let path = self.game.join(relative);
         fs::create_dir_all(path.parent().expect("parent")).expect("parent");
         fs::write(path, contents).expect("fixture file");
     }
 
-    fn read(&self, relative: &str) -> Vec<u8> {
+    pub(super) fn read(&self, relative: &str) -> Vec<u8> {
         fs::read(self.game.join(relative)).expect("fixture read")
     }
 }
@@ -126,24 +126,24 @@ fn tool_args() -> Value {
 }
 
 #[cfg(windows)]
-const FIRST_SCRIPT: &str = "mkdir mods 2>nul\necho one> mods\\one.txt\nexit /b 0";
+pub(super) const FIRST_SCRIPT: &str = "mkdir mods 2>nul\necho one> mods\\one.txt\nexit /b 0";
 #[cfg(not(windows))]
-const FIRST_SCRIPT: &str = "mkdir -p mods\nprintf one > mods/one.txt";
+pub(super) const FIRST_SCRIPT: &str = "mkdir -p mods\nprintf one > mods/one.txt";
 
 #[cfg(windows)]
 const SECOND_SCRIPT: &str = "echo changed> mods\\one.txt\necho two> mods\\two.txt\nexit /b 0";
 #[cfg(not(windows))]
 const SECOND_SCRIPT: &str = "printf changed > mods/one.txt\nprintf two > mods/two.txt";
 
-fn run(fixture: &Fixture, store: &Store) -> Result<DeployResult> {
+pub(super) fn run(fixture: &Fixture, store: &Store) -> Result<DeployResult> {
     run_deploy_default(&fixture.roots(), store, GAME_ID, &fixture.game, None)
 }
 
-fn code(error: &anyhow::Error) -> ErrorCode {
+pub(super) fn code(error: &anyhow::Error) -> ErrorCode {
     code_of(error).expect("coded error")
 }
 
-fn assert_change(changes: &[DeployFileChange], path: &str, action: DeployChangeAction) {
+pub(super) fn assert_change(changes: &[DeployFileChange], path: &str, action: DeployChangeAction) {
     assert!(
         changes
             .iter()
@@ -152,7 +152,7 @@ fn assert_change(changes: &[DeployFileChange], path: &str, action: DeployChangeA
     );
 }
 
-fn snapshot_names(store: &Store) -> Vec<String> {
+pub(super) fn snapshot_names(store: &Store) -> Vec<String> {
     let mut names = Vec::new();
     for entry in fs::read_dir(&store.state_root).expect("state root") {
         let entry = entry.expect("entry");
@@ -165,7 +165,7 @@ fn snapshot_names(store: &Store) -> Vec<String> {
     names
 }
 
-fn pending_count(store: &Store) -> i64 {
+pub(super) fn pending_count(store: &Store) -> i64 {
     store
         .connection
         .query_row(
@@ -178,12 +178,12 @@ fn pending_count(store: &Store) -> i64 {
 }
 
 /// Two deploys whose second one replaces one file and creates another.
-fn deploy(fixture: &Fixture, store: &Store, script: &str) -> DeployResult {
+pub(super) fn deploy(fixture: &Fixture, store: &Store, script: &str) -> DeployResult {
     fixture.install_tool(script);
     run(fixture, store).expect("deploy")
 }
 
-fn newest(store: &Store) -> HistoryOperation {
+pub(super) fn newest(store: &Store) -> HistoryOperation {
     store
         .history(Some(GAME_ID))
         .expect("history")

@@ -10,14 +10,15 @@ use super::snapshot;
 use crate::error::{code_of, coded, ErrorCode};
 use crate::history::{self, HistoryFile, HistoryKind, HistoryOperation, HistoryPackage};
 use crate::state::generated::{
-    delete_pending_deploy, insert_pending_deploy, replace_generated_files, PendingDeployRecord,
+    delete_pending_deploy, insert_pending_deploy, list_generated_files, replace_generated_files,
+    GeneratedFileRecord, PendingDeployRecord,
 };
 use crate::state::Store;
 use crate::transactions::undo::ensure_undo_target;
 use crate::transactions::{lock_store, ownership_key};
 use anyhow::Result;
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -264,12 +265,49 @@ fn commit_undo(
 ) -> Result<()> {
     let operation = history_operation(target, before_id, changed);
     let tx = store.connection.unchecked_transaction()?;
-    replace_generated_files(&tx, &target.installation, &manifest.generated_before)?;
+    let next_rows = undo_generated_rows(&tx, target, changed, manifest)?;
+    replace_generated_files(&tx, &target.installation, &next_rows)?;
     history::insert(&tx, &operation)?;
     delete_pending_deploy(&tx, before_id)?;
     tx.execute("DELETE FROM pending_transactions WHERE id=?1", [before_id])?;
     tx.commit()?;
     Ok(())
+}
+
+fn undo_generated_rows(
+    connection: &rusqlite::Connection,
+    target: &HistoryOperation,
+    changed: &[DeployFileChange],
+    manifest: &SnapshotManifest,
+) -> Result<Vec<GeneratedFileRecord>> {
+    let key_of =
+        |record: &GeneratedFileRecord| (record.root.clone(), ownership_key(&record.relative_path));
+    let mut next: BTreeMap<(String, String), GeneratedFileRecord> =
+        list_generated_files(connection, &target.installation)?
+            .into_iter()
+            .map(|record| (key_of(&record), record))
+            .collect();
+    let before: BTreeMap<(String, String), GeneratedFileRecord> = manifest
+        .generated_before
+        .iter()
+        .map(|record| (key_of(record), record.clone()))
+        .collect();
+    for change in changed {
+        let key = (change.root.clone(), ownership_key(&change.path));
+        match change.action {
+            DeployChangeAction::Deleted => {
+                next.remove(&key);
+            }
+            DeployChangeAction::Created | DeployChangeAction::Replaced => {
+                if let Some(record) = before.get(&key) {
+                    next.insert(key, record.clone());
+                } else {
+                    next.remove(&key);
+                }
+            }
+        }
+    }
+    Ok(next.into_values().collect())
 }
 
 fn history_operation(
