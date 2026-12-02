@@ -35,6 +35,20 @@ pub enum ErrorCode {
     Conflict,
     /// A dependency is not installed or not intact.
     DependencyMissing,
+    /// The deploy tool failed, timed out, or its run could not be prepared.
+    DeployFailed,
+    /// A module declares an invalid `deploy` object.
+    DeployModuleInvalid,
+    /// A deploy changed a path outside its declared outputs or through a link.
+    DeployOutputUnsafe,
+    /// A deploy process tree could not be confined or confirmed stopped.
+    DeployProcessTreeNotStopped,
+    /// The snapshot a deploy undo needs was pruned or is unreadable.
+    DeploySnapshotMissing,
+    /// The declared deploy tool is missing, unsafe, or not a `.exe` file.
+    DeployToolUnsafe,
+    /// The selected module declares no deploy tool.
+    DeployUnsupported,
     /// The game module did not confirm a folder that matched its store identity.
     DetectFolderUnconfirmed,
     /// A detected game folder cannot be accessed.
@@ -205,6 +219,13 @@ impl ErrorCode {
         Self::CollectionNotFound,
         Self::Conflict,
         Self::DependencyMissing,
+        Self::DeployFailed,
+        Self::DeployModuleInvalid,
+        Self::DeployOutputUnsafe,
+        Self::DeployProcessTreeNotStopped,
+        Self::DeploySnapshotMissing,
+        Self::DeployToolUnsafe,
+        Self::DeployUnsupported,
         Self::DetectFolderUnconfirmed,
         Self::DetectFolderUnreadable,
         Self::DetectModuleFailed,
@@ -300,6 +321,13 @@ impl ErrorCode {
             Self::CollectionNotFound => "COLLECTION_NOT_FOUND",
             Self::Conflict => "CONFLICT",
             Self::DependencyMissing => "DEPENDENCY_MISSING",
+            Self::DeployFailed => "DEPLOY_FAILED",
+            Self::DeployModuleInvalid => "DEPLOY_MODULE_INVALID",
+            Self::DeployOutputUnsafe => "DEPLOY_OUTPUT_UNSAFE",
+            Self::DeployProcessTreeNotStopped => "DEPLOY_PROCESS_TREE_NOT_STOPPED",
+            Self::DeploySnapshotMissing => "DEPLOY_SNAPSHOT_MISSING",
+            Self::DeployToolUnsafe => "DEPLOY_TOOL_UNSAFE",
+            Self::DeployUnsupported => "DEPLOY_UNSUPPORTED",
             Self::DetectFolderUnconfirmed => "DETECT_FOLDER_UNCONFIRMED",
             Self::DetectFolderUnreadable => "DETECT_FOLDER_UNREADABLE",
             Self::DetectModuleFailed => "DETECT_MODULE_FAILED",

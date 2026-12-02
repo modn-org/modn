@@ -1,4 +1,5 @@
 use super::capabilities::{AllowedRoots, ReadProfile};
+use super::deploy_data::{invalid as deploy_invalid, DeploySpec};
 use super::launch_data::LaunchTargets;
 use super::runtime;
 use super::store_data::StoreIdentities;
@@ -87,6 +88,8 @@ pub(super) struct ModuleManifest {
     pub(super) stores: Option<StoreIdentities>,
     #[serde(default)]
     pub(super) launch: Option<LaunchTargets>,
+    #[serde(default)]
+    pub(super) deploy: Option<DeploySpec>,
 }
 
 pub(super) fn bounded_file(path: &Path, root: &Path, limit: u64) -> Result<Vec<u8>> {
@@ -160,6 +163,12 @@ pub(super) fn validate_manifest(manifest: &ModuleManifest) -> Result<()> {
                 manifest.game_id
             );
         }
+    }
+    if let Some(deploy) = &manifest.deploy {
+        if manifest.api_version < 3 {
+            return Err(deploy_invalid("deploy requires api_version 3"));
+        }
+        deploy.validate()?;
     }
     if !supported_api_version(manifest.api_version) {
         bail!(
@@ -253,6 +262,7 @@ pub fn check_module_with_roots(
         content_root: None,
         stores: None,
         launch: None,
+        deploy: None,
     };
     execute_module(script.as_bytes(), &manifest, roots)
         .with_context(|| format!("module {} failed validation", manifest.game_id))?;
@@ -269,6 +279,7 @@ pub struct VerifiedModule {
     pub(super) content_root: Option<ContentRootSpec>,
     pub(super) stores: StoreIdentities,
     pub(super) launch: LaunchTargets,
+    pub(super) deploy: Option<DeploySpec>,
     pub(super) digest: String,
 }
 
@@ -313,6 +324,12 @@ impl VerifiedModule {
     #[must_use]
     pub fn launch(&self) -> &LaunchTargets {
         &self.launch
+    }
+
+    /// The deploy tool and outputs declared by the module, when it names them.
+    #[must_use]
+    pub fn deploy(&self) -> Option<&DeploySpec> {
+        self.deploy.as_ref()
     }
 }
 
@@ -364,6 +381,7 @@ fn verified(
             content_root: manifest.content_root,
             stores: manifest.stores.unwrap_or_default(),
             launch: manifest.launch.unwrap_or_default(),
+            deploy: manifest.deploy,
             digest: module_digest(manifest_bytes, script),
         },
         source.to_owned(),
@@ -376,4 +394,70 @@ pub(super) fn module_digest(manifest: &[u8], script: &[u8]) -> String {
     hash.update(manifest);
     hash.update(script);
     hash.finalize().to_hex().to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn deploy_object() -> &'static str {
+        r#","deploy":{"tool":"tools/redmod/bin/redMod.exe","args":["deploy"],"outputs":["r6/cache/modded"]}"#
+    }
+
+    fn module(api_version: u32, deploy: &str) -> Result<VerifiedModule> {
+        let temp = tempfile::tempdir().expect("temp");
+        fs::write(
+            temp.path().join("module.json"),
+            format!(
+                r#"{{"game_id":"deploy-game","version":"0.1.0","api_version":{api_version},"entrypoint":"main.lua"{deploy}}}"#
+            ),
+        )
+        .expect("manifest");
+        fs::write(
+            temp.path().join("main.lua"),
+            r#"return { game_id = "deploy-game", api_version = mods_host.api_version }"#,
+        )
+        .expect("script");
+        read_verified_module(temp.path()).map(|(module, _)| module)
+    }
+
+    #[test]
+    fn reads_a_declared_deploy_object() {
+        let module = module(3, deploy_object()).expect("valid deploy");
+        let deploy = module.deploy().expect("declared deploy");
+        assert_eq!(deploy.tool(), "tools/redmod/bin/redMod.exe");
+        assert_eq!(deploy.args(), ["deploy".to_owned()]);
+        assert_eq!(deploy.outputs(), ["r6/cache/modded".to_owned()]);
+    }
+
+    #[test]
+    fn a_module_without_deploy_returns_none() {
+        let module = module(3, "").expect("module without deploy");
+        assert!(module.deploy().is_none());
+    }
+
+    #[test]
+    fn deploy_requires_api_version_3() {
+        let error = module(2, deploy_object()).expect_err("api_version 2 deploy");
+        assert_eq!(
+            crate::error::code_of(&error),
+            Some(crate::error::ErrorCode::DeployModuleInvalid)
+        );
+        assert!(
+            format!("{error:#}")
+                .starts_with("DEPLOY_MODULE_INVALID: deploy requires api_version 3"),
+            "{error:#}"
+        );
+    }
+
+    #[test]
+    fn an_invalid_deploy_object_is_refused() {
+        let error =
+            module(3, r#","deploy":{"tool":"Game.exe","outputs":[]}"#).expect_err("empty outputs");
+        assert_eq!(
+            crate::error::code_of(&error),
+            Some(crate::error::ErrorCode::DeployModuleInvalid)
+        );
+        assert!(format!("{error:#}").contains("deploy.outputs"), "{error:#}");
+    }
 }

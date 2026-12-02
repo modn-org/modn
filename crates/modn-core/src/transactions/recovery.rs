@@ -82,6 +82,7 @@ impl Store {
             })?;
         }
         let tx = self.connection.transaction()?;
+        tx.execute("DELETE FROM pending_deploys WHERE transaction_id=?1", [id])?;
         tx.execute(
             "DELETE FROM pending_directories WHERE transaction_id=?1",
             [id],
@@ -111,6 +112,10 @@ impl Store {
     }
 
     fn recover_one(&mut self, journal: &Journal) -> Result<()> {
+        if matches!(journal.action.as_str(), "deploy" | "deploy_restore") {
+            crate::deploy::recover_pending(self, journal)?;
+            return self.finish_journal(&journal.id);
+        }
         let game = resolve_root(&self.connection, &journal.game, RootKind::Game)?;
         let has_content = journal
             .files

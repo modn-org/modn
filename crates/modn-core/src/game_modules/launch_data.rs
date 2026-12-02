@@ -4,7 +4,6 @@ use crate::stores::Storefront;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-const MAX_EXECUTABLE_BYTES: usize = 1024;
 const MAX_URI_BYTES: usize = 2048;
 
 /// Launch targets of one game, from the optional `launch` object.
@@ -70,7 +69,11 @@ impl LaunchTargets {
             validate_store_uri(store, uri, stores)?;
         }
         if let Some(executable) = &self.executable {
-            validate_executable(executable)?;
+            super::executable::validate_executable(
+                executable,
+                "launch.executable",
+                ErrorCode::ModuleLaunchTargetInvalid,
+            )?;
         }
         Ok(())
     }
@@ -134,25 +137,6 @@ fn validate_store_uri(store: Storefront, uri: &str, stores: &StoreIdentities) ->
             "launch.{} must name a launch action",
             store.as_str()
         )));
-    }
-    Ok(())
-}
-
-fn validate_executable(executable: &str) -> Result<()> {
-    if executable.len() > MAX_EXECUTABLE_BYTES {
-        return Err(invalid(format!(
-            "launch.executable is longer than {MAX_EXECUTABLE_BYTES} bytes"
-        )));
-    }
-    let normalized = crate::archive::validated_name(executable)
-        .map_err(|error| invalid(format!("launch.executable is unsafe: {error:#}")))?;
-    if normalized != executable {
-        return Err(invalid(
-            "launch.executable must be a normalized game-relative path",
-        ));
-    }
-    if !executable.to_ascii_lowercase().ends_with(".exe") || executable.len() <= 4 {
-        return Err(invalid("launch.executable must name an .exe file"));
     }
     Ok(())
 }

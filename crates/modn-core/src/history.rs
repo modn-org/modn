@@ -39,6 +39,8 @@ pub enum HistoryKind {
     Uninstall,
     /// The game follows another profile of the same installation.
     ProfileSwitch,
+    /// A deploy tool changed the declared outputs.
+    Deploy,
 }
 
 impl HistoryKind {
@@ -50,6 +52,7 @@ impl HistoryKind {
             Self::Update => "update",
             Self::Uninstall => "uninstall",
             Self::ProfileSwitch => "profile_switch",
+            Self::Deploy => "deploy",
         }
     }
 
@@ -59,6 +62,7 @@ impl HistoryKind {
             "update" => Some(Self::Update),
             "uninstall" => Some(Self::Uninstall),
             "profile_switch" => Some(Self::ProfileSwitch),
+            "deploy" => Some(Self::Deploy),
             _ => None,
         }
     }
@@ -262,5 +266,59 @@ impl Store {
     #[must_use]
     pub fn committed_operation_id(&self) -> Option<&str> {
         self.committed_operation.as_deref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn deploy_kind_round_trips_through_persistence() {
+        let temp = tempdir().expect("tempdir");
+        let mut store = Store::open(&temp.path().join("state/state.sqlite")).expect("store");
+        let operation = HistoryOperation {
+            id: "deploy-one".to_owned(),
+            kind: HistoryKind::Deploy,
+            game_id: "cyberpunk-2077".to_owned(),
+            installation: temp.path().join("game"),
+            recorded_at: String::new(),
+            packages: vec![HistoryPackage {
+                mod_id: "deploy".to_owned(),
+                package_id_before: None,
+                package_id_after: None,
+                release_before: None,
+                release_after: None,
+                files: vec![HistoryFile {
+                    root: "game".to_owned(),
+                    destination: "mods/example.archive".to_owned(),
+                    digest_before: None,
+                    digest_after: Some("abc123".to_owned()),
+                }],
+            }],
+            undoes: None,
+        };
+        let transaction = store.connection.transaction().expect("transaction");
+        insert(&transaction, &operation).expect("insert");
+        transaction.commit().expect("commit");
+
+        let history = store.history(None).expect("history");
+        assert_eq!(history.len(), 1);
+        assert_eq!(history[0].kind, HistoryKind::Deploy);
+        assert_eq!(history[0].kind.as_str(), "deploy");
+        assert_eq!(HistoryKind::from_label("deploy"), Some(HistoryKind::Deploy));
+        assert_eq!(history[0].packages.len(), 1);
+        assert_eq!(history[0].packages[0].mod_id, "deploy");
+        assert_eq!(history[0].packages[0].package_id_before, None);
+        assert_eq!(history[0].packages[0].package_id_after, None);
+        assert!(history[0].packages[0].release_before.is_none());
+        assert!(history[0].packages[0].release_after.is_none());
+        assert_eq!(history[0].packages[0].files.len(), 1);
+        assert_eq!(history[0].packages[0].files[0].digest_before, None);
+        assert_eq!(
+            history[0].packages[0].files[0].digest_after.as_deref(),
+            Some("abc123")
+        );
     }
 }

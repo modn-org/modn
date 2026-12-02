@@ -149,8 +149,9 @@ fn a_current_version_database_with_the_retired_per_file_column_is_refused() {
     drop(store);
     let before = fs::read(&db).unwrap();
     let expected = format!(
-        "state database {} has schema version 8, but this Modn build needs schema version {}",
+        "state database {} has schema version {}, but this Modn build needs schema version {}",
         db.display(),
+        crate::state::roots::SCHEMA_VERSION,
         crate::state::roots::SCHEMA_VERSION
     );
     for error in [
@@ -172,6 +173,99 @@ fn a_current_version_database_with_the_retired_per_file_column_is_refused() {
         assert!(message.contains("did not read or change"), "{message}");
     }
     assert_eq!(fs::read(&db).unwrap(), before);
+}
+
+#[test]
+fn a_schema_eight_database_is_refused_with_the_schema_nine_message() {
+    let temp = tempdir().unwrap();
+    let db = temp.path().join("state.sqlite");
+    let store = Store::open(&db).unwrap();
+    store
+        .connection
+        .pragma_update(None, "user_version", 8)
+        .unwrap();
+    drop(store);
+    let before = fs::read(&db).unwrap();
+    let required = crate::state::roots::SCHEMA_VERSION;
+    let expected = format!(
+        "state database {} has schema version 8, but this Modn build needs schema version {required}",
+        db.display()
+    );
+    for error in [
+        Store::open(&db).err().expect("read-write open must refuse"),
+        Store::open_readonly(&db)
+            .err()
+            .expect("read-only open must refuse"),
+    ] {
+        let message = format!("{error:#}");
+        assert!(message.contains(&expected), "{message}");
+        assert!(message.contains("did not read or change"), "{message}");
+    }
+    assert_eq!(fs::read(&db).unwrap(), before);
+}
+
+#[test]
+fn a_schema_nine_database_missing_a_deploy_table_is_refused() {
+    for table in ["generated_files", "pending_deploys"] {
+        let temp = tempdir().unwrap();
+        let db = temp.path().join("state.sqlite");
+        let store = Store::open(&db).unwrap();
+        store
+            .connection
+            .execute_batch(&format!("DROP TABLE {table}"))
+            .unwrap();
+        drop(store);
+        let before = fs::read(&db).unwrap();
+        for error in [
+            Store::open(&db).err().expect("read-write open must refuse"),
+            Store::open_readonly(&db)
+                .err()
+                .expect("read-only open must refuse"),
+        ] {
+            let message = format!("{error:#}");
+            assert!(
+                message.contains("does not use the table layout this build writes"),
+                "{table}: {message}"
+            );
+            assert!(message.contains("schema version 9"), "{table}: {message}");
+        }
+        assert_eq!(fs::read(&db).unwrap(), before, "{table}");
+    }
+}
+
+#[test]
+fn a_schema_nine_database_missing_a_deploy_column_is_refused() {
+    for (table, column) in [
+        ("generated_files", "deploy_id"),
+        ("pending_deploys", "tool"),
+    ] {
+        let temp = tempdir().unwrap();
+        let db = temp.path().join("state.sqlite");
+        let store = Store::open(&db).unwrap();
+        store
+            .connection
+            .execute_batch(&format!("ALTER TABLE {table} DROP COLUMN {column}"))
+            .unwrap();
+        drop(store);
+        let before = fs::read(&db).unwrap();
+        for error in [
+            Store::open(&db).err().expect("read-write open must refuse"),
+            Store::open_readonly(&db)
+                .err()
+                .expect("read-only open must refuse"),
+        ] {
+            let message = format!("{error:#}");
+            assert!(
+                message.contains("does not use the table layout this build writes"),
+                "{table}.{column}: {message}"
+            );
+            assert!(
+                message.contains("schema version 9"),
+                "{table}.{column}: {message}"
+            );
+        }
+        assert_eq!(fs::read(&db).unwrap(), before, "{table}.{column}");
+    }
 }
 
 fn directory_listing(directory: &std::path::Path) -> Vec<String> {

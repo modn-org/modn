@@ -29,7 +29,7 @@ mod history_release_tests;
 #[cfg(test)]
 mod history_tests;
 mod install;
-mod journal;
+pub(crate) mod journal;
 #[cfg(test)]
 mod lifecycle_tests;
 mod native_injector;

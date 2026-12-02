@@ -11,15 +11,15 @@ shipped behavior.
 - [`getting-started.md`](getting-started.md): first-time setup, game discovery,
   the state directory and a clean manager state.
 - [`cli.md`](cli.md): command reference for games, buckets, profiles, search,
-  install, update, list, history and uninstall.
+  install, update, list, history, deploy and uninstall.
 - [`installing.md`](installing.md): catalog and standalone installs, dependency
   plans, stacks and tool executable approval.
 - [`updating.md`](updating.md): pin, unpin and update a managed package.
 - [`cache.md`](cache.md): the verified download cache and `modn cache`.
 - [`seeding.md`](seeding.md): `modn seed` and `modn serve`, what peers can see,
   and installs from peers after an origin is gone.
-- [`inventory.md`](inventory.md): `scan` and `doctor`, ownership drift and
-  framework signals.
+- [`inventory.md`](inventory.md): `scan` and `doctor`, ownership drift,
+  generated files and framework signals.
 - [`profiles.md`](profiles.md): profiles, conflict priority and profile switch.
 - [`history.md`](history.md): durable operation history, its storage and
   `modn history` output.
@@ -28,7 +28,7 @@ shipped behavior.
 - [`buckets.md`](buckets.md): the official `main` bucket, `modn bucket update`,
   local buckets and manifest rules.
 - [`cyberpunk.md`](cyberpunk.md): Cyberpunk 2077 detection, supported package
-  layouts and framework installation.
+  layouts, framework installation and REDmod deployment.
 - [`balatro.md`](balatro.md): Balatro detection, mod folder, package layouts,
   Lovely and Steamodded installation.
 
@@ -41,6 +41,8 @@ shipped behavior.
   archive and ownership concepts.
 - [`data-model.md`](data-model.md): entities, trust, selection and ownership
   boundaries, and their mapping to persistence.
+- [`data-model/persistence.md`](data-model/persistence.md): `state.sqlite`
+  tables, installation roots, the state schema and deploy snapshots.
 - [`themes.md`](themes.md): Theme API v1 contract: theme folders, `theme.json`,
   CSS rules, protected regions, variants, sources, selection and the
   `modn theme` commands.
@@ -48,7 +50,7 @@ shipped behavior.
   pin, update and rollback, trusted sources, `modn module check`, host API
   version 3 only with older modules refused, and development overrides.
 - [`transactions.md`](transactions.md): transactional install, exclusive
-  folders, created directories and recovery.
+  folders, created directories, deploy snapshots and recovery.
 - [`development.md`](development.md): build, test, `verify-modn` and the
   read-only Cyberpunk archive benchmark.
 - [`releasing.md`](releasing.md): the `Release` workflow, the closed milestone

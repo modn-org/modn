@@ -88,11 +88,11 @@ impl Roots {
     }
 }
 
-pub(super) struct Journal {
-    pub(super) id: String,
+pub(crate) struct Journal {
+    pub(crate) id: String,
     pub(super) action: String,
     pub(super) status: String,
-    pub(super) game: PathBuf,
+    pub(crate) game: PathBuf,
     pub(super) files: Vec<JournalFile>,
     pub(super) directories: Vec<JournalDirectory>,
 }
@@ -115,7 +115,7 @@ pub(crate) fn lock_store(store: &Store) -> Result<File> {
         .context("cannot acquire exclusive transaction lock")?;
     Ok(lock)
 }
-pub(super) fn target_path(game: &Path, relative: &str) -> Result<PathBuf> {
+pub(crate) fn target_path(game: &Path, relative: &str) -> Result<PathBuf> {
     let canonical = game.canonicalize()?;
     let mut current = canonical.clone();
     let parts: Vec<_> = relative.split('/').collect();

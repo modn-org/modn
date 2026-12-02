@@ -113,6 +113,15 @@ fn verify_owned(
     }
 }
 
+pub(crate) fn verify_generated(
+    root: &Path,
+    relative: &str,
+    expected_bytes: u64,
+    expected_blake3: &str,
+) -> IntegrityStatus {
+    verify_owned(root, relative, expected_bytes, expected_blake3)
+}
+
 fn directory_root_checks(
     store: &Store,
     game: &Path,
