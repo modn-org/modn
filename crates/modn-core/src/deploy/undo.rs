@@ -1,9 +1,3 @@
-//! Undo one committed deploy by restoring its recorded before-state.
-//!
-//! The undo snapshots the current outputs first, so the undo itself can be
-//! undone. The restore runs through the pending journal, so a crash during an
-//! undo is rolled back by `modn recover`.
-
 use super::commit::prune_deploy_snapshots;
 use super::manifest::{snapshot_file, DeployChangeAction, DeployFileChange, SnapshotManifest};
 use super::snapshot;
@@ -131,14 +125,11 @@ impl Store {
             ));
         }
         self.committed_operation = Some(before_id);
-        // Retention is best effort after the commit: a prune failure must not
-        // roll back an undo that is already recorded in history.
         let _ = prune_deploy_snapshots(self, &target.installation);
         Ok(undo_changed)
     }
 }
 
-/// Validate the target and read the snapshot that its undo restores.
 fn load_target(
     store: &Store,
     target: &HistoryOperation,
@@ -169,7 +160,6 @@ fn load_target(
     Ok((manifest, changes))
 }
 
-/// Refuse a recorded path that a managed package owns.
 fn refuse_managed_overlap(
     store: &Store,
     target: &HistoryOperation,
@@ -195,7 +185,6 @@ fn refuse_managed_overlap(
     Ok(())
 }
 
-/// Record the undo journal before the restore starts.
 fn record_pending(store: &Store, before_id: &str, manifest: &SnapshotManifest) -> Result<()> {
     let pending = PendingDeployRecord {
         transaction_id: before_id.to_owned(),
@@ -216,7 +205,6 @@ fn record_pending(store: &Store, before_id: &str, manifest: &SnapshotManifest) -
     Ok(())
 }
 
-/// Express what the undo changed in the same convention as a deploy commit.
 fn invert_changes(
     manifest: &SnapshotManifest,
     changes: &[DeployFileChange],
@@ -255,7 +243,6 @@ fn invert_changes(
     Ok(inverted)
 }
 
-/// Commit the restored generated rows and the undo history record.
 fn commit_undo(
     store: &Store,
     target: &HistoryOperation,
@@ -342,7 +329,6 @@ fn history_operation(
     }
 }
 
-/// Restore the pre-undo state, then clear the journal, or keep it for recovery.
 fn abort_undo(
     store: &Store,
     before_id: &str,

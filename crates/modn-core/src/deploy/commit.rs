@@ -1,9 +1,3 @@
-//! Commit one successful deploy: generated-file rows, history and retention.
-//!
-//! The commit runs in one SQLite transaction and clears the pending journal in
-//! the same transaction. The snapshot is kept for `modn undo`, and older deploy
-//! snapshots of the same installation are pruned.
-
 use super::manifest::{file_key, DeployChangeAction, DeployFileChange, SnapshotManifest};
 use super::plan::DeployPlan;
 use super::snapshot;
@@ -21,7 +15,6 @@ use std::fs::File;
 use std::io;
 use std::path::Path;
 
-/// The validated diff and generated records of one finished deploy.
 pub(super) struct Prepared {
     pub(super) changed: Vec<DeployFileChange>,
     pub(super) generated: Vec<GeneratedFileRecord>,
@@ -32,10 +25,6 @@ struct AfterFile {
     bytes: u64,
 }
 
-/// Walk the declared outputs after the tool ran and compute the exact diff.
-///
-/// Refuses with [`ErrorCode::DeployOutputUnsafe`] when an output holds a link,
-/// a non-regular entry or a path that overlaps a manager-owned file.
 pub(super) fn prepare(
     store: &Store,
     plan: &DeployPlan,
@@ -129,10 +118,6 @@ fn refuse_managed_overlap(
     Ok(())
 }
 
-/// Record the diff and commit the generated rows, history and journal cleanup.
-///
-/// `operation_id` is stamped on every generated row so the newest deploy owns
-/// them, and the same ID names the kept snapshot.
 pub(super) fn commit(
     store: &Store,
     plan: &DeployPlan,
@@ -195,7 +180,6 @@ fn history_operation(
     }
 }
 
-/// Delete deploy snapshots of `installation` beyond the newest three records.
 pub(super) fn prune_deploy_snapshots(store: &Store, installation: &Path) -> Result<usize> {
     let mut statement = store.connection.prepare(
         "SELECT id FROM history_operations

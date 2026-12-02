@@ -1,12 +1,5 @@
-//! Classify one Git child's bounded output.
 //!
 //! Git writes progress and remote messages to its error stream. A hostile
-//! remote can keep that stream busy without limit, so the shared
-//! [`crate::process`] runner drains both piped streams continuously and keeps
-//! only the last [`OUTPUT_TAIL_LIMIT`] bytes of each. The low-speed marker is
-//! detected while draining, because a flood of later messages can push it out
-//! of the kept tail; an abort that hit it keeps its `FetchError::Timeout`
-//! class instead of an ordinary failure.
 
 use super::tree::TreeError;
 use crate::process;
@@ -29,7 +22,6 @@ const LOW_SPEED_MARKERS: [&[u8]; 2] = [b"operation too slow", b"bytes/sec transf
 /// receives the value as a parameter, so tests inject a short deadline.
 pub(crate) const FETCH_DEADLINE: Duration = Duration::from_secs(15 * 60);
 
-/// Why the Git runner returned no finished child.
 #[derive(Debug)]
 pub(crate) enum RunError {
     /// The operation token was cancelled before the child finished.
@@ -78,10 +70,6 @@ impl GitOutput {
     }
 }
 
-/// Run the Git command under the shared bounded process runner.
-///
-/// A child that exits on its own still has its tree stopped and confirmed,
-/// because a helper can outlive Git and keep writing.
 pub(crate) fn run(
     mut command: Command,
     token: &CancellationToken,
@@ -98,10 +86,6 @@ pub(crate) fn run(
     })
 }
 
-/// Map a shared runner error onto the Git error contract.
-///
-/// The Git contract carries no output on a failure, so the kept tails that
-/// the shared runner reports are dropped here.
 fn git_error(error: process::RunError) -> RunError {
     match error {
         process::RunError::Spawn(error) | process::RunError::Io { error, .. } => {

@@ -1,10 +1,3 @@
-//! Check recorded deploy output files against the game installation.
-//!
-//! Deploy output is reported, never claimed: these files never enter
-//! `managed_files`. This module classifies what a scan found as generated, so
-//! it is not counted as unmanaged, and reports drift separately from owned
-//! package files and unmanaged entries.
-
 use super::scan_root_path;
 use crate::integrity;
 use crate::scan::{Diagnostic, IntegrityStatus, ScanReport, ScanRoot};
@@ -13,7 +6,6 @@ use crate::transactions::ownership_key;
 use std::collections::HashMap;
 use std::path::Path;
 
-/// One recorded generated file and its on-disk status.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct GeneratedFileCheck {
     pub(crate) root: ScanRoot,
@@ -24,10 +16,8 @@ pub(crate) struct GeneratedFileCheck {
     pub(crate) expected_bytes: u64,
 }
 
-/// Diagnostic code of a generated file that no longer matches its record.
 pub(crate) const DRIFT_CODE: &str = "GENERATED_FILE_DRIFT";
 
-/// Check every generated file recorded for `installation`.
 pub(crate) fn checks(
     store: &Store,
     installation: &Path,
@@ -80,10 +70,6 @@ pub(crate) fn checks(
     Ok(checks)
 }
 
-/// Mark detected entries that a generated file record covers.
-///
-/// Matching uses the same ownership key and `same_file` proof as owned files.
-/// Generated entries keep `managed` false and have no package.
 pub(crate) fn apply(
     report: &mut ScanReport,
     checks: &[GeneratedFileCheck],
@@ -155,10 +141,6 @@ pub(crate) fn apply(
     }
 }
 
-/// Report generated files that are missing, modified or otherwise unsafe.
-///
-/// The finding is separate from owned package drift and from unmanaged
-/// entries, because the remedy differs: a deploy must run again.
 pub(crate) fn drift_diagnostics(checks: &[GeneratedFileCheck]) -> Vec<Diagnostic> {
     let drifted: Vec<&GeneratedFileCheck> = checks
         .iter()

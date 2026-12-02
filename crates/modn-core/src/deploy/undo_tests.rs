@@ -1,5 +1,3 @@
-//! Preview, undo and crash-recovery tests for a committed deploy.
-
 use super::manifest::{DeployChangeAction, DeployFileChange};
 use super::snapshot;
 use super::{run_deploy_default, DeployResult};
@@ -177,7 +175,6 @@ pub(super) fn pending_count(store: &Store) -> i64 {
         .expect("pending count")
 }
 
-/// Two deploys whose second one replaces one file and creates another.
 pub(super) fn deploy(fixture: &Fixture, store: &Store, script: &str) -> DeployResult {
     fixture.install_tool(script);
     run(fixture, store).expect("deploy")

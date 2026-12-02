@@ -86,7 +86,6 @@ pub(super) fn run(
     print_result(&plan, &result, json)
 }
 
-/// The tool and its separate arguments, as one display line.
 fn tool_command(plan: &DeployPlan) -> String {
     if plan.args.is_empty() {
         plan.tool.clone()
