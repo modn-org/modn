@@ -229,13 +229,13 @@ mod tests {
 
     #[test]
     fn refuses_duplicate_and_nested_outputs() {
-        let mut cases = vec![
+        let cases = [
             ("r6/cache/modded", "r6/cache/modded"),
             ("r6/cache/modded", "r6/cache/modded/sub"),
             ("r6/cache/modded/sub", "r6/cache/modded"),
+            #[cfg(windows)]
+            ("r6/cache/modded", "R6/Cache/Modded/sub"),
         ];
-        #[cfg(windows)]
-        cases.push(("r6/cache/modded", "R6/Cache/Modded/sub"));
         for (first, second) in cases {
             let outputs = serde_json::json!([first, second]).to_string();
             let message = refusal(&deploy(&outputs));
