@@ -42,7 +42,7 @@ fn insert_profile(store: &Store, id: &str, game: &str, name: &str, active: i64) 
 }
 
 #[test]
-fn a_fresh_database_has_schema_version_eight_and_the_profile_layout() {
+fn a_fresh_database_has_schema_version_nine_and_the_profile_layout() {
     let temp = tempdir().expect("fixture");
     let db = temp.path().join("state.sqlite");
     let store = Store::open(&db).expect("state");
@@ -50,7 +50,7 @@ fn a_fresh_database_has_schema_version_eight_and_the_profile_layout() {
         .connection
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("version");
-    assert_eq!(version, 8);
+    assert_eq!(version, 9);
     assert_eq!(version, crate::state::roots::SCHEMA_VERSION);
     assert_eq!(
         column_names(&store, "profiles"),
@@ -271,7 +271,7 @@ fn deleting_a_profile_cascades_its_memberships_and_keeps_packages_and_claims() {
 
 #[test]
 fn earlier_schema_versions_are_refused_without_being_read_or_changed() {
-    for version in [6, 7] {
+    for version in [6, 7, 8] {
         let temp = tempdir().expect("fixture");
         let db = temp.path().join("state.sqlite");
         let connection = Connection::open(&db).expect("fixture database");
@@ -323,7 +323,7 @@ fn earlier_schema_versions_are_refused_without_being_read_or_changed() {
 }
 
 #[test]
-fn a_version_eight_database_missing_a_profile_table_is_refused() {
+fn a_version_nine_database_missing_a_profile_table_is_refused() {
     for table in crate::state::profiles::TABLES {
         let temp = tempdir().expect("fixture");
         let db = temp.path().join("state.sqlite");
@@ -345,14 +345,14 @@ fn a_version_eight_database_missing_a_profile_table_is_refused() {
                 message.contains("It does not use the table layout this build writes"),
                 "{table}: {message}"
             );
-            assert!(message.contains("schema version 8"), "{table}: {message}");
+            assert!(message.contains("schema version 9"), "{table}: {message}");
         }
         assert_eq!(fs::read(&db).expect("database bytes"), before, "{table}");
     }
 }
 
 #[test]
-fn a_version_eight_database_without_the_winner_profile_columns_is_refused() {
+fn a_version_nine_database_without_the_winner_profile_columns_is_refused() {
     let temp = tempdir().expect("fixture");
     let db = temp.path().join("state.sqlite");
     let store = Store::open(&db).expect("state");
@@ -385,7 +385,7 @@ fn a_version_eight_database_without_the_winner_profile_columns_is_refused() {
             message.contains("It does not use the table layout this build writes"),
             "{message}"
         );
-        assert!(message.contains("schema version 8"), "{message}");
+        assert!(message.contains("schema version 9"), "{message}");
     }
     assert_eq!(fs::read(&db).expect("database bytes"), before);
 }

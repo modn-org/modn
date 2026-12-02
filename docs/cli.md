@@ -13,6 +13,9 @@ modn game list
 modn game remove cyberpunk-2077
 modn play cyberpunk-2077
 modn play cyberpunk-2077 --path "/path/to/game"
+modn deploy cyberpunk-2077 --dry-run --json --path "/path/to/game"
+modn deploy cyberpunk-2077 --yes
+modn deploy cyberpunk-2077 --timeout 120 --yes --progress json
 
 modn bucket list
 modn bucket update
@@ -164,14 +167,14 @@ an installer fails with `INVALID_ARGUMENTS`; other failures use
 ## Progress events and cancellation
 
 `--progress json` streams machine-readable events for `install`, `update`,
-`uninstall` and `profile switch`. Each event is one JSON object on one line on
-**stderr**. The command's normal output on stdout is unchanged, including under
-`--json`. Progress mode never prompts, so pass `--yes`, or use `--dry-run` to
-preview.
+`uninstall`, `undo`, `deploy` and `profile switch`. Each event is one JSON
+object on one line on **stderr**. The command's normal output on stdout is
+unchanged, including under `--json`. Progress mode never prompts, so pass
+`--yes`, or use `--dry-run` to preview.
 It also reports failures as the JSON error object described under
 [Error codes](#error-codes), without the human `error:` prefix.
 
-Every operation reports these phases in order:
+An install, update or uninstall reports these phases in order:
 
 | Event | Meaning |
 |---|---|
@@ -188,6 +191,11 @@ group per package. A `git` source reports one download phase for its fetch and
 pack; a verified cache hit reports none. A profile switch reports `resolve`,
 `extract`, `stage`, `commit` and `result`, without a download or `package`
 value. [transactions.md](transactions.md) defines the commit point.
+
+A deploy reports `resolve` and `result` only, because its work happens inside
+the tool. A `cancel` line stops a running tool before the commit point with
+`CANCELLED`; after the commit point, Modn finishes the restore as it does
+without a request.
 
 Write one line `cancel` to stdin to ask the operation to stop. Modn checks the
 request at the start and between phases. Before the commit point, the command
@@ -509,6 +517,74 @@ manager-owned files are missing or changed outside Modn, it warns with
 `LAUNCH_MANAGED_FILES_CHANGED` and still launches. Run `modn doctor` to inspect
 the changed files.
 
+## Deploy
+
+`modn deploy <game>` runs the deploy tool that the selected game module
+declares, and records what it wrote. See
+[game modules](game-modules.md#deploy-tools) for the `deploy` manifest object.
+
+```sh
+modn deploy cyberpunk-2077 --dry-run --json --path "<game>"
+modn deploy cyberpunk-2077 --yes
+modn deploy cyberpunk-2077 --timeout 120 --yes
+```
+
+| Flag | Rule |
+|---|---|
+| `<game>` | The game ID whose module declares a deploy tool. Global `--game` must equal it. |
+| `--path <DIR>` | Selects one registered installation when several are registered for the game. |
+| `--yes` | Confirms running the external tool and writing game outputs. Without it the command prints the plan and exits nonzero. |
+| `--dry-run` | Prints the same plan and changes nothing. It conflicts with `--yes`. |
+| `--timeout <SECONDS>` | Lowers the module's declared deadline. It must be at least 1 and never above the declared value. |
+
+The command holds the transaction lock for the whole run, so a concurrent
+install or uninstall cannot change the tool's input files. It refuses while a
+transaction is pending with `PENDING_TRANSACTION`. [transactions.md](transactions.md#deploy-transactions)
+describes the snapshot, the confinement of the process tree, the timeout and
+the restore on failure.
+
+`--dry-run` is read-only: it resolves the tool, validates it, measures the
+declared outputs and writes no game file, manager record or snapshot. The plan
+names the tool, its arguments, the outputs, the current size of each output and
+the effective timeout.
+
+A real run prints the tool, its arguments, the outputs, the snapshot size, the
+tool exit status and the count of created, replaced and deleted files. A
+non-empty stderr tail follows on stderr. Under `--json` a real run prints one
+object:
+
+```json
+{"game_id":"cyberpunk-2077","installation":"C:\\...\\Cyberpunk 2077",
+ "tool":"tools/redmod/bin/redMod.exe","args":["deploy"],
+ "outputs":["mods","r6/cache/modded"],"dry_run":false,
+ "operation_id":"deploy-3f9c1a","snapshot":{"id":"deploy-3f9c1a","files":412,"bytes":40058880},
+ "exit":{"code":0,"truncated":false},"duration_ms":12400,
+ "changed":[{"root":"game","path":"mods/foo/info.json","action":"created",
+             "blake3_before":null,"blake3_after":"…","bytes_after":812}]}
+```
+
+`action` is `created`, `replaced` or `deleted`. `blake3_before` is null for a
+created file and `blake3_after` is null for a deleted file. `exit.code` is null
+when the tool ended by a signal, and `exit.truncated` reports a stream longer
+than the kept 64 KiB tail. `--dry-run --json` prints the plan instead, with
+`"dry_run": true`, `existing`, `"changed": []`, no `operation_id` and no
+`snapshot`.
+
+A module with no `deploy` object is refused with `DEPLOY_UNSUPPORTED`. An
+invalid declaration is `DEPLOY_MODULE_INVALID`; an unsafe tool or output is
+`DEPLOY_TOOL_UNSAFE` or `DEPLOY_OUTPUT_UNSAFE`; a tool failure, timeout or
+unprepared run is `DEPLOY_FAILED`; an unconfirmed process tree is
+`DEPLOY_PROCESS_TREE_NOT_STOPPED`. A cancellation before the commit point is
+`CANCELLED`. The default code is `DEPLOY_FAILED`; `--game` that differs from
+the positional game is also `DEPLOY_FAILED`. A run without `--yes` exits
+nonzero with `INVALID_ARGUMENTS`, or with `APPROVAL_REQUIRED` when
+`--progress json` is enabled, because progress mode never prompts.
+
+Modn does not run the tool again after an install, update or uninstall. Run
+`modn deploy` again when the installed inputs change. `modn undo` restores a
+deploy from its snapshot without running the tool; see
+[history.md](history.md#undo).
+
 ## Themes
 
 `modn theme` validates, registers and selects desktop themes. A theme lives in
@@ -664,22 +740,25 @@ profile has a null `winner` and `consistent: true`. For the active profile,
 
 ## Operation history
 
-`modn history` lists committed install, update, uninstall and profile switch
-operations, newest first. `--json` prints one array; the default prints a short
-table of ID, kind, game, packages and time. `--game <game-id>` keeps one game.
-`--state-dir` selects the manager profile, including its history.
+`modn history` lists committed install, update, uninstall, profile switch and
+deploy operations, newest first. `--json` prints one array; the default prints a
+short table of ID, kind, game, packages and time. `--game <game-id>` keeps one
+game. `--state-dir` selects the manager profile, including its history.
 
 Each record holds the operation ID and kind, game ID, installation root, UTC
 time, and for every package the mod ID, package IDs before and after, release
 versions and source descriptors, the archive BLAKE3 pin, and the owned files
 with content digests before and after. A profile switch record holds only the
-files it changed and has no release data. A record is written in the
+files it changed and has no release data. A deploy record has one synthetic
+package with the mod ID `deploy` and lists the generated files it changed; the
+default output prints `deploy (N files)`. A record is written in the
 same SQLite transaction as the ownership change. A cancelled, refused,
 dry-run or rolled-back operation writes none. See
 [operation history](history.md) for the JSON shape and storage tables.
 
-Each successful `install`, `update`, `uninstall`, `undo` and `profile switch`
-under `--json` adds a top-level `operation_id` field to its result. It names the
+Each successful `install`, `update`, `uninstall`, `undo`, `deploy` and
+`profile switch` under `--json` adds a top-level `operation_id` field to its
+result. It names the
 history record that the write committed, so a caller can undo exactly that
 operation.
 The committing write reports the ID, so a concurrent write on the same game
@@ -698,10 +777,14 @@ are registered, a missing `--path` is refused instead of guessing. An explicit
 ID from another installation or game is refused with `UNDO_NOT_FOUND`, and the
 message names the installation that owns the record. The inverse follows the
 recorded kind: an install is removed, an update installs the earlier release
-again, and an uninstall installs the recorded release again. A
-`profile_switch` record is refused with `UNDO_CONFLICT`; switch profiles
-instead. The command writes one new history record whose `undoes` field names
-the target.
+again, and an uninstall installs the recorded release again. A `deploy` record
+restores the before-state in its snapshot and does not run the tool again: a
+pruned or unreadable snapshot is `DEPLOY_SNAPSHOT_MISSING`, and an output that
+changed outside Modn, or a later operation on a recorded path, is
+`UNDO_CONFLICT`. A `profile_switch` record is refused with `UNDO_CONFLICT`;
+switch profiles instead. The command writes one new history record whose
+`undoes` field names the target. An undo of a deploy is itself a deploy record,
+so a plain `modn undo` reverses the undo.
 
 Undo refuses before any change to game files, manager state, ownership or
 history when a later operation on the same installation
@@ -1090,6 +1173,13 @@ otherwise the command's default code is used. No command reports a generic
 | `COLLECTION_NOT_FOUND` | No catalog collection matches the target. |
 | `CONFLICT` | A declared or ownership conflict blocks the operation. |
 | `DEPENDENCY_MISSING` | A dependency is not installed or not intact. |
+| `DEPLOY_FAILED` | Default code of `modn deploy`; the tool exited non-zero, timed out, or the run could not be prepared. |
+| `DEPLOY_MODULE_INVALID` | The module declares an invalid `deploy` object. |
+| `DEPLOY_OUTPUT_UNSAFE` | A declared deploy output is unsafe, or the tool changed a path outside the declared outputs or through a link. |
+| `DEPLOY_PROCESS_TREE_NOT_STOPPED` | A deploy process tree could not be confined or confirmed stopped. |
+| `DEPLOY_SNAPSHOT_MISSING` | The snapshot a deploy undo needs was pruned or is unreadable. |
+| `DEPLOY_TOOL_UNSAFE` | The declared deploy tool is missing, not a regular file, a link, outside the installation, or not `.exe`. |
+| `DEPLOY_UNSUPPORTED` | The selected module declares no `deploy` object. |
 | `DETECT_FOLDER_UNCONFIRMED` | The game module did not confirm a folder that matched its store identity. |
 | `DETECT_FOLDER_UNREADABLE` | A detected game folder cannot be accessed. |
 | `DETECT_MODULE_FAILED` | The game module failed while confirming a folder. |

@@ -2,14 +2,14 @@ use crate::content_root::{self, ContentRootHealth};
 use crate::game_modules::{policy, ModuleSelection};
 use crate::manager_roots::ManagerRoots;
 use anyhow::Result;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
 const MAX_ENTRIES: usize = 20_000;
 
 /// Installation root that contains a scan result.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
 pub enum ScanRoot {
@@ -59,21 +59,33 @@ impl fmt::Display for ScanRoot {
 
 /// Detected mod entry and optional ownership attribution.
 #[expect(missing_docs, reason = "Field and variant names state their meaning")]
-#[derive(Debug, Serialize, PartialEq, Eq)]
+#[derive(Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct DetectedMod {
     pub kind: String,
     /// Root-relative file or directory path.
     pub relative_path: PathBuf,
     /// Installation root that contains this entry.
-    #[serde(skip_serializing_if = "ScanRoot::is_game")]
+    #[serde(default = "game_root", skip_serializing_if = "ScanRoot::is_game")]
     pub root: ScanRoot,
     /// Whether a recorded manager-owned file matched.
     pub managed: bool,
+    /// Whether a recorded deploy-generated file matched. Generated files are
+    /// reported, never claimed: they do not count as unmanaged entries.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub generated: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integrity: Option<IntegrityStatus>,
+}
+
+const fn game_root() -> ScanRoot {
+    ScanRoot::Game
+}
+
+const fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// Read-only inventory of a game installation.
@@ -98,9 +110,21 @@ pub struct ScanReport {
     pub framework_signals: Vec<FrameworkSignal>,
 }
 
+impl ScanReport {
+    /// Detected entries that no manager record explains, in scan order.
+    ///
+    /// Deploy-generated files are reported and counted separately, so they are
+    /// not unmanaged entries.
+    pub fn unmanaged_entries(&self) -> impl Iterator<Item = &DetectedMod> {
+        self.mods
+            .iter()
+            .filter(|entry| !entry.managed && !entry.generated)
+    }
+}
+
 /// Integrity of a manager-owned file, as observed on disk.
 #[expect(missing_docs, reason = "Field and variant names state their meaning")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
 pub enum IntegrityStatus {
@@ -355,6 +379,50 @@ mod tests {
                 .iter()
                 .any(|d| d.code == "SCAN_INCOMPLETE"));
         });
+    }
+
+    #[test]
+    fn detected_mod_generated_flag_defaults_to_false() {
+        let detected = DetectedMod {
+            kind: "legacy-archive".into(),
+            relative_path: PathBuf::from("archive/pc/mod/one.archive"),
+            root: ScanRoot::Game,
+            managed: false,
+            generated: false,
+            package_id: None,
+            integrity: None,
+        };
+        let json = serde_json::to_value(&detected).unwrap();
+        assert!(
+            json.get("generated").is_none(),
+            "an ordinary detected entry keeps its existing JSON shape"
+        );
+        assert_eq!(
+            serde_json::from_value::<DetectedMod>(json).unwrap(),
+            detected
+        );
+
+        let mut flagged = serde_json::to_value(&detected).unwrap();
+        flagged["generated"] = serde_json::json!(true);
+        assert!(
+            serde_json::from_value::<DetectedMod>(flagged)
+                .unwrap()
+                .generated
+        );
+
+        let generated = DetectedMod {
+            generated: true,
+            integrity: Some(IntegrityStatus::Modified),
+            root: ScanRoot::Content,
+            ..detected
+        };
+        let json = serde_json::to_value(&generated).unwrap();
+        assert_eq!(json["generated"], true);
+        assert_eq!(json["root"], "content");
+        assert_eq!(
+            serde_json::from_value::<DetectedMod>(json).unwrap(),
+            generated
+        );
     }
 
     #[test]

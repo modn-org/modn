@@ -1,4 +1,6 @@
 mod capabilities;
+mod deploy_data;
+mod executable;
 mod import;
 mod launch_data;
 mod loader;
@@ -11,6 +13,7 @@ mod selection;
 mod store_data;
 mod visibility;
 
+pub use deploy_data::DeploySpec;
 #[cfg(test)]
 pub(crate) use import::FAIL_NEXT_CATALOG_COMMIT;
 pub(crate) use import::{ignored_catalog_modules, stage_catalog_modules_at};
@@ -48,4 +51,10 @@ pub fn store_identities(selection: &ModuleSelection) -> anyhow::Result<StoreIden
 pub fn launch_targets(selection: &ModuleSelection) -> anyhow::Result<LaunchTargets> {
     selection.verify()?;
     Ok(selection.module().launch().clone())
+}
+
+/// Read the selected module's declared deploy tool without executing it.
+pub fn deploy_spec(selection: &ModuleSelection) -> anyhow::Result<Option<DeploySpec>> {
+    selection.verify()?;
+    Ok(selection.module().deploy().cloned())
 }

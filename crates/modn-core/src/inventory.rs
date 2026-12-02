@@ -13,10 +13,17 @@ use std::path::Path;
 use crate::transactions::ownership_key;
 
 pub mod clusters;
+pub(crate) mod generated;
 pub mod profile_health;
 
 #[cfg(test)]
 mod profile_health_tests;
+
+struct OwnershipScan {
+    report: ScanReport,
+    health: Option<ContentRootHealth>,
+    generated: Vec<generated::GeneratedFileCheck>,
+}
 
 /// Reconcile owned files using the selected game's ordinary Lua scan policy.
 pub fn scan_with_ownership_for(
@@ -40,7 +47,7 @@ pub fn scan_with_ownership_appdata(
     installation: &Path,
     appdata: Option<&Path>,
 ) -> Result<ScanReport> {
-    Ok(scan_inner(roots, store, game_id, installation, appdata)?.0)
+    Ok(scan_inner(roots, store, game_id, installation, appdata)?.report)
 }
 
 fn scan_inner(
@@ -49,7 +56,7 @@ fn scan_inner(
     game_id: &str,
     installation: &Path,
     appdata: Option<&Path>,
-) -> Result<(ScanReport, Option<ContentRootHealth>)> {
+) -> Result<OwnershipScan> {
     let selection = ModuleSelection::resolve(roots, game_id)?;
     scan_inner_selected(&selection, store, installation, appdata)
 }
@@ -59,7 +66,7 @@ fn scan_inner_selected(
     store: &Store,
     installation: &Path,
     appdata: Option<&Path>,
-) -> Result<(ScanReport, Option<ContentRootHealth>)> {
+) -> Result<OwnershipScan> {
     let game = crate::discovery::validate_installation_for(selection, installation)?;
     let installed = store.installed(&game)?;
     let health = content_health(selection, store, &game, appdata)?;
@@ -178,7 +185,13 @@ fn scan_inner_selected(
             }
         }
     }
-    Ok((report, health))
+    let generated = generated::checks(store, &game, &roots)?;
+    generated::apply(&mut report, &generated, &game, content);
+    Ok(OwnershipScan {
+        report,
+        health,
+        generated,
+    })
 }
 
 fn scan_root_path<'a>(
@@ -258,11 +271,14 @@ pub fn doctor_with_ownership_appdata(
         });
     }
     let selection = ModuleSelection::resolve(roots, game_id)?;
-    let (report, health) = scan_inner_selected(&selection, store, installation, appdata)?;
-    let mut report = scan::diagnose_checked(&selection, report)?;
+    let outcome = scan_inner_selected(&selection, store, installation, appdata)?;
+    let mut report = scan::diagnose_checked(&selection, outcome.report)?;
     report
         .diagnostics
-        .extend(scan::content_root_diagnostics(health.as_ref()));
+        .extend(scan::content_root_diagnostics(outcome.health.as_ref()));
+    report
+        .diagnostics
+        .extend(generated::drift_diagnostics(&outcome.generated));
     let missing = report
         .scan
         .owned_files

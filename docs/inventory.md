@@ -25,6 +25,35 @@ skipped entries remain visible in diagnostics; scanning never grants ownership.
 
 `modn scan --match <archive>` and `--match-cache` add `adoption_candidates` to the report. They rank archives that explain unmanaged files and stay read-only. See [lifecycle.md](lifecycle.md#finding-adoption-candidates).
 
+## Generated files
+
+A deploy writes files that Modn records but does not own: generated files. The
+Cyberpunk REDmod tool writes `mods/` and `r6/cache/modded` this way. Generated
+files never enter the ownership ledger, so uninstall, conflicts and profile
+switching ignore them.
+
+`modn scan` labels a discovered path that matches a recorded generated file
+`[generated]` in text output, beside `[managed]` and `[unmanaged]`. Under
+`--json` the entry has `"generated": true` and no `package_id`, and it keeps an
+`integrity` status such as `intact`, `modified` or `missing`. An ordinary
+detected entry omits the field. Generated entries do not count as unmanaged in
+`modn scan`, `modn doctor` or `modn scan --cluster`, so a deploy does not make
+an installation look dirty.
+
+`modn doctor` checks every recorded generated file against its BLAKE3 digest
+and reports `GENERATED_FILE_DRIFT` as a warning when one is missing or changed
+on disk. The diagnostic names the path and the change. Doctor never repairs a
+generated file and writes nothing; run `modn deploy` again, or `modn undo` to
+restore the recorded before-state. Pruning an old deploy snapshot keeps the
+generated-file records, so doctor still checks them; only `modn undo` of that
+deploy is refused with `DEPLOY_SNAPSHOT_MISSING`.
+
+A game module policy may still report the same paths differently. The
+Cyberpunk Lua policy in `main`, for example, reports `mods/` as
+`UNMANAGED_CONTENT` until its `main` release learns about generated files. The
+Rust report and the diagnostics above are the authoritative generated-file
+view. See [cyberpunk.md](cyberpunk.md#redmod-deployment).
+
 ## Profile health
 
 `modn doctor` reports the active profile in text and in a `profile` object under
