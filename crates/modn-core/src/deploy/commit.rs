@@ -159,7 +159,7 @@ pub(super) fn commit(
         [operation_id],
     )?;
     tx.commit()?;
-    prune_deploy_snapshots(store, &plan.installation)?;
+    let _ = prune_deploy_snapshots(store, &plan.installation);
     Ok(prepared.changed)
 }
 
