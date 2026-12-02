@@ -1,8 +1,3 @@
-//! Schema DDL for the manager-owned state database.
-//!
-//! `Store::open` runs [`create`] in one immediate transaction. There is no
-//! migration: `validate_package_schema` refuses every earlier version first.
-
 use super::profiles;
 use anyhow::Result;
 use rusqlite::Connection;

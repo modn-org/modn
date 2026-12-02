@@ -1,9 +1,3 @@
-//! Persisted manifest of one deploy snapshot.
-//!
-//! The manifest names every file and directory that existed inside the
-//! declared outputs before the deploy ran, and keeps the exact
-//! `generated_files` rows of the installation. The commit adds the exact diff.
-
 use crate::error::{coded, ErrorCode};
 use crate::state::generated::GeneratedFileRecord;
 use anyhow::{Context, Result};
@@ -15,7 +9,6 @@ const MANIFEST: &str = "manifest.json";
 
 pub(super) type PathKey = (String, String);
 
-/// Persisted description of one deploy snapshot.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) struct SnapshotManifest {
     pub(crate) id: String,
@@ -25,11 +18,9 @@ pub(crate) struct SnapshotManifest {
     pub(crate) files: Vec<SnapshotFile>,
     pub(crate) directories: Vec<SnapshotDirectory>,
     pub(crate) generated_before: Vec<GeneratedFileRecord>,
-    /// Exact diff of the committed deploy; absent until the commit records it.
     pub(crate) changed: Option<Vec<DeployFileChange>>,
 }
 
-/// One regular file that existed before the deploy ran.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) struct SnapshotFile {
     pub(crate) ordinal: usize,
@@ -39,7 +30,6 @@ pub(crate) struct SnapshotFile {
     pub(crate) bytes: u64,
 }
 
-/// One directory that existed before the deploy ran.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
 pub(crate) struct SnapshotDirectory {
     pub(crate) root: String,
@@ -80,7 +70,6 @@ pub struct DeployFileChange {
     pub bytes_after: Option<u64>,
 }
 
-/// Read and validate a snapshot manifest.
 pub(crate) fn load_manifest(snapshot_dir: &Path) -> Result<SnapshotManifest> {
     let path = snapshot_dir.join(MANIFEST);
     let contents = fs::read(&path).map_err(|error| {
@@ -97,7 +86,6 @@ pub(crate) fn load_manifest(snapshot_dir: &Path) -> Result<SnapshotManifest> {
     })
 }
 
-/// Publish a manifest through an atomic rename.
 pub(super) fn write_manifest(snapshot_dir: &Path, manifest: &SnapshotManifest) -> Result<()> {
     let contents = serde_json::to_vec_pretty(manifest)?;
     let temp = snapshot_dir.join("manifest.json.tmp");
@@ -106,7 +94,6 @@ pub(super) fn write_manifest(snapshot_dir: &Path, manifest: &SnapshotManifest) -
     fs::rename(&temp, &target).with_context(|| format!("cannot publish {}", target.display()))
 }
 
-/// The recorded before-state of the file that `change` touched.
 pub(super) fn snapshot_file<'a>(
     manifest: &'a SnapshotManifest,
     change: &DeployFileChange,

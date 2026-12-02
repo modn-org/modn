@@ -127,6 +127,49 @@ fn full_restore_reverses_created_replaced_and_deleted_paths() {
 }
 
 #[test]
+fn full_restore_replaces_a_directory_with_the_recorded_file() {
+    let temp = tempdir().expect("tempdir");
+    let state = temp.path().join("state");
+    fs::create_dir_all(&state).expect("state");
+    let game = temp.path().join("game");
+    write(&game, "mods/foo", b"recorded file");
+    let snapshot = snapshot(&state, &game, "deploy-file-to-directory");
+    fs::remove_file(game.join("mods/foo")).expect("remove file");
+    write(&game, "mods/foo/bar.txt", b"bar");
+
+    let summary = restore_full(&snapshot, &game).expect("restore full");
+
+    assert_eq!(
+        fs::read_to_string(game.join("mods/foo")).expect("restored file"),
+        "recorded file"
+    );
+    assert_eq!(summary.files_restored, 1);
+    assert_eq!(summary.files_deleted, 1);
+    assert_eq!(summary.directories_removed, 1);
+}
+
+#[test]
+fn full_restore_replaces_a_file_with_the_recorded_directory() {
+    let temp = tempdir().expect("tempdir");
+    let state = temp.path().join("state");
+    fs::create_dir_all(&state).expect("state");
+    let game = temp.path().join("game");
+    write(&game, "mods/foo/bar.txt", b"recorded nested file");
+    let snapshot = snapshot(&state, &game, "deploy-directory-to-file");
+    fs::remove_dir_all(game.join("mods/foo")).expect("remove directory");
+    fs::write(game.join("mods/foo"), b"replacement file").expect("replace with file");
+
+    let summary = restore_full(&snapshot, &game).expect("restore full");
+
+    assert_eq!(
+        fs::read_to_string(game.join("mods/foo/bar.txt")).expect("restored nested file"),
+        "recorded nested file"
+    );
+    assert_eq!(summary.files_restored, 1);
+    assert_eq!(summary.files_deleted, 1);
+}
+
+#[test]
 fn full_restore_refuses_a_corrupt_object_before_writing() {
     let temp = tempdir().expect("tempdir");
     let state = temp.path().join("state");
