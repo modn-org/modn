@@ -1,4 +1,5 @@
 pub(crate) mod adoption;
+pub(crate) mod appearance;
 pub(crate) mod collections;
 pub(crate) mod fomod;
 pub(crate) mod games;
@@ -61,6 +62,7 @@ pub(crate) const COMMANDS: &[&str] = &[
     "select_theme",
     "reset_theme",
     "import_theme",
+    "set_appearance",
     "take_nxm_links",
     "resolve_nxm",
     "dismiss_nxm",

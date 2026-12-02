@@ -4,6 +4,7 @@ use anyhow::Result;
 use modn_core::inventory::clusters::{unmanaged_clusters, FileCluster};
 use modn_core::inventory::{doctor_with_ownership_for, scan_with_ownership_for};
 use modn_core::manager_roots::ManagerRoots;
+use modn_core::path_text;
 use modn_core::planning::{adoption_candidates, AdoptionCandidate, CandidateSource};
 use modn_core::scan::{IntegrityStatus, ScanRoot};
 use modn_core::state::Store;
@@ -106,9 +107,9 @@ pub(super) fn scan(
         println!("{}", serde_json::to_string_pretty(&value)?);
         return Ok(());
     }
-    println!("{}: {}", game_id, report.installation.display());
+    println!("{}: {}", game_id, path_text::display(&report.installation));
     if let Some(content_root) = &report.content_root {
-        println!("Content root: {}", content_root.display());
+        println!("Content root: {}", path_text::display(content_root));
     }
     println!("REDmod executable present: {}", report.redmod_available);
     for entry in report.mods {
@@ -205,7 +206,11 @@ pub(super) fn doctor(
         println!("{}", serde_json::to_string_pretty(&value)?);
         return Ok(());
     }
-    println!("{}: {}", game_id, report.scan.installation.display());
+    println!(
+        "{}: {}",
+        game_id,
+        path_text::display(&report.scan.installation)
+    );
     println!(
         "REDmod executable present: {}",
         report.scan.redmod_available

@@ -1229,6 +1229,7 @@ otherwise the command's default code is used. No command reports a generic
 | `SEED_QUOTA_EXCEEDED` | Seeding the archive would exceed `seed.quota`. |
 | `SEEDING_DISABLED` | `modn serve` found `seed.enabled` off; run `modn seed <mod>` and accept the disclosure first. |
 | `STATE_ERROR` | Manager state cannot be read or written. |
+| `STATE_SCHEMA_MISMATCH` | Manager state database uses a different schema version or layout than this Modn build; recover any pending transaction with the earlier build or move `state.sqlite` aside to start fresh. |
 | `UNDO_CONFLICT` | A later operation changed a package or file that the undo target owns. |
 | `UNDO_FAILED` | Default code of `modn undo`. |
 | `UNDO_NOT_FOUND` | No committed operation matches the undo target. |

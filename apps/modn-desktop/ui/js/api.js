@@ -401,6 +401,15 @@ export async function openLogFolder() {
 }
 
 /**
+ * Stores the app appearance and updates the native window theme.
+ * @param {'system'|'light'|'dark'} mode
+ * @returns {Promise<{appearance: string}>}
+ */
+export async function setAppearance(mode) {
+  return invoke('set_appearance', { mode });
+}
+
+/**
  * Themes registered or published for one game.
  * @param {string} [game] game id; omit to list every game.
  * @returns {Promise<{themes: Object[], diagnostics: Object[]}>}

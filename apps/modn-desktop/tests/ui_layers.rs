@@ -369,3 +369,32 @@ fn layer_files_stay_within_the_size_limit() {
         "tests/ui_layers.rs is too long"
     );
 }
+
+#[test]
+fn tokens_css_declares_both_colour_schemes() {
+    let tokens = stylesheet("tokens.css");
+    assert!(
+        tokens.contains("color-scheme: light"),
+        "tokens.css must set the light colour scheme"
+    );
+    assert!(
+        tokens.contains("color-scheme: dark"),
+        "tokens.css must set the dark colour scheme"
+    );
+}
+
+#[test]
+fn the_appearance_boot_script_runs_before_the_first_stylesheet() {
+    let html = read("ui/index.html");
+    let script = "<script src=\"js/appearance-boot.js\"></script>";
+    let position = html
+        .find(script)
+        .unwrap_or_else(|| panic!("index.html must load {script}"));
+    let first_style = html
+        .find("<link rel=\"stylesheet\"")
+        .expect("index.html loads a stylesheet");
+    assert!(
+        position < first_style,
+        "the appearance boot script must run before the first stylesheet"
+    );
+}

@@ -1,4 +1,4 @@
-import { activateGame, addGame, removeGame } from './api.js';
+import { activateGame, addGame, openLogFolder, removeGame } from './api.js';
 import { messageFor } from './messages.js';
 import { buildCard, clearCardError, setCardBusy, showCardError } from './home/card.js';
 import { gameLabel, loadHome, supportedGameIds, supportedSentence } from './home/data.js';
@@ -42,6 +42,37 @@ function emptyState() {
       'Select Scan to search this PC again, or Add to choose a game folder.',
     ),
   );
+  return card;
+}
+
+function stateMismatchCard(status) {
+  const card = element('div', 'modn-card modn-card--empty modn-home__empty');
+  card.dataset.testid = 'home-state-mismatch';
+  card.append(element('h2', undefined, 'Incompatible state database'));
+  card.append(
+    element(
+      'p',
+      'modn-muted',
+      'Your existing state.sqlite was written by another version of Modn. Modn did not read or change it.',
+    ),
+  );
+  card.append(
+    element(
+      'p',
+      'modn-muted',
+      'If an earlier operation was interrupted, run modn recover with that earlier build first. Otherwise, move state.sqlite aside and select Scan to start a fresh state; mod files already on disk stay intact.',
+    ),
+  );
+  const openFolder = button(
+    'Open state folder',
+    'home-open-log-folder',
+    'Open the Modn state and log folder',
+    'modn-button modn-button--secondary',
+  );
+  openFolder.addEventListener('click', () => {
+    void openLogFolder().catch((error) => setStatus(status, messageFor(error), true));
+  });
+  card.append(openFolder);
   return card;
 }
 
@@ -113,6 +144,9 @@ export async function render(root) {
     grid.replaceChildren();
     if (state.listError) {
       setStatus(status, messageFor(state.listError), true);
+      if (state.listError.code === 'STATE_SCHEMA_MISMATCH') {
+        grid.append(stateMismatchCard(status));
+      }
       return;
     }
     if (entries.length === 0) {

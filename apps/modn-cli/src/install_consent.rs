@@ -1,5 +1,6 @@
 use anyhow::Result;
 use modn_core::approval::{ApprovalRefusal, Capabilities, Uncovered};
+use modn_core::path_text;
 use modn_core::state::Store;
 use modn_core::transactions::CatalogReference;
 use std::collections::BTreeSet;
@@ -40,7 +41,7 @@ pub(super) fn confirm(
         "{} will write {} file(s) into {}.",
         request.reference,
         request.files,
-        request.game.display()
+        path_text::display(request.game)
     )?;
     ask_approval(request.executables, "Install?", input, output)
 }
@@ -65,7 +66,7 @@ pub(super) fn confirm_update(
         request.reference,
         request.from,
         request.to,
-        request.game.display()
+        path_text::display(request.game)
     )?;
     if !request.dependents.is_empty() {
         writeln!(
@@ -96,7 +97,7 @@ pub(super) fn confirm_stack(
         output,
         "Modn will install {} package(s) into {}, in this order:",
         request.packages.len(),
-        request.game.display()
+        path_text::display(request.game)
     )?;
     for package in request.packages {
         writeln!(output, "  {package}")?;

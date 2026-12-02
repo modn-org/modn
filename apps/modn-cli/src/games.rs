@@ -4,6 +4,7 @@ use crate::selection::choose_candidate;
 use crate::state_access::{ManagerState, ProtectedTarget};
 use anyhow::{bail, Result};
 use modn_core::manager_roots::ManagerRoots;
+use modn_core::path_text;
 use modn_core::state::Store;
 use std::path::{Path, PathBuf};
 
@@ -37,7 +38,11 @@ fn add(roots: &ManagerRoots, game: &str, path: Option<PathBuf>, json: bool) -> R
     if json {
         println!("{}", serde_json::to_string_pretty(&entry)?);
     } else {
-        println!("Registered {} ({})", entry.path.display(), entry.source);
+        println!(
+            "Registered {} ({})",
+            path_text::display(&entry.path),
+            entry.source
+        );
     }
     Ok(())
 }
@@ -56,7 +61,7 @@ fn remove(roots: &ManagerRoots, game: &str, path: Option<&Path>, json: bool) -> 
         println!(
             "Unregistered {} ({})",
             removed.game_id,
-            removed.path.display()
+            path_text::display(&removed.path)
         );
     }
     Ok(())
@@ -78,7 +83,7 @@ fn list(roots: &ManagerRoots, json: bool) -> Result<()> {
             println!(
                 "{}: {} ({})",
                 entry.game_id,
-                entry.path.display(),
+                path_text::display(&entry.path),
                 entry.source
             );
         }
