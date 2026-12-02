@@ -148,6 +148,8 @@ pub enum ErrorCode {
     SeedingDisabled,
     /// Manager state cannot be read or written.
     StateError,
+    /// Manager state database uses a different schema version or table layout than this Modn build.
+    StateSchemaMismatch,
     /// Default code of `modn adopt`.
     AdoptFailed,
     /// Default code of `modn asset`.
@@ -273,6 +275,7 @@ impl ErrorCode {
         Self::SeedQuotaExceeded,
         Self::SeedingDisabled,
         Self::StateError,
+        Self::StateSchemaMismatch,
         Self::AdoptFailed,
         Self::AssetFailed,
         Self::AuthFailed,
@@ -374,6 +377,7 @@ impl ErrorCode {
             Self::SeedQuotaExceeded => "SEED_QUOTA_EXCEEDED",
             Self::SeedingDisabled => "SEEDING_DISABLED",
             Self::StateError => "STATE_ERROR",
+            Self::StateSchemaMismatch => "STATE_SCHEMA_MISMATCH",
             Self::AdoptFailed => "ADOPT_FAILED",
             Self::AssetFailed => "ASSET_FAILED",
             Self::AuthFailed => "AUTH_FAILED",

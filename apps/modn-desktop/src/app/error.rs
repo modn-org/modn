@@ -291,6 +291,9 @@ fn short_message(code: &str) -> &'static str {
         "PENDING_TRANSACTION" => "An earlier operation needs recovery.",
         "THEME_INVALID" => "The theme was refused. Its diagnostics name each problem.",
         "STATE_ERROR" | "IO_ERROR" => "Modn could not read or write its files.",
+        "STATE_SCHEMA_MISMATCH" => {
+            "Your Modn state database was created by another version of Modn. Move state.sqlite aside to start fresh, or check log.txt for details."
+        }
         "DOWNLOAD_FAILED" => {
             "Modn could not download this archive. Check your connection or Nexus sign-in."
         }
@@ -451,5 +454,15 @@ mod tests {
         assert!(mapped.approval.is_none());
         let serialized = serde_json::to_value(&mapped).expect("serializable error");
         assert!(serialized.get("approval").is_none());
+    }
+
+    #[test]
+    fn state_schema_mismatch_maps_without_leaking_cli_text() {
+        let mapped = CommandError::from(anyhow::anyhow!(
+            "Backend refused (exit 1): {{\"error\":\"STATE_SCHEMA_MISMATCH\",\"message\":\"C:\\\\secret\\\\state.sqlite\"}}\n"
+        ));
+        assert_eq!(mapped.code, "STATE_SCHEMA_MISMATCH");
+        assert!(mapped.message.contains("state.sqlite"));
+        assert!(!mapped.message.contains("secret"));
     }
 }

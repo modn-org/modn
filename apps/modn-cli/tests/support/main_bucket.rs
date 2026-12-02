@@ -134,12 +134,19 @@ pub fn copy_main_module(source: &Path, target: &Path) {
         .expect("fixture module");
 }
 
+/// The official `main` bucket submodule that every fixture copies from.
+pub fn main_bucket_source() -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../buckets/main");
+    assert!(
+        source.join("bucket.json").is_file(),
+        "buckets/main submodule is not initialized; run: git submodule update --init buckets/main"
+    );
+    source
+}
+
 pub fn seed(data: &Path) {
     let main = data.join("modn/buckets/main");
-    copy_tree(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../buckets/main"),
-        &main,
-    );
+    copy_tree(&main_bucket_source(), &main);
 }
 
 /// Seed one valid official `main` bucket inside a selected `--state-dir`.
@@ -148,10 +155,7 @@ pub fn seed_state(state: &Path) {
     if main.exists() {
         return;
     }
-    copy_tree(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../buckets/main"),
-        &main,
-    );
+    copy_tree(&main_bucket_source(), &main);
 }
 
 /// Seed the official `main` copy and return the profile path for chaining.

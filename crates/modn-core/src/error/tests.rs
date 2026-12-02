@@ -136,3 +136,16 @@ fn known_error_types_have_codes_below_context() {
 fn plain_messages_have_no_specific_code() {
     assert_eq!(code_of(&anyhow::anyhow!("something went wrong")), None);
 }
+
+#[test]
+fn state_schema_mismatch_is_documented_and_serializes_as_its_name() {
+    assert!(ErrorCode::ALL.contains(&ErrorCode::StateSchemaMismatch));
+    assert_eq!(
+        ErrorCode::StateSchemaMismatch.as_str(),
+        "STATE_SCHEMA_MISMATCH"
+    );
+    assert_eq!(
+        serde_json::to_value(ErrorCode::StateSchemaMismatch).expect("code JSON"),
+        "STATE_SCHEMA_MISMATCH"
+    );
+}

@@ -1,29 +1,13 @@
 use std::fs;
 use std::path::Path;
 
-#[expect(
-    dead_code,
-    reason = "The game-command tests reuse the application backend without invoking its process-global argument parser"
-)]
 #[cfg(windows)]
-#[path = "../src/backend.rs"]
-mod backend;
+mod support;
 
-#[expect(
-    dead_code,
-    reason = "The game-command tests include the command error, busy guard and blocking runner, not every command-layer item"
-)]
+// The shared module sources use `crate::backend` and `crate::app`, so the
+// re-export keeps those paths valid at the test crate root.
 #[cfg(windows)]
-// The path names an existing directory, so rustfmt on Linux can resolve it.
-#[path = "../src/app"]
-mod app {
-    pub(crate) mod blocking;
-    pub(crate) mod error;
-    pub(crate) mod media;
-    pub(crate) mod nxm_links;
-    pub(crate) mod state;
-    pub(crate) mod theme_diagnostics;
-}
+pub(crate) use support::{app, backend};
 
 fn read(relative: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
@@ -150,8 +134,7 @@ fn game_commands_keep_backend_errors_typed() {
 #[cfg(windows)]
 mod game_command_errors {
 
-    use super::backend;
-    use crate::app;
+    use crate::support::{app, backend};
     use std::ffi::OsString;
     use std::fs;
     use std::path::PathBuf;

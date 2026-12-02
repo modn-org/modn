@@ -115,6 +115,7 @@ pub const STABLE_CLASSES: &[&str] = &[
     "modn-tabs",
     "modn-tag",
     "modn-theme-actions",
+    "modn-theme-appearance",
     "modn-theme-button",
     "modn-theme-control",
     "modn-theme-current",

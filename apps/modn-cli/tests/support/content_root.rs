@@ -172,6 +172,9 @@ impl Fixture {
     }
 
     pub fn bucket(&mut self) {
+        if !self.bucket_root.as_os_str().is_empty() {
+            return;
+        }
         let root = self.temp.path().join("fixture-bucket");
         fs::create_dir_all(root.join("mods").join(GAME_ID)).expect("bucket dirs");
         fs::write(

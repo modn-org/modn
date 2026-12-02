@@ -105,6 +105,10 @@ fn an_earlier_schema_database_is_refused_without_being_read_or_changed() {
             .err()
             .expect("read-only open must refuse"),
     ] {
+        assert_eq!(
+            crate::error::code_of(&error),
+            Some(crate::error::ErrorCode::StateSchemaMismatch)
+        );
         let message = format!("{error:#}");
         assert!(message.contains(&expected), "{message}");
         assert!(message.contains("did not read or change"), "{message}");
@@ -156,6 +160,10 @@ fn a_current_version_database_with_the_retired_per_file_column_is_refused() {
             .err()
             .expect("read-only open must refuse"),
     ] {
+        assert_eq!(
+            crate::error::code_of(&error),
+            Some(crate::error::ErrorCode::StateSchemaMismatch)
+        );
         let message = format!("{error:#}");
         assert!(message.contains(&expected), "{message}");
         assert!(
