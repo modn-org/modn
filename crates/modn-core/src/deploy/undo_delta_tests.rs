@@ -1,4 +1,6 @@
-use super::undo_tests::{deploy, newest, run, snapshot_names, Fixture, FIRST_SCRIPT, GAME_ID};
+use super::undo_tests::{deploy, newest, Fixture, GAME_ID};
+#[cfg(windows)]
+use super::undo_tests::{run, snapshot_names, FIRST_SCRIPT};
 use crate::history::HistoryOperation;
 use crate::scan::{Diagnostic, IntegrityStatus};
 use crate::state::Store;
