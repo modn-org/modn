@@ -6,6 +6,7 @@ use anyhow::{bail, Context, Result};
 use modn_core::error::{coded, ErrorCode};
 use modn_core::history::HistoryContext;
 use modn_core::manager_roots::ManagerRoots;
+use modn_core::state::Store;
 use modn_core::transactions::{CleanupApproval, UninstallScope};
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -18,8 +19,11 @@ pub(super) fn list(
 ) -> Result<()> {
     let selected = ManagerState::load(roots)?
         .for_installation(roots, path, requested)?
-        .open(InstallationAccess::Write)?;
-    let store = selected.store.expect("write access opens manager state");
+        .open(InstallationAccess::ArchivePreview)?;
+    let store = match selected.store {
+        Some(store) => store,
+        None => Store::open_empty_in_memory(roots.profile())?,
+    };
     let game = selected.root;
     let packages = store.installed(&game)?;
     let profiles = modn_core::profiles::list(&store, &game)?;

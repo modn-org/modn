@@ -233,6 +233,21 @@ fn fresh_packages_require_archive_provenance() {
 }
 
 #[test]
+fn in_memory_state_needs_no_manager_directory() {
+    let temp = tempdir().expect("fixture");
+    let root = temp.path().join("manager");
+    let store = Store::open_empty_in_memory(&root).expect("empty state");
+    assert!(store.list().expect("registrations").is_empty());
+    let schema_version: i64 = store
+        .connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .expect("schema version");
+    assert_eq!(schema_version, super::roots::SCHEMA_VERSION);
+    drop(store);
+    assert!(!root.exists());
+}
+
+#[test]
 fn old_archive_origin_schema_is_rejected_even_with_required_digest() {
     let temp = tempdir().unwrap();
     let db = temp.path().join("state.sqlite");
