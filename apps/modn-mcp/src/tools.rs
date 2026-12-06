@@ -7,7 +7,6 @@ use std::ffi::OsString;
 
 pub use args::arguments;
 
-/// Whether a tool can change game files or manager state.
 #[derive(Clone, Copy)]
 pub enum ToolAccess {
     ReadOnly,

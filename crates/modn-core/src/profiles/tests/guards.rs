@@ -1,5 +1,3 @@
-//! Guards that keep profile edits away from pending work and the active profile.
-
 use super::fixtures::Fixture;
 use super::{create, delete, set_enabled, set_priority, Placement};
 use crate::error::{code_of, ErrorCode};
