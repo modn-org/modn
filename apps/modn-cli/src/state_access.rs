@@ -46,6 +46,11 @@ impl InstallationState {
             target,
             selected,
         } = self;
+        if let InstallationAccess::ArchiveInstall { approved: false } = access {
+            bail!(
+                "installation writes game files; choose --dry-run or explicitly approve with --yes"
+            );
+        }
         let roots = state.roots.clone();
         let store = match access {
             InstallationAccess::ArchivePreview
@@ -61,11 +66,6 @@ impl InstallationState {
                 Some(state.open_writable(&target)?)
             }
         };
-        if let InstallationAccess::ArchiveInstall { approved: false } = access {
-            bail!(
-                "installation writes game files; choose --dry-run or explicitly approve with --yes"
-            );
-        }
         let (game_id, root) = match selected {
             Some(selected) => selected,
             None => {

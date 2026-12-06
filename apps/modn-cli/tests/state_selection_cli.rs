@@ -149,4 +149,6 @@ fn standalone_install_requires_approval_before_explicit_identity() {
         error(&output)
     );
     assert!(!fixture.game.join("addons").exists());
+    assert!(!fixture.state.join("state.sqlite").exists());
+    assert!(!fixture.state.join(".schema.lock").exists());
 }

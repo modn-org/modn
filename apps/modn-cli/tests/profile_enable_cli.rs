@@ -98,6 +98,37 @@ fn profile_disable_dry_run_json_and_human_change_nothing() {
 }
 
 #[test]
+fn a_refused_enable_creates_no_state_database_or_schema_lock() {
+    let fixture = ToggleFixture::new();
+    let state = fixture
+        .cache()
+        .parent()
+        .expect("state directory")
+        .to_path_buf();
+    let database = state.join("state.sqlite");
+    let lock = state.join(".schema.lock");
+    fs::remove_file(&database).expect("state database");
+    fs::remove_file(&lock).expect("schema lock");
+
+    let output = fixture.run(&[
+        "profile",
+        "enable",
+        "missing",
+        "--path",
+        fixture.game().to_str().expect("game path"),
+    ]);
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("no registered game database for preview"),
+        "{stderr}"
+    );
+    assert!(!database.exists());
+    assert!(!lock.exists());
+}
+
+#[test]
 fn profile_disable_missing_cache_refuses_without_change() {
     let fixture = ToggleFixture::new();
     fixture.install("first");

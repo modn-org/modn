@@ -18,6 +18,21 @@ pub(super) fn run(
     progress: &Progress,
 ) -> Result<()> {
     progress.begin()?;
+    if progress.enabled() && !args.yes && !args.dry_run {
+        return Err(coded(
+            ErrorCode::ApprovalRequired,
+            "profile switch writes game files; pass --yes with --progress json",
+        ));
+    }
+    if !args.yes && !args.dry_run {
+        return Err(coded(
+            ErrorCode::ApprovalRequired,
+            format!(
+                "profile switch to {:?} changes game files; rerun with --yes, or --dry-run to preview",
+                args.name
+            ),
+        ));
+    }
     let access = if args.dry_run {
         InstallationAccess::Preview
     } else {
@@ -30,21 +45,6 @@ pub(super) fn run(
     let plan = plan_profile_switch(&store, &selected.root, &args.name)?;
     if args.dry_run {
         return print_plan(&plan, json);
-    }
-    if progress.enabled() && !args.yes {
-        return Err(coded(
-            ErrorCode::ApprovalRequired,
-            "profile switch writes game files; pass --yes with --progress json",
-        ));
-    }
-    if !args.yes {
-        return Err(coded(
-            ErrorCode::ApprovalRequired,
-            format!(
-                "profile switch to {:?} changes game files; rerun with --yes, or --dry-run to preview",
-                args.name
-            ),
-        ));
     }
     let outcome = profile_switch(
         &mut store,
