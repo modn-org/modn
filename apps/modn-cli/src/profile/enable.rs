@@ -32,26 +32,21 @@ fn run(
     json: bool,
     enabled: bool,
 ) -> Result<()> {
-    let access = if args.dry_run {
-        InstallationAccess::Preview
-    } else {
-        InstallationAccess::Write
-    };
-    let selected = open_installation(roots, args.path.clone(), game, access)?;
-    let mut store = selected
+    let preview = open_installation(roots, args.path.clone(), game, InstallationAccess::Preview)?;
+    let store = preview
         .store
         .expect("the selected installation has manager state");
     let profile = match &args.profile {
         Some(profile) => profile.clone(),
         None => {
-            profiles::list(&store, &selected.root)?
+            profiles::list(&store, &preview.root)?
                 .into_iter()
                 .find(|profile| profile.active)
                 .context("the installation has no active profile")?
                 .name
         }
     };
-    let plan = store.plan_profile_toggle(&selected.root, &profile, &args.package, enabled)?;
+    let plan = store.plan_profile_toggle(&preview.root, &profile, &args.package, enabled)?;
     if args.dry_run {
         return report(&plan, json, true);
     }
@@ -63,6 +58,11 @@ fn run(
             ),
         ));
     }
+    drop(store);
+    let selected = open_installation(roots, args.path.clone(), game, InstallationAccess::Write)?;
+    let mut store = selected
+        .store
+        .expect("the selected installation has manager state");
     let result = store.profile_toggle(&selected.root, &profile, &args.package, enabled)?;
     report(&result, json, false)
 }
