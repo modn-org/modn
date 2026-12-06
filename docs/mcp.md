@@ -124,9 +124,9 @@ The client must obtain user approval before setting `approved: true`.
 The approval value authorizes that request. Pass `review` to `install_archive` to bind it to the previewed plan.
 Review the archive and close other managers before an approved write.
 
-Tool annotations deliberately use `readOnlyHint: false`, `destructiveHint: true`, and `idempotentHint: false`.
-These conservative hints avoid promising immutable manager state across backend versions.
-`openWorldHint: false` describes the fixed local tool surface.
+Read-only tools advertise `readOnlyHint: true`, `destructiveHint: false`, and `idempotentHint: true`.
+Write tools advertise `readOnlyHint: false`, `destructiveHint: true`, and `idempotentHint: false`.
+Every tool advertises `openWorldHint: false` for the fixed local tool surface.
 Annotations are hints, not an isolation boundary.
 
 ## Protocol and limits

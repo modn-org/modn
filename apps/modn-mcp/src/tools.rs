@@ -7,8 +7,66 @@ use std::ffi::OsString;
 
 pub use args::arguments;
 
+/// Whether a tool can change game files or manager state.
+#[derive(Clone, Copy)]
+pub enum ToolAccess {
+    ReadOnly,
+    Write,
+}
+
+impl ToolAccess {
+    fn annotations(self) -> Value {
+        match self {
+            Self::ReadOnly => json!({
+                "readOnlyHint": true,
+                "destructiveHint": false,
+                "idempotentHint": true,
+                "openWorldHint": false
+            }),
+            Self::Write => json!({
+                "readOnlyHint": false,
+                "destructiveHint": true,
+                "idempotentHint": false,
+                "openWorldHint": false
+            }),
+        }
+    }
+}
+
+struct Tool {
+    access: ToolAccess,
+    name: &'static str,
+    description: &'static str,
+    input_schema: Value,
+}
+
+impl Tool {
+    fn new(
+        access: ToolAccess,
+        name: &'static str,
+        description: &'static str,
+        input_schema: Value,
+    ) -> Self {
+        Self {
+            access,
+            name,
+            description,
+            input_schema,
+        }
+    }
+
+    fn definition(&self) -> Value {
+        json!({
+            "name": self.name,
+            "description": self.description,
+            "inputSchema": self.input_schema,
+            "annotations": self.access.annotations()
+        })
+    }
+}
+
 /// Tools that run the CLI without `--yes`; none of them writes game files.
-const READ_TOOLS: [&str; 15] = [
+pub(crate) const READ_TOOLS: [&str; 15] = [
     "catalog_search",
     "registered_games",
     "list_buckets",
@@ -27,7 +85,7 @@ const READ_TOOLS: [&str; 15] = [
 ];
 
 /// Tools that change game files. They exist only with `--allow-writes`.
-const WRITE_TOOLS: [&str; 5] = [
+pub(crate) const WRITE_TOOLS: [&str; 5] = [
     "install_archive",
     "install_catalog",
     "uninstall_package",
@@ -56,77 +114,92 @@ pub fn list(allow_writes: bool) -> Value {
     let approved = json!({"type":"boolean","const":true});
     let archives = json!({"type":"array","items":string,"maxItems":8});
     let mut tools = vec![
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "catalog_search",
             "Search the local main catalog. No fetch.",
             schema(json!({"query":string}), &[]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "registered_games",
             "List registered game installations.",
             schema(json!({}), &[]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "list_buckets",
             "List the local main bucket and registered community buckets.",
             schema(json!({}), &[]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "inspect_archive",
             "Inspect archive metadata without extracting it.",
             schema(json!({"archive":string}), &["archive"]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "preview_install",
             "Preview a local archive. No downloads or game writes.",
             game(json!({"archive":string}), &["archive"]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "preview_uninstall",
             "Preview managed package removal.",
             game(json!({"package":string}), &["package"]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "preview_catalog_install",
             "Preview a bucket/game/mod release from main or an operator-allowed bucket. No downloads or game writes.",
             game(json!({"mod":string}), &["mod"]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "preview_undo",
             "Preview undoing one committed operation, or the newest one.",
             game(json!({"operation":string}), &[]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "doctor",
             "Run the game module's diagnostics and report managed-file drift.",
             game(json!({}), &[]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "scan",
             "Inspect mod directories; optionally match unmanaged files against local archives.",
             game(json!({"match":archives}), &[]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "list_packages",
             "List manager-owned packages.",
             game(json!({}), &[]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "history",
             "List committed operations, newest first.",
             schema(json!({"game_id":string}), &[]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "profile_list",
             "List the installation's profiles with each package's rank, priority and shadowed files.",
             game(json!({}), &[]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "conflicts",
             "List paths that two or more enabled packages claim, with the priority winner. Defaults to the active profile.",
             game(json!({"profile":string}), &[]),
         ),
-        (
+        Tool::new(
+            ToolAccess::ReadOnly,
             "preview_profile_switch",
             "Preview the files a profile switch removes and writes. No game writes.",
             game(json!({"profile":string}), &["profile"]),
@@ -134,7 +207,8 @@ pub fn list(allow_writes: bool) -> Value {
     ];
     if allow_writes {
         tools.extend([
-            (
+            Tool::new(
+                ToolAccess::Write,
                 "install_archive",
                 "Install a local archive only with approved=true. CLI permissions still apply.",
                 game(
@@ -142,12 +216,14 @@ pub fn list(allow_writes: bool) -> Value {
                     &["archive", "approved"],
                 ),
             ),
-            (
+            Tool::new(
+                ToolAccess::Write,
                 "install_catalog",
                 "Install a bucket/game/mod release from main or an operator-allowed bucket only with approved=true. It can download the verified release.",
                 game(json!({"mod":string,"approved":approved}), &["mod", "approved"]),
             ),
-            (
+            Tool::new(
+                ToolAccess::Write,
                 "uninstall_package",
                 "Remove a managed package only with approved=true. Ownership checks still apply.",
                 game(
@@ -155,7 +231,8 @@ pub fn list(allow_writes: bool) -> Value {
                     &["package", "approved"],
                 ),
             ),
-            (
+            Tool::new(
+                ToolAccess::Write,
                 "undo_operation",
                 "Undo one committed operation, or the newest one, only with approved=true.",
                 game(
@@ -163,7 +240,8 @@ pub fn list(allow_writes: bool) -> Value {
                     &["approved"],
                 ),
             ),
-            (
+            Tool::new(
+                ToolAccess::Write,
                 "switch_profile",
                 "Switch to another profile in one recoverable transaction, only with approved=true.",
                 game(
@@ -173,7 +251,7 @@ pub fn list(allow_writes: bool) -> Value {
             ),
         ]);
     }
-    let tools: Vec<_> = tools.into_iter().map(|(name, description, input_schema)| json!({"name":name,"description":description,"inputSchema":input_schema,"annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false}})).collect();
+    let tools: Vec<_> = tools.iter().map(Tool::definition).collect();
     json!({"tools":tools})
 }
 
