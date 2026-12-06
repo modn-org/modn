@@ -402,7 +402,9 @@ pub(super) fn run(
             bail!("{label}: update cancelled");
         }
     }
-    let approvals = vec![ExecutableApproval::new(reference, candidate_approvals)];
+    let mut approved = base_approved.clone();
+    approved.extend(check.uncovered.executables.iter().cloned());
+    let approvals = vec![ExecutableApproval::new(reference, approved)];
     let digest = plan_digest(&plan, &approvals, std::slice::from_ref(&candidate.preview));
     let consent = Consent::new(
         plan.native_injector == NativeInjectorPolicy::Allow,

@@ -4,6 +4,7 @@ use super::commit_support::{digest, manifest, CommitFixture, FakeTransport, GAME
 use super::fixtures::tree;
 use super::update_support::{commit, consent, install, plan, release, update_facts};
 use crate::buckets::PackageSource;
+use crate::catalog_pipeline::{plan_digest, preview_catalog_update, Consent};
 use crate::error::{code_of, ErrorCode};
 use crate::history::HistoryContext;
 use crate::progress::{CancellationToken, OperationControl};
@@ -58,6 +59,89 @@ fn a_changed_installed_package_makes_the_plan_stale_and_writes_nothing() {
     assert_eq!(tree(fixture.game()), before);
     assert_eq!(fixture.count("managed_packages"), 1);
     assert_eq!(fixture.count("managed_files"), 1);
+    for table in [
+        "pending_transactions",
+        "pending_files",
+        "pending_links",
+        "pending_stacks",
+    ] {
+        assert_eq!(fixture.count(table), 0, "{table}");
+    }
+}
+
+#[test]
+fn a_changed_override_owner_makes_the_update_stale_and_writes_nothing() {
+    let fixture = CommitFixture::new();
+    let owner_a = fixture.versioned_plugin("owner-a.zip", "shared", "owner-a");
+    let owner_b = fixture.versioned_plugin("owner-b.zip", "shared", "owner-b");
+    let top_v1 = fixture.versioned_plugin("top-1.zip", "top", "v1");
+    let top_v2 = fixture.plugin_archive("top-2.zip", &[("top", "v2"), ("shared", "top-v2")]);
+    fixture.add(&manifest("top", Some(&digest(&top_v1))));
+    let mut store = fixture.open_store();
+    let owner = install(
+        &fixture,
+        &mut store,
+        &owner_a,
+        "shared",
+        release("shared", "1.0", Vec::new()),
+    );
+    install(
+        &fixture,
+        &mut store,
+        &top_v1,
+        "top",
+        release("top", "1.0", Vec::new()),
+    );
+    drop(store);
+    let mut target = manifest("top", Some(&digest(&top_v2)));
+    target.version = "2.0".to_owned();
+    fixture.add(&target);
+    let plan = {
+        let state = fixture.readonly_store();
+        plan(&fixture, &state, "top", std::slice::from_ref(&top_v2))
+    };
+    assert!(plan.refusals.is_empty(), "{:?}", plan.refusals);
+    let preview = {
+        let state = fixture.readonly_store();
+        preview_catalog_update(Some(&state), fixture.roots(), &plan, &top_v2, &[])
+            .expect("update preview")
+    };
+    assert_eq!(preview.plan.overrides.len(), 1, "{preview:?}");
+    assert_eq!(preview.plan.overrides[0].replaced_package, owner.id);
+    let consent = Consent::new(
+        false,
+        Vec::new(),
+        plan_digest(&plan, &[], std::slice::from_ref(&preview)),
+    );
+    let mut store = fixture.open_store();
+    store
+        .uninstall(fixture.game(), &owner.id)
+        .expect("owner uninstall");
+    install(
+        &fixture,
+        &mut store,
+        &owner_b,
+        "shared",
+        release("shared", "1.0", Vec::new()),
+    );
+    drop(store);
+    let before = tree(fixture.game());
+    let mut store = fixture.open_store();
+
+    let error = commit(
+        &fixture,
+        &mut store,
+        &plan,
+        &consent,
+        &FakeTransport::default(),
+        &OperationControl::default(),
+    )
+    .expect_err("stale override refused");
+
+    assert_eq!(code_of(&error), Some(ErrorCode::PlanStale), "{error:#}");
+    assert_eq!(tree(fixture.game()), before);
+    assert_eq!(fixture.count("managed_packages"), 2);
+    assert_eq!(fixture.count("managed_files"), 2);
     for table in [
         "pending_transactions",
         "pending_files",
