@@ -16,7 +16,7 @@ const MAX_CATALOG_PUBLIC_KEY_BYTES: u64 = 4 * 1024;
 
 /// Minisign signer pinned for one Git catalog at first sync.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "CatalogSignerWire")]
 #[non_exhaustive]
 pub struct CatalogSigner {
     /// Minisign key identifier shown as 16 uppercase hexadecimal digits.
@@ -24,32 +24,93 @@ pub struct CatalogSigner {
     /// The minisign public key text accepted at first sync.
     pub public_key: String,
     /// Pinned offline revocation key identifier, when the catalog named one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub revocation_key_id: Option<String>,
     /// The minisign revocation public key text accepted at first sync.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub revocation_public_key: Option<String>,
     /// Key identifiers that this catalog rotated away from, oldest first.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub previous_signers: Vec<String>,
     /// Key identifiers that the offline revocation key revoked.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub revoked_signers: Vec<String>,
     /// BLAKE3 of the rotation statement already applied to this pin.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub applied_rotation: Option<String>,
     /// BLAKE3 of the revocation statement already applied to this pin.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub applied_revocation: Option<String>,
     /// BLAKE3 digests of every key statement this pin applied, oldest first.
     ///
     /// The history makes a statement single-use: a revision that republishes an
     /// applied statement cannot rotate the pin back to the key it named.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub applied_key_statements: Vec<String>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CatalogSignerWire {
+    key_id: String,
+    public_key: String,
+    #[serde(default)]
+    revocation_key_id: Option<String>,
+    #[serde(default)]
+    revocation_public_key: Option<String>,
+    #[serde(default)]
+    previous_signers: Vec<String>,
+    #[serde(default)]
+    revoked_signers: Vec<String>,
+    #[serde(default)]
+    applied_rotation: Option<String>,
+    #[serde(default)]
+    applied_revocation: Option<String>,
+    #[serde(default)]
+    applied_key_statements: Vec<String>,
+}
+
+impl TryFrom<CatalogSignerWire> for CatalogSigner {
+    type Error = anyhow::Error;
+
+    fn try_from(wire: CatalogSignerWire) -> Result<Self> {
+        let signer = Self {
+            key_id: wire.key_id,
+            public_key: wire.public_key,
+            revocation_key_id: wire.revocation_key_id,
+            revocation_public_key: wire.revocation_public_key,
+            previous_signers: wire.previous_signers,
+            revoked_signers: wire.revoked_signers,
+            applied_rotation: wire.applied_rotation,
+            applied_revocation: wire.applied_revocation,
+            applied_key_statements: wire.applied_key_statements,
+        };
+        signer.validate()?;
+        Ok(signer)
+    }
+}
+
 impl CatalogSigner {
+    pub(super) fn validate(&self) -> Result<()> {
+        if self.is_retired(&self.key_id) {
+            bail!(
+                "pinned catalog signer {} is listed as a retired key; a pin cannot retire itself",
+                self.key_id
+            );
+        }
+        if let Some(key) = self.previous_signers.iter().find(|previous| {
+            self.revoked_signers
+                .iter()
+                .any(|revoked| revoked.eq_ignore_ascii_case(previous))
+        }) {
+            bail!("catalog signer {key} is listed as both rotated away and revoked");
+        }
+        if self.revocation_key_id.is_some() != self.revocation_public_key.is_some() {
+            bail!("pinned revocation key needs both its key ID and its public key");
+        }
+        Ok(())
+    }
+
     pub(super) fn pin(
         key: &CatalogPublicKey,
         text: String,
@@ -73,6 +134,7 @@ impl CatalogSigner {
     }
 
     pub(super) fn pinned_key(&self) -> Result<CatalogPublicKey> {
+        self.validate()?;
         let key = CatalogPublicKey::parse(&self.public_key)
             .context("pinned catalog signer is invalid")?;
         if key.key_id().to_string() != self.key_id {
@@ -82,6 +144,7 @@ impl CatalogSigner {
     }
 
     pub(super) fn pinned_revocation_key(&self) -> Result<Option<CatalogPublicKey>> {
+        self.validate()?;
         let (Some(key_id), Some(text)) = (&self.revocation_key_id, &self.revocation_public_key)
         else {
             return Ok(None);
@@ -97,7 +160,7 @@ impl CatalogSigner {
         &self,
         change: &crate::buckets::rotation::VerifiedKeyChange,
         text: String,
-    ) -> Self {
+    ) -> Result<Self> {
         let mut signer = self.clone();
         signer.forget_retired(&change.to);
         signer.forget_retired(&change.from);
@@ -108,15 +171,15 @@ impl CatalogSigner {
         signer
             .applied_key_statements
             .push(change.body_digest.clone());
-        signer.assert_pinned_not_retired();
-        signer
+        signer.validate()?;
+        Ok(signer)
     }
 
     fn revoked_to(
         &self,
         change: &crate::buckets::rotation::VerifiedKeyChange,
         text: String,
-    ) -> Self {
+    ) -> Result<Self> {
         let mut signer = self.clone();
         signer.forget_retired(&change.to);
         signer.forget_retired(&change.from);
@@ -127,8 +190,8 @@ impl CatalogSigner {
         signer
             .applied_key_statements
             .push(change.body_digest.clone());
-        signer.assert_pinned_not_retired();
-        signer
+        signer.validate()?;
+        Ok(signer)
     }
 
     /// Drop one key identifier from both retired-key lists.
@@ -147,17 +210,6 @@ impl CatalogSigner {
             .iter()
             .chain(self.revoked_signers.iter())
             .any(|retired| retired.eq_ignore_ascii_case(key_id))
-    }
-
-    /// The current signer must never appear as retired.
-    ///
-    /// A pin whose current key is listed as retired refuses its own revisions,
-    /// so the rule is enforced here and checked by tests.
-    fn assert_pinned_not_retired(&self) {
-        debug_assert!(
-            !self.is_retired(&self.key_id),
-            "the pinned signing key must not be a retired key"
-        );
     }
 }
 
@@ -346,10 +398,10 @@ pub(in crate::buckets) fn verify_catalog_tree(
                     change.to
                 );
             }
-            previous.rotated_to(&change, change.new_key_text.clone())
+            previous.rotated_to(&change, change.new_key_text.clone())?
         }
         crate::buckets::rotation::KeyChangeKind::Revoked => {
-            previous.revoked_to(&change, change.new_key_text.clone())
+            previous.revoked_to(&change, change.new_key_text.clone())?
         }
     };
     Ok(CatalogVerification {
