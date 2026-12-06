@@ -49,13 +49,15 @@ export async function startNxmRouting({
 } = {}) {
   let draining = Promise.resolve();
   const drain = () => {
-    draining = draining.then(async () => {
-      const handles = await api.takeNxmLinks();
-      for (const handle of handles) {
-        await open(handle);
-      }
-    });
-    return draining.catch(() => toast(messageFor('NXM_EXPIRED')));
+    draining = draining
+      .then(async () => {
+        const handles = await api.takeNxmLinks();
+        for (const handle of handles) {
+          await open(handle);
+        }
+      })
+      .catch(() => toast(messageFor('NXM_EXPIRED')));
+    return draining;
   };
   async function open(handle) {
     try {
@@ -71,7 +73,11 @@ export async function startNxmRouting({
     } catch (error) {
       toast(messageFor(failureCode(error)));
     }
-    await api.dismissNxm({ handle });
+    try {
+      await api.dismissNxm({ handle });
+    } catch {
+      toast(messageFor('NXM_EXPIRED'));
+    }
   }
   await api.onNxmLink(() => {
     void drain();
