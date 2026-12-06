@@ -109,7 +109,7 @@ pub fn plan_update(input: &UpdateInput<'_>) -> Result<CatalogPlan> {
     );
 
     let mut refusals = Vec::new();
-    if old.pinned {
+    if old.pinned && !up_to_date {
         refusals.push(PlanRefusal::PackagePinned {
             package_id: old.id.clone(),
         });
@@ -149,17 +149,21 @@ pub fn plan_update(input: &UpdateInput<'_>) -> Result<CatalogPlan> {
         &[],
     )?;
     for dependent in dependents.iter().filter(|check| !check.satisfied) {
-        refusals.push(PlanRefusal::DependentBlocks {
-            dependent: dependent.clone(),
-        });
+        if !up_to_date {
+            refusals.push(PlanRefusal::DependentBlocks {
+                dependent: dependent.clone(),
+            });
+        }
     }
     let conflicts = conflicts::resolve(&order, &resolved, &[0], Some(input.store), installation)?;
-    refusals.extend(
-        conflicts
-            .iter()
-            .cloned()
-            .map(|conflict| PlanRefusal::Conflict { conflict }),
-    );
+    if !up_to_date {
+        refusals.extend(
+            conflicts
+                .iter()
+                .cloned()
+                .map(|conflict| PlanRefusal::Conflict { conflict }),
+        );
+    }
     let requirements = requirements::resolve(
         &order,
         &[0],

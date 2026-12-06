@@ -8,11 +8,38 @@ use crate::catalog_pipeline::{
     ReleasePreview, ServedArchive, ServedOrigin,
 };
 use crate::planning::PlanStatus;
+use crate::transactions::claim::PlanOverride;
 use crate::transactions::{DependencyState, NativeInjectorPolicy};
 use std::path::PathBuf;
 
 fn digest(plan: &CatalogPlan) -> PlanDigest {
     plan_digest(plan, &[], &[])
+}
+
+fn override_of(destination: &str, replaced_package: &str, replaced_blake3: &str) -> PlanOverride {
+    PlanOverride {
+        root: "game".to_owned(),
+        destination: destination.to_owned(),
+        package_id: None,
+        blake3: None,
+        bytes: 4,
+        archive_entry: "pack/shared.plugin".to_owned(),
+        replaced_package: replaced_package.to_owned(),
+        replaced_blake3: replaced_blake3.to_owned(),
+    }
+}
+
+fn preview_with_override(
+    destination: &str,
+    replaced_package: &str,
+    replaced_blake3: &str,
+) -> ReleasePreview {
+    let mut preview = preview("top", 'a');
+    preview
+        .plan
+        .overrides
+        .push(override_of(destination, replaced_package, replaced_blake3));
+    preview
 }
 
 #[test]
@@ -153,6 +180,85 @@ fn a_preview_changes_the_digest() {
     assert_ne!(
         plan_digest(&plan, &[], &reviewable),
         plan_digest(&plan, &[], &blocked)
+    );
+}
+
+#[test]
+fn an_override_changes_the_digest() {
+    let plan = base_plan();
+
+    assert_ne!(
+        plan_digest(&plan, &[], &[preview("top", 'a')]),
+        plan_digest(
+            &plan,
+            &[],
+            &[preview_with_override(
+                "addons/shared.plugin",
+                "main/test-game/owner-a",
+                &pin('b'),
+            )],
+        )
+    );
+}
+
+#[test]
+fn the_overridden_package_and_digest_change_the_digest() {
+    let plan = base_plan();
+    let owner_a = [preview_with_override(
+        "addons/shared.plugin",
+        "main/test-game/owner-a",
+        &pin('b'),
+    )];
+    let owner_b = [preview_with_override(
+        "addons/shared.plugin",
+        "main/test-game/owner-b",
+        &pin('b'),
+    )];
+    let other_bytes = [preview_with_override(
+        "addons/shared.plugin",
+        "main/test-game/owner-a",
+        &pin('c'),
+    )];
+
+    assert_ne!(
+        plan_digest(&plan, &[], &owner_a),
+        plan_digest(&plan, &[], &owner_b)
+    );
+    assert_ne!(
+        plan_digest(&plan, &[], &owner_a),
+        plan_digest(&plan, &[], &other_bytes)
+    );
+}
+
+#[test]
+fn override_order_does_not_change_the_digest() {
+    let plan = base_plan();
+    let mut forward = preview("top", 'a');
+    forward.plan.overrides.push(override_of(
+        "addons/a.plugin",
+        "main/test-game/owner-a",
+        &pin('b'),
+    ));
+    forward.plan.overrides.push(override_of(
+        "addons/b.plugin",
+        "main/test-game/owner-b",
+        &pin('c'),
+    ));
+    let mut reversed = preview("top", 'a');
+    reversed.plan.overrides.push(override_of(
+        "addons/b.plugin",
+        "main/test-game/owner-b",
+        &pin('c'),
+    ));
+    reversed.plan.overrides.push(override_of(
+        "addons/a.plugin",
+        "main/test-game/owner-a",
+        &pin('b'),
+    ));
+
+    assert_eq!(
+        plan_digest(&plan, &[], &[forward]),
+        plan_digest(&plan, &[], &[reversed])
     );
 }
 

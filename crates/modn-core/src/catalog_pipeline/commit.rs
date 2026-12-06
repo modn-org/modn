@@ -158,13 +158,13 @@ pub fn commit_plan(request: CommitRequest<'_>) -> Result<CommitOutcome> {
         control,
         store,
     } = request;
-    if let Some(error) = blocking_refusal(plan) {
-        return Err(error);
-    }
     if let PlanKind::Update(update) = &plan.kind {
         if update.up_to_date {
             return Ok(CommitOutcome::up_to_date());
         }
+    }
+    if let Some(error) = blocking_refusal(plan) {
+        return Err(error);
     }
     let acquired = acquire_pending(
         plan,

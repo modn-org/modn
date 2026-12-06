@@ -11,6 +11,7 @@ use super::consent::ExecutableApproval;
 use super::plan::{CatalogPlan, PlanConflict, PlanKind};
 use crate::approval::Capabilities;
 use crate::planning::{InstallPlan, PlanIssue, PlanStatus, PlannedFile};
+use crate::transactions::claim::PlanOverride;
 use crate::transactions::{
     CatalogConflict, CatalogDependency, CatalogReference, DependencyState, NativeInjectorPolicy,
 };
@@ -363,6 +364,31 @@ fn preview_input(previews: &[ReleasePreview]) -> String {
     hasher.finish()
 }
 
+fn overrides_input(hasher: &mut GroupHasher, overrides: &[PlanOverride]) {
+    let mut ordered: Vec<&PlanOverride> = overrides.iter().collect();
+    ordered.sort_by(|left, right| {
+        (
+            left.root.as_str(),
+            left.destination.as_str(),
+            left.replaced_package.as_str(),
+            left.replaced_blake3.as_str(),
+        )
+            .cmp(&(
+                right.root.as_str(),
+                right.destination.as_str(),
+                right.replaced_package.as_str(),
+                right.replaced_blake3.as_str(),
+            ))
+    });
+    hasher.count(ordered.len());
+    for override_ in ordered {
+        hasher.text(&override_.root);
+        hasher.text(&override_.destination);
+        hasher.text(&override_.replaced_package);
+        hasher.text(&override_.replaced_blake3);
+    }
+}
+
 fn preview_plan(hasher: &mut GroupHasher, plan: &InstallPlan) {
     hasher.text(&plan.archive_blake3);
     hasher.path(&plan.game_installation);
@@ -401,6 +427,7 @@ fn preview_plan(hasher: &mut GroupHasher, plan: &InstallPlan) {
         }
         hasher.text(&operation.root);
     }
+    overrides_input(hasher, &plan.overrides);
     let mut blockers: Vec<&PlanIssue> = plan.blockers.iter().collect();
     blockers.sort_by(|left, right| {
         (left.code.as_str(), left.message.as_str())
