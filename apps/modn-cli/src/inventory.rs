@@ -17,12 +17,12 @@ fn selected_store(
 ) -> Result<(Store, String, PathBuf)> {
     let selected = ManagerState::load(roots)?
         .for_installation(roots, path, requested)?
-        .open(InstallationAccess::Write)?;
-    Ok((
-        selected.store.expect("write access opens manager state"),
-        selected.game_id,
-        selected.root,
-    ))
+        .open(InstallationAccess::ArchivePreview)?;
+    let store = match selected.store {
+        Some(store) => store,
+        None => Store::open_empty_in_memory(roots.profile())?,
+    };
+    Ok((store, selected.game_id, selected.root))
 }
 
 #[derive(clap::Args)]
