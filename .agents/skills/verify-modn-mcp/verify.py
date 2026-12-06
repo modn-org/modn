@@ -192,7 +192,7 @@ def main():
         check('integer zero ID preserved', client.request('ping', identifier=0)['id'] == 0)
         tools = client.request('tools/list')['result']['tools']
         check('fifteen typed default tools', len(tools) == 15 and all(t['inputSchema']['additionalProperties'] is False for t in tools))
-        check('conservative annotations', all(t['annotations']['readOnlyHint'] is False for t in tools))
+        check('read-only default annotations', all(t['annotations']['readOnlyHint'] is True and t['annotations']['destructiveHint'] is False and t['annotations']['idempotentHint'] is True for t in tools))
         for name, args in [('catalog_search', {}), ('registered_games', {}),
                            ('inspect_archive', {'archive': str(archive)})]:
             result = client.call(name, args)['result']
@@ -262,7 +262,10 @@ def main():
 
         client = Client(options.server, options.backend, state, root, True)
         client.initialize()
-        check('twenty opt-in tools', len(client.request('tools/list')['result']['tools']) == 20)
+        all_tools = client.request('tools/list')['result']['tools']
+        check('twenty opt-in tools', len(all_tools) == 20)
+        write_tools = [t for t in all_tools if t['name'] not in {x['name'] for x in tools}]
+        check('opt-in write annotations', len(write_tools) == 5 and all(t['annotations']['readOnlyHint'] is False and t['annotations']['destructiveHint'] is True for t in write_tools))
         check('approval required', client.call('install_archive', install)['error']['code'] == -32602)
         installed = game / 'archive' / 'pc' / 'mod' / 'mcp-fixture.archive'
         installed.parent.mkdir(parents=True)
