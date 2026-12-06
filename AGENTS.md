@@ -67,4 +67,4 @@ follow `.agents/skills/design-modn/SKILL.md`.
 - In a fresh worktree, run `git submodule update --init buckets/main` before the CLI tests; they copy their fixtures from that submodule.
 - Check the raw `cargo clippy` output for `^warning:` lines as well; Cargo manifest lints are not covered by `-D warnings`. Verify `cfg(unix)` changes in Linux or WSL, or in CI.
 - Give concurrent worktrees separate `CARGO_TARGET_DIR` values, and do not edit sources while a test suite compiles.
-- Test-only hooks and features (`test-main-key`, `test-instruction-budget`, `verification`) must stay out of release builds. Enable them only through dev-dependencies or test and verification builds, never in default features.
+- Test-only hooks and features (all `modn-core` `test-*` features and `modn-desktop`'s `verification`) must stay out of release builds. Enable them only through dev-dependencies or test and verification builds, never in default features.
