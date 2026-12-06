@@ -207,14 +207,10 @@ fn restore_skips_a_disabled_claimant() {
     let first = fixture.install("first", b"first-bytes");
     let second = fixture.install("second", b"second-bytes");
     let third = fixture.install("third", b"third-bytes");
-    crate::profiles::set_enabled(
-        &mut fixture.store,
-        &fixture.game,
-        "default",
-        &second.id,
-        false,
-    )
-    .expect("disable second");
+    fixture
+        .store
+        .profile_toggle(&fixture.game, "default", &second.id, false)
+        .expect("disable second");
 
     fixture.uninstall(&third.id).expect("uninstall third");
     assert_eq!(fixture.bytes(), b"first-bytes");

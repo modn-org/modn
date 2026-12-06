@@ -7,6 +7,7 @@ use std::fs;
 use tempfile::tempdir;
 
 mod fixtures;
+mod guards;
 
 use fixtures::Fixture;
 
@@ -75,14 +76,10 @@ fn clone_copies_memberships_priorities_and_enabled_flags() {
     let mut fixture = Fixture::new();
     let first = fixture.install("one", "one.plugin");
     fixture.install("two", "two.plugin");
-    set_enabled(
-        &mut fixture.store,
-        &fixture.game,
-        "default",
-        &first.id,
-        false,
-    )
-    .expect("disable");
+    fixture
+        .store
+        .profile_toggle(&fixture.game, "default", &first.id, false)
+        .expect("disable");
     let cloned =
         create(&mut fixture.store, &fixture.game, "cloned", Some("default")).expect("clone");
     assert_eq!(cloned.name, "cloned");
@@ -341,29 +338,17 @@ fn disabling_and_enabling_flip_only_the_membership_flag() {
     let mut fixture = Fixture::new();
     let first = fixture.install("one", "one.plugin");
     fixture.install("two", "two.plugin");
-    let before = fixture.profile("default").packages;
-    set_enabled(
-        &mut fixture.store,
-        &fixture.game,
-        "default",
-        &first.id,
-        false,
-    )
-    .expect("disable");
-    let disabled = fixture.profile("default").packages;
+    create(&mut fixture.store, &fixture.game, "spare", Some("default")).expect("clone");
+    let before = fixture.profile("spare").packages;
+    set_enabled(&mut fixture.store, &fixture.game, "spare", &first.id, false).expect("disable");
+    let disabled = fixture.profile("spare").packages;
     assert!(!disabled[1].enabled);
     assert_eq!(priorities(&disabled), priorities(&before));
     assert_eq!(disabled[0], before[0]);
     assert_eq!(disabled[1].package_id, first.id);
-    set_enabled(
-        &mut fixture.store,
-        &fixture.game,
-        "default",
-        &first.id,
-        true,
-    )
-    .expect("enable");
-    assert_eq!(fixture.profile("default").packages, before);
+    assert!(fixture.profile("default").packages[1].enabled);
+    set_enabled(&mut fixture.store, &fixture.game, "spare", &first.id, true).expect("enable");
+    assert_eq!(fixture.profile("spare").packages, before);
 }
 
 #[test]
