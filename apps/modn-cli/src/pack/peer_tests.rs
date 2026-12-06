@@ -127,6 +127,44 @@ fn an_archive_whose_hash_differs_from_the_pack_pin_is_refused_before_download() 
 }
 
 #[test]
+fn a_pinned_asset_the_publisher_omits_is_refused_before_download() {
+    let runtime = runtime().expect("runtime");
+    let pin = blake3::hash(ARCHIVE).to_hex().to_string();
+    let serving = runtime
+        .block_on(serve(
+            &local(),
+            SecretKey::generate(),
+            vec![("pack.json".to_owned(), AssetData::Bytes(pack_text(&pin)))],
+        ))
+        .expect("serve");
+    let mut peer = PeerAssets::connect(
+        &serving.ticket,
+        &local(),
+        &OperationControl::default(),
+        &CancellationToken::new(),
+    )
+    .expect("connect");
+    let folder = tempfile::tempdir().expect("folder");
+
+    let error = fetch_from(
+        &mut peer,
+        "the test share",
+        "iroh:test",
+        true,
+        &roots(&folder),
+    )
+    .err()
+    .expect("a missing pinned asset fails");
+
+    assert_eq!(
+        code_of(&error),
+        Some(ErrorCode::DigestMismatch),
+        "{error:#}"
+    );
+    assert!(format!("{error:#}").contains("base-1.0.zip"), "{error:#}");
+}
+
+#[test]
 fn an_oversized_asset_is_refused_before_it_is_written() {
     let runtime = runtime().expect("runtime");
     let pin = blake3::hash(ARCHIVE).to_hex().to_string();
@@ -226,6 +264,39 @@ fn an_existing_secret_key_is_not_overwritten() {
     let second = secret_key(&roots).expect("load");
     assert_eq!(first.public(), second.public());
     assert_eq!(std::fs::read_to_string(&file).expect("read key"), text);
+}
+
+fn file_names(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .expect("folder")
+        .map(|entry| {
+            entry
+                .expect("entry")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_new_key_is_persisted_without_replacing_or_leaving_a_temp_file() {
+    let folder = tempfile::tempdir().expect("folder");
+    let file = folder.path().join(SECRET_KEY_FILE);
+    std::fs::write(&file, "existing").expect("existing key");
+
+    let error = create_key_file(&file, "replacement").expect_err("a no-clobber create fails");
+
+    assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
+    assert_eq!(std::fs::read_to_string(&file).expect("key"), "existing");
+    assert_eq!(file_names(folder.path()), [SECRET_KEY_FILE.to_owned()]);
+
+    std::fs::remove_file(&file).expect("remove key");
+    create_key_file(&file, "the new key").expect("create");
+    assert_eq!(std::fs::read_to_string(&file).expect("key"), "the new key");
+    assert_eq!(file_names(folder.path()), [SECRET_KEY_FILE.to_owned()]);
 }
 
 #[cfg(unix)]

@@ -143,33 +143,24 @@ pub(crate) fn key_at(file: &Path) -> Result<SecretKey> {
 }
 
 fn create_key_file(file: &Path, text: &str) -> std::io::Result<()> {
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let mut created = options.open(file)?;
-    created.write_all(text.as_bytes())?;
-    created.sync_all()
+    let folder = file
+        .parent()
+        .filter(|folder| !folder.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let mut temp = tempfile::NamedTempFile::new_in(folder)?;
+    temp.write_all(text.as_bytes())?;
+    temp.as_file().sync_all()?;
+    temp.persist_noclobber(file)
+        .map(|_| ())
+        .map_err(|error| error.error)
 }
 
 fn read_key_file(file: &Path) -> Result<SecretKey> {
-    const ATTEMPTS: u32 = 20;
-    let mut attempts = 0;
-    loop {
-        attempts += 1;
-        let text = std::fs::read_to_string(file)
-            .with_context(|| format!("read the peer key {}", file.display()))?;
-        if let Some(bytes) = parse_secret_key(&text) {
-            return Ok(SecretKey::from_bytes(&bytes));
-        }
-        if attempts == ATTEMPTS {
-            bail!("the peer key {} is malformed", file.display());
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    let text = std::fs::read_to_string(file)
+        .with_context(|| format!("read the peer key {}", file.display()))?;
+    let bytes = parse_secret_key(&text)
+        .with_context(|| format!("the peer key {} is malformed", file.display()))?;
+    Ok(SecretKey::from_bytes(&bytes))
 }
 
 fn parse_secret_key(text: &str) -> Option<[u8; 32]> {
@@ -433,16 +424,22 @@ impl AssetSource for PeerAssets {
     }
 
     fn check_pin(&self, name: &str, pin: &str) -> Result<()> {
-        match self.hash(name) {
-            Some(hash) if !hash.to_hex().eq_ignore_ascii_case(pin) => Err(coded(
+        let Some(hash) = self.hash(name) else {
+            return Err(coded(
+                ErrorCode::DigestMismatch,
+                format!("the publisher does not serve {name}, but the pack pins it as {pin}"),
+            ));
+        };
+        if !hash.to_hex().eq_ignore_ascii_case(pin) {
+            return Err(coded(
                 ErrorCode::DigestMismatch,
                 format!(
                     "the publisher serves {name} with BLAKE3 {}, but the pack pins {pin}",
                     hash.to_hex()
                 ),
-            )),
-            _ => Ok(()),
+            ));
         }
+        Ok(())
     }
 }
 
