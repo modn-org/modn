@@ -26,7 +26,7 @@ use modn_core::seeding::{
     seed_refresh_interval, seed_stop_requested, unix, SeedConfig, SeedStore, SeededArchive,
 };
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::sync::{Arc, Mutex};
@@ -36,6 +36,10 @@ const POLL: Duration = Duration::from_millis(200);
 
 /// The seeded pins that the provider may serve, by iroh hash.
 type Allowed = Arc<Mutex<HashMap<Hash, String>>>;
+
+/// The archives this seeder serves now: each entry with the tag that keeps
+/// its blob in the store.
+type Serving = BTreeMap<String, (SeededArchive, TempTag)>;
 
 pub(crate) fn run(roots: &ManagerRoots, json: bool) -> Result<()> {
     let seeds = SeedStore::new(roots);
@@ -55,9 +59,10 @@ pub(crate) fn run(roots: &ManagerRoots, json: bool) -> Result<()> {
         let store = FsStore::load(roots.profile().join("seed").join("store"))
             .await
             .map_err(|error| anyhow!("cannot open the seed store: {error}"))?;
-        let mut tags = Vec::new();
         seeds.prune(SystemTime::now())?;
-        let mut archives = load(&seeds, &store, &allowed, &mut tags).await?;
+        let mut serving = Serving::new();
+        let opening = plan(serving.keys().map(String::as_str), &seeds.list()?);
+        load(&store, &seeds, &mut serving, &allowed, &opening.added).await?;
         let events = events(&config, allowed.clone(), seeds.clone());
         let endpoint = network.bind(secret, MemoryLookup::new()).await?;
         if !network.local()
@@ -73,30 +78,37 @@ pub(crate) fn run(roots: &ManagerRoots, json: bool) -> Result<()> {
         let endpoint = router.endpoint().clone();
         let id = *endpoint.id().as_bytes();
         let addr = direct_addr(&endpoint, network.local());
-        announce(&directory, &archives, id, addr).await;
-        ready(&endpoint, &archives, json)?;
+        announce(&directory, opening.added.iter(), id, addr).await;
+        ready(&endpoint, &serving, json)?;
         let mut refreshed = Instant::now();
         while !interrupt_token().is_cancelled() && !seed_stop_requested() {
             tokio::time::sleep(POLL).await;
             if refreshed.elapsed() >= seed_refresh_interval() {
                 seeds.prune(SystemTime::now())?;
-                let current = load(&seeds, &store, &allowed, &mut tags).await?;
-                for gone in archives.iter().filter(|old| !current.contains(old)) {
-                    withdraw(&directory, &gone.blake3, &id).await;
+                let change = plan(serving.keys().map(String::as_str), &seeds.list()?);
+                for pin in &change.removed {
+                    withdraw(&directory, pin, &id).await;
+                    serving.remove(pin);
                 }
-                archives = current;
-                announce(&directory, &archives, id, addr).await;
+                load(&store, &seeds, &mut serving, &allowed, &change.added).await?;
+                announce(
+                    &directory,
+                    serving.values().map(|(archive, _)| archive),
+                    id,
+                    addr,
+                )
+                .await;
                 refreshed = Instant::now();
             }
         }
-        for archive in &archives {
-            withdraw(&directory, &archive.blake3, &id).await;
+        for pin in serving.keys() {
+            withdraw(&directory, pin, &id).await;
         }
         router
             .shutdown()
             .await
             .map_err(|error| anyhow!("the seeder did not stop cleanly: {error}"))?;
-        drop(tags);
+        drop(serving);
         if !json {
             eprintln!("Stopped seeding.");
         }
@@ -104,16 +116,42 @@ pub(crate) fn run(roots: &ManagerRoots, json: bool) -> Result<()> {
     })
 }
 
-/// Add every seeded copy to the iroh store and allow its pin.
+/// The archives to add and the pins to withdraw when `archives` becomes the
+/// seeded list.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Refresh {
+    added: Vec<SeededArchive>,
+    removed: Vec<String>,
+}
+
+fn plan<'a>(serving: impl Iterator<Item = &'a str>, archives: &[SeededArchive]) -> Refresh {
+    let serving: HashSet<&str> = serving.collect();
+    let current: HashSet<&str> = archives
+        .iter()
+        .map(|archive| archive.blake3.as_str())
+        .collect();
+    Refresh {
+        added: archives
+            .iter()
+            .filter(|archive| !serving.contains(archive.blake3.as_str()))
+            .cloned()
+            .collect(),
+        removed: serving
+            .difference(&current)
+            .map(|pin| (*pin).to_owned())
+            .collect(),
+    }
+}
+
+/// Add `archives` to the iroh store and to `serving`.
 async fn load(
-    seeds: &SeedStore,
     store: &FsStore,
+    seeds: &SeedStore,
+    serving: &mut Serving,
     allowed: &Allowed,
-    tags: &mut Vec<TempTag>,
-) -> Result<Vec<SeededArchive>> {
-    let archives = seeds.list()?;
-    let mut serving = HashMap::new();
-    for archive in &archives {
+    archives: &[SeededArchive],
+) -> Result<()> {
+    for archive in archives {
         let tag = store
             .add_path_with_opts(AddPathOptions {
                 path: seeds.archive_path(&archive.blake3),
@@ -132,11 +170,18 @@ async fn load(
                 ),
             ));
         }
-        serving.insert(tag.hash(), archive.blake3.clone());
-        tags.push(tag);
+        serving.insert(archive.blake3.clone(), (archive.clone(), tag));
     }
-    *allowed.lock().expect("the allowed pins lock") = serving;
-    Ok(archives)
+    allow(serving, allowed);
+    Ok(())
+}
+
+fn allow(serving: &Serving, allowed: &Allowed) {
+    let mut pins = allowed.lock().expect("the allowed pins lock");
+    pins.clear();
+    for (archive, (_, tag)) in serving {
+        pins.insert(tag.hash(), archive.clone());
+    }
 }
 
 fn direct_addr(endpoint: &Endpoint, local: bool) -> Option<SocketAddrV4> {
@@ -147,9 +192,9 @@ fn direct_addr(endpoint: &Endpoint, local: bool) -> Option<SocketAddrV4> {
     })
 }
 
-async fn announce(
+async fn announce<'a>(
     directory: &PinDirectory,
-    archives: &[SeededArchive],
+    archives: impl Iterator<Item = &'a SeededArchive>,
     endpoint: [u8; 32],
     addr: Option<SocketAddrV4>,
 ) {
@@ -174,19 +219,19 @@ async fn withdraw(directory: &PinDirectory, pin: &str, endpoint: &[u8; 32]) {
     }
 }
 
-fn ready(endpoint: &Endpoint, archives: &[SeededArchive], json: bool) -> Result<()> {
+fn ready(endpoint: &Endpoint, serving: &Serving, json: bool) -> Result<()> {
     if json {
         println!(
             "{}",
             serde_json::to_string(&json!({
                 "endpoint": endpoint.id().to_string(),
-                "archives": archives.iter().map(|archive| &archive.blake3).collect::<Vec<_>>(),
+                "archives": serving.keys().collect::<Vec<_>>(),
             }))?
         );
     } else {
         println!(
             "Seeding {} archives as endpoint {}.",
-            archives.len(),
+            serving.len(),
             endpoint.id()
         );
     }
@@ -258,3 +303,7 @@ fn reserve(budget: &Mutex<Instant>, size: u64, rate: u64) -> Duration {
     *next = start + cost;
     start - now
 }
+
+#[cfg(test)]
+#[path = "serve_tests.rs"]
+mod tests;
