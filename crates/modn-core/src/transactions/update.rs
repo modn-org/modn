@@ -132,7 +132,6 @@ impl Store {
     ) -> Result<ManagedPackage> {
         let context = super::withdrawal::TransactionContext::begin(self);
         let store = &mut *context.store;
-        store.committed_operation = None;
         release.ensure_native_injector_allowed(policy)?;
         let _guard = lock_store(store)?;
         store.ensure_idle()?;
