@@ -16,10 +16,12 @@ use std::path::Path;
 /// Root file that carries the signed sequence number.
 pub const SEQUENCE_FILE: &str = "sequence.json";
 const MAX_SEQUENCE_BYTES: u64 = 4 * 1024;
+const DIGEST_PREFIX: &str = "blake3:";
+const DIGEST_HEX_LEN: usize = 64;
 
 /// The highest accepted `{sequence, digest}` for one bucket.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(try_from = "StoredSequenceWire")]
 #[non_exhaustive]
 pub struct StoredSequence {
     /// Accepted sequence number, at least 1.
@@ -28,15 +30,47 @@ pub struct StoredSequence {
     pub digest: String,
 }
 
-impl StoredSequence {
-    /// Construct one accepted record.
-    #[must_use]
-    pub fn new(sequence: u64, digest: impl Into<String>) -> Self {
-        Self {
-            sequence,
-            digest: digest.into(),
-        }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredSequenceWire {
+    sequence: u64,
+    digest: String,
+}
+
+impl TryFrom<StoredSequenceWire> for StoredSequence {
+    type Error = anyhow::Error;
+
+    fn try_from(wire: StoredSequenceWire) -> Result<Self> {
+        Self::new(wire.sequence, wire.digest)
     }
+}
+
+impl StoredSequence {
+    /// Construct one accepted record with a canonical `blake3:<hex>` digest.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for a zero sequence number or a digest that is not
+    /// `blake3:` followed by 64 hexadecimal digits.
+    pub fn new(sequence: u64, digest: impl Into<String>) -> Result<Self> {
+        if sequence == 0 {
+            bail!("catalog sequence must be at least 1");
+        }
+        Ok(Self {
+            sequence,
+            digest: canonical_digest(&digest.into())?,
+        })
+    }
+}
+
+fn canonical_digest(digest: &str) -> Result<String> {
+    let hex = digest.strip_prefix(DIGEST_PREFIX).with_context(|| {
+        format!("catalog digest must be blake3: followed by 64 hexadecimal digits: {digest}")
+    })?;
+    if hex.len() != DIGEST_HEX_LEN || !hex.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        bail!("catalog digest must be blake3: followed by 64 hexadecimal digits: {digest}");
+    }
+    Ok(format!("{DIGEST_PREFIX}{}", hex.to_ascii_lowercase()))
 }
 
 /// A parsed `sequence.json`.
@@ -162,6 +196,7 @@ pub(in crate::buckets) fn accept_sequence(
         }
         return Ok((None, Vec::new()));
     };
+    let digest = canonical_digest(digest)?;
     if let Some(stored) = stored {
         if signed.sequence < stored.sequence {
             return Err(coded(
@@ -194,7 +229,10 @@ pub(in crate::buckets) fn accept_sequence(
             });
         }
     }
-    Ok((Some(StoredSequence::new(signed.sequence, digest)), warnings))
+    Ok((
+        Some(StoredSequence::new(signed.sequence, digest)?),
+        warnings,
+    ))
 }
 
 /// Parse `<YYYY-MM-DDTHH:MM:SSZ>` into seconds since the Unix epoch.

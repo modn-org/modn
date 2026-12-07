@@ -320,8 +320,8 @@ fn generated_archivexl_log_link_does_not_hide_inventory() {
         .file_type()
         .is_symlink());
     assert!(
-        state.join("state.sqlite").is_file(),
-        "scan may initialize isolated manager state"
+        !state.join("state.sqlite").exists(),
+        "read-only scan and doctor leave isolated manager state untouched"
     );
 }
 

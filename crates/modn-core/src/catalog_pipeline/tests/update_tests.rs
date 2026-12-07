@@ -128,6 +128,67 @@ fn an_up_to_date_plan_commits_nothing() {
 }
 
 #[test]
+fn an_up_to_date_pinned_package_is_reported_up_to_date() {
+    let fixture = CommitFixture::new();
+    let old = fixture.versioned_plugin("top-1.zip", "top", "v1");
+    fixture.add(&manifest("top", Some(&digest(&old))));
+    let mut store = fixture.open_store();
+    let installed = install(
+        &fixture,
+        &mut store,
+        &old,
+        "top",
+        release("top", "1.0", Vec::new()),
+    );
+    store
+        .set_package_pin(fixture.game(), &installed.id, true)
+        .expect("pin");
+    drop(store);
+    let plan = {
+        let state = fixture.readonly_store();
+        plan(&fixture, &state, "top", &[])
+    };
+    assert!(update_facts(&plan).up_to_date);
+    assert!(!plan
+        .refusals
+        .iter()
+        .any(|refusal| matches!(refusal, PlanRefusal::PackagePinned { .. })));
+    let consent = Consent::new(false, Vec::new(), plan_digest(&plan, &[], &[]));
+    let mut store = fixture.open_store();
+    let transport = FakeTransport::default();
+
+    let outcome = commit(
+        &fixture,
+        &mut store,
+        &plan,
+        &consent,
+        &transport,
+        &OperationControl::default(),
+    )
+    .expect("up-to-date pinned commit");
+
+    assert!(outcome.up_to_date);
+    assert!(transport.calls().is_empty());
+    let mut with_refusal = plan;
+    with_refusal.refusals.push(PlanRefusal::PackagePinned {
+        package_id: installed.id.clone(),
+    });
+    let outcome = commit(
+        &fixture,
+        &mut store,
+        &with_refusal,
+        &consent,
+        &transport,
+        &OperationControl::default(),
+    )
+    .expect("up-to-date short circuit");
+
+    assert!(outcome.up_to_date);
+    assert_eq!(fixture.count("managed_packages"), 1);
+    assert_eq!(fixture.count("pending_transactions"), 0);
+}
+
+#[test]
 fn a_pinned_package_is_refused() {
     let fixture = CommitFixture::new();
     let old = fixture.versioned_plugin("top-1.zip", "top", "v1");

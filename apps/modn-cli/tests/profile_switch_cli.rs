@@ -128,6 +128,28 @@ fn a_real_run_without_yes_is_refused_and_changes_nothing() {
 }
 
 #[test]
+fn a_refused_switch_creates_no_state_database_or_schema_lock() {
+    let fixture = ProfileFixture::new();
+    let database = fixture.state().join("state.sqlite");
+    let lock = fixture.state().join(".schema.lock");
+    fs::remove_file(&database).expect("state database");
+    fs::remove_file(&lock).expect("schema lock");
+
+    let (code, message) = fixture.error(&[
+        "profile",
+        "switch",
+        "second",
+        "--path",
+        fixture.game().to_str().expect("game path"),
+    ]);
+
+    assert_eq!(code, "APPROVAL_REQUIRED");
+    assert!(message.contains("--yes"), "{message}");
+    assert!(!database.exists());
+    assert!(!lock.exists());
+}
+
+#[test]
 fn switch_to_the_active_profile_is_refused() {
     let fixture = ProfileFixture::new();
     install(&fixture, "alpha");

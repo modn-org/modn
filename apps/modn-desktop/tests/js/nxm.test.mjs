@@ -72,3 +72,63 @@ test('a link that fails to resolve is dismissed with a message', async () => {
   assert.deepEqual(toasts, [messageFor('NXM_INVALID')]);
   assert.deepEqual(calls.dismissed, ['nxm-3']);
 });
+
+test('a failed drain still opens the next link', async () => {
+  const handles = [];
+  const { api, calls } = fakeApi(handles, async ({ handle }) => ({ ...RESOLUTION, handle }));
+  const take = api.takeNxmLinks;
+  let failures = 1;
+  api.takeNxmLinks = async () => {
+    if (failures > 0) {
+      failures -= 1;
+      throw new Error('ipc');
+    }
+    return take();
+  };
+  const visited = [];
+  const toasts = [];
+  await startNxmRouting({
+    api,
+    navigate: (href) => visited.push(href),
+    toast: (message) => toasts.push(message),
+  });
+  assert.deepEqual(visited, []);
+  assert.deepEqual(toasts, [messageFor('NXM_EXPIRED')]);
+  handles.push('nxm-4');
+  calls.listener();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(visited.length, 1);
+  assert.match(visited[0], /nxm=nxm-4$/);
+  assert.deepEqual(toasts, [messageFor('NXM_EXPIRED')]);
+});
+
+test('a failed dismissal still opens the next link', async () => {
+  const handles = ['nxm-5'];
+  const { api, calls } = fakeApi(handles, async ({ handle }) => {
+    if (handle === 'nxm-5') {
+      throw { code: 'INVALID_ARGUMENTS' };
+    }
+    return { ...RESOLUTION, handle };
+  });
+  const dismiss = api.dismissNxm;
+  api.dismissNxm = async ({ handle }) => {
+    if (handle === 'nxm-5') {
+      throw new Error('ipc');
+    }
+    return dismiss({ handle });
+  };
+  const visited = [];
+  const toasts = [];
+  await startNxmRouting({
+    api,
+    navigate: (href) => visited.push(href),
+    toast: (message) => toasts.push(message),
+  });
+  assert.deepEqual(toasts, [messageFor('NXM_INVALID'), messageFor('NXM_EXPIRED')]);
+  handles.push('nxm-6');
+  calls.listener();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(visited.length, 1);
+  assert.match(visited[0], /nxm=nxm-6$/);
+  assert.deepEqual(toasts, [messageFor('NXM_INVALID'), messageFor('NXM_EXPIRED')]);
+});

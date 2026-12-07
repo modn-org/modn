@@ -110,15 +110,21 @@ impl CommitFixture {
     /// A plugin archive at `file` with fixed `payload`, so two versions of one
     /// mod differ in bytes while they share the entry name.
     pub(super) fn versioned_plugin(&self, file: &str, id: &str, payload: &str) -> PathBuf {
+        self.plugin_archive(file, &[(id, payload)])
+    }
+
+    pub(super) fn plugin_archive(&self, file: &str, entries: &[(&str, &str)]) -> PathBuf {
         let path = self.data.path().join(file);
         let mut writer = zip::ZipWriter::new(File::create(&path).expect("archive"));
-        writer
-            .start_file(
-                format!("package/plugins/{id}.plugin"),
-                SimpleFileOptions::default(),
-            )
-            .expect("archive entry");
-        writer.write_all(payload.as_bytes()).expect("entry bytes");
+        for (id, payload) in entries {
+            writer
+                .start_file(
+                    format!("package/plugins/{id}.plugin"),
+                    SimpleFileOptions::default(),
+                )
+                .expect("archive entry");
+            writer.write_all(payload.as_bytes()).expect("entry bytes");
+        }
         writer.finish().expect("archive");
         path
     }

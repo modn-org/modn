@@ -460,3 +460,5 @@ fn a_two_hop_change_from_the_pinned_key_is_refused() {
     );
     assert!(error.contains("intermediate revision"), "{error}");
 }
+
+mod signer_tests;

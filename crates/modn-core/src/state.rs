@@ -88,6 +88,30 @@ impl Store {
         })
     }
 
+    /// Open an in-memory database with the current schema and no registrations.
+    ///
+    /// Use it to report on an installation before any state database exists.
+    /// It creates no directory, schema lock or database file.
+    pub fn open_empty_in_memory(state_root: &Path) -> Result<Self> {
+        let mut connection = Connection::open_in_memory()?;
+        let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        ddl::create(&tx)?;
+        tx.pragma_update(None, "user_version", roots::SCHEMA_VERSION)?;
+        crate::approval::ensure_schema(&tx)?;
+        ensure_history_undoes(&tx)?;
+        crate::history::ensure_release_schema(&tx)?;
+        tx.commit()?;
+        Ok(Self {
+            connection,
+            state_root: state_root.to_path_buf(),
+            control: OperationControl::default(),
+            history: None,
+            committed_operation: None,
+            approvals: crate::approval::ApprovalStage::default(),
+            removal_commit: None,
+        })
+    }
+
     /// Read existing registrations without creating or migrating manager state.
     pub fn open_readonly(path: &Path) -> Result<Self> {
         let lock = File::open(path.with_file_name(".schema.lock")).with_context(|| {

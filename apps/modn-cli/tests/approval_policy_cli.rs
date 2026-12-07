@@ -13,6 +13,7 @@ const GAME: &str = "tools-game";
 const MOD: &str = "tool-mod";
 const FIRST: &str = "tools/one.exe";
 const SECOND: &str = "tools/two.exe";
+const ABSENT: &str = "tools/absent.exe";
 
 const MODULE_LUA: &str = r#"
 local policy = {
@@ -406,6 +407,30 @@ fn a_rolled_back_update_does_not_widen_the_approval() {
         fixture.stored_paths(),
         Some(vec![FIRST.to_owned(), SECOND.to_owned()])
     );
+}
+
+#[test]
+fn an_update_does_not_authorize_a_declared_executable_the_archive_omits() {
+    let fixture = Fixture::new();
+    let v1 = fixture.zip("v1.zip", &[(FIRST, b"one")]);
+    let v2 = fixture.zip("v2.zip", &[(FIRST, b"one-v2")]);
+    fixture.write_bucket("1.0", &v1, &[FIRST]);
+    fixture.register_bucket();
+    let installed = fixture.install(&v1, &["--yes", "--allow-executable", FIRST]);
+    assert!(
+        installed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&installed.stderr)
+    );
+
+    fixture.write_bucket("2.0", &v2, &[FIRST, ABSENT]);
+    let refused = fixture.update(&v2, &["--yes"]);
+    assert!(!refused.status.success());
+    let refusal = refusal(&refused);
+    assert_eq!(refusal["error"], "APPROVAL_REQUIRED", "{refusal}");
+    assert_eq!(refusal["uncovered"]["executables"], json!([ABSENT]));
+    assert_eq!(fs::read(fixture.game.join(FIRST)).expect("payload"), b"one");
+    assert_eq!(fixture.stored_paths(), Some(vec![FIRST.to_owned()]));
 }
 
 #[test]

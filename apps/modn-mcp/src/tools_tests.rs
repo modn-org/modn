@@ -272,3 +272,52 @@ fn profile_tools_pass_one_profile_name_and_refuse_flags() {
     )
     .is_err());
 }
+
+fn annotations(name: &str) -> Value {
+    let listed = tools::list(true);
+    let tool = listed["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .find(|tool| tool["name"] == name)
+        .unwrap_or_else(|| panic!("{name} is not listed"));
+    tool["annotations"].clone()
+}
+
+#[test]
+fn read_only_tools_advertise_read_only_annotations() {
+    for name in tools::READ_TOOLS {
+        assert_eq!(
+            annotations(name),
+            json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn write_tools_advertise_write_annotations() {
+    for name in tools::WRITE_TOOLS {
+        assert_eq!(
+            annotations(name),
+            json!({"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false}),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn every_listed_tool_declares_its_access() {
+    let listed = tools::list(true);
+    let names: Vec<&str> = listed["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .map(|tool| tool["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(
+        names.len(),
+        tools::READ_TOOLS.len() + tools::WRITE_TOOLS.len()
+    );
+    assert!(names.iter().all(|name| tools::known(name, true)));
+}

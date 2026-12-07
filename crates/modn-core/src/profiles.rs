@@ -126,12 +126,14 @@ pub fn create(
 
 /// Delete an inactive profile.
 ///
-/// The active profile fails with `PROFILE_ACTIVE`, and the only profile of the
-/// installation fails with `PROFILE_LAST`, before any write. A package that
-/// no longer belongs to a profile is removed with its claims and release
+/// A pending transaction or stack fails with `PENDING_TRANSACTION` before any
+/// write. The active profile fails with `PROFILE_ACTIVE`, and the only profile
+/// of the installation fails with `PROFILE_LAST`, before any write. A package
+/// that no longer belongs to a profile is removed with its claims and release
 /// records; a package that another profile still contains stays.
 pub fn delete(store: &mut Store, game: &Path, name: &str) -> Result<()> {
     let _guard = lock_store(store)?;
+    store.ensure_idle()?;
     let tx = store
         .connection
         .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -181,6 +183,9 @@ pub fn delete(store: &mut Store, game: &Path, name: &str) -> Result<()> {
 }
 
 /// Move `package` in `profile` and renumber every priority contiguously.
+///
+/// A pending transaction or stack fails with `PENDING_TRANSACTION` before any
+/// write.
 pub fn set_priority(
     store: &mut Store,
     game: &Path,
@@ -189,6 +194,7 @@ pub fn set_priority(
     placement: Placement,
 ) -> Result<()> {
     let _guard = lock_store(store)?;
+    store.ensure_idle()?;
     let tx = store
         .connection
         .transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -261,8 +267,11 @@ pub fn set_priority(
 
 /// Enable or disable one membership of `profile`.
 ///
-/// A disabled package keeps its priority and memberships; only the active
-/// profile's disk effect changes.
+/// Only an inactive profile can change directly; the active profile fails with
+/// `PROFILE_ACTIVE` and must use [`Store::profile_toggle`], which updates disk
+/// files and `managed_files` transactionally. A pending transaction or stack
+/// fails with `PENDING_TRANSACTION` before any write. A disabled package keeps
+/// its priority and memberships.
 pub fn set_enabled(
     store: &mut Store,
     game: &Path,
@@ -271,11 +280,20 @@ pub fn set_enabled(
     enabled: bool,
 ) -> Result<()> {
     let _guard = lock_store(store)?;
+    store.ensure_idle()?;
     let tx = store
         .connection
         .transaction_with_behavior(TransactionBehavior::Immediate)?;
     let game_text = game.to_string_lossy();
-    let profile_id = profile_id_by_name(&tx, &game_text, profile)?;
+    let (profile_id, active) = profile_row_by_name(&tx, &game_text, profile)?;
+    if active {
+        return Err(coded(
+            ErrorCode::ProfileActive,
+            format!(
+                "profile {profile:?} is active; use Store::profile_toggle to change a membership of the active profile"
+            ),
+        ));
+    }
     let updated = tx.execute(
         "UPDATE profile_packages SET enabled=?1
          WHERE profile_id=?2 AND package_id=?3",

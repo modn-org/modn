@@ -105,15 +105,20 @@ impl TrustedModuleSource {
     /// only a release signed by the replacement key is accepted.
     #[must_use]
     pub fn authorizes(&self, key_id: &str) -> bool {
+        if self.is_revoked(key_id) {
+            return false;
+        }
         self.signer_key_id.eq_ignore_ascii_case(key_id)
-            || (self
+            || self
                 .previous_signers
                 .iter()
                 .any(|previous| previous.eq_ignore_ascii_case(key_id))
-                && !self
-                    .revoked_signers
-                    .iter()
-                    .any(|revoked| revoked.eq_ignore_ascii_case(key_id)))
+    }
+
+    fn is_revoked(&self, key_id: &str) -> bool {
+        self.revoked_signers
+            .iter()
+            .any(|revoked| revoked.eq_ignore_ascii_case(key_id))
     }
 }
 

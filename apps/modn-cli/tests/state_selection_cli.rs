@@ -26,6 +26,45 @@ fn contents(root: &Path) -> BTreeMap<std::path::PathBuf, Vec<u8>> {
 }
 
 #[test]
+fn read_only_commands_with_explicit_path_never_create_state() {
+    let fixture = Fixture::new();
+    let game = fixture.game.to_str().expect("game path");
+    for command in ["scan", "doctor", "list"] {
+        let output = fixture.run(&["--game", "test-game", command, "--path", game]);
+        assert!(output.status.success(), "{command}: {}", error(&output));
+        assert!(!fixture.state.join("state.sqlite").exists(), "{command}");
+        assert!(!fixture.state.join(".schema.lock").exists(), "{command}");
+    }
+}
+
+#[test]
+fn read_only_commands_leave_existing_state_unchanged() {
+    let fixture = Fixture::new();
+    fixture.register();
+    let before = contents(&fixture.state);
+    let game = fixture.game.to_str().expect("game path");
+    for explicit in [false, true] {
+        for command in ["list", "scan", "doctor"] {
+            let mut args = vec![command];
+            if explicit {
+                args.extend(["--path", game]);
+            }
+            let output = fixture.run(&args);
+            assert!(
+                output.status.success(),
+                "{command} explicit={explicit}: {}",
+                error(&output)
+            );
+            assert_eq!(
+                contents(&fixture.state),
+                before,
+                "{command} explicit={explicit}"
+            );
+        }
+    }
+}
+
+#[test]
 fn missing_database_and_empty_registration_errors_keep_their_precedence() {
     let fixture = Fixture::new();
     for args in [
@@ -149,4 +188,6 @@ fn standalone_install_requires_approval_before_explicit_identity() {
         error(&output)
     );
     assert!(!fixture.game.join("addons").exists());
+    assert!(!fixture.state.join("state.sqlite").exists());
+    assert!(!fixture.state.join(".schema.lock").exists());
 }
