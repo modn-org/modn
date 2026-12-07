@@ -252,6 +252,18 @@ impl Store {
         target: &HistoryOperation,
         restores: &[UndoRestore],
     ) -> Result<Vec<ManagedPackage>> {
+        let context = super::withdrawal::TransactionContext::begin(self);
+        context
+            .store
+            .restore_for_undo_scoped(game, target, restores)
+    }
+
+    fn restore_for_undo_scoped(
+        &mut self,
+        game: &Path,
+        target: &HistoryOperation,
+        restores: &[UndoRestore],
+    ) -> Result<Vec<ManagedPackage>> {
         if target.kind != HistoryKind::Uninstall {
             bail!("operation {} is not an uninstall", target.id);
         }

@@ -31,6 +31,21 @@ impl Store {
         approved: &[String],
         plan: impl FnOnce(&Store, &Path) -> Result<InstallPlan>,
     ) -> Result<ManagedPackage> {
+        let context = super::super::withdrawal::TransactionContext::begin(self);
+        context
+            .store
+            .install_catalog_release_planned_scoped(game, archive, release, policy, approved, plan)
+    }
+
+    fn install_catalog_release_planned_scoped(
+        &mut self,
+        game: &Path,
+        archive: &Path,
+        release: &CatalogRelease,
+        policy: NativeInjectorPolicy,
+        approved: &[String],
+        plan: impl FnOnce(&Store, &Path) -> Result<InstallPlan>,
+    ) -> Result<ManagedPackage> {
         release.ensure_native_injector_allowed(policy)?;
         let _guard = lock_store(self)?;
         self.ensure_idle()?;

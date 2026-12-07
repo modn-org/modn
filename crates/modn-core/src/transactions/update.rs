@@ -102,6 +102,27 @@ impl Store {
         approved: &[String],
         expected: &[HistoryFile],
     ) -> Result<ManagedPackage> {
+        let context = super::withdrawal::TransactionContext::begin(self);
+        context.store.update_catalog_release_checked_scoped(
+            game, package_id, archive, proposal, release, policy, approved, expected,
+        )
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the checked update keeps the recorded restore expectations explicit"
+    )]
+    fn update_catalog_release_checked_scoped(
+        &mut self,
+        game: &Path,
+        package_id: &str,
+        archive: &Path,
+        proposal: &InstallPlan,
+        release: &CatalogRelease,
+        policy: NativeInjectorPolicy,
+        approved: &[String],
+        expected: &[HistoryFile],
+    ) -> Result<ManagedPackage> {
         self.verify_restored_bytes(archive, proposal, expected)?;
         self.update_inner(
             game,

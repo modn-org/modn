@@ -125,7 +125,6 @@ impl Home {
         self.serve_inner(None)
     }
 
-    /// Start `modn serve` with a short refresh interval.
     pub fn serve_with_refresh(&self, millis: u64) -> Seeder {
         self.serve_inner(Some(millis))
     }

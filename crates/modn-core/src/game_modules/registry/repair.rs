@@ -226,10 +226,11 @@ fn verify_release(directory: &Path, release: &IntentRelease) -> Result<()> {
 }
 
 fn remove_created_entry(root: &Path, release: &IntentRelease) -> Result<()> {
+    let directory = root.join(&release.game_id);
     if !release.created_directory {
-        return Ok(());
+        return super::activation::remove_current(&directory);
     }
-    match fs::remove_dir_all(root.join(&release.game_id)) {
+    match fs::remove_dir_all(&directory) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error.into()),

@@ -232,6 +232,49 @@ fn activate_two_games(registry: &ModuleRegistry) -> activation::ActivationProgre
 }
 
 #[test]
+fn undo_removes_the_current_pointer_that_a_first_activation_wrote() {
+    let temp = tempfile::tempdir().expect("temporary directory");
+    let _environment = IsolatedEnvironment::new(temp.path());
+    let roots = ManagerRoots::new(temp.path(), None);
+    let registry = ModuleRegistry::new(&roots);
+    let root = registry.root();
+    let game = UNDO_GAMES[0];
+    let directory = root.join(game);
+    write_release(
+        &directory.join(layout::VERSIONS).join(UNDO_OLD),
+        game,
+        UNDO_OLD,
+    );
+    let staged = staged_release(game);
+    let blake3 = write_release(&root.join(&staged), game, UNDO_NEW);
+    let releases = [activation::ActivationRelease {
+        game_id: game.to_owned(),
+        version: UNDO_NEW.to_owned(),
+        blake3,
+        previous: None,
+        staged,
+        newer: true,
+    }];
+    let mut progress = activation::ActivationProgress::default();
+    activation::write_intent(&root, &releases).expect("activation intent");
+    activation::move_releases(&root, &releases, &mut progress).expect("move releases");
+    activation::write_current_pointers(&root, &releases, &mut progress).expect("write pointers");
+    assert_eq!(current(&root, game), UNDO_NEW);
+
+    activation::undo_activation(&root, &progress).expect("undo");
+
+    assert!(
+        fs::symlink_metadata(directory.join(layout::CURRENT)).is_err(),
+        "the undo removes the current pointer it wrote"
+    );
+    assert!(
+        directory.join(layout::VERSIONS).join(UNDO_OLD).is_dir(),
+        "the undo keeps the retained releases of the pre-existing game directory"
+    );
+    assert!(!root.join(activation::ACTIVATION).exists());
+}
+
+#[test]
 fn death_in_the_middle_of_an_undo_keeps_the_intent_and_the_next_open_finishes_the_rollback() {
     let temp = tempfile::tempdir().expect("temporary directory");
     let _environment = IsolatedEnvironment::new(temp.path());
