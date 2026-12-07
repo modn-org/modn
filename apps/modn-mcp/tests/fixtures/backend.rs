@@ -136,6 +136,21 @@ fn commit_overflow(state: &Path) {
     event(r#"{"phase":"result","outcome":"succeeded"}"#);
 }
 
+fn commit_overflow_burst(state: &Path) {
+    let mut stderr = io::stderr();
+    for _ in 0..150 {
+        writeln!(stderr, r#"{{"phase":"resolve"}}"#).expect("burst resolve");
+    }
+    writeln!(stderr, r#"{{"phase":"commit","package":"fixture"}}"#).expect("burst commit");
+    stderr.flush().expect("burst stderr flush");
+    let mut stdout = io::stdout();
+    let _ = stdout.write_all(&vec![b'x'; 300_000]);
+    let _ = stdout.flush();
+    std::thread::sleep(Duration::from_millis(150));
+    std::fs::write(state.join("finished"), b"finished").expect("finished marker");
+    event(r#"{"phase":"result","outcome":"succeeded"}"#);
+}
+
 fn commit_slow(state: &Path) {
     event(r#"{"phase":"resolve"}"#);
     event(r#"{"phase":"commit","package":"fixture"}"#);
@@ -190,6 +205,7 @@ fn main() {
         "many" => many(),
         "many_commit" => many_commit(),
         "commit_overflow" => commit_overflow(&state),
+        "commit_overflow_burst" => commit_overflow_burst(&state),
         "commit_slow" => commit_slow(&state),
         _ => println!("invalid backend JSON"),
     }

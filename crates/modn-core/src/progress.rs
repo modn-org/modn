@@ -42,13 +42,14 @@ const CANCEL_REQUESTED: u8 = 1;
 const COMMITTING: u8 = 2;
 const FINISHED_UNCOMMITTED: u8 = 3;
 const FINISHED_COMMITTED: u8 = 4;
+const FINISHED_CANCELLED: u8 = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Lifecycle {
     PreCommit,
     CancelRequested,
     Committing,
-    Finished { committed: bool },
+    Finished { committed: bool, cancelled: bool },
 }
 
 impl Lifecycle {
@@ -57,14 +58,42 @@ impl Lifecycle {
             PRE_COMMIT => Self::PreCommit,
             CANCEL_REQUESTED => Self::CancelRequested,
             COMMITTING => Self::Committing,
-            FINISHED_UNCOMMITTED => Self::Finished { committed: false },
-            FINISHED_COMMITTED => Self::Finished { committed: true },
+            FINISHED_UNCOMMITTED => Self::Finished {
+                committed: false,
+                cancelled: false,
+            },
+            FINISHED_CANCELLED => Self::Finished {
+                committed: false,
+                cancelled: true,
+            },
+            FINISHED_COMMITTED => Self::Finished {
+                committed: true,
+                cancelled: false,
+            },
             other => unreachable!("invalid operation lifecycle tag {other}"),
         }
     }
 
     fn is_committed(self) -> bool {
-        matches!(self, Self::Committing | Self::Finished { committed: true })
+        matches!(
+            self,
+            Self::Committing
+                | Self::Finished {
+                    committed: true,
+                    ..
+                }
+        )
+    }
+
+    fn is_cancelled(self) -> bool {
+        matches!(
+            self,
+            Self::CancelRequested
+                | Self::Finished {
+                    cancelled: true,
+                    ..
+                }
+        )
     }
 }
 
@@ -101,7 +130,7 @@ impl CancellationToken {
     /// Whether [`CancellationToken::cancel`] transitioned this operation before its commit point.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.lifecycle() == Lifecycle::CancelRequested
+        self.lifecycle().is_cancelled()
     }
 
     fn lifecycle(&self) -> Lifecycle {
@@ -126,7 +155,9 @@ impl CancellationToken {
                     }
                 }
                 CANCEL_REQUESTED => return Err(Cancelled),
-                COMMITTING | FINISHED_UNCOMMITTED | FINISHED_COMMITTED => return Ok(false),
+                COMMITTING | FINISHED_UNCOMMITTED | FINISHED_CANCELLED | FINISHED_COMMITTED => {
+                    return Ok(false)
+                }
                 other => unreachable!("invalid operation lifecycle tag {other}"),
             }
         }
@@ -136,9 +167,10 @@ impl CancellationToken {
         loop {
             let current = self.0.load(Ordering::SeqCst);
             let next = match current {
-                PRE_COMMIT | CANCEL_REQUESTED => FINISHED_UNCOMMITTED,
+                PRE_COMMIT => FINISHED_UNCOMMITTED,
+                CANCEL_REQUESTED => FINISHED_CANCELLED,
                 COMMITTING => FINISHED_COMMITTED,
-                FINISHED_UNCOMMITTED | FINISHED_COMMITTED => return false,
+                FINISHED_UNCOMMITTED | FINISHED_CANCELLED | FINISHED_COMMITTED => return false,
                 other => unreachable!("invalid operation lifecycle tag {other}"),
             };
             if self
@@ -270,7 +302,7 @@ impl fmt::Debug for OperationControl {
         let lifecycle = self.0.token.lifecycle();
         f.debug_struct("OperationControl")
             .field("lifecycle", &lifecycle)
-            .field("cancelled", &(lifecycle == Lifecycle::CancelRequested))
+            .field("cancelled", &lifecycle.is_cancelled())
             .field("committed", &lifecycle.is_committed())
             .finish_non_exhaustive()
     }

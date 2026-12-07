@@ -199,8 +199,8 @@ notifications above the limit are dropped without bypassing the queue. Malformed
 and oversized lines still receive their `-32700` and `-32600` replies while the
 queue is full.
 EOF processes a final unterminated line, then drains queued requests.
-It waits at most the configured deadline for each backend call.
-Timed-out or oversized backend processes are killed and reaped.
+Before the commit point, it waits at most the configured deadline for each backend call,
+and timed-out or oversized backend processes are killed and reaped.
 No backend remains after normal server exit. Clients can terminate the server if its output consumer stalls.
 stdout contains protocol responses and progress notifications only. Startup diagnostics use stderr.
 

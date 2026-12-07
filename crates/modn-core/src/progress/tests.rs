@@ -98,6 +98,9 @@ fn result_events_are_reported_even_when_cancelled() {
     control
         .advance(result.clone())
         .expect("results are not checked");
+    assert!(token.is_cancelled());
+    assert!(!control.is_committed());
+    control.finish_cancelled();
     assert_eq!(*events.lock().expect("events"), [result]);
 }
 

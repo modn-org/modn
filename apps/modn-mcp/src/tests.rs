@@ -4,7 +4,10 @@ use crate::protocol::{Action, Session};
 use crate::tools;
 use clap::Parser;
 use serde_json::{json, Value};
+use std::io::Cursor;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tempfile::TempDir;
+use tokio::io::BufReader;
 
 fn fixture() -> (TempDir, Config) {
     let temporary = tempfile::tempdir().expect("temporary fixture");
@@ -572,4 +575,93 @@ async fn backend_run_preserves_committed_true_on_post_commit_stdout_overflow() {
             .any(|item| item["params"]["message"] == json!("committing fixture")),
         "{events:?}"
     );
+}
+
+#[tokio::test]
+async fn drain_ready_stderr_observes_buffered_commit_before_kill() {
+    let mut payload = String::new();
+    for _ in 0..150 {
+        payload.push_str("{\"phase\":\"resolve\"}\n");
+    }
+    payload.push_str("{\"phase\":\"commit\",\"package\":\"fixture\"}\n");
+
+    let (notifications, mut rx) =
+        tokio::sync::mpsc::channel(crate::backend::PROGRESS_CHANNEL_CAPACITY);
+    let mut phase = crate::backend::RunPhase::Running;
+    let kill_flag = AtomicBool::new(true);
+
+    let committed = crate::backend::drain_stderr_for_test(
+        BufReader::new(Cursor::new(payload.into_bytes())),
+        Some(json!("drain-commit")),
+        notifications,
+        &mut phase,
+        &kill_flag,
+    )
+    .await;
+
+    assert!(committed);
+    assert!(!phase.may_kill());
+    assert!(phase.is_committed());
+    assert!(!kill_flag.load(Ordering::SeqCst));
+    let mut forwarded = Vec::new();
+    while let Ok(item) = rx.try_recv() {
+        forwarded.push(item);
+    }
+    assert!(
+        forwarded
+            .iter()
+            .any(|item| item["params"]["message"] == json!("committing fixture")),
+        "{forwarded:?}"
+    );
+}
+
+#[tokio::test]
+async fn drain_ready_stderr_stops_at_max_lines_without_starving_kill() {
+    let mut payload = String::new();
+    for _ in 0..(crate::backend::STDERR_DRAIN_MAX_LINES + 64) {
+        payload.push_str("{\"phase\":\"resolve\"}\n");
+    }
+
+    let (notifications, _rx) =
+        tokio::sync::mpsc::channel(crate::backend::PROGRESS_CHANNEL_CAPACITY);
+    let mut phase = crate::backend::RunPhase::Running;
+    let kill_flag = AtomicBool::new(true);
+
+    let committed = crate::backend::drain_stderr_for_test(
+        BufReader::new(Cursor::new(payload.into_bytes())),
+        Some(json!("drain-bound")),
+        notifications,
+        &mut phase,
+        &kill_flag,
+    )
+    .await;
+
+    assert!(!committed);
+    assert!(phase.may_kill());
+    assert!(!phase.is_committed());
+    assert!(kill_flag.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn drain_ready_stderr_stops_on_idle_pipe_without_commit() {
+    let (_writer, reader) = tokio::io::duplex(64);
+    let (notifications, _rx) =
+        tokio::sync::mpsc::channel(crate::backend::PROGRESS_CHANNEL_CAPACITY);
+    let mut phase = crate::backend::RunPhase::Running;
+    let kill_flag = AtomicBool::new(true);
+    let started = std::time::Instant::now();
+
+    let committed = crate::backend::drain_stderr_for_test(
+        BufReader::new(reader),
+        Some(json!("drain-idle")),
+        notifications,
+        &mut phase,
+        &kill_flag,
+    )
+    .await;
+
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    assert!(!committed);
+    assert!(phase.may_kill());
+    assert!(kill_flag.load(Ordering::SeqCst));
 }

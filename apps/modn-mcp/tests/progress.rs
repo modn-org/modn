@@ -580,3 +580,30 @@ fn many_progress_events_are_bounded_while_preserving_commit_and_result() {
         json!("succeeded")
     );
 }
+
+#[test]
+fn post_commit_stdout_overflow_after_progress_burst_does_not_kill_child() {
+    let temporary = tempfile::tempdir().expect("fixture");
+    let mut server = Server::start_mode(temporary.path(), "commit_overflow_burst", 5);
+    server.initialize();
+    let (response, notifications) = server.call(json!(83), Some(json!("burst-overflow-token")));
+    assert_eq!(response["id"], json!(83), "{response}");
+    assert_eq!(response["result"]["isError"], true, "{response}");
+    let text = response["result"]["content"][0]["text"]
+        .as_str()
+        .expect("error text");
+    assert!(
+        text.contains("OUTPUT_AFTER_COMMIT"),
+        "expected OUTPUT_AFTER_COMMIT, got: {response}"
+    );
+    assert!(
+        temporary.path().join("modn").join("finished").exists(),
+        "committed child must not be killed after buffered progress burst"
+    );
+    assert!(
+        notifications
+            .iter()
+            .any(|event| event["params"]["message"] == json!("committing fixture")),
+        "{notifications:?}"
+    );
+}
