@@ -11,6 +11,10 @@ pub(super) fn print_json(reports: &[Report], summary: &Summary, update: bool) {
     let packages: Vec<Value> = reports
         .iter()
         .map(|report| {
+            let applied = match &report.status {
+                Status::Updated(result) => Some(result),
+                _ => None,
+            };
             let mut value = json!({
                 "game": report.game,
                 "id": report.id,
@@ -21,11 +25,9 @@ pub(super) fn print_json(reports: &[Report], summary: &Summary, update: bool) {
                 "error": report.error,
             });
             if update {
-                value["updated"] = json!(report.applied.is_some());
-                value["kept_previous"] = json!(report
-                    .applied
-                    .as_ref()
-                    .and_then(|applied| applied.kept_previous.clone()));
+                value["updated"] = json!(applied.is_some());
+                value["kept_previous"] =
+                    json!(applied.and_then(|applied| applied.kept_previous.clone()));
             }
             value
         })
@@ -51,7 +53,7 @@ pub(super) fn print_json(reports: &[Report], summary: &Summary, update: bool) {
 pub(super) fn print_human(reports: &[Report], summary: &Summary, update: bool) {
     for report in reports {
         let name = format!("{}/{}", report.game, report.id);
-        match report.status {
+        match &report.status {
             Status::Error => println!(
                 "{name}: error: {}",
                 report.error.as_deref().unwrap_or("unknown error")
@@ -71,10 +73,14 @@ pub(super) fn print_human(reports: &[Report], summary: &Summary, update: bool) {
     if update {
         print_updates(reports);
     }
-    println!(
+    let mut summary_line = format!(
         "Summary: {} up_to_date, {} update_available, {} skipped, {} error",
         summary.up_to_date, summary.update_available, summary.skipped, summary.error
     );
+    if update {
+        summary_line.push_str(&format!(", {} updated", summary.updated));
+    }
+    println!("{summary_line}");
     if update && summary.updated > 0 {
         println!("{REMINDER}");
     }
@@ -82,7 +88,7 @@ pub(super) fn print_human(reports: &[Report], summary: &Summary, update: bool) {
 
 fn print_updates(reports: &[Report]) {
     for report in reports {
-        let Some(applied) = &report.applied else {
+        let Status::Updated(applied) = &report.status else {
             continue;
         };
         let name = format!("{}/{}", report.game, report.id);

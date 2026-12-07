@@ -338,13 +338,15 @@ directory and reports whether the upstream selected by its
 has a newer release. It is stateless: it creates no manager state and writes no
 file in the catalog. It checks every package even when one fails, and exits
 nonzero when any package reports `error`. The statuses are `up_to_date`,
-`update_available`, `skipped` (no `checkver` block) and `error`. Human output
-prints one line per package and a summary. `--json` prints exactly one object
+`update_available`, `updated` (an `--update` wrote the new pin), `skipped` (no
+`checkver` block) and `error`. Human output prints one line per package and a
+summary. `--json` prints exactly one object
 with `packages` and `summary`; each package has `game`, `id`, `status`, `kind`
 (null when skipped), `current_version`, `latest_version` (null when unknown) and
 `error` (null unless the status is `error`).
 
-`--update` rewrites each `update_available` record, or the one package you name.
+`--update` rewrites each `update_available` record, or the one package you name,
+and reports it as `updated`.
 For a `github-release` package it downloads the selected asset, computes the
 BLAKE3 pin and writes the new `version`, source `tag` and `asset`,
 `archive_format` and `blake3`. It removes `upstream_sha256`, which described the
@@ -359,7 +361,9 @@ trailing newline stay as they were. A failed package leaves its record
 byte-identical and does not stop the others. `--update` never reads or writes
 `catalog.sig`, `catalog.pub` or any key, and prints
 `Run 'modn catalog sign' and 'modn catalog verify' before you publish; checkver never changes catalog.sig.`
-after it writes a record.
+after it writes a record. An updated package counts only as `updated`; it never
+also counts as `update_available`. Under `--update`, the human summary adds the
+`updated` count.
 
 `--keep-previous` requires `--update`. Before replacing a record, Modn writes its
 exact old bytes to `mods/<game-id>/<mod-id>@<old-version>.json`. A different file
