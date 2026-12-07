@@ -94,14 +94,8 @@ impl Store {
             None
         };
         let roots = Roots { game, content };
-        let id = self.withdraw_kind_locked(
-            &roots,
-            package_id,
-            kind,
-            fault,
-            &BTreeSet::new(),
-            commit,
-        )?;
+        let id =
+            self.withdraw_kind_locked(&roots, package_id, kind, fault, &BTreeSet::new(), commit)?;
         if let Err(err) = self.commit_uninstall(&id, package_id) {
             if let Err(recovery_error) = self.recover_locked() {
                 bail!(

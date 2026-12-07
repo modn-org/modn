@@ -136,9 +136,9 @@ impl Store {
         policy: NativeInjectorPolicy,
     ) -> Result<ManagedPackage> {
         let context = TransactionContext::begin(self);
-        context.store.install_scoped(
-            game, archive, proposal, fault, approved, release, policy,
-        )
+        context
+            .store
+            .install_scoped(game, archive, proposal, fault, approved, release, policy)
     }
 
     #[expect(

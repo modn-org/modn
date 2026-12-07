@@ -39,9 +39,7 @@ fn a_failed_removal_does_not_leak_its_commit_label() {
     let first = fixture.archive("first");
     let second = fixture.archive("second");
     fixture.install_release(&first, release("first")).unwrap();
-    let package = fixture
-        .install_release(&second, release("second"))
-        .unwrap();
+    let package = fixture.install_release(&second, release("second")).unwrap();
     let game = fixture.game.clone();
     let (_control, _events) = recording();
     let mut stale = RemovalCommit::default();
@@ -120,7 +118,7 @@ fn undo_member_journals_recover_in_member_order() {
         .begin_removal(&game, &a.id, &mut commit)
         .unwrap();
     for (index, id) in [&a.id, &b.id].into_iter().enumerate() {
-        commit.set_journal_id(format!("txn-{base}-{index:04}"));
+        commit.set_journal_id(format!("{base}-{index:04}"));
         fixture
             .store
             .withdraw_member_locked(&game, id, &allowed, &mut commit)
@@ -133,16 +131,13 @@ fn undo_member_journals_recover_in_member_order() {
         .into_iter()
         .map(|journal| journal.id)
         .collect();
-    assert_eq!(
-        ids,
-        vec![format!("txn-{base}-0000"), format!("txn-{base}-0001")]
-    );
+    assert_eq!(ids, vec![format!("{base}-0000"), format!("{base}-0001")]);
 
     fixture.store.recover().unwrap();
     assert!(fixture.store.pending().unwrap().is_empty());
     assert_eq!(fixture.store.installed(&game).unwrap().len(), 2);
-    assert!(fixture.game.join("pack/first.plugin").is_file());
-    assert!(fixture.game.join("pack/second.plugin").is_file());
+    assert!(fixture.game.join("addons/first.plugin").is_file());
+    assert!(fixture.game.join("addons/second.plugin").is_file());
 }
 
 #[test]
@@ -168,11 +163,12 @@ fn an_unproven_staged_install_directory_is_pruned_when_empty() {
             [id],
         )
         .unwrap();
-    let staged = fixture.game.join("mods/.modn-txn-txn-unproven-dir-0.tmp");
+    let staged = fixture.game.join(".modn-txn-txn-unproven-dir-0.tmp");
     fs::create_dir_all(staged.join("nested/empty")).unwrap();
 
     fixture.store.recover().unwrap();
 
+    assert!(!staged.exists());
     assert!(!fixture.game.join("mods").exists());
     assert_eq!(fixture.count("pending_transactions"), 0);
 }

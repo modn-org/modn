@@ -51,8 +51,9 @@ impl Store {
                 Err(error) => return Err(error.into()),
             }
             fs::create_dir(&current)?;
-            let identity = super::directory::identity(&current)
-                .with_context(|| format!("cannot identify created directory {}", current.display()))?;
+            let identity = super::directory::identity(&current).with_context(|| {
+                format!("cannot identify created directory {}", current.display())
+            })?;
             self.connection.execute(
                 "INSERT INTO pending_created_directories
                      (transaction_id,ord,root,relative_path,identity,base_path)

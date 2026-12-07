@@ -217,7 +217,7 @@ impl Store {
         self.begin_removal(&game, &target.id, &mut commit)?;
         let mut journals = Vec::new();
         for (index, id) in members.iter().enumerate() {
-            commit.set_journal_id(format!("txn-{base}-{index:04}"));
+            commit.set_journal_id(format!("{base}-{index:04}"));
             match self.withdraw_member_locked(&game, id, &allowed, &mut commit) {
                 Ok(journal) => journals.push((journal, id.clone())),
                 Err(err) => {
