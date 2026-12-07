@@ -54,7 +54,7 @@ impl Fixture {
             .to_owned()
     }
 
-    fn write_intent(&self, entries: &[IntentEntry]) {
+    fn write_intent(&self, phase: &str, entries: &[IntentEntry]) {
         let releases = entries
             .iter()
             .map(|entry| {
@@ -64,10 +64,11 @@ impl Fixture {
                     "blake3": entry.blake3,
                     "previous": entry.previous,
                     "staged": entry.staged.to_string_lossy(),
+                    "created_directory": entry.created_directory,
                 })
             })
             .collect::<Vec<_>>();
-        let intent = json!({"schema_version": 1, "releases": releases});
+        let intent = json!({"schema_version": 1, "phase": phase, "releases": releases});
         fs::write(
             self.root().join("activation.json"),
             serde_json::to_vec(&intent).expect("activation intent"),
@@ -86,6 +87,7 @@ struct IntentEntry {
     blake3: String,
     previous: Option<&'static str>,
     staged: PathBuf,
+    created_directory: bool,
 }
 
 fn write_release(directory: &Path, game: &str, version: &str, marker: &str) -> String {
@@ -148,13 +150,17 @@ fn death_after_all_moves_before_any_pointer_completes_the_release() {
     let fixture = Fixture::new();
     fixture.activate(GAME_A, OLD);
     let blake3 = fixture.release(GAME_A, NEW, "new");
-    fixture.write_intent(&[IntentEntry {
-        game_id: GAME_A,
-        version: NEW,
-        blake3,
-        previous: Some(OLD),
-        staged: unnamed(GAME_A),
-    }]);
+    fixture.write_intent(
+        "committing",
+        &[IntentEntry {
+            game_id: GAME_A,
+            version: NEW,
+            blake3,
+            previous: Some(OLD),
+            staged: unnamed(GAME_A),
+            created_directory: false,
+        }],
+    );
 
     let opened = open(&fixture);
 
@@ -175,22 +181,27 @@ fn death_after_some_pointers_completes_every_module_in_the_set() {
     let alpha = fixture.release(GAME_A, NEW, "alpha");
     let beta = fixture.release(GAME_B, NEW, "beta");
     fixture.activate(GAME_A, NEW);
-    fixture.write_intent(&[
-        IntentEntry {
-            game_id: GAME_A,
-            version: NEW,
-            blake3: alpha,
-            previous: Some(OLD),
-            staged: unnamed(GAME_A),
-        },
-        IntentEntry {
-            game_id: GAME_B,
-            version: NEW,
-            blake3: beta,
-            previous: Some(OLD),
-            staged: unnamed(GAME_B),
-        },
-    ]);
+    fixture.write_intent(
+        "committing",
+        &[
+            IntentEntry {
+                game_id: GAME_A,
+                version: NEW,
+                blake3: alpha,
+                previous: Some(OLD),
+                staged: unnamed(GAME_A),
+                created_directory: false,
+            },
+            IntentEntry {
+                game_id: GAME_B,
+                version: NEW,
+                blake3: beta,
+                previous: Some(OLD),
+                staged: unnamed(GAME_B),
+                created_directory: false,
+            },
+        ],
+    );
 
     let opened = open(&fixture);
 
@@ -226,22 +237,27 @@ fn a_tampered_release_is_not_activated_and_the_set_rolls_back() {
     )
     .expect("tamper beta script");
     let tampered_bytes = fs::read(&tampered).expect("tampered beta script");
-    fixture.write_intent(&[
-        IntentEntry {
-            game_id: GAME_A,
-            version: NEW,
-            blake3: alpha,
-            previous: Some(OLD),
-            staged: unnamed(GAME_A),
-        },
-        IntentEntry {
-            game_id: GAME_B,
-            version: NEW,
-            blake3: beta,
-            previous: Some(OLD),
-            staged: unnamed(GAME_B),
-        },
-    ]);
+    fixture.write_intent(
+        "committing",
+        &[
+            IntentEntry {
+                game_id: GAME_A,
+                version: NEW,
+                blake3: alpha,
+                previous: Some(OLD),
+                staged: unnamed(GAME_A),
+                created_directory: false,
+            },
+            IntentEntry {
+                game_id: GAME_B,
+                version: NEW,
+                blake3: beta,
+                previous: Some(OLD),
+                staged: unnamed(GAME_B),
+                created_directory: false,
+            },
+        ],
+    );
 
     let opened = open(&fixture);
 
@@ -279,22 +295,27 @@ fn death_in_the_middle_of_the_moves_finishes_the_staged_release() {
     fixture.activate(GAME_B, OLD);
     let alpha = fixture.release(GAME_A, NEW, "alpha");
     let (staged_beta, beta) = fixture.stage(GAME_B, NEW, "beta");
-    fixture.write_intent(&[
-        IntentEntry {
-            game_id: GAME_A,
-            version: NEW,
-            blake3: alpha,
-            previous: Some(OLD),
-            staged: unnamed(GAME_A),
-        },
-        IntentEntry {
-            game_id: GAME_B,
-            version: NEW,
-            blake3: beta,
-            previous: Some(OLD),
-            staged: staged_beta.clone(),
-        },
-    ]);
+    fixture.write_intent(
+        "committing",
+        &[
+            IntentEntry {
+                game_id: GAME_A,
+                version: NEW,
+                blake3: alpha,
+                previous: Some(OLD),
+                staged: unnamed(GAME_A),
+                created_directory: false,
+            },
+            IntentEntry {
+                game_id: GAME_B,
+                version: NEW,
+                blake3: beta,
+                previous: Some(OLD),
+                staged: staged_beta.clone(),
+                created_directory: false,
+            },
+        ],
+    );
 
     let opened = open(&fixture);
 
@@ -309,6 +330,114 @@ fn death_in_the_middle_of_the_moves_finishes_the_staged_release() {
     assert!(
         !fixture.root().join(&staged_beta).exists(),
         "the staged directory was moved into the registry"
+    );
+    assert!(!fixture.intent_exists(), "the intent is removed");
+}
+
+#[test]
+fn a_resumed_rollback_finishes_instead_of_completing_the_set() {
+    let fixture = Fixture::new();
+    fixture.release(GAME_A, OLD, "old-alpha");
+    fixture.release(GAME_B, OLD, "old-beta");
+    fixture.activate(GAME_A, OLD);
+    fixture.activate(GAME_B, NEW);
+    let alpha = fixture.release(GAME_A, NEW, "alpha");
+    let beta = fixture.release(GAME_B, NEW, "beta");
+    fixture.write_intent(
+        "rolling_back",
+        &[
+            IntentEntry {
+                game_id: GAME_A,
+                version: NEW,
+                blake3: alpha,
+                previous: Some(OLD),
+                staged: unnamed(GAME_A),
+                created_directory: false,
+            },
+            IntentEntry {
+                game_id: GAME_B,
+                version: NEW,
+                blake3: beta,
+                previous: Some(OLD),
+                staged: unnamed(GAME_B),
+                created_directory: false,
+            },
+        ],
+    );
+
+    let opened = open(&fixture);
+
+    match opened.repair {
+        Some(ActivationRepair::RolledBack { reason, .. }) => {
+            assert!(
+                reason.contains("resumed an interrupted rollback"),
+                "{reason}"
+            );
+        }
+        other => panic!("expected the resumed rollback, got {other:?}"),
+    }
+    assert_eq!(fixture.current(GAME_A), OLD);
+    assert_eq!(fixture.current(GAME_B), OLD);
+    assert_eq!(active(&opened.registry, GAME_A), OLD);
+    assert_eq!(active(&opened.registry, GAME_B), OLD);
+    assert!(!fixture.intent_exists(), "the intent is removed");
+}
+
+#[test]
+fn a_rollback_removes_only_the_game_directory_the_activation_created() {
+    let fixture = Fixture::new();
+    fixture.release(GAME_A, OLD, "old-alpha");
+    let alpha = fixture.release(GAME_A, NEW, "alpha");
+    let beta = fixture.release(GAME_B, NEW, "beta");
+    fixture.write_intent(
+        "rolling_back",
+        &[
+            IntentEntry {
+                game_id: GAME_A,
+                version: NEW,
+                blake3: alpha,
+                previous: None,
+                staged: unnamed(GAME_A),
+                created_directory: false,
+            },
+            IntentEntry {
+                game_id: GAME_B,
+                version: NEW,
+                blake3: beta,
+                previous: None,
+                staged: unnamed(GAME_B),
+                created_directory: true,
+            },
+        ],
+    );
+
+    let opened = open(&fixture);
+
+    assert!(matches!(
+        opened.repair,
+        Some(ActivationRepair::RolledBack { .. })
+    ));
+    assert!(
+        fixture
+            .root()
+            .join(GAME_A)
+            .join("versions")
+            .join(OLD)
+            .is_dir(),
+        "a game directory that existed before the activation keeps its retained releases"
+    );
+    assert!(
+        fixture
+            .root()
+            .join(GAME_A)
+            .join("versions")
+            .join(NEW)
+            .is_dir(),
+        "the rollback leaves every release directory in place"
+    );
+    assert!(
+        !fixture.root().join(GAME_B).exists(),
+        "the game directory that the activation created is removed"
     );
     assert!(!fixture.intent_exists(), "the intent is removed");
 }
