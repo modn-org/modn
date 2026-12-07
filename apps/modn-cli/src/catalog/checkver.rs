@@ -12,19 +12,20 @@ use std::path::{Path, PathBuf};
 
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Status {
     UpToDate,
     UpdateAvailable,
+    Updated(UpdateResult),
     Skipped,
     Error,
 }
 
 impl Status {
-    pub(super) fn as_str(self) -> &'static str {
+    pub(super) fn as_str(&self) -> &'static str {
         match self {
             Self::UpToDate => "up_to_date",
             Self::UpdateAvailable => "update_available",
+            Self::Updated(_) => "updated",
             Self::Skipped => "skipped",
             Self::Error => "error",
         }
@@ -47,7 +48,6 @@ pub(super) struct Report {
     pub(super) current_version: Option<String>,
     pub(super) latest_version: Option<String>,
     pub(super) error: Option<String>,
-    pub(super) applied: Option<UpdateResult>,
 }
 
 #[derive(Default)]
@@ -119,7 +119,7 @@ pub(super) fn run(
     for package in &packages {
         let mut checked = check(package);
         if let Mode::Update { keep_previous } = mode {
-            if checked.report.status == Status::UpdateAvailable {
+            if matches!(checked.report.status, Status::UpdateAvailable) {
                 apply(package, &mut checked, keep_previous);
             }
         }
@@ -164,7 +164,7 @@ fn apply(package: &Package, checked: &mut Checked, keep_previous: bool) {
         upstream,
         keep_previous,
     ) {
-        Ok(result) => checked.report.applied = Some(result),
+        Ok(result) => checked.report.status = Status::Updated(result),
         Err(error) => {
             checked.report.status = Status::Error;
             checked.report.error = Some(format!("{error:#}"));
@@ -297,7 +297,6 @@ fn check(package: &Package) -> Checked {
                 current_version: None,
                 latest_version: None,
                 error: package.load_error.clone(),
-                applied: None,
             },
             upstream: None,
         };
@@ -312,7 +311,6 @@ fn check(package: &Package) -> Checked {
                 current_version: Some(manifest.version.clone()),
                 latest_version: None,
                 error: None,
-                applied: None,
             },
             upstream: None,
         };
@@ -332,7 +330,6 @@ fn check(package: &Package) -> Checked {
                 current_version: Some(manifest.version.clone()),
                 latest_version: latest,
                 error: None,
-                applied: None,
             },
             upstream,
         },
@@ -345,7 +342,6 @@ fn check(package: &Package) -> Checked {
                 current_version: Some(manifest.version.clone()),
                 latest_version: None,
                 error: Some(format!("{error:#}")),
-                applied: None,
             },
             upstream: None,
         },
@@ -365,12 +361,10 @@ fn kind_of(checkver: &Checkver) -> &'static str {
 fn summarize(reports: &[Report]) -> Summary {
     let mut summary = Summary::default();
     for report in reports {
-        if report.applied.is_some() {
-            summary.updated += 1;
-        }
         match report.status {
             Status::UpToDate => summary.up_to_date += 1,
             Status::UpdateAvailable => summary.update_available += 1,
+            Status::Updated(_) => summary.updated += 1,
             Status::Skipped => summary.skipped += 1,
             Status::Error => summary.error += 1,
         }

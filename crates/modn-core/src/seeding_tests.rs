@@ -7,6 +7,7 @@ const DAY_SECS: Duration = Duration::from_secs(DAY);
 
 struct Fixture {
     _temp: tempfile::TempDir,
+    profile: PathBuf,
     store: SeedStore,
     archive: PathBuf,
 }
@@ -18,6 +19,7 @@ fn fixture(bytes: &[u8]) -> Fixture {
     fs::write(&archive, bytes).expect("archive");
     Fixture {
         store: SeedStore::new(&roots),
+        profile: temp.path().to_owned(),
         archive,
         _temp: temp,
     }
@@ -42,10 +44,11 @@ fn release(id: &str, bytes: &[u8], redistributable: bool) -> BucketPackage {
     }
 }
 
-fn enabled(store: &SeedStore, quota: Option<u64>, retain_days: u32) {
+fn enabled(store: &SeedStore, quota: Option<u64>, retain_days: Option<u32>) {
     store
         .save_config(&SeedConfig {
             enabled: true,
+            disclosure_accepted: true,
             quota,
             retain_days,
             ..SeedConfig::default()
@@ -60,16 +63,35 @@ fn seeding_is_off_by_default() {
     let config = fixture.store.config().expect("config");
 
     assert!(!config.enabled);
+    assert!(!config.disclosure_accepted);
     assert_eq!(config.max_upload_rate, None);
     assert_eq!(config.quota, None);
-    assert_eq!(config.retain_days, 30);
+    assert_eq!(config.retain_days, Some(30));
     assert!(fixture.store.list().expect("list").is_empty());
+}
+
+#[test]
+fn an_older_config_takes_disclosure_acceptance_from_enabled() {
+    let fixture = fixture(b"archive");
+    let folder = fixture.profile.join("seed");
+    fs::create_dir_all(&folder).expect("seed folder");
+    fs::write(
+        folder.join("config.json"),
+        br#"{"enabled": true, "retain_days": 30}"#,
+    )
+    .expect("config");
+
+    let config = fixture.store.config().expect("config");
+
+    assert!(config.enabled);
+    assert!(config.disclosure_accepted);
+    assert_eq!(config.retain_days, Some(30));
 }
 
 #[test]
 fn an_archive_without_redistribution_is_refused() {
     let fixture = fixture(b"archive");
-    enabled(&fixture.store, None, 30);
+    enabled(&fixture.store, None, Some(30));
 
     let error = fixture
         .store
@@ -87,7 +109,7 @@ fn an_archive_without_redistribution_is_refused() {
 #[test]
 fn a_seeded_copy_survives_the_source_file_and_stop_removes_it() {
     let fixture = fixture(b"archive");
-    enabled(&fixture.store, None, 30);
+    enabled(&fixture.store, None, Some(30));
     let release = release("shared", b"archive", true);
 
     let entry = fixture
@@ -108,7 +130,7 @@ fn a_seeded_copy_survives_the_source_file_and_stop_removes_it() {
 #[test]
 fn the_quota_refuses_an_archive_that_does_not_fit() {
     let fixture = fixture(b"archive");
-    enabled(&fixture.store, Some(10), 30);
+    enabled(&fixture.store, Some(10), Some(30));
     fixture
         .store
         .add(
@@ -135,7 +157,7 @@ fn the_quota_refuses_an_archive_that_does_not_fit() {
 #[test]
 fn retention_counts_from_the_last_upload() {
     let fixture = fixture(b"archive");
-    enabled(&fixture.store, None, 2);
+    enabled(&fixture.store, None, Some(2));
     let start = SystemTime::now();
     let entry = fixture
         .store
@@ -163,9 +185,29 @@ fn retention_counts_from_the_last_upload() {
 }
 
 #[test]
+fn no_retention_keeps_a_seeded_copy() {
+    let fixture = fixture(b"archive");
+    enabled(&fixture.store, None, None);
+    let start = SystemTime::now();
+    let entry = fixture
+        .store
+        .add(
+            &release("shared", b"archive", true),
+            &fixture.archive,
+            start,
+        )
+        .expect("seed");
+
+    let removed = fixture.store.prune(start + DAY_SECS * 3650).expect("prune");
+
+    assert!(removed.is_empty());
+    assert_eq!(fixture.store.list().expect("list"), vec![entry]);
+}
+
+#[test]
 fn a_failed_list_save_removes_the_new_copy() {
     let fixture = fixture(b"archive");
-    enabled(&fixture.store, None, 30);
+    enabled(&fixture.store, None, Some(30));
     fixture.store.fail_saves();
 
     let error = fixture
@@ -186,7 +228,7 @@ fn a_failed_list_save_removes_the_new_copy() {
 #[test]
 fn a_failed_copy_removal_keeps_the_entry_for_a_retry() {
     let fixture = fixture(b"archive");
-    enabled(&fixture.store, None, 30);
+    enabled(&fixture.store, None, Some(30));
     let entry = fixture
         .store
         .add(
@@ -215,7 +257,7 @@ fn a_failed_copy_removal_keeps_the_entry_for_a_retry() {
 #[test]
 fn a_copy_that_does_not_match_the_pin_is_refused() {
     let fixture = fixture(b"changed");
-    enabled(&fixture.store, None, 30);
+    enabled(&fixture.store, None, Some(30));
 
     let error = fixture
         .store

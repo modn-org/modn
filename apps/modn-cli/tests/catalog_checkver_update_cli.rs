@@ -87,7 +87,7 @@ fn checkver_update_rewrites_a_github_release_and_keeps_unrelated_bytes() {
     );
     let text = stdout(&output);
     assert!(
-        text.contains("test-game/alpha: update_available 1.0.0 -> 1.2.0"),
+        text.contains("test-game/alpha: updated 1.0.0 -> 1.2.0"),
         "{text}"
     );
     assert!(
@@ -259,7 +259,7 @@ fn checkver_update_isolates_a_failed_download_and_updates_the_good_package() {
     assert!(text.contains("test-game/broken: error:"), "{text}");
     assert!(text.contains("HTTP status 404"), "{text}");
     assert!(
-        text.contains("Summary: 0 up_to_date, 1 update_available, 0 skipped, 1 error"),
+        text.contains("Summary: 0 up_to_date, 0 update_available, 0 skipped, 1 error, 1 updated"),
         "{text}"
     );
     assert_eq!(
@@ -324,7 +324,7 @@ fn checkver_update_json_adds_only_the_documented_fields() {
     assert!(output.status.success(), "{}", stderr(&output));
     assert_eq!(stdout(&output).lines().count(), 1);
     let value = json_output(&output);
-    assert_eq!(value["packages"][0]["status"], "update_available");
+    assert_eq!(value["packages"][0]["status"], "updated");
     assert_eq!(
         value["packages"][0]["kept_previous"],
         "mods/test-game/alpha@1.0.0.json"

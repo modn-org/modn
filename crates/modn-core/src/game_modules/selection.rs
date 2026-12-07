@@ -218,17 +218,12 @@ fn no_game_module(
         official_directory(roots, game).map_err(|error| ModuleSelectionError::NoGameModule {
             reason: error.to_string(),
         })?;
-    loader::read_verified_module(&directory)
-        .map(|(module, script)| ModuleSelection {
-            origin: ModuleOrigin::OfficialBucket,
-            directory,
-            module,
-            script,
-            trust: official_trust(),
-        })
-        .map_err(|error| ModuleSelectionError::NoGameModule {
-            reason: error.to_string(),
-        })
+    Err(ModuleSelectionError::NoGameModule {
+        reason: format!(
+            "no first-party game module for {game}; expected {}",
+            directory.display()
+        ),
+    })
 }
 
 /// The trust decision for a directly selected development module.

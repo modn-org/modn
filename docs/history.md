@@ -184,8 +184,8 @@ A history record written before this release data was stored has no
 `declarations`. Undo of its update or uninstall refuses with `UNDO_FAILED` and
 asks you to install the release again; it changes nothing. Undoing an install
 still removes its packages, because removal needs no release data. A
-multi-package undo uses one stack or one multi-package removal, so it commits
-every package or none.
+multi-package undo uses one stack, or one multi-package removal with one
+journal per package in member order. Both commit every package or none.
 
 ## Storage and consistency
 

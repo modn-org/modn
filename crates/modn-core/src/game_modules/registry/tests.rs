@@ -232,7 +232,50 @@ fn activate_two_games(registry: &ModuleRegistry) -> activation::ActivationProgre
 }
 
 #[test]
-fn death_in_the_middle_of_an_undo_keeps_the_intent_and_the_next_open_repairs_the_set() {
+fn undo_removes_the_current_pointer_that_a_first_activation_wrote() {
+    let temp = tempfile::tempdir().expect("temporary directory");
+    let _environment = IsolatedEnvironment::new(temp.path());
+    let roots = ManagerRoots::new(temp.path(), None);
+    let registry = ModuleRegistry::new(&roots);
+    let root = registry.root();
+    let game = UNDO_GAMES[0];
+    let directory = root.join(game);
+    write_release(
+        &directory.join(layout::VERSIONS).join(UNDO_OLD),
+        game,
+        UNDO_OLD,
+    );
+    let staged = staged_release(game);
+    let blake3 = write_release(&root.join(&staged), game, UNDO_NEW);
+    let releases = [activation::ActivationRelease {
+        game_id: game.to_owned(),
+        version: UNDO_NEW.to_owned(),
+        blake3,
+        previous: None,
+        staged,
+        newer: true,
+    }];
+    let mut progress = activation::ActivationProgress::default();
+    activation::write_intent(&root, &releases).expect("activation intent");
+    activation::move_releases(&root, &releases, &mut progress).expect("move releases");
+    activation::write_current_pointers(&root, &releases, &mut progress).expect("write pointers");
+    assert_eq!(current(&root, game), UNDO_NEW);
+
+    activation::undo_activation(&root, &progress).expect("undo");
+
+    assert!(
+        fs::symlink_metadata(directory.join(layout::CURRENT)).is_err(),
+        "the undo removes the current pointer it wrote"
+    );
+    assert!(
+        directory.join(layout::VERSIONS).join(UNDO_OLD).is_dir(),
+        "the undo keeps the retained releases of the pre-existing game directory"
+    );
+    assert!(!root.join(activation::ACTIVATION).exists());
+}
+
+#[test]
+fn death_in_the_middle_of_an_undo_keeps_the_intent_and_the_next_open_finishes_the_rollback() {
     let temp = tempfile::tempdir().expect("temporary directory");
     let _environment = IsolatedEnvironment::new(temp.path());
     let roots = ManagerRoots::new(temp.path(), None);
@@ -261,28 +304,38 @@ fn death_in_the_middle_of_an_undo_keeps_the_intent_and_the_next_open_repairs_the
         root.join(activation::ACTIVATION).is_file(),
         "the intent stays on disk until every undo step succeeds"
     );
-
-    let opened = ModuleRegistry::open(&roots).expect("open repairs the partly undone set");
-    assert!(matches!(
-        opened.repair,
-        Some(crate::game_modules::ActivationRepair::Completed { .. })
-    ));
-    let active = |game: &str| {
-        opened
-            .registry
-            .active(game)
-            .expect("active release")
-            .expect("registered release")
-            .module
-            .version
-    };
-    let alpha = active(UNDO_GAMES[0]);
-    let beta = active(UNDO_GAMES[1]);
-    assert_eq!(alpha, beta, "the set is consistent, not partly switched");
-    assert!(
-        alpha == UNDO_OLD || alpha == UNDO_NEW,
-        "the set is all old or all new, not {alpha}"
+    let intent: serde_json::Value = serde_json::from_slice(
+        &fs::read(root.join(activation::ACTIVATION)).expect("activation intent"),
+    )
+    .expect("activation intent JSON");
+    assert_eq!(
+        intent["phase"], "rolling_back",
+        "the undo records its rollback phase before the first step"
     );
+
+    let opened = ModuleRegistry::open(&roots).expect("open finishes the rollback");
+    match opened.repair {
+        Some(crate::game_modules::ActivationRepair::RolledBack { reason, .. }) => {
+            assert!(
+                reason.contains("resumed an interrupted rollback"),
+                "{reason}"
+            );
+        }
+        other => panic!("expected the resumed rollback, got {other:?}"),
+    }
+    for game in UNDO_GAMES {
+        assert_eq!(
+            opened
+                .registry
+                .active(game)
+                .expect("active release")
+                .expect("registered release")
+                .module
+                .version,
+            UNDO_OLD,
+            "the resumed rollback restores the old set instead of completing the new one"
+        );
+    }
     assert!(
         !root.join(activation::ACTIVATION).exists(),
         "repair removed the intent"
@@ -290,26 +343,18 @@ fn death_in_the_middle_of_an_undo_keeps_the_intent_and_the_next_open_repairs_the
 
     let reopened = ModuleRegistry::open(&roots).expect("second open");
     assert!(reopened.repair.is_none(), "repair does not repeat");
-    assert_eq!(
-        reopened
-            .registry
-            .active(UNDO_GAMES[0])
-            .expect("active release")
-            .expect("registered release")
-            .module
-            .version,
-        alpha
-    );
-    assert_eq!(
-        reopened
-            .registry
-            .active(UNDO_GAMES[1])
-            .expect("active release")
-            .expect("registered release")
-            .module
-            .version,
-        beta
-    );
+    for game in UNDO_GAMES {
+        assert_eq!(
+            reopened
+                .registry
+                .active(game)
+                .expect("active release")
+                .expect("registered release")
+                .module
+                .version,
+            UNDO_OLD
+        );
+    }
 }
 
 #[test]

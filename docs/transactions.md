@@ -199,6 +199,10 @@ writes its own record with the target's ID in `undoes`, and a failed
 multi-package undo rolls back or writes nothing. See
 [operation history](history.md).
 
+An undo of an install removes each package under its own journal. The journal
+IDs share a prefix and carry the member index, so recovery replays the members
+in member order, and the ownership commit and history record stay shared.
+
 ## Directories Modn creates
 
 An install creates the missing parent directories of its files. Modn
@@ -217,12 +221,17 @@ A directory that holds other content stays recorded; a later uninstall or
 forgotten and left alone. A directory that existed before Modn is never
 recorded, so Modn never removes it, even when it is empty. The ledger belongs
 to the game, not one package, so directories that several packages share stay
-until the last file in them is gone. A record without an identity proves
+until the last file in them is gone.
+A record without an identity proves
 nothing: a crash may have come before the `create_dir`, and another tool may
 have made the directory since. Modn forgets such a record and never acts on it.
+An identity read that fails, rather than returning a different value, fails the
+operation or recovery without deleting the record.
 So on platforms without a native directory identity, Modn records nothing and
-leaves the directories, as before. Recovery prunes only a game root that is
-still a real directory at its recorded canonical path. On Linux, directory
+leaves the directories, as before. A staged install directory without a
+recorded identity is removed only while it contains nothing but real
+directories; a file in it fails recovery. Recovery prunes only a game root
+that is still a real directory at its recorded canonical path. On Linux, directory
 records are case-sensitive. A directory that a rolled-back install created but
 that still holds content moves into the ledger, so a later prune can remove it.
 `modn game remove` ends the records for that game.

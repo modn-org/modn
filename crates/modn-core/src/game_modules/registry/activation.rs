@@ -16,7 +16,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(in crate::game_modules) const ACTIVATION: &str = "activation.json";
-const SCHEMA_VERSION: u32 = 1;
+pub(super) const SCHEMA_VERSION: u32 = 1;
 
 /// Unit tests arm one registry root to fail its next `current` restore.
 #[cfg(test)]
@@ -51,7 +51,7 @@ pub(in crate::game_modules) struct ActivationRelease {
 #[derive(Debug, Default)]
 pub(in crate::game_modules) struct ActivationProgress {
     moved: Vec<MovedRelease>,
-    switched: Vec<(PathBuf, String)>,
+    switched: Vec<(PathBuf, Option<String>)>,
     created: Vec<PathBuf>,
 }
 
@@ -61,10 +61,20 @@ struct MovedRelease {
     target: PathBuf,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum ActivationPhase {
+    #[default]
+    Committing,
+    RollingBack,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ActivationIntent {
     pub(super) schema_version: u32,
+    #[serde(default)]
+    pub(super) phase: ActivationPhase,
     pub(super) releases: Vec<IntentRelease>,
 }
 
@@ -76,6 +86,8 @@ pub(super) struct IntentRelease {
     pub(super) blake3: String,
     pub(super) previous: Option<String>,
     pub(super) staged: PathBuf,
+    #[serde(default)]
+    pub(super) created_directory: bool,
 }
 
 /// Write one intent for the releases that this activation will make active.
@@ -85,32 +97,51 @@ pub(in crate::game_modules) fn write_intent(
     root: &Path,
     releases: &[ActivationRelease],
 ) -> Result<()> {
-    let releases: Vec<IntentRelease> = releases
-        .iter()
-        .filter(|release| release.newer)
-        .map(|release| IntentRelease {
+    let mut intent_releases = Vec::new();
+    for release in releases.iter().filter(|release| release.newer) {
+        intent_releases.push(IntentRelease {
             game_id: release.game_id.clone(),
             version: release.version.clone(),
             blake3: release.blake3.clone(),
             previous: release.previous.clone(),
             staged: release.staged.clone(),
-        })
-        .collect();
-    if releases.is_empty() {
+            created_directory: !root.join(&release.game_id).try_exists()?,
+        });
+    }
+    if intent_releases.is_empty() {
         return Ok(());
     }
-    let intent = ActivationIntent {
-        schema_version: SCHEMA_VERSION,
-        releases,
-    };
+    persist_intent(
+        root,
+        &ActivationIntent {
+            schema_version: SCHEMA_VERSION,
+            phase: ActivationPhase::Committing,
+            releases: intent_releases,
+        },
+    )
+}
+
+pub(super) fn persist_intent(root: &Path, intent: &ActivationIntent) -> Result<()> {
     let mut temp = tempfile::Builder::new()
         .prefix(".activation-")
         .tempfile_in(root)?;
-    serde_json::to_writer(temp.as_file_mut(), &intent)?;
+    serde_json::to_writer(temp.as_file_mut(), intent)?;
     temp.as_file().sync_all()?;
     temp.persist(root.join(ACTIVATION))
         .map_err(|error| error.error)?;
     Ok(())
+}
+
+fn mark_rolling_back(root: &Path) -> Result<()> {
+    let bytes = match fs::read(root.join(ACTIVATION)) {
+        Ok(bytes) => bytes,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error).context("cannot read the activation intent"),
+    };
+    let mut intent: ActivationIntent =
+        serde_json::from_slice(&bytes).context("cannot read the activation intent")?;
+    intent.phase = ActivationPhase::RollingBack;
+    persist_intent(root, &intent)
 }
 
 /// Move every staged release into its version directory.
@@ -121,7 +152,7 @@ pub(in crate::game_modules) fn move_releases(
 ) -> Result<()> {
     for release in releases {
         let directory = root.join(&release.game_id);
-        if release.previous.is_none() {
+        if !directory.try_exists()? {
             progress.created.push(directory.clone());
         }
         fs::create_dir_all(directory.join(layout::VERSIONS))?;
@@ -156,10 +187,25 @@ pub(in crate::game_modules) fn write_current_pointers(
             )
         })?;
         if let Some(previous) = &release.previous {
-            progress.switched.push((directory, previous.clone()));
+            progress.switched.push((directory, Some(previous.clone())));
+        } else if !progress.created.contains(&directory) {
+            progress.switched.push((directory, None));
         }
     }
     Ok(())
+}
+
+pub(super) fn remove_current(directory: &Path) -> Result<()> {
+    match fs::remove_file(directory.join(layout::CURRENT)) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error).with_context(|| {
+            format!(
+                "cannot remove the current pointer in {}",
+                directory.display()
+            )
+        }),
+    }
 }
 
 /// Remove the intent after the last pointer is written.
@@ -212,20 +258,16 @@ pub(in crate::game_modules) fn activate_admitted(
     Ok(())
 }
 
-/// Undo the changes recorded in `progress`, then remove the intent.
-///
-/// The intent stays on disk until every step succeeds. A death before the last
-/// step therefore leaves a set that the next open repairs, even when only some
-/// `current` pointers were restored.
 pub(in crate::game_modules) fn undo_activation(
     root: &Path,
     progress: &ActivationProgress,
 ) -> Result<()> {
+    mark_rolling_back(root)?;
     let mut failures = Vec::new();
     for (directory, previous) in progress.switched.iter().rev() {
-        if let Err(error) = restore_current(root, directory, previous) {
+        if let Err(error) = restore_current(root, directory, previous.as_deref()) {
             failures.push(format!(
-                "cannot restore the active release in {}: {error:#}",
+                "cannot roll back the active release in {}: {error:#}",
                 directory.display()
             ));
         }
@@ -263,14 +305,17 @@ pub(in crate::game_modules) fn undo_activation(
 }
 
 /// Restore one `current` pointer, subject to the test failure seam.
-fn restore_current(root: &Path, directory: &Path, previous: &str) -> Result<()> {
+fn restore_current(root: &Path, directory: &Path, previous: Option<&str>) -> Result<()> {
     #[cfg(test)]
     if injected_pointer_restore_failure(root) {
         bail!("injected activation pointer restore failure");
     }
     #[cfg(not(test))]
     let _ = root;
-    layout::write_current(directory, previous)
+    match previous {
+        Some(version) => layout::write_current(directory, version),
+        None => remove_current(directory),
+    }
 }
 
 pub(super) fn remove_intent(root: &Path) -> Result<()> {
@@ -304,12 +349,16 @@ mod tests {
         let old_release = moved_release(root.path(), "old-game", "2.0.0");
         let old_directory = root.path().join("game-modules/old-game");
         layout::write_current(&old_directory, "2.0.0").expect("simulated switch");
-        fs::write(root.path().join(ACTIVATION), b"{}").expect("intent");
+        fs::write(
+            root.path().join(ACTIVATION),
+            br#"{"schema_version":1,"releases":[]}"#,
+        )
+        .expect("intent");
         let old_target = old_release.target.clone();
         let old_staged = old_release.staged.clone();
         let progress = ActivationProgress {
             moved: vec![new_release, old_release],
-            switched: vec![(old_directory.clone(), "1.0.0".to_owned())],
+            switched: vec![(old_directory.clone(), Some("1.0.0".to_owned()))],
             created: vec![new_directory.clone()],
         };
 
@@ -322,6 +371,38 @@ mod tests {
         );
         assert!(fs::symlink_metadata(&old_target).is_err());
         assert!(old_staged.join("module.json").is_file());
+        assert!(!root.path().join(ACTIVATION).exists());
+    }
+
+    #[test]
+    fn undo_keeps_a_game_directory_that_existed_before_the_activation() {
+        let root = tempfile::tempdir().expect("root");
+        let game = "existing-game";
+        let directory = root.path().join(game);
+        let retained = directory.join(layout::VERSIONS).join("1.0.0");
+        fs::create_dir_all(&retained).expect("retained release");
+        let staged = root.path().join(".staging-existing").join(game);
+        fs::create_dir_all(&staged).expect("staged release");
+        fs::write(staged.join("module.json"), b"{}").expect("staged manifest");
+        let releases = [ActivationRelease {
+            game_id: game.to_owned(),
+            version: "2.0.0".to_owned(),
+            blake3: "0".repeat(64),
+            previous: None,
+            staged: Path::new(".staging-existing").join(game),
+            newer: true,
+        }];
+        write_intent(root.path(), &releases).expect("intent");
+        let mut progress = ActivationProgress::default();
+        move_releases(root.path(), &releases, &mut progress).expect("move release");
+
+        undo_activation(root.path(), &progress).expect("undo");
+
+        assert!(retained.is_dir(), "the pre-existing release is kept");
+        assert!(
+            fs::symlink_metadata(&directory).is_ok(),
+            "the game directory existed before the activation, so the undo keeps it"
+        );
         assert!(!root.path().join(ACTIVATION).exists());
     }
 }

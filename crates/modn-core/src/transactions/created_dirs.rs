@@ -51,7 +51,9 @@ impl Store {
                 Err(error) => return Err(error.into()),
             }
             fs::create_dir(&current)?;
-            let identity = super::directory::identity(&current).ok();
+            let identity = super::directory::optional_identity(&current).with_context(|| {
+                format!("cannot identify created directory {}", current.display())
+            })?;
             self.connection.execute(
                 "INSERT INTO pending_created_directories
                      (transaction_id,ord,root,relative_path,identity,base_path)
@@ -100,27 +102,24 @@ impl Store {
                 params![transaction_id, kind.label(), directory],
             )?;
             match fs::create_dir(&current) {
-                Ok(()) => match super::directory::identity(&current) {
-                    Ok(identity) => {
+                Ok(()) => {
+                    if let Some(identity) = super::directory::optional_identity(&current)
+                        .with_context(|| {
+                            format!("cannot identify created directory {}", current.display())
+                        })?
+                    {
                         self.connection.execute(
                             "UPDATE pending_created_directories SET identity=?4
-                             WHERE transaction_id=?1 AND root=?2 AND relative_path=?3",
+                                 WHERE transaction_id=?1 AND root=?2 AND relative_path=?3",
                             params![transaction_id, kind.label(), directory, identity],
                         )?;
                     }
-                    Err(_) => {
-                        self.connection.execute(
-                            "DELETE FROM pending_created_directories
-                             WHERE transaction_id=?1 AND root=?2 AND relative_path=?3",
-                            params![transaction_id, kind.label(), directory],
-                        )?;
-                    }
-                },
+                }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                     self.connection.execute(
                         "DELETE FROM pending_created_directories
-                         WHERE transaction_id=?1 AND relative_path=?2",
-                        params![transaction_id, directory],
+                         WHERE transaction_id=?1 AND root=?2 AND relative_path=?3",
+                        params![transaction_id, kind.label(), directory],
                     )?;
                     let meta = fs::symlink_metadata(&current)?;
                     if !meta.is_dir() || meta.file_type().is_symlink() {
@@ -357,7 +356,9 @@ fn prune_one(game: &Path, relative: &str, identity: Option<&str>) -> Result<Prun
     let Some(expected) = identity else {
         return Ok(Prune::Unproven);
     };
-    if super::directory::identity(&path).ok().as_deref() != Some(expected) {
+    let actual = super::directory::optional_identity(&path)
+        .with_context(|| format!("cannot identify recorded directory {}", path.display()))?;
+    if actual.as_deref() != Some(expected) {
         return Ok(Prune::Replaced);
     }
     if fs::read_dir(&path)?.next().is_some() {
