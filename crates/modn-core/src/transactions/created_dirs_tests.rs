@@ -304,6 +304,72 @@ fn an_identity_failure_while_pruning_keeps_the_ledger_row() {
     assert!(mods.is_dir());
 }
 
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn an_unavailable_identity_installs_without_a_ledger_entry() {
+    let mut fixture = Fixture::new();
+    let archive = fixture.archive("deep");
+    let mods = fixture.game.join("mods");
+    super::directory::skip_next_identity(&mods);
+    let package = fixture.install_into(&archive, "mods/deep").unwrap();
+    assert!(fixture.game.join("mods/deep/deep.plugin").is_file());
+    assert_eq!(fixture.count("pending_created_directories"), 0);
+    assert_eq!(fixture.count("created_directories"), 1);
+
+    fixture.uninstall(&package.id).unwrap();
+    assert!(mods.is_dir(), "the unproven directory is left in place");
+    assert_eq!(fixture.count("created_directories"), 0);
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+#[test]
+fn an_unavailable_content_root_identity_records_no_identity() {
+    let mut fixture = Fixture::new();
+    let base = fixture.game.parent().unwrap().join("appdata");
+    fs::create_dir_all(&base).unwrap();
+    let first = base.join("mods");
+    let content = first.join("content");
+    super::directory::skip_next_identity(&first);
+    let roots = super::journal::Roots {
+        game: fixture.game.clone(),
+        content: Some(content),
+    };
+    fixture
+        .store
+        .connection
+        .execute(
+            "INSERT INTO pending_transactions(id,action,status,game_path,package_id)
+             VALUES ('txn-identity','install','pending',?1,'txn-identity')",
+            [fixture.game.to_string_lossy().as_ref()],
+        )
+        .unwrap();
+
+    fixture
+        .store
+        .ensure_content_root("txn-identity", &roots, Some(&base))
+        .unwrap();
+
+    assert!(first.is_dir());
+    let rows: Vec<(String, Option<String>)> = {
+        let mut statement = fixture
+            .store
+            .connection
+            .prepare(
+                "SELECT relative_path, identity FROM pending_created_directories
+                 WHERE transaction_id='txn-identity' ORDER BY ord",
+            )
+            .unwrap();
+        statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap()
+    };
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0], ("mods".to_owned(), None));
+    assert!(rows[1].1.is_some());
+}
+
 #[cfg(not(any(windows, target_os = "linux")))]
 #[test]
 fn unsupported_platforms_record_no_directory_identity() {

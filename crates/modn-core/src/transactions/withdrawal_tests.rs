@@ -1,6 +1,6 @@
 use super::catalog_tests::{plan, reference, Fixture};
 use super::withdrawal::{RemovalCommit, WithdrawalKind};
-use super::{CatalogRelease, NativeInjectorPolicy};
+use super::{CatalogRelease, CleanupApproval, NativeInjectorPolicy};
 use crate::approval::{Capabilities, StagedApproval};
 use crate::history::{HistoryContext, HistoryFile, HistoryKind, HistoryOperation};
 use crate::progress::{CancellationToken, OperationControl, ProgressEvent};
@@ -227,6 +227,68 @@ fn a_failed_undo_restore_clears_the_previous_commit_and_approvals() {
     );
     assert_eq!(fixture.store.committed_operation_id(), None);
     assert_eq!(staged_count(&fixture), 0);
+}
+
+#[test]
+fn a_denied_cleanup_clears_the_previous_commit_and_approvals() {
+    let mut fixture = Fixture::new();
+    let archive = fixture.archive("mod");
+    fixture
+        .store
+        .set_history_context(HistoryContext::new("test-game", fixture.game.clone()));
+    let package = fixture.install_release(&archive, release("mod")).unwrap();
+    assert_eq!(
+        fixture.store.committed_operation_id(),
+        Some(package.id.as_str())
+    );
+    stage_one(&mut fixture);
+    let game = fixture.game.clone();
+
+    let error = fixture
+        .store
+        .cleanup_owned(&game, &package.id, CleanupApproval::Denied)
+        .unwrap_err();
+
+    assert!(
+        error.to_string().contains("requires explicit approval"),
+        "{error:#}"
+    );
+    assert_eq!(fixture.store.committed_operation_id(), None);
+    assert_eq!(staged_count(&fixture), 0);
+}
+
+#[test]
+fn a_pre_journal_failure_removes_explicit_staging() {
+    let mut fixture = Fixture::new();
+    let archive = fixture.archive("mod");
+    let package = fixture.install_release(&archive, release("mod")).unwrap();
+    let game = fixture.game.clone();
+    let mut commit = RemovalCommit::default();
+    fixture
+        .store
+        .begin_removal(&game, &package.id, &mut commit)
+        .unwrap();
+    let id = "txn-explicit-staging";
+    commit.set_journal_id(id.to_owned());
+    fixture
+        .store
+        .connection
+        .execute(
+            "INSERT INTO pending_transactions(id,action,status,game_path,package_id)
+             VALUES (?1,'install','pending',?2,?1)",
+            rusqlite::params![id, game.to_string_lossy().as_ref()],
+        )
+        .unwrap();
+    let allowed = BTreeSet::from([package.id.clone()]);
+
+    let error = fixture
+        .store
+        .withdraw_member_locked(&game, &package.id, &allowed, &mut commit)
+        .unwrap_err();
+
+    assert!(format!("{error:#}").contains("UNIQUE"), "{error:#}");
+    assert!(!fixture.store.state_root.join(id).exists());
+    assert_eq!(fixture.store.installed(&game).unwrap().len(), 1);
 }
 
 #[test]
