@@ -1,4 +1,5 @@
-use super::journal::{digest, lock_store, JournalFile, ManagedPackage, Roots};
+use super::controlled_io::{copy, digest_file};
+use super::journal::{lock_store, JournalFile, ManagedPackage, Roots};
 use super::validation::{validate_ownership, validate_plan, ExistingTargets};
 use crate::archive::inspect;
 use crate::error::coded;
@@ -6,7 +7,7 @@ use crate::planning::preview_adoption_with_appdata;
 use crate::state::Store;
 use anyhow::{bail, Context, Result};
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::io::Write;
 use std::path::Path;
 use tempfile::Builder;
 
@@ -93,6 +94,8 @@ impl Store {
         }
         let _guard = lock_store(self)?;
         self.ensure_idle()?;
+        self.control.checkpoint()?;
+        let control = self.control.clone();
         let game = self.transaction_root(game)?;
         if self.state_root.starts_with(&game) || game.starts_with(&self.state_root) {
             bail!("manager state must be separate from the game directory");
@@ -135,18 +138,14 @@ impl Store {
         let staging = Builder::new()
             .prefix("adopt-")
             .tempdir_in(&self.state_root)?;
+        control.checkpoint()?;
         let files = if inspection.format == crate::archive::ArchiveFormat::SevenZ {
-            super::staging::stage_7z(
-                archive,
-                &inspection,
-                &proposal,
-                staging.path(),
-                &crate::progress::OperationControl::default(),
-            )?
+            super::staging::stage_7z(archive, &inspection, &proposal, staging.path(), &control)?
         } else {
             let mut zip = zip::ZipArchive::new(File::open(archive)?)?;
             let mut files = Vec::new();
             for (ordinal, operation) in proposal.operations.iter().enumerate() {
+                control.checkpoint()?;
                 let member = inspection
                     .files
                     .iter()
@@ -162,7 +161,7 @@ impl Store {
                     .write(true)
                     .create_new(true)
                     .open(&path)?;
-                let bytes = io::copy(&mut input.by_ref().take(operation.bytes + 1), &mut output)?;
+                let bytes = copy(&mut input, &mut output, operation.bytes + 1, &control)?;
                 output.flush()?;
                 if bytes != operation.bytes {
                     bail!("archive extraction size mismatch");
@@ -173,23 +172,25 @@ impl Store {
                         .context("adoption operation has an unknown root")?,
                     destination: operation.destination.clone(),
                     archive_entry: operation.source.clone(),
-                    blake3: digest(&path)?,
+                    blake3: digest_file(&path, &control)?,
                     bytes,
                 });
             }
             files
         };
+        control.checkpoint()?;
         super::content::validate_staged_content(&proposal, staging.path())?;
         if inspect(archive)?.blake3 != reviewed_blake3 {
             bail!("archive changed during adoption verification");
         }
         for file in &files {
+            control.checkpoint()?;
             let target = roots.target(file.root, &file.destination)?;
             let metadata = fs::symlink_metadata(&target)?;
             if !metadata.is_file()
                 || metadata.file_type().is_symlink()
                 || metadata.len() != file.bytes
-                || digest(&target)? != file.blake3
+                || digest_file(&target, &control)? != file.blake3
             {
                 bail!(
                     "manual file does not match selected archive: {}",
@@ -197,6 +198,7 @@ impl Store {
                 );
             }
         }
+        control.checkpoint()?;
         let id = staging
             .path()
             .file_name()

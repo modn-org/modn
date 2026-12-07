@@ -188,7 +188,7 @@ fn guard_close(app: &mut tauri::App) {
     let handle = window.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event
-            && handle.state::<AppState>().busy.is_busy()
+            && handle.state::<AppState>().has_active_work()
         {
             api.prevent_close();
             handle

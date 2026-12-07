@@ -303,6 +303,7 @@ impl Store {
     }
 
     pub(crate) fn recover_locked(&mut self) -> Result<usize> {
+        let _critical = crate::progress::enter_critical_section();
         let pending = self.pending()?;
         for entry in &pending {
             self.recover_one(entry)?;

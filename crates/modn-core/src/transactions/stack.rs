@@ -3,6 +3,7 @@ use super::journal::{lock_store, ManagedPackage};
 use super::native_injector::NativeInjectorPolicy;
 use crate::error::{coded, ErrorCode};
 use crate::planning::InstallPlan;
+use crate::progress::{enter_critical_section, ProgressEvent};
 use crate::state::Store;
 use anyhow::{anyhow, bail, Context, Result};
 use rusqlite::params;
@@ -66,21 +67,26 @@ impl Store {
         let mut installed = Vec::new();
         for member in members {
             let reference = &member.release.reference;
-            let result = plan(&*self, member).and_then(|proposal| {
-                self.install_locked(
-                    &game,
-                    &member.archive,
-                    &proposal,
-                    None,
-                    &member.approved_executables,
-                    Some(CatalogInstall {
-                        release: &member.release,
-                        replacing: None,
-                    }),
-                    policy,
-                    Some(&stack_id),
-                )
-            });
+            let result = self
+                .control
+                .checkpoint()
+                .map_err(anyhow::Error::from)
+                .and_then(|()| plan(&*self, member))
+                .and_then(|proposal| {
+                    self.install_locked(
+                        &game,
+                        &member.archive,
+                        &proposal,
+                        None,
+                        &member.approved_executables,
+                        Some(CatalogInstall {
+                            release: &member.release,
+                            replacing: None,
+                        }),
+                        policy,
+                        Some(&stack_id),
+                    )
+                });
             match result {
                 Ok(package) => installed.push(package),
                 Err(err) => {
@@ -95,6 +101,23 @@ impl Store {
                     });
                 }
             }
+        }
+        let stack_commit = ProgressEvent::Commit {
+            package: members
+                .last()
+                .map(|member| member.release.reference.to_string()),
+        };
+        if let Err(err) = self.control.advance(stack_commit) {
+            let err =
+                anyhow::Error::from(err).context("installation stack cancelled before commit");
+            return Err(match self.rollback_stack(&stack_id, &game) {
+                Ok(count) => err.context(format!(
+                    "rolled back {count} package(s) installed by this stack"
+                )),
+                Err(rollback) => {
+                    anyhow!("{err:#}; stack rollback incomplete: {rollback:#}; run 'modn recover'")
+                }
+            });
         }
         self.finish_stack(&stack_id, Some(&installed)).context(
             "installation stack not finalized; 'modn recover' rolls back all of its packages",
@@ -150,6 +173,7 @@ impl Store {
     }
 
     fn finish_stack(&mut self, id: &str, installed: Option<&[ManagedPackage]>) -> Result<()> {
+        let _critical = enter_critical_section();
         self.committed_operation = None;
         let record = match (self.history.as_ref(), installed) {
             (Some(context), Some(packages)) => {
@@ -175,8 +199,11 @@ impl Store {
     }
 
     pub(crate) fn rollback_stack(&mut self, id: &str, game: &Path) -> Result<usize> {
+        let _critical = enter_critical_section();
         let context = self.history.take();
+        let control = std::mem::take(&mut self.control);
         let result = self.rollback_stack_members(id, game);
+        self.control = control;
         self.history = context;
         result
     }

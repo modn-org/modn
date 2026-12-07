@@ -24,6 +24,7 @@ impl Store {
         archive_blake3: Option<&str>,
         stack_id: Option<&str>,
     ) -> Result<()> {
+        let _critical = crate::progress::enter_critical_section();
         let context = self.history.clone();
         self.committed_operation = None;
         let approval = catalog.and_then(|catalog| {
@@ -180,6 +181,7 @@ impl Store {
     }
 
     pub(crate) fn commit_uninstall_many(&mut self, removals: &[(String, String)]) -> Result<()> {
+        let _critical = crate::progress::enter_critical_section();
         let context = self.history.clone();
         self.committed_operation = None;
         let tx = self.connection.transaction()?;
@@ -230,6 +232,7 @@ impl Store {
         id: &str,
         prepared: &PreparedSwitch,
     ) -> Result<String> {
+        let _critical = crate::progress::enter_critical_section();
         let record = switch_operation(&self.connection, id, prepared)?;
         let game = prepared.game.to_string_lossy();
         let tx = self.connection.transaction()?;

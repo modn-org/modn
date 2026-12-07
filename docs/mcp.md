@@ -180,23 +180,27 @@ stopped by its deadline.
 Each input line is limited to 65,536 bytes, including its newline.
 The server discards an oversized line and resumes at the next newline.
 Backend standard output is limited to 262,144 bytes.
-A backend that exceeds it is killed at once and the call fails with the
-output-limit error.
+Before the commit point, a backend that exceeds it is killed at once and the
+call fails with the output-limit error. Once the backend reports its commit
+point, the companion never kills it on timeout or output overflow, waits for it
+to exit, and reports `OUTPUT_AFTER_COMMIT` if the output could not be read.
 Diagnostic stderr lines are limited to 262,144 bytes in total.
 Valid `--progress json` event lines do not count toward that diagnostic limit,
-so a large download does not exhaust it.
+so a large download does not exhaust it; forwarded intermediate progress
+notifications per call are bounded while commit and result tracking stay exact.
 Serialized responses are limited to 524,288 bytes before the newline.
 Backend failures never echo complete stderr or environment variables.
 The default backend deadline is 30 seconds. `--timeout-seconds` accepts 1 through 300.
 Calls execute serially. A bounded queue holds four requests that arrive during a call.
 The server keeps reading input while the queue is full.
 An ordinary request above the limit receives JSON-RPC error `-32000` and does
-not run; cancellation notifications are handled at any time. Malformed and
-oversized lines still receive their `-32700` and `-32600` replies while the
+not run; cancellation notifications are handled at any time, and other
+notifications above the limit are dropped without bypassing the queue. Malformed
+and oversized lines still receive their `-32700` and `-32600` replies while the
 queue is full.
 EOF processes a final unterminated line, then drains queued requests.
-It waits at most the configured deadline for each backend call.
-Timed-out or oversized backend processes are killed and reaped.
+Before the commit point, it waits at most the configured deadline for each backend call,
+and timed-out or oversized backend processes are killed and reaped.
 No backend remains after normal server exit. Clients can terminate the server if its output consumer stalls.
 stdout contains protocol responses and progress notifications only. Startup diagnostics use stderr.
 

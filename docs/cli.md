@@ -186,8 +186,9 @@ An install, update or uninstall reports these phases in order:
 | `{"phase":"result","outcome":"succeeded"\|"failed"\|"cancelled","error":"<CODE>"}` | The operation ended. `error` is absent on success. |
 
 `package` is the catalog reference, or the managed-package ID when the package
-has none. A stack install reports one download, extract, stage and commit
-group per package. A `git` source reports one download phase for its fetch and
+has none. A stack install reports download (when fetched), extract and stage
+events for each package, followed by a single `commit` event once all members
+are in place before finalizing the stack. A `git` source reports one download phase for its fetch and
 pack; a verified cache hit reports none. A profile switch reports `resolve`,
 `extract`, `stage`, `commit` and `result`, without a download or `package`
 value. [transactions.md](transactions.md) defines the commit point.
@@ -210,7 +211,8 @@ on Windows use the same cancel path. The handler cancels one process-wide token 
 nothing else. A running Git fetch or clone stops its whole process tree, and
 the command ends with `CANCELLED` before its commit point. A second interrupt
 changes nothing. When no Git runs, the handler ends the process 5 seconds
-after the interrupt, with status 130 on Unix and 1 on Windows.
+after the interrupt (deferring while a commit, rollback, or recovery critical
+section is active), with status 130 on Unix and 1 on Windows.
 
 ## Catalog refresh
 

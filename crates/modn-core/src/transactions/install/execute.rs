@@ -237,10 +237,16 @@ impl Store {
                 identity: None,
             })
             .collect();
+        let mut _critical = None;
         let ready = (|| -> Result<()> {
-            control.advance(ProgressEvent::Commit {
-                package: package.clone(),
-            })?;
+            if stack_id.is_none() {
+                control.advance(ProgressEvent::Commit {
+                    package: package.clone(),
+                })?;
+            } else {
+                control.checkpoint()?;
+            }
+            _critical = Some(crate::progress::enter_critical_section());
             if let Some(content) = &roots.content {
                 crate::state::record_root(
                     &self.connection,

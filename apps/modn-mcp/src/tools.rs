@@ -277,8 +277,8 @@ pub async fn call(
     config: &Config,
     args: &[OsString],
     token: Option<Value>,
-    notifications: tokio::sync::mpsc::UnboundedSender<Value>,
-    cancellation: tokio::sync::mpsc::UnboundedReceiver<()>,
+    notifications: tokio::sync::mpsc::Sender<Value>,
+    cancellation: tokio::sync::mpsc::Receiver<()>,
 ) -> Reply {
     let channels = backend::Channels {
         notifications,

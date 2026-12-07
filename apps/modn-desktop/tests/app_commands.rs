@@ -261,3 +261,20 @@ fn the_webview_undo_wrapper_sends_approvals_and_documents_the_error() {
         "the error's approval field must be documented"
     );
 }
+
+#[test]
+fn guard_close_checks_has_active_work_across_runs_and_busy() {
+    let source = read("src/app.rs");
+    let start = source
+        .find("fn guard_close(")
+        .expect("guard_close exists in src/app.rs");
+    let body = &source[start..];
+    assert!(
+        body.contains("has_active_work()"),
+        "guard_close must check AppState::has_active_work()"
+    );
+    assert!(
+        !body.contains("busy.is_busy()"),
+        "guard_close must not check busy.is_busy() alone"
+    );
+}

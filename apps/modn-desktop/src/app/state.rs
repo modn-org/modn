@@ -46,6 +46,10 @@ impl AppState {
             .ok_or_else(CommandError::backend_failed)
     }
 
+    pub(crate) fn has_active_work(&self) -> bool {
+        self.runs.has_active() || self.busy.is_busy()
+    }
+
     pub(crate) fn default_theme(&self) -> bool {
         self.default_theme
     }
@@ -164,6 +168,13 @@ impl Runs {
             }
             None => false,
         }
+    }
+
+    pub(crate) fn has_active(&self) -> bool {
+        let Ok(tokens) = self.tokens.lock() else {
+            return true;
+        };
+        !tokens.is_empty()
     }
 }
 
@@ -308,5 +319,47 @@ mod tests {
             .set_appearance(AppearanceMode::Dark)
             .expect("save the appearance");
         assert_eq!(state.appearance(), AppearanceMode::Dark);
+    }
+
+    #[test]
+    fn active_work_covers_all_run_and_busy_guard_combinations() {
+        let state = AppState::new(None, false, Appearance::load(None));
+        assert!(!state.runs.has_active());
+        assert!(!state.busy.is_busy());
+        assert!(!state.has_active_work());
+
+        let run_one = state.runs.start("run-1").expect("first run");
+        assert!(state.runs.has_active());
+        assert!(!state.busy.is_busy());
+        assert!(state.has_active_work());
+
+        let busy_guard = state.busy.begin();
+        assert!(state.runs.has_active());
+        assert!(state.busy.is_busy());
+        assert!(state.has_active_work());
+
+        drop(busy_guard);
+        assert!(state.runs.has_active());
+        assert!(!state.busy.is_busy());
+        assert!(
+            state.has_active_work(),
+            "active work must remain true between blocking calls while a run is held"
+        );
+
+        let run_two = state.runs.start("run-2").expect("second concurrent run");
+        drop(run_one);
+        assert!(state.runs.has_active());
+        assert!(state.has_active_work());
+        drop(run_two);
+        assert!(!state.runs.has_active());
+        assert!(!state.has_active_work());
+
+        let busy_only = state.busy.begin();
+        assert!(!state.runs.has_active());
+        assert!(state.busy.is_busy());
+        assert!(state.has_active_work());
+
+        drop(busy_only);
+        assert!(!state.has_active_work());
     }
 }

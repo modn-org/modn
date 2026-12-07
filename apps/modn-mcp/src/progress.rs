@@ -36,12 +36,25 @@ enum Outcome {
     Cancelled,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventKind {
+    Progress,
+    Commit,
+    Result,
+}
+
+pub struct Observation {
+    pub kind: EventKind,
+    pub notification: Option<Value>,
+}
+
 pub struct Reporter {
     token: Option<Value>,
     base: u64,
     last: u64,
     committed: bool,
     cancelled: bool,
+    finished: bool,
 }
 
 impl Reporter {
@@ -52,6 +65,7 @@ impl Reporter {
             last: 0,
             committed: false,
             cancelled: false,
+            finished: false,
         }
     }
 
@@ -63,36 +77,46 @@ impl Reporter {
         self.cancelled
     }
 
-    pub fn is_event(line: &str) -> bool {
-        serde_json::from_str::<Event>(line).is_ok()
-    }
-
-    pub fn event(&mut self, line: &str) -> Option<Value> {
+    pub fn observe(&mut self, line: &str) -> Option<Observation> {
         let event: Event = serde_json::from_str(line).ok()?;
-        if matches!(event, Event::Commit { .. }) {
-            self.committed = true;
-        }
-        if let Event::Result { outcome } = &event {
-            if matches!(outcome, Outcome::Cancelled) {
-                self.cancelled = true;
+        let kind = match &event {
+            Event::Commit { .. } if !self.committed => {
+                self.committed = true;
+                EventKind::Commit
             }
-        }
+            Event::Result { outcome } if !self.finished => {
+                self.finished = true;
+                if matches!(outcome, Outcome::Cancelled) {
+                    self.cancelled = true;
+                }
+                EventKind::Result
+            }
+            _ => EventKind::Progress,
+        };
         let (progress, total) = self.advance(&event);
         let message = message(&event);
-        let token = self.token.clone()?;
-        let mut params = json!({
-            "progressToken": token,
-            "progress": progress,
-            "message": message,
+        let notification = self.token.clone().map(|token| {
+            let mut params = json!({
+                "progressToken": token,
+                "progress": progress,
+                "message": message,
+            });
+            if let Some(total) = total {
+                params["total"] = json!(total);
+            }
+            json!({
+                "jsonrpc": "2.0",
+                "method": "notifications/progress",
+                "params": params,
+            })
         });
-        if let Some(total) = total {
-            params["total"] = json!(total);
-        }
-        Some(json!({
-            "jsonrpc": "2.0",
-            "method": "notifications/progress",
-            "params": params,
-        }))
+        Some(Observation { kind, notification })
+    }
+
+    #[cfg(test)]
+    pub fn event(&mut self, line: &str) -> Option<Value> {
+        self.observe(line)
+            .and_then(|observation| observation.notification)
     }
 
     fn advance(&mut self, event: &Event) -> (u64, Option<u64>) {

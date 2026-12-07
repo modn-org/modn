@@ -480,3 +480,39 @@ fn uninstall_takes_catalog_names_and_removes_related_packages_on_request() {
     let unknown = fixture.run(&["uninstall", "base", "--yes"]);
     assert!(error(&unknown).contains("no managed package matches base"));
 }
+
+#[test]
+fn stack_install_progress_json_emits_commit_once_after_member_extract_and_stage() {
+    let Stack {
+        fixture,
+        base,
+        middle,
+        top,
+    } = stack(json!({}));
+    let files = [top.as_path(), base.as_path(), middle.as_path()];
+    let output = run(
+        &fixture,
+        &["--json", "--progress", "json", "install", "top", "--yes"],
+        &files,
+    );
+    assert!(output.status.success(), "{}", error(&output));
+    let phases: Vec<String> = String::from_utf8_lossy(&output.stderr)
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+        .filter_map(|value| value["phase"].as_str().map(str::to_owned))
+        .collect();
+    let commits: Vec<usize> = phases
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, phase)| (phase == "commit").then_some(idx))
+        .collect();
+    assert_eq!(commits.len(), 1, "{phases:?}");
+    let commit_index = commits[0];
+    assert!(
+        phases[commit_index + 1..]
+            .iter()
+            .all(|phase| phase != "extract" && phase != "stage"),
+        "extract/stage emitted after commit: {phases:?}"
+    );
+    assert_eq!(phases.last().map(String::as_str), Some("result"));
+}

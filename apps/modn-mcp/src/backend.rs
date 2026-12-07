@@ -1,77 +1,74 @@
+mod state;
+
 use crate::config::Config;
-use crate::progress::Reporter;
-use anyhow::{anyhow, bail, Context, Result};
+use crate::progress::{EventKind, Reporter};
+use anyhow::{anyhow, Context, Result};
 use serde_json::Value;
+#[cfg(test)]
+pub(crate) use state::RunPhase;
+#[cfg(not(test))]
+use state::RunPhase;
+use state::{build_completion, LineReader, StderrLine, StderrState, StdoutState};
 use std::ffi::OsString;
 use std::process::{ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::process::Command;
+use tokio::io::{AsyncBufRead, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 
 pub const OUTPUT_LIMIT: usize = 256 * 1024;
+pub const PROGRESS_CHANNEL_CAPACITY: usize = 64;
+pub const PROGRESS_EVENT_LIMIT: usize = 256;
+const RESERVED_SLOTS: usize = 2;
+const STDOUT_CHUNK_BYTES: usize = 8 * 1024;
+const STDERR_DRAIN_IDLE: Duration = Duration::from_millis(25);
+const STDERR_DRAIN_BUDGET: Duration = Duration::from_millis(200);
+#[cfg(test)]
+pub(crate) const STDERR_DRAIN_MAX_LINES: usize = 4096;
+#[cfg(not(test))]
+const STDERR_DRAIN_MAX_LINES: usize = 4096;
 
-struct LineReader<R> {
-    reader: R,
-    buffer: Vec<u8>,
-    eof: bool,
+struct ChildGuard {
+    child: Option<Child>,
+    kill_on_drop: Arc<AtomicBool>,
 }
 
-impl<R: AsyncBufRead + Unpin> LineReader<R> {
-    fn new(reader: R) -> Self {
+impl ChildGuard {
+    fn new(child: Child) -> Self {
         Self {
-            reader,
-            buffer: Vec::new(),
-            eof: false,
+            child: Some(child),
+            kill_on_drop: Arc::new(AtomicBool::new(true)),
         }
     }
 
-    async fn next_line(&mut self) -> Result<Option<String>> {
-        if self.eof {
-            return Ok(None);
-        }
-        loop {
-            let available = self.reader.fill_buf().await?;
-            if available.is_empty() {
-                self.eof = true;
-                if self.buffer.is_empty() {
-                    return Ok(None);
-                }
-                return Ok(Some(self.take_line()));
-            }
-            if let Some(index) = available.iter().position(|byte| *byte == b'\n') {
-                self.buffer.extend_from_slice(&available[..index]);
-                self.reader.consume(index + 1);
-                return Ok(Some(self.take_line()));
-            }
-            let length = available.len();
-            self.buffer.extend_from_slice(available);
-            self.reader.consume(length);
-            if self.buffer.len() > OUTPUT_LIMIT {
-                bail!("backend output exceeds limit");
-            }
+    async fn wait(&mut self) -> std::io::Result<ExitStatus> {
+        match self.child.as_mut() {
+            Some(child) => child.wait().await,
+            None => unreachable!("wait called without child"),
         }
     }
 
-    fn take_line(&mut self) -> String {
-        let mut bytes = std::mem::take(&mut self.buffer);
-        if bytes.last() == Some(&b'\r') {
-            bytes.pop();
+    async fn terminate(&mut self) {
+        if !self.kill_on_drop.load(Ordering::SeqCst) {
+            return;
         }
-        String::from_utf8_lossy(&bytes).into_owned()
+        if let Some(mut child) = self.child.take() {
+            let _ = child.kill().await;
+            let _ = child.wait().await;
+        }
     }
 }
 
-async fn bounded_read(reader: impl AsyncRead + Unpin) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    reader
-        .take(OUTPUT_LIMIT as u64 + 1)
-        .read_to_end(&mut bytes)
-        .await?;
-    if bytes.len() > OUTPUT_LIMIT {
-        bail!("backend output exceeds limit");
+impl Drop for ChildGuard {
+    fn drop(&mut self) {
+        if self.kill_on_drop.load(Ordering::SeqCst) {
+            if let Some(child) = &mut self.child {
+                let _ = child.start_kill();
+            }
+        }
     }
-    Ok(bytes)
 }
 
 pub struct Completion {
@@ -81,8 +78,8 @@ pub struct Completion {
 }
 
 pub struct Channels {
-    pub notifications: mpsc::UnboundedSender<Value>,
-    pub cancellation: mpsc::UnboundedReceiver<()>,
+    pub notifications: mpsc::Sender<Value>,
+    pub cancellation: mpsc::Receiver<()>,
 }
 
 pub async fn run(
@@ -91,21 +88,10 @@ pub async fn run(
     token: Option<Value>,
     channels: Channels,
 ) -> Completion {
-    supervised(config, arguments, token, channels)
-        .await
-        .unwrap_or_else(|error| Completion {
-            result: Err(error),
-            committed: false,
-            cancelled: false,
-        })
+    supervised(config, arguments, token, channels).await
 }
 
-async fn supervised(
-    config: &Config,
-    arguments: &[OsString],
-    token: Option<Value>,
-    channels: Channels,
-) -> Result<Completion> {
+fn spawn_backend(config: &Config, arguments: &[OsString]) -> Result<ChildGuard> {
     config.check_state()?;
     let parent = config.state.parent().context("state parent missing")?;
     let mut command = Command::new(&config.backend);
@@ -119,107 +105,353 @@ async fn supervised(
         .current_dir(&config.state)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .kill_on_drop(true);
+        .stderr(Stdio::piped());
     #[cfg(windows)]
     if let Some(system_root) = std::env::var_os("SystemRoot") {
         command.env("SystemRoot", system_root);
     }
-    let mut child = command.spawn().context("backend could not start")?;
-    let mut stdin = child.stdin.take().context("backend stdin missing")?;
-    let stdout = child.stdout.take().context("backend stdout missing")?;
-    let stderr = child.stderr.take().context("backend stderr missing")?;
+    let child = command.spawn().context("backend could not start")?;
+    Ok(ChildGuard::new(child))
+}
+
+fn forward_notification(
+    notifications: &mpsc::Sender<Value>,
+    kind: EventKind,
+    notification: Option<Value>,
+    forwarded_progress: &mut usize,
+) {
+    let Some(notification) = notification else {
+        return;
+    };
+    match kind {
+        EventKind::Commit | EventKind::Result => {
+            let _ = notifications.try_send(notification);
+        }
+        EventKind::Progress => {
+            if *forwarded_progress < PROGRESS_EVENT_LIMIT
+                && notifications.capacity() > RESERVED_SLOTS
+                && notifications.try_send(notification).is_ok()
+            {
+                *forwarded_progress += 1;
+            }
+        }
+    }
+}
+
+enum StderrReadOutcome {
+    Continue,
+    Overflow,
+    Error(anyhow::Error),
+}
+
+struct StderrTracker {
+    state: StderrState,
+    diagnostic_bytes: usize,
+    forwarded_progress: usize,
+    reporter: Reporter,
+    notifications: mpsc::Sender<Value>,
+}
+
+impl StderrTracker {
+    fn new(token: Option<Value>, notifications: mpsc::Sender<Value>) -> Self {
+        Self {
+            state: StderrState::Reading,
+            diagnostic_bytes: 0,
+            forwarded_progress: 0,
+            reporter: Reporter::new(token),
+            notifications,
+        }
+    }
+
+    fn apply_read(
+        &mut self,
+        line: Result<Option<StderrLine>>,
+        phase: &mut RunPhase,
+        kill_flag: &AtomicBool,
+    ) -> StderrReadOutcome {
+        match line {
+            Ok(None) => {
+                self.state = match self.state {
+                    StderrState::DrainingOverflow => StderrState::Overflowed,
+                    _ => StderrState::Finished,
+                };
+                StderrReadOutcome::Continue
+            }
+            Ok(Some(StderrLine::Oversized)) => {
+                self.state = StderrState::DrainingOverflow;
+                if phase.may_kill() {
+                    StderrReadOutcome::Overflow
+                } else {
+                    StderrReadOutcome::Continue
+                }
+            }
+            Ok(Some(StderrLine::Text(line))) => {
+                if let Some(observation) = self.reporter.observe(&line) {
+                    if observation.kind == EventKind::Commit {
+                        phase.mark_committed();
+                        kill_flag.store(false, Ordering::SeqCst);
+                    }
+                    forward_notification(
+                        &self.notifications,
+                        observation.kind,
+                        observation.notification,
+                        &mut self.forwarded_progress,
+                    );
+                    StderrReadOutcome::Continue
+                } else if matches!(self.state, StderrState::Reading) {
+                    self.diagnostic_bytes += line.len() + 1;
+                    if self.diagnostic_bytes > OUTPUT_LIMIT {
+                        self.state = StderrState::DrainingOverflow;
+                        if phase.may_kill() {
+                            StderrReadOutcome::Overflow
+                        } else {
+                            StderrReadOutcome::Continue
+                        }
+                    } else {
+                        StderrReadOutcome::Continue
+                    }
+                } else {
+                    StderrReadOutcome::Continue
+                }
+            }
+            Err(error) => {
+                if phase.may_kill() {
+                    StderrReadOutcome::Error(error)
+                } else {
+                    self.state = StderrState::Failed(error);
+                    StderrReadOutcome::Continue
+                }
+            }
+        }
+    }
+
+    async fn drain_ready_before_kill<R: AsyncBufRead + Unpin>(
+        &mut self,
+        stderr: &mut LineReader<R>,
+        phase: &mut RunPhase,
+        kill_flag: &AtomicBool,
+    ) {
+        let budget_end = tokio::time::Instant::now() + STDERR_DRAIN_BUDGET;
+        let mut drained = 0usize;
+        while phase.may_kill() && self.state.is_open() && drained < STDERR_DRAIN_MAX_LINES {
+            let remaining = budget_end.saturating_duration_since(tokio::time::Instant::now());
+            if remaining.is_zero() {
+                break;
+            }
+            let wait = STDERR_DRAIN_IDLE.min(remaining);
+            let Ok(line) = tokio::time::timeout(wait, stderr.next_line()).await else {
+                break;
+            };
+            drained += 1;
+            match self.apply_read(line, phase, kill_flag) {
+                StderrReadOutcome::Continue | StderrReadOutcome::Overflow => {}
+                StderrReadOutcome::Error(_) => break,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) async fn next_stderr_line_is_oversized<R: AsyncBufRead + Unpin>(
+    reader: R,
+) -> Result<bool> {
+    let mut line_reader = LineReader::new(reader);
+    Ok(matches!(
+        line_reader.next_line().await?,
+        Some(StderrLine::Oversized)
+    ))
+}
+
+#[cfg(test)]
+pub(crate) async fn drain_stderr_for_test<R: AsyncBufRead + Unpin>(
+    reader: R,
+    token: Option<Value>,
+    notifications: mpsc::Sender<Value>,
+    phase: &mut RunPhase,
+    kill_flag: &AtomicBool,
+) -> bool {
+    let mut line_reader = LineReader::new(reader);
+    let mut tracker = StderrTracker::new(token, notifications);
+    tracker
+        .drain_ready_before_kill(&mut line_reader, phase, kill_flag)
+        .await;
+    tracker.reporter.is_committed()
+}
+
+async fn supervised(
+    config: &Config,
+    arguments: &[OsString],
+    token: Option<Value>,
+    channels: Channels,
+) -> Completion {
+    let mut child_guard = match spawn_backend(config, arguments) {
+        Ok(guard) => guard,
+        Err(error) => {
+            return Completion {
+                result: Err(error),
+                committed: false,
+                cancelled: false,
+            };
+        }
+    };
+    let (Some(mut stdin), Some(mut stdout), Some(stderr)) = (
+        child_guard
+            .child
+            .as_mut()
+            .and_then(|child| child.stdin.take()),
+        child_guard
+            .child
+            .as_mut()
+            .and_then(|child| child.stdout.take()),
+        child_guard
+            .child
+            .as_mut()
+            .and_then(|child| child.stderr.take()),
+    ) else {
+        child_guard.terminate().await;
+        return Completion {
+            result: Err(anyhow!("backend stdio missing")),
+            committed: false,
+            cancelled: false,
+        };
+    };
     let mut stderr = LineReader::new(BufReader::new(stderr));
-    let mut reporter = Reporter::new(token);
-    let notifications = channels.notifications;
+    let mut stderr_tracker = StderrTracker::new(token, channels.notifications);
     let mut cancellation = channels.cancellation;
-    let stdout = bounded_read(stdout);
-    tokio::pin!(stdout);
-    let mut output: Option<Result<Vec<u8>>> = None;
-    let mut status: Option<ExitStatus> = None;
+    let kill_flag = Arc::clone(&child_guard.kill_on_drop);
+    let mut phase = RunPhase::Running;
+    let mut stdout_state = StdoutState::Reading(Vec::new());
     let mut stdin_open = true;
-    let mut stderr_eof = false;
-    let mut stderr_bytes = 0usize;
-    let mut failure: Option<anyhow::Error> = None;
+    let mut exited = false;
+    let mut wait_error: Option<anyhow::Error> = None;
+    let mut pre_commit_failure: Option<anyhow::Error> = None;
+    let mut chunk = [0u8; STDOUT_CHUNK_BYTES];
     let deadline = tokio::time::Instant::now() + Duration::from_secs(config.timeout_seconds);
+    let deadline_sleep = tokio::time::sleep_until(deadline);
+    tokio::pin!(deadline_sleep);
+
     loop {
-        if output.is_some() && status.is_some() && stderr_eof {
+        if !stdout_state.is_open() && !stderr_tracker.state.is_open() && exited {
             break;
         }
         tokio::select! {
-            result = &mut stdout, if output.is_none() => match result {
-                Ok(output_bytes) => output = Some(Ok(output_bytes)),
-                Err(error) => {
-                    // Stop immediately: the unread stdout pipe would otherwise
-                    // block the child until the deadline.
-                    failure = Some(error);
-                    break;
-                }
-            },
-            line = stderr.next_line(), if !stderr_eof => match line {
-                Ok(None) => stderr_eof = true,
-                Ok(Some(line)) => {
-                    if !Reporter::is_event(&line) {
-                        stderr_bytes += line.len() + 1;
-                        if stderr_bytes > OUTPUT_LIMIT {
-                            failure = Some(anyhow!("backend output exceeds limit"));
-                            break;
-                        }
-                    }
-                    if let Some(notification) = reporter.event(&line) {
-                        let _ = notifications.send(notification);
-                    }
-                }
-                Err(error) => {
-                    failure = Some(error);
-                    break;
-                }
-            },
+            biased;
             signal = cancellation.recv(), if stdin_open => {
                 stdin_open = false;
                 if signal.is_some() {
+                    phase.mark_cancelling();
                     let _ = stdin.write_all(b"cancel\n").await;
                     let _ = stdin.flush().await;
                 }
-            }
-            result = child.wait(), if status.is_none() => status = Some(result?),
-            () = tokio::time::sleep_until(deadline) => {
-                failure = Some(anyhow!("backend execution timed out"));
-                break;
-            }
+            },
+            () = &mut deadline_sleep, if phase.may_kill() => {
+                stderr_tracker
+                    .drain_ready_before_kill(&mut stderr, &mut phase, &kill_flag)
+                    .await;
+                if phase.may_kill() {
+                    pre_commit_failure = Some(anyhow!("backend execution timed out"));
+                    break;
+                }
+            },
+            line = stderr.next_line(), if stderr_tracker.state.is_open() => {
+                match stderr_tracker.apply_read(line, &mut phase, &kill_flag) {
+                    StderrReadOutcome::Continue => {}
+                    StderrReadOutcome::Overflow => {
+                        if phase.may_kill() {
+                            stderr_tracker
+                                .drain_ready_before_kill(&mut stderr, &mut phase, &kill_flag)
+                                .await;
+                        }
+                        if phase.may_kill() {
+                            pre_commit_failure = Some(anyhow!("backend output exceeds limit"));
+                            break;
+                        }
+                    }
+                    StderrReadOutcome::Error(error) => {
+                        pre_commit_failure = Some(error);
+                        break;
+                    }
+                }
+            },
+            read = stdout.read(&mut chunk), if stdout_state.is_open() => match read {
+                Ok(0) => {
+                    stdout_state = match std::mem::replace(&mut stdout_state, StdoutState::Overflowed) {
+                        StdoutState::Reading(bytes) => StdoutState::Finished(bytes),
+                        StdoutState::DrainingOverflow | StdoutState::Overflowed => StdoutState::Overflowed,
+                        other => other,
+                    };
+                }
+                Ok(count) => {
+                    if let StdoutState::Reading(bytes) = &mut stdout_state {
+                        if bytes.len() + count > OUTPUT_LIMIT {
+                            stdout_state = StdoutState::DrainingOverflow;
+                            if phase.may_kill() {
+                                stderr_tracker
+                                    .drain_ready_before_kill(&mut stderr, &mut phase, &kill_flag)
+                                    .await;
+                            }
+                            if phase.may_kill() {
+                                pre_commit_failure = Some(anyhow!("backend output exceeds limit"));
+                                break;
+                            }
+                        } else {
+                            bytes.extend_from_slice(&chunk[..count]);
+                        }
+                    }
+                }
+                Err(error) => {
+                    let error = anyhow::Error::from(error);
+                    if phase.may_kill() {
+                        stderr_tracker
+                            .drain_ready_before_kill(&mut stderr, &mut phase, &kill_flag)
+                            .await;
+                    }
+                    if phase.may_kill() {
+                        pre_commit_failure = Some(error);
+                        break;
+                    }
+                    stdout_state = StdoutState::Failed(error);
+                }
+            },
+            result = child_guard.wait(), if !exited => {
+                exited = true;
+                match result {
+                    Ok(status) => {
+                        phase.mark_exited(status);
+                        kill_flag.store(false, Ordering::SeqCst);
+                    }
+                    Err(error) => {
+                        let error = anyhow::Error::from(error);
+                        if phase.may_kill() {
+                            stderr_tracker
+                                .drain_ready_before_kill(&mut stderr, &mut phase, &kill_flag)
+                                .await;
+                        }
+                        if phase.may_kill() {
+                            pre_commit_failure = Some(error);
+                            break;
+                        }
+                        wait_error = Some(error);
+                    }
+                }
+            },
         }
     }
-    if let Some(error) = failure {
-        terminate(&mut child).await;
-        return Err(error);
-    }
-    let Some(status) = status else {
-        terminate(&mut child).await;
-        return Err(anyhow!("backend did not report an exit status"));
-    };
-    let output = match output.context("backend stdout missing")? {
-        Ok(output) => output,
-        Err(error) => {
-            terminate(&mut child).await;
-            return Err(error);
-        }
-    };
-    let result = if status.success() {
-        serde_json::from_slice(&output).context("backend returned invalid JSON")
-    } else {
-        Err(anyhow!(
-            "backend failed with exit {}",
-            status.code().unwrap_or(-1)
-        ))
-    };
-    Ok(Completion {
-        result,
-        committed: reporter.is_committed(),
-        cancelled: reporter.is_cancelled(),
-    })
-}
 
-async fn terminate(child: &mut tokio::process::Child) {
-    let _ = child.kill().await;
-    let _ = child.wait().await;
+    if let Some(error) = pre_commit_failure {
+        child_guard.terminate().await;
+        return Completion {
+            result: Err(error),
+            committed: phase.is_committed() || stderr_tracker.reporter.is_committed(),
+            cancelled: stderr_tracker.reporter.is_cancelled(),
+        };
+    }
+
+    build_completion(
+        phase,
+        &stderr_tracker.reporter,
+        stdout_state,
+        stderr_tracker.state,
+        wait_error,
+    )
 }
