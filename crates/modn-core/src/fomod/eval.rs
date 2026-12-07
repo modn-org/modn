@@ -27,7 +27,7 @@ pub(super) fn evaluate(config: &Config, selections: &Selections) -> Result<Evalu
     let mut used: BTreeSet<(&str, &str)> = BTreeSet::new();
     let mut seen_steps = BTreeSet::new();
     for step in &config.steps {
-        if !seen_steps.insert(step.name.as_str()) && selections.steps.contains_key(&step.name) {
+        if !seen_steps.insert(step.name.as_str()) {
             bail!(
                 "the FOMOD installer has more than one step named {:?}",
                 step.name
@@ -103,7 +103,7 @@ fn choose_step<'a>(
     let mut seen_groups = BTreeSet::new();
     for group in &step.groups {
         let explicit = requested.and_then(|groups| groups.get(&group.name));
-        if !seen_groups.insert(group.name.as_str()) && explicit.is_some() {
+        if !seen_groups.insert(group.name.as_str()) {
             bail!(
                 "the FOMOD step {:?} has more than one group named {:?}",
                 step.name,
