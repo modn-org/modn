@@ -298,6 +298,7 @@ impl Store {
                 package: Some(package),
             })?;
         }
+        let _critical = crate::progress::enter_critical_section();
         self.insert_journal(
             &id,
             if forced { "cleanup" } else { "uninstall" },

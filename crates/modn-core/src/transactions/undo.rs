@@ -12,7 +12,7 @@ use super::{lock_store, ManagedPackage, NativeInjectorPolicy};
 use crate::error::{coded, ErrorCode};
 use crate::history::{HistoryFile, HistoryKind, HistoryOperation, ReleaseMetadata};
 use crate::planning::InstallPlan;
-use crate::progress::OperationControl;
+use crate::progress::{enter_critical_section, OperationControl, ProgressEvent};
 use crate::state::Store;
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
@@ -262,16 +262,22 @@ impl Store {
                 release,
                 replacing: None,
             });
-            match self.install_locked(
-                &game,
-                &restore.archive,
-                &restore.plan,
-                None,
-                &restore.approved_executables,
-                catalog,
-                restore.policy,
-                Some(&stack_id),
-            ) {
+            match self
+                .control
+                .checkpoint()
+                .map_err(anyhow::Error::from)
+                .and_then(|()| {
+                    self.install_locked(
+                        &game,
+                        &restore.archive,
+                        &restore.plan,
+                        None,
+                        &restore.approved_executables,
+                        catalog,
+                        restore.policy,
+                        Some(&stack_id),
+                    )
+                }) {
                 Ok(package) => installed.push(package),
                 Err(err) => {
                     return Err(match self.rollback_stack(&stack_id, &game) {
@@ -305,6 +311,21 @@ impl Store {
                     ),
                 });
             }
+        }
+        let commit_package = restores
+            .last()
+            .and_then(|restore| restore.release.as_ref())
+            .map(|release| release.reference.to_string());
+        if let Err(err) = self.control.advance(ProgressEvent::Commit {
+            package: commit_package,
+        }) {
+            return Err(match self.rollback_stack(&stack_id, &game) {
+                Ok(count) => anyhow::Error::from(err)
+                    .context(format!("undo rolled back {count} restored package(s)")),
+                Err(rollback) => anyhow::anyhow!(
+                    "{err:#}; undo rollback incomplete: {rollback:#}; run 'modn recover'"
+                ),
+            });
         }
         self.finish_undo_install(&stack_id, target, &installed)?;
         Ok(installed)
@@ -360,6 +381,7 @@ impl Store {
         target: &HistoryOperation,
         installed: &[ManagedPackage],
     ) -> Result<()> {
+        let _critical = enter_critical_section();
         self.committed_operation = None;
         let tx = self.connection.transaction()?;
         let mut packages = Vec::new();

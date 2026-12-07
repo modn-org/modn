@@ -1,5 +1,5 @@
-use super::catalog_tests::{reference, Fixture};
-use super::CatalogRelease;
+use super::catalog_tests::{plan, reference, Fixture};
+use super::{CatalogRelease, NativeInjectorPolicy, StackMember};
 use crate::acquisition::{ArchiveCache, CacheKey, CacheUse};
 use crate::error::{code_of, ErrorCode};
 use crate::progress::{CancellationToken, OperationControl, Outcome, ProgressEvent};
@@ -341,4 +341,115 @@ fn uninstall_cancellation_during_the_preflight_changes_nothing() {
     assert_eq!(snapshot(&fixture.game), before);
     assert_eq!(fixture.store.installed(&fixture.game).unwrap().len(), 1);
     assert!(fixture.store.pending().expect("pending").is_empty());
+}
+
+fn stack_members(fixture: &Fixture) -> Vec<StackMember> {
+    let first = fixture.archive("first");
+    let second = fixture.archive("second");
+    vec![
+        StackMember::new(
+            first,
+            CatalogRelease::new(reference("first"), Vec::new()),
+            Vec::new(),
+        ),
+        StackMember::new(
+            second,
+            CatalogRelease::new(reference("second"), Vec::new()),
+            Vec::new(),
+        ),
+    ]
+}
+
+#[test]
+fn multi_member_stack_emits_one_commit_after_all_extract_and_stage_events() {
+    let mut fixture = Fixture::new();
+    let members = stack_members(&fixture);
+    let (control, events) = recording(CancellationToken::new());
+    fixture.store.set_control(control);
+    let game = fixture.game.clone();
+    let installed = fixture
+        .store
+        .install_catalog_stack(
+            &game,
+            &members,
+            NativeInjectorPolicy::Refuse,
+            |_store, member| Ok(plan(&game, &member.archive)),
+        )
+        .expect("stack install");
+    assert_eq!(installed.len(), 2);
+    let log = events.lock().expect("events");
+    let commits: Vec<usize> = log
+        .iter()
+        .enumerate()
+        .filter_map(|(idx, event)| is_commit(event).then_some(idx))
+        .collect();
+    assert_eq!(commits.len(), 1, "{log:?}");
+    let commit_index = commits[0];
+    assert!(
+        log[commit_index + 1..]
+            .iter()
+            .all(|event| !is_extract(event) && !is_stage(event)),
+        "extract/stage emitted after commit: {log:?}"
+    );
+}
+
+#[test]
+fn stack_cancellation_on_second_member_rolls_back_first_member() {
+    let mut fixture = Fixture::new();
+    let members = stack_members(&fixture);
+    let before = snapshot(&fixture.game);
+    let token = CancellationToken::new();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&events);
+    let seen_second = token.clone();
+    let extracts = std::sync::atomic::AtomicUsize::new(0);
+    let control = OperationControl::new(token, move |event| {
+        sink.lock().expect("events").push(event.clone());
+        if is_extract(event) && extracts.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 1 {
+            seen_second.cancel();
+        }
+    });
+    fixture.store.set_control(control);
+    let game = fixture.game.clone();
+    let error = fixture
+        .store
+        .install_catalog_stack(
+            &game,
+            &members,
+            NativeInjectorPolicy::Refuse,
+            |_store, member| Ok(plan(&game, &member.archive)),
+        )
+        .expect_err("cancelled second stack member");
+    assert_eq!(code_of(&error), Some(ErrorCode::Cancelled), "{error:#}");
+    assert!(!events.lock().expect("events").iter().any(is_commit));
+    assert_untouched(&fixture, &before);
+}
+
+#[test]
+fn stack_cancellation_at_commit_finishes_all_members() {
+    let mut fixture = Fixture::new();
+    let members = stack_members(&fixture);
+    let (control, events) = cancelling_on(CancellationToken::new(), is_commit);
+    fixture.store.set_control(control);
+    let game = fixture.game.clone();
+    let installed = fixture
+        .store
+        .install_catalog_stack(
+            &game,
+            &members,
+            NativeInjectorPolicy::Refuse,
+            |_store, member| Ok(plan(&game, &member.archive)),
+        )
+        .expect("committed stack finishes");
+    assert_eq!(installed.len(), 2);
+    assert_eq!(fixture.store.installed(&fixture.game).unwrap().len(), 2);
+    assert_eq!(
+        events
+            .lock()
+            .expect("events")
+            .iter()
+            .filter(|event| is_commit(event))
+            .count(),
+        1
+    );
 }

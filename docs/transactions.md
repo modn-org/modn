@@ -40,10 +40,14 @@ An install, update, uninstall or download may report progress and accept a
 cancellation request. The **commit point** is the `commit` event: the moment
 the transaction starts to change game files or the records that own them.
 
-- **Install and stack install:** the commit point is before Modn records the
-  content root and before it creates any game file or ownership record.
-  Extraction, verification and staging happen before it in manager-owned
-  staging.
+- **Install:** the commit point is before Modn records the content root and
+  before it creates any game file or ownership record. Extraction, verification
+  and staging happen before it in manager-owned staging.
+- **Stack install:** each member extracts, verifies and stages before its
+  files are placed, and the single `commit` event arrives once all members
+  are staged and ready to finalize the stack. A cancellation before that
+  `commit` point rolls back every member already installed by the stack and
+  leaves game files, manager state and ownership records as they were.
 - **Update:** the commit point is before Modn creates the new release's files.
   The old release moves aside under a pending uninstall journal before that;
   a cancellation before the commit point restores it.

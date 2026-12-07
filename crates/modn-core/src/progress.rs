@@ -28,14 +28,58 @@ use crate::error::ErrorCode;
 use serde::Serialize;
 use std::fmt;
 use std::io::{self, Read};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};
+
+mod critical_section;
+
+#[cfg(test)]
+use critical_section::CriticalSectionCounter;
+pub use critical_section::{enter_critical_section, in_critical_section, CriticalSectionGuard};
+
+const PRE_COMMIT: u8 = 0;
+const CANCEL_REQUESTED: u8 = 1;
+const COMMITTING: u8 = 2;
+const FINISHED_UNCOMMITTED: u8 = 3;
+const FINISHED_COMMITTED: u8 = 4;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Lifecycle {
+    PreCommit,
+    CancelRequested,
+    Committing,
+    Finished { committed: bool },
+}
+
+impl Lifecycle {
+    fn from_raw(raw: u8) -> Self {
+        match raw {
+            PRE_COMMIT => Self::PreCommit,
+            CANCEL_REQUESTED => Self::CancelRequested,
+            COMMITTING => Self::Committing,
+            FINISHED_UNCOMMITTED => Self::Finished { committed: false },
+            FINISHED_COMMITTED => Self::Finished { committed: true },
+            other => unreachable!("invalid operation lifecycle tag {other}"),
+        }
+    }
+
+    fn is_committed(self) -> bool {
+        matches!(self, Self::Committing | Self::Finished { committed: true })
+    }
+}
 
 /// A shared flag that asks an operation to stop before its commit point.
 ///
-/// Clones share one flag, so another thread can cancel the operation.
-#[derive(Debug, Clone, Default)]
-pub struct CancellationToken(Arc<AtomicBool>);
+/// Clones share one atomic lifecycle state, so another thread can cancel the
+/// operation only while it is still before the commit point.
+#[derive(Debug, Clone)]
+pub struct CancellationToken(Arc<AtomicU8>);
+
+impl Default for CancellationToken {
+    fn default() -> Self {
+        Self(Arc::new(AtomicU8::new(PRE_COMMIT)))
+    }
+}
 
 impl CancellationToken {
     /// Creates a token that is not cancelled.
@@ -44,15 +88,67 @@ impl CancellationToken {
         Self::default()
     }
 
-    /// Asks the operation to stop. Has no effect after the commit point.
+    /// Asks the operation to stop. Has no effect after the commit point or completion.
     pub fn cancel(&self) {
-        self.0.store(true, Ordering::SeqCst);
+        let _ = self.0.compare_exchange(
+            PRE_COMMIT,
+            CANCEL_REQUESTED,
+            Ordering::SeqCst,
+            Ordering::SeqCst,
+        );
     }
 
-    /// Whether [`CancellationToken::cancel`] was called.
+    /// Whether [`CancellationToken::cancel`] transitioned this operation before its commit point.
     #[must_use]
     pub fn is_cancelled(&self) -> bool {
-        self.0.load(Ordering::SeqCst)
+        self.lifecycle() == Lifecycle::CancelRequested
+    }
+
+    fn lifecycle(&self) -> Lifecycle {
+        Lifecycle::from_raw(self.0.load(Ordering::SeqCst))
+    }
+
+    fn try_commit(&self) -> Result<bool, Cancelled> {
+        loop {
+            match self.0.load(Ordering::SeqCst) {
+                PRE_COMMIT => {
+                    if self
+                        .0
+                        .compare_exchange(
+                            PRE_COMMIT,
+                            COMMITTING,
+                            Ordering::SeqCst,
+                            Ordering::SeqCst,
+                        )
+                        .is_ok()
+                    {
+                        return Ok(true);
+                    }
+                }
+                CANCEL_REQUESTED => return Err(Cancelled),
+                COMMITTING | FINISHED_UNCOMMITTED | FINISHED_COMMITTED => return Ok(false),
+                other => unreachable!("invalid operation lifecycle tag {other}"),
+            }
+        }
+    }
+
+    fn try_finish(&self) -> bool {
+        loop {
+            let current = self.0.load(Ordering::SeqCst);
+            let next = match current {
+                PRE_COMMIT | CANCEL_REQUESTED => FINISHED_UNCOMMITTED,
+                COMMITTING => FINISHED_COMMITTED,
+                FINISHED_UNCOMMITTED | FINISHED_COMMITTED => return false,
+                other => unreachable!("invalid operation lifecycle tag {other}"),
+            };
+            if self
+                .0
+                .compare_exchange(current, next, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
+                return true;
+            }
+        }
     }
 }
 
@@ -150,12 +246,11 @@ type Reporter = dyn Fn(&ProgressEvent) + Send + Sync;
 struct Inner {
     token: CancellationToken,
     reporter: Option<Box<Reporter>>,
-    committed: AtomicBool,
 }
 
 /// Reports progress and observes cancellation for one operation.
 ///
-/// Clones share the same token, reporter and commit state, so one operation
+/// Clones share the same atomic lifecycle token and reporter, so one operation
 /// can hand the control to each step. [`OperationControl::default`] reports
 /// nothing and is never cancelled.
 #[derive(Clone)]
@@ -166,16 +261,17 @@ impl Default for OperationControl {
         Self(Arc::new(Inner {
             token: CancellationToken::new(),
             reporter: None,
-            committed: AtomicBool::new(false),
         }))
     }
 }
 
 impl fmt::Debug for OperationControl {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let lifecycle = self.0.token.lifecycle();
         f.debug_struct("OperationControl")
-            .field("cancelled", &self.0.token.is_cancelled())
-            .field("committed", &self.is_committed())
+            .field("lifecycle", &lifecycle)
+            .field("cancelled", &(lifecycle == Lifecycle::CancelRequested))
+            .field("committed", &lifecycle.is_committed())
             .finish_non_exhaustive()
     }
 }
@@ -190,7 +286,6 @@ impl OperationControl {
         Self(Arc::new(Inner {
             token,
             reporter: Some(Box::new(reporter)),
-            committed: AtomicBool::new(false),
         }))
     }
 
@@ -203,7 +298,7 @@ impl OperationControl {
     /// Whether the operation passed its commit point.
     #[must_use]
     pub fn is_committed(&self) -> bool {
-        self.0.committed.load(Ordering::SeqCst)
+        self.0.token.lifecycle().is_committed()
     }
 
     /// Stops the operation when it is cancelled before the commit point.
@@ -213,7 +308,7 @@ impl OperationControl {
     /// Returns [`Cancelled`] when the token is cancelled and the operation
     /// has not passed its commit point.
     pub fn checkpoint(&self) -> Result<(), Cancelled> {
-        if self.0.token.is_cancelled() && !self.is_committed() {
+        if self.0.token.is_cancelled() {
             return Err(Cancelled);
         }
         Ok(())
@@ -230,10 +325,10 @@ impl OperationControl {
 
     /// Reports the result of the operation.
     ///
-    /// A result event is always reported, also after a cancellation or the
-    /// commit point.
+    /// The first result transitions the operation to finished; duplicate calls
+    /// after completion are ignored.
     pub fn finish(&self, outcome: Outcome, error: Option<ErrorCode>) {
-        self.report(&ProgressEvent::Result { outcome, error });
+        let _ = self.advance(ProgressEvent::Result { outcome, error });
     }
 
     /// Reports a failed result with its stable `code`.
@@ -246,27 +341,40 @@ impl OperationControl {
         self.finish(Outcome::Cancelled, Some(ErrorCode::Cancelled));
     }
 
-    /// Reports `event` after a cancellation check.
+    /// Reports `event` while enforcing phase order and atomic commit/cancel transitions.
     ///
-    /// A [`ProgressEvent::Commit`] event passes the commit point: the check
-    /// happens once, and later checks always succeed. A
-    /// [`ProgressEvent::Result`] event is reported without a check.
+    /// [`ProgressEvent::Commit`] atomically passes the commit point via CAS;
+    /// once committed or finished, subsequent non-`Result` events are suppressed
+    /// without failing. [`ProgressEvent::Result`] transitions the operation to
+    /// finished once.
     ///
     /// # Errors
     ///
-    /// Returns [`Cancelled`], without reporting `event`, when
-    /// [`OperationControl::checkpoint`] fails.
+    /// Returns [`Cancelled`], without reporting `event`, when the operation was
+    /// cancelled before the commit point.
     pub fn advance(&self, event: ProgressEvent) -> Result<(), Cancelled> {
         match event {
-            ProgressEvent::Result { .. } => {}
-            ProgressEvent::Commit { .. } => {
-                self.checkpoint()?;
-                self.0.committed.store(true, Ordering::SeqCst);
+            ProgressEvent::Result { .. } => {
+                if self.0.token.try_finish() {
+                    self.report(&event);
+                }
+                Ok(())
             }
-            _ => self.checkpoint()?,
+            ProgressEvent::Commit { .. } => {
+                if self.0.token.try_commit()? {
+                    self.report(&event);
+                }
+                Ok(())
+            }
+            _ => match self.0.token.lifecycle() {
+                Lifecycle::PreCommit => {
+                    self.report(&event);
+                    Ok(())
+                }
+                Lifecycle::CancelRequested => Err(Cancelled),
+                Lifecycle::Committing | Lifecycle::Finished { .. } => Ok(()),
+            },
         }
-        self.report(&event);
-        Ok(())
     }
 
     /// Passes `event` to the reporter without a cancellation check.
