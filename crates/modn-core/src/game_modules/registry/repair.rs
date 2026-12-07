@@ -1,13 +1,18 @@
 //! Repair of an interrupted activation set when the registry opens.
 //!
 //! An activation intent lists the releases that a commit was making active.
-//! Repair verifies every listed release against the recorded digest, completes
-//! the set when all bytes match, and otherwise restores the recorded previous
-//! `current` pointers. It never writes or replaces module bytes. A rollback that
-//! cannot finish keeps the intent, so the next open retries it.
+//! Repair verifies every listed release against the recorded digest and
+//! completes the set when all bytes match. A release that does not verify makes
+//! the intent roll back, and an intent that is already rolling back is never
+//! completed. A rollback restores the recorded previous `current` pointers and
+//! never writes or replaces module bytes. A rollback that cannot finish keeps
+//! the intent, so the next open retries it.
 
 use super::super::loader;
-use super::activation::{remove_intent, ActivationIntent, IntentRelease, ACTIVATION};
+use super::activation::{
+    persist_intent, remove_intent, ActivationIntent, ActivationPhase, IntentRelease, ACTIVATION,
+    SCHEMA_VERSION,
+};
 use super::{layout, ModuleRegistry};
 use crate::manager_roots::ManagerRoots;
 use anyhow::{bail, Context, Result};
@@ -82,7 +87,7 @@ impl ModuleRegistry {
 }
 
 fn repair_locked(root: &Path) -> Result<Option<ActivationRepair>> {
-    let intent = match read_intent(root) {
+    let mut intent = match read_intent(root) {
         Ok(Some(intent)) => intent,
         Ok(None) => return Ok(None),
         Err(error) => {
@@ -97,28 +102,32 @@ fn repair_locked(root: &Path) -> Result<Option<ActivationRepair>> {
         .map(|release| release.game_id.clone())
         .collect::<Vec<_>>();
     let mut failures = Vec::new();
-    for release in &intent.releases {
-        if let Err(error) = make_release_available(root, release) {
-            failures.push(format!(
-                "cannot verify game module {} version {}: {error:#}",
-                release.game_id, release.version
-            ));
-        }
-    }
-    if failures.is_empty() {
+    if intent.phase == ActivationPhase::Committing {
         for release in &intent.releases {
-            let directory = root.join(&release.game_id);
-            if let Err(error) = layout::write_current(&directory, &release.version) {
+            if let Err(error) = make_release_available(root, release) {
                 failures.push(format!(
-                    "cannot activate game module {} version {}: {error:#}",
+                    "cannot verify game module {} version {}: {error:#}",
                     release.game_id, release.version
                 ));
             }
         }
-    }
-    if failures.is_empty() {
-        remove_intent(root)?;
-        return Ok(Some(ActivationRepair::Completed { games }));
+        if failures.is_empty() {
+            for release in &intent.releases {
+                let directory = root.join(&release.game_id);
+                if let Err(error) = layout::write_current(&directory, &release.version) {
+                    failures.push(format!(
+                        "cannot activate game module {} version {}: {error:#}",
+                        release.game_id, release.version
+                    ));
+                }
+            }
+        }
+        if failures.is_empty() {
+            remove_intent(root)?;
+            return Ok(Some(ActivationRepair::Completed { games }));
+        }
+        intent.phase = ActivationPhase::RollingBack;
+        persist_intent(root, &intent).context("cannot record the rollback phase")?;
     }
     let mut rollback_failures = Vec::new();
     for release in &intent.releases {
@@ -145,7 +154,11 @@ fn repair_locked(root: &Path) -> Result<Option<ActivationRepair>> {
     if rollback_failures.is_empty() {
         remove_intent(root)?;
     }
-    let mut reason = failures.join("; ");
+    let mut reason = if failures.is_empty() {
+        "resumed an interrupted rollback".to_owned()
+    } else {
+        failures.join("; ")
+    };
     if !rollback_failures.is_empty() {
         reason.push_str("; rollback incomplete: ");
         reason.push_str(&rollback_failures.join("; "));
@@ -213,6 +226,9 @@ fn verify_release(directory: &Path, release: &IntentRelease) -> Result<()> {
 }
 
 fn remove_created_entry(root: &Path, release: &IntentRelease) -> Result<()> {
+    if !release.created_directory {
+        return Ok(());
+    }
     match fs::remove_dir_all(root.join(&release.game_id)) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -235,7 +251,7 @@ fn read_intent(root: &Path) -> Result<Option<ActivationIntent>> {
         .context("cannot read the activation intent")?;
     let intent: ActivationIntent =
         serde_json::from_slice(&bytes).context("invalid activation intent")?;
-    if intent.schema_version != 1 {
+    if intent.schema_version != SCHEMA_VERSION {
         bail!("unsupported activation intent schema");
     }
     for release in &intent.releases {
