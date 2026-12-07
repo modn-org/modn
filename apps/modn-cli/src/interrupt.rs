@@ -29,8 +29,6 @@ fn on_interrupt() {
     interrupt_token().cancel();
 }
 
-/// End the process when no operation consumed the interrupt, waiting out any
-/// active commit, rollback, or recovery critical section.
 fn backstop() -> ! {
     wait_for_backstop(BACKSTOP, CRITICAL_POLL, in_critical_section);
     std::process::exit(exit_code())
