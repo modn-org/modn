@@ -43,7 +43,7 @@ fn duplicate_group_config() -> String {
 }
 
 #[test]
-fn a_duplicate_step_name_is_refused_without_a_selection() {
+fn a_duplicate_step_name_is_refused_for_defaults_and_explicit_selections() {
     let fixture = fixture(duplicate_step_config().as_bytes(), &[]);
     let explicit = pick(&[("Main", "Size", &["Small"])]);
     for selections in [Selections::default(), explicit] {
@@ -57,7 +57,7 @@ fn a_duplicate_step_name_is_refused_without_a_selection() {
 }
 
 #[test]
-fn a_duplicate_group_name_in_a_step_is_refused_without_a_selection() {
+fn a_duplicate_group_name_in_a_step_is_refused_for_defaults_and_explicit_selections() {
     let fixture = fixture(duplicate_group_config().as_bytes(), &[]);
     let explicit = pick(&[("Main", "Extras", &["Red"])]);
     for selections in [Selections::default(), explicit] {
