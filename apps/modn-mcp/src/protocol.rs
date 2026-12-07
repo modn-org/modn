@@ -6,10 +6,12 @@ use std::ffi::OsString;
 pub const VERSION: &str = "2025-06-18";
 pub const MESSAGE_LIMIT: usize = 64 * 1024;
 
-#[derive(Default)]
-pub struct Session {
-    initialized: bool,
-    ready: bool,
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum Session {
+    #[default]
+    Uninitialized,
+    Initializing,
+    Ready,
 }
 
 pub enum Action {
@@ -37,28 +39,48 @@ pub fn cancelled_id(bytes: &[u8]) -> Option<Value> {
     request.get("params")?.get("requestId").cloned()
 }
 
+fn is_valid_id(id: &Value) -> bool {
+    id.is_string() || id.as_i64().is_some() || id.as_u64().is_some()
+}
+
 pub fn request_id(bytes: &[u8]) -> Option<Value> {
     let request: Value = serde_json::from_slice(bytes).ok()?;
     let id = request.get("id")?;
-    (id.is_string() || id.as_i64().is_some() || id.as_u64().is_some()).then(|| id.clone())
+    is_valid_id(id).then(|| id.clone())
+}
+
+fn parse_envelope(bytes: &[u8]) -> Result<Value, Value> {
+    let request: Value =
+        serde_json::from_slice(bytes).map_err(|_| error(Value::Null, -32700, "Invalid JSON"))?;
+    let valid_id = request.get("id").is_none_or(is_valid_id);
+    if !request.is_object()
+        || request["jsonrpc"] != "2.0"
+        || request.get("method").and_then(Value::as_str).is_none()
+        || !valid_id
+    {
+        return Err(error(Value::Null, -32600, "Invalid request"));
+    }
+    Ok(request)
+}
+
+pub fn overflow_reply(bytes: &[u8]) -> Option<Value> {
+    match parse_envelope(bytes) {
+        Err(reply) => Some(reply),
+        Ok(request) => request
+            .get("id")
+            .cloned()
+            .map(|id| error(id, -32000, "Pending request limit reached")),
+    }
 }
 
 impl Session {
     pub async fn handle(&mut self, config: &Config, bytes: &[u8]) -> Action {
-        let request: Value = match serde_json::from_slice(bytes) {
+        let request = match parse_envelope(bytes) {
             Ok(value) => value,
-            Err(_) => return Action::Reply(error(Value::Null, -32700, "Invalid JSON")),
+            Err(reply) => return Action::Reply(reply),
         };
         let id = request.get("id").cloned();
-        let valid_id = id
-            .as_ref()
-            .is_none_or(|id| id.is_string() || id.as_i64().is_some() || id.as_u64().is_some());
-        let Some(method) = request.get("method").and_then(Value::as_str) else {
-            return Action::Reply(error(Value::Null, -32600, "Invalid request"));
-        };
-        if !request.is_object() || request["jsonrpc"] != "2.0" || !valid_id {
-            return Action::Reply(error(Value::Null, -32600, "Invalid request"));
-        }
+        let method = request["method"].as_str().unwrap_or_default();
         if request
             .get("params")
             .is_some_and(|params| !params.is_object())
@@ -68,15 +90,15 @@ impl Session {
             });
         }
         let Some(id) = id else {
-            if method == "notifications/initialized" && self.initialized {
-                self.ready = true;
+            if method == "notifications/initialized" && *self == Self::Initializing {
+                *self = Self::Ready;
             }
             return Action::Silent;
         };
         let params = request.get("params").cloned().unwrap_or_else(|| json!({}));
         let result = match method {
             "initialize" => {
-                if self.initialized {
+                if *self != Self::Uninitialized {
                     return Action::Reply(error(id, -32600, "Already initialized"));
                 }
                 if !params["protocolVersion"].is_string()
@@ -86,11 +108,11 @@ impl Session {
                 {
                     return Action::Reply(error(id, -32602, "Invalid initialize parameters"));
                 }
-                self.initialized = true;
+                *self = Self::Initializing;
                 json!({"protocolVersion":VERSION,"capabilities":{"tools":{"listChanged":false}},"serverInfo":{"name":"modn-mcp","version":env!("CARGO_PKG_VERSION")},"instructions":"Local scoped Modn CLI tools. Writes need server opt-in and explicit request approval. Previews never download. Progress uses _meta.progressToken; notifications/cancelled stops a call before its commit point."})
             }
             "ping" => json!({}),
-            _ if !self.ready => {
+            _ if *self != Self::Ready => {
                 return Action::Reply(error(id, -32600, "Initialization must complete first"))
             }
             "tools/list" => {

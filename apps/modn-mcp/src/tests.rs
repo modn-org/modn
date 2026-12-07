@@ -294,3 +294,282 @@ fn malformed_progress_lines_are_ignored() {
     assert!(reporter.event(r#"{"phase":"unknown"}"#).is_none());
     assert!(!reporter.is_committed());
 }
+
+#[tokio::test]
+async fn session_state_machine_enforces_uninitialized_initializing_ready() {
+    let (_temporary, config) = fixture();
+    let mut session = Session::default();
+    assert_eq!(session, Session::Uninitialized);
+
+    assert!(matches!(
+        session
+            .handle(
+                &config,
+                br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#
+            )
+            .await,
+        Action::Silent
+    ));
+    assert_eq!(session, Session::Uninitialized);
+
+    let bad_init = reply(
+        &mut session,
+        &config,
+        br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#,
+    )
+    .await;
+    assert_eq!(bad_init["error"]["code"], -32602);
+    assert_eq!(session, Session::Uninitialized);
+
+    let init = reply(
+        &mut session,
+        &config,
+        br#"{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"#,
+    )
+    .await;
+    assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+    assert_eq!(session, Session::Initializing);
+
+    let early_list = reply(
+        &mut session,
+        &config,
+        br#"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#,
+    )
+    .await;
+    assert_eq!(early_list["error"]["code"], -32600);
+
+    let dup_init = reply(
+        &mut session,
+        &config,
+        br#"{"jsonrpc":"2.0","id":4,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"#,
+    )
+    .await;
+    assert_eq!(dup_init["error"]["code"], -32600);
+
+    assert!(matches!(
+        session
+            .handle(
+                &config,
+                br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#
+            )
+            .await,
+        Action::Silent
+    ));
+    assert_eq!(session, Session::Ready);
+
+    let list = reply(
+        &mut session,
+        &config,
+        br#"{"jsonrpc":"2.0","id":5,"method":"tools/list"}"#,
+    )
+    .await;
+    assert!(list["result"]["tools"].is_array(), "{list}");
+
+    let post_ready_init = reply(
+        &mut session,
+        &config,
+        br#"{"jsonrpc":"2.0","id":6,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}"#,
+    )
+    .await;
+    assert_eq!(post_ready_init["error"]["code"], -32600);
+}
+
+#[tokio::test]
+async fn pending_queue_preserves_fifo_and_never_executes_overflow_notifications() {
+    let (_temporary, config) = fixture();
+    let mut session = Session::Initializing;
+    let mut queue = crate::PendingQueue::default();
+    let active = json!("active");
+
+    for id in 1..=4 {
+        let line = format!(r#"{{"jsonrpc":"2.0","id":{id},"method":"ping"}}"#).into_bytes();
+        assert!(matches!(
+            queue.enqueue_during_call(&active, crate::Input::Line(line)),
+            crate::EnqueueOutcome::Queued
+        ));
+    }
+
+    assert!(matches!(
+        queue.enqueue_during_call(
+            &active,
+            crate::Input::Line(br#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#.to_vec())
+        ),
+        crate::EnqueueOutcome::Reply(reply) if reply["error"]["code"] == -32000 && reply["id"] == 5
+    ));
+    assert!(matches!(
+        queue.enqueue_during_call(&active, crate::Input::Oversize),
+        crate::EnqueueOutcome::Reply(reply) if reply["error"]["code"] == -32600 && reply["id"].is_null()
+    ));
+    assert!(matches!(
+        queue.enqueue_during_call(&active, crate::Input::Line(b"{".to_vec())),
+        crate::EnqueueOutcome::Reply(reply) if reply["error"]["code"] == -32700 && reply["id"].is_null()
+    ));
+    assert!(matches!(
+        queue.enqueue_during_call(
+            &active,
+            crate::Input::Line(br#"{"jsonrpc":"2.0","id":null,"method":"ping"}"#.to_vec())
+        ),
+        crate::EnqueueOutcome::Reply(reply) if reply["error"]["code"] == -32600 && reply["id"].is_null()
+    ));
+    assert!(matches!(
+        queue.enqueue_during_call(
+            &active,
+            crate::Input::Line(
+                br#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#.to_vec()
+            )
+        ),
+        crate::EnqueueOutcome::Dropped
+    ));
+    assert_eq!(
+        session,
+        Session::Initializing,
+        "overflow notification must not mutate session state ahead of queued requests"
+    );
+
+    let early = reply(
+        &mut session,
+        &config,
+        br#"{"jsonrpc":"2.0","id":6,"method":"tools/list"}"#,
+    )
+    .await;
+    assert_eq!(early["error"]["code"], -32600);
+
+    assert!(matches!(
+        queue.enqueue_during_call(
+            &active,
+            crate::Input::Line(
+                br#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":"active"}}"#
+                    .to_vec()
+            )
+        ),
+        crate::EnqueueOutcome::CancelActive
+    ));
+    assert!(matches!(
+        queue.enqueue_during_call(
+            &active,
+            crate::Input::Line(
+                br#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":2}}"#
+                    .to_vec()
+            )
+        ),
+        crate::EnqueueOutcome::CancelledQueued
+    ));
+
+    let mut drained = Vec::new();
+    while let Some(input) = queue.pop_front() {
+        if let Some(id) = input.request_id() {
+            drained.push(id);
+        }
+    }
+    assert_eq!(drained, vec![json!(1), json!(3), json!(4)]);
+}
+
+#[test]
+fn run_phase_transitions_disarm_kill_once_committed() {
+    let status = std::process::Command::new(if cfg!(windows) { "cmd" } else { "true" })
+        .args(if cfg!(windows) {
+            ["/C", "exit 0"].as_slice()
+        } else {
+            &[]
+        })
+        .status()
+        .expect("exit status");
+
+    let mut phase = crate::backend::RunPhase::Running;
+    assert!(phase.may_kill());
+    assert!(!phase.is_committed());
+
+    phase.mark_cancelling();
+    assert!(phase.may_kill());
+    assert!(!phase.is_committed());
+
+    phase.mark_committed();
+    assert!(!phase.may_kill());
+    assert!(phase.is_committed());
+
+    phase.mark_exited(status);
+    assert!(!phase.may_kill());
+    assert!(phase.is_committed());
+    assert_eq!(phase.exit_status(), Some(status));
+
+    let mut late = crate::backend::RunPhase::Running;
+    late.mark_exited(status);
+    assert!(!late.is_committed());
+    late.mark_committed();
+    assert!(late.is_committed());
+}
+
+#[tokio::test]
+async fn backend_run_preserves_committed_true_on_post_commit_stdout_overflow() {
+    let temporary = tempfile::tempdir().expect("fixture");
+    let source =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/backend.rs");
+    let binary = temporary.path().join(if cfg!(windows) {
+        "fault-backend.exe"
+    } else {
+        "fault-backend"
+    });
+    let compiled = std::process::Command::new("rustc")
+        .arg(&source)
+        .arg("-o")
+        .arg(&binary)
+        .output()
+        .expect("rustc runs");
+    assert!(
+        compiled.status.success(),
+        "{}",
+        String::from_utf8_lossy(&compiled.stderr)
+    );
+
+    let state = temporary.path().join("modn");
+    std::fs::create_dir(&state).expect("state");
+    std::fs::write(state.join("mode"), "commit_overflow").expect("mode");
+    let options = Options::parse_from([
+        "modn-mcp".into(),
+        "--backend".into(),
+        binary.into_os_string(),
+        "--state-dir".into(),
+        state.clone().into_os_string(),
+        "--allow-root".into(),
+        temporary.path().as_os_str().to_owned(),
+        "--timeout-seconds".into(),
+        "5".into(),
+    ]);
+    let config = Config::new(options).expect("config");
+
+    let (notifications, mut progress) =
+        tokio::sync::mpsc::channel(crate::backend::PROGRESS_CHANNEL_CAPACITY);
+    let (_cancellation, signals) = tokio::sync::mpsc::channel(1);
+    let completion = crate::backend::run(
+        &config,
+        &["game".into(), "list".into()],
+        Some(json!("overflow-unit")),
+        crate::backend::Channels {
+            notifications,
+            cancellation: signals,
+        },
+    )
+    .await;
+
+    assert!(completion.committed, "committed flag must be preserved");
+    assert!(!completion.cancelled);
+    let error = completion.result.expect_err("overflow must fail");
+    assert!(
+        error.to_string().contains("OUTPUT_AFTER_COMMIT"),
+        "{error:#}"
+    );
+    assert!(
+        state.join("finished").exists(),
+        "committed child must not be killed"
+    );
+    let mut events = Vec::new();
+    while let Ok(notification) = progress.try_recv() {
+        events.push(notification);
+    }
+    assert!(
+        events
+            .iter()
+            .any(|item| item["params"]["message"] == json!("committing fixture")),
+        "{events:?}"
+    );
+}

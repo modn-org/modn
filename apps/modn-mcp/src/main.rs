@@ -40,7 +40,53 @@ impl Input {
     }
 }
 
-fn remove_pending(pending: &mut VecDeque<Input>, id: &Value) -> bool {
+#[derive(Default)]
+pub(crate) struct PendingQueue {
+    items: VecDeque<Input>,
+}
+
+pub(crate) enum EnqueueOutcome {
+    Queued,
+    CancelActive,
+    CancelledQueued,
+    Reply(Value),
+    Dropped,
+}
+
+impl PendingQueue {
+    pub(crate) fn pop_front(&mut self) -> Option<Input> {
+        self.items.pop_front()
+    }
+
+    pub(crate) fn enqueue_during_call(
+        &mut self,
+        active_id: &Value,
+        input: Input,
+    ) -> EnqueueOutcome {
+        if let Some(cancelled) = input.cancelled_id() {
+            if &cancelled == active_id {
+                return EnqueueOutcome::CancelActive;
+            }
+            remove_pending(&mut self.items, &cancelled);
+            return EnqueueOutcome::CancelledQueued;
+        }
+        if self.items.len() < PENDING_LIMIT {
+            self.items.push_back(input);
+            return EnqueueOutcome::Queued;
+        }
+        match input {
+            Input::Oversize => {
+                EnqueueOutcome::Reply(error(Value::Null, -32600, "Message exceeds 65536 bytes"))
+            }
+            Input::Line(bytes) => match protocol::overflow_reply(&bytes) {
+                Some(reply) => EnqueueOutcome::Reply(reply),
+                None => EnqueueOutcome::Dropped,
+            },
+        }
+    }
+}
+
+pub(crate) fn remove_pending(pending: &mut VecDeque<Input>, id: &Value) -> bool {
     let Some(index) = pending
         .iter()
         .position(|input| input.request_id().as_ref() == Some(id))
@@ -114,7 +160,7 @@ async fn run() -> Result<()> {
     let input = tokio::spawn(read_input(sender));
     let mut session = Session::default();
     let mut stdout = tokio::io::stdout();
-    let mut pending: VecDeque<Input> = VecDeque::new();
+    let mut pending = PendingQueue::default();
     let mut eof = false;
     loop {
         let message = match pending.pop_front() {
@@ -141,8 +187,9 @@ async fn run() -> Result<()> {
                     args,
                     progress_token,
                 } => {
-                    let (notifications, mut progress) = mpsc::unbounded_channel();
-                    let (cancellation, signals) = mpsc::unbounded_channel();
+                    let (notifications, mut progress) =
+                        mpsc::channel(backend::PROGRESS_CHANNEL_CAPACITY);
+                    let (cancellation, signals) = mpsc::channel(1);
                     let call = tools::call(&config, &args, progress_token, notifications, signals);
                     tokio::pin!(call);
                     let outcome = loop {
@@ -154,52 +201,17 @@ async fn run() -> Result<()> {
                             incoming = receiver.recv(), if !eof => {
                                 match incoming {
                                     None => eof = true,
-                                    Some(input) => {
-                                        if let Some(cancelled) = input.cancelled_id() {
-                                            if cancelled == id {
-                                                let _ = cancellation.send(());
-                                            } else {
-                                                remove_pending(&mut pending, &cancelled);
-                                            }
-                                        } else if pending.len() < PENDING_LIMIT {
-                                            pending.push_back(input);
-                                        } else if let Some(request_id) = input.request_id() {
-                                            write_message(
-                                                &mut stdout,
-                                                error(
-                                                    request_id,
-                                                    -32000,
-                                                    "Pending request limit reached",
-                                                ),
-                                            )
-                                            .await?;
-                                        } else {
-                                            // A full queue must not swallow a
-                                            // protocol reply: answer as the
-                                            // normal path would.
-                                            match input {
-                                                Input::Oversize => {
-                                                    write_message(
-                                                        &mut stdout,
-                                                        error(
-                                                            Value::Null,
-                                                            -32600,
-                                                            "Message exceeds 65536 bytes",
-                                                        ),
-                                                    )
-                                                    .await?;
-                                                }
-                                                Input::Line(bytes) => {
-                                                    if let Action::Reply(response) =
-                                                        session.handle(&config, &bytes).await
-                                                    {
-                                                        write_message(&mut stdout, response)
-                                                            .await?;
-                                                    }
-                                                }
-                                            }
+                                    Some(input) => match pending.enqueue_during_call(&id, input) {
+                                        EnqueueOutcome::CancelActive => {
+                                            let _ = cancellation.try_send(());
                                         }
-                                    }
+                                        EnqueueOutcome::Queued
+                                        | EnqueueOutcome::CancelledQueued
+                                        | EnqueueOutcome::Dropped => {}
+                                        EnqueueOutcome::Reply(response) => {
+                                            write_message(&mut stdout, response).await?;
+                                        }
+                                    },
                                 }
                             }
                         }

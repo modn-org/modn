@@ -457,3 +457,126 @@ fn stdout_over_the_limit_fails_without_waiting_for_the_child() {
     assert!(text.contains("output exceeds"), "{response}");
     assert!(elapsed < Duration::from_secs(4), "took {elapsed:?}");
 }
+
+#[test]
+fn full_queue_preserves_fifo_order_and_drops_overflow_notifications() {
+    let temporary = tempfile::tempdir().expect("fixture");
+    let mut server = Server::start_mode(temporary.path(), "queued", 5);
+    server.initialize();
+    server.send_tool(
+        json!("active"),
+        "registered_games",
+        json!({}),
+        Some(json!("active-token")),
+    );
+    let first = server.next();
+    assert_eq!(first["method"], "notifications/progress", "{first}");
+    for id in [200, 201, 202, 203] {
+        server.send(json!({"jsonrpc":"2.0","id":id,"method":"ping"}));
+    }
+    server.send(json!({"jsonrpc":"2.0","id":204,"method":"ping"}));
+    server.send(json!({"jsonrpc":"2.0","method":"notifications/unknown"}));
+
+    let mut responses = Vec::new();
+    let mut overflow_error = None;
+    loop {
+        let message = server.next();
+        if message.get("method").is_some() {
+            continue;
+        }
+        if message["id"] == json!(204) {
+            overflow_error = Some(message);
+            continue;
+        }
+        responses.push(message["id"].clone());
+        if responses.len() == 5 {
+            break;
+        }
+    }
+    let overflow = overflow_error.expect("5th queued request must be rejected");
+    assert_eq!(overflow["error"]["code"], json!(-32000), "{overflow}");
+    assert_eq!(
+        responses,
+        vec![
+            json!("active"),
+            json!(200),
+            json!(201),
+            json!(202),
+            json!(203),
+        ]
+    );
+}
+
+#[test]
+fn post_commit_stdout_overflow_does_not_kill_child_and_reports_commit_error() {
+    let temporary = tempfile::tempdir().expect("fixture");
+    let mut server = Server::start_mode(temporary.path(), "commit_overflow", 5);
+    server.initialize();
+    let (response, notifications) = server.call(json!(80), Some(json!("overflow-token")));
+    assert_eq!(response["id"], json!(80), "{response}");
+    assert_eq!(response["result"]["isError"], true, "{response}");
+    let text = response["result"]["content"][0]["text"]
+        .as_str()
+        .expect("error text");
+    assert!(
+        text.contains("OUTPUT_AFTER_COMMIT") || text.contains("after commit"),
+        "{response}"
+    );
+    assert!(
+        temporary.path().join("modn").join("finished").exists(),
+        "child must not be killed after commit"
+    );
+    assert!(
+        notifications
+            .iter()
+            .any(|event| event["params"]["message"] == json!("committing fixture")),
+        "{notifications:?}"
+    );
+}
+
+#[test]
+fn post_commit_timeout_waits_for_child_exit_and_completes() {
+    let temporary = tempfile::tempdir().expect("fixture");
+    let mut server = Server::start_mode(temporary.path(), "commit_slow", 1);
+    server.initialize();
+    let (response, _) = server.call(json!(81), Some(json!("slow-token")));
+    assert_eq!(response["id"], json!(81), "{response}");
+    assert_eq!(response["result"]["isError"], false, "{response}");
+    assert!(
+        temporary.path().join("modn").join("finished").exists(),
+        "committed child must finish past the pre-commit timeout"
+    );
+}
+
+#[test]
+fn many_progress_events_are_bounded_while_preserving_commit_and_result() {
+    let temporary = tempfile::tempdir().expect("fixture");
+    let mut server = Server::start_mode(temporary.path(), "many_commit", 5);
+    server.initialize();
+    let (response, notifications) = server.call(json!(82), Some(json!("many-token")));
+    assert_eq!(response["id"], json!(82), "{response}");
+    assert_eq!(response["result"]["isError"], false, "{response}");
+    assert!(
+        notifications.len() <= 258,
+        "expected bounded notifications, got {}",
+        notifications.len()
+    );
+    let mut last = 0;
+    for notification in &notifications {
+        let progress = notification["params"]["progress"]
+            .as_u64()
+            .expect("progress");
+        assert!(progress > last, "progress must increase");
+        last = progress;
+    }
+    assert!(
+        notifications
+            .iter()
+            .any(|event| event["params"]["message"] == json!("committing fixture")),
+        "bounded notifications must preserve commit"
+    );
+    assert_eq!(
+        notifications.last().expect("result")["params"]["message"],
+        json!("succeeded")
+    );
+}
