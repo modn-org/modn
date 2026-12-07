@@ -1,17 +1,10 @@
 use crate::state::Store;
 
-/// One withdrawal policy: who may be removed, which files count, and how the
-/// journal treats other pending work.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum WithdrawalKind {
-    /// Standalone uninstall and stack rollback: refuse dependents, restore
-    /// the next shared claimant, and require an otherwise idle ledger.
     StandaloneUninstall,
-    /// Forced cleanup: remove modified owned files after explicit approval.
     ForcedCleanup,
-    /// Update replacement: repoint dependents and refuse a shared winner.
     UpdateReplacement,
-    /// One member of a multi-package rollback; earlier journals stay pending.
     StackRollback,
 }
 
@@ -41,10 +34,6 @@ impl WithdrawalKind {
     }
 }
 
-/// The transient state of one removal: its commit label and optional journal ID.
-///
-/// The caller owns it for the whole operation, so an early error discards the
-/// label and the next removal on the same store cannot reuse it.
 #[derive(Default)]
 pub(crate) struct RemovalCommit {
     package: Option<String>,
@@ -69,12 +58,6 @@ impl RemovalCommit {
     }
 }
 
-/// The scope of one write operation on a `Store`.
-///
-/// Creating it forgets the record of the previous write; dropping it discards
-/// staged approvals that no commit stored. A successful commit sets the new
-/// record before this scope drops, so [`Store::committed_operation_id`] stays
-/// readable after the operation returns.
 pub(crate) struct TransactionContext<'a> {
     pub(crate) store: &'a mut Store,
 }

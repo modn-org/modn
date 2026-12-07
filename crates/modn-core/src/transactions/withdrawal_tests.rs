@@ -1,8 +1,8 @@
-use super::catalog_tests::{reference, Fixture};
+use super::catalog_tests::{plan, reference, Fixture};
 use super::withdrawal::{RemovalCommit, WithdrawalKind};
-use super::CatalogRelease;
+use super::{CatalogRelease, NativeInjectorPolicy};
 use crate::approval::{Capabilities, StagedApproval};
-use crate::history::HistoryContext;
+use crate::history::{HistoryContext, HistoryFile, HistoryKind, HistoryOperation};
 use crate::progress::{CancellationToken, OperationControl, ProgressEvent};
 use std::collections::BTreeSet;
 use std::fs;
@@ -99,6 +99,133 @@ fn a_failed_operation_discards_staged_approvals() {
 
     let game = fixture.game.clone();
     assert!(fixture.store.uninstall(&game, "missing").is_err());
+    assert_eq!(staged_count(&fixture), 0);
+}
+
+fn stage_one(fixture: &mut Fixture) {
+    fixture.store.stage_approvals(vec![StagedApproval {
+        game: fixture.game.clone(),
+        reference: reference("mod"),
+        capabilities: Capabilities::new(true, Vec::<String>::new()),
+    }]);
+    assert_eq!(staged_count(fixture), 1);
+}
+
+#[test]
+fn a_failed_planned_install_clears_the_previous_commit_and_approvals() {
+    let mut fixture = Fixture::new();
+    let archive = fixture.archive("planned");
+    fixture
+        .store
+        .set_history_context(HistoryContext::new("test-game", fixture.game.clone()));
+    let package = fixture
+        .install_release(&archive, release("planned"))
+        .unwrap();
+    assert_eq!(
+        fixture.store.committed_operation_id(),
+        Some(package.id.as_str())
+    );
+    stage_one(&mut fixture);
+    let game = fixture.game.clone();
+    let missing = fixture.game.join("missing.zip");
+    let planned = release("planned");
+
+    let error = fixture
+        .store
+        .install_catalog_release_planned(
+            &game,
+            &missing,
+            &planned,
+            NativeInjectorPolicy::Refuse,
+            &[],
+            |_store, path| Ok(plan(&game, path)),
+        )
+        .unwrap_err();
+
+    assert!(error.to_string().contains("missing.zip"), "{error:#}");
+    assert_eq!(fixture.store.committed_operation_id(), None);
+    assert_eq!(staged_count(&fixture), 0);
+}
+
+#[test]
+fn a_failed_checked_update_clears_the_previous_commit_and_approvals() {
+    let mut fixture = Fixture::new();
+    let archive = fixture.archive("mod");
+    fixture
+        .store
+        .set_history_context(HistoryContext::new("test-game", fixture.game.clone()));
+    let package = fixture.install_release(&archive, release("mod")).unwrap();
+    assert_eq!(
+        fixture.store.committed_operation_id(),
+        Some(package.id.as_str())
+    );
+    stage_one(&mut fixture);
+    let game = fixture.game.clone();
+    let other = fixture.archive("other");
+    let proposal = plan(&game, &other);
+    let expected = vec![HistoryFile {
+        root: "game".to_owned(),
+        destination: "addons/other.plugin".to_owned(),
+        digest_before: Some("0".repeat(64)),
+        digest_after: None,
+    }];
+
+    let error = fixture
+        .store
+        .update_catalog_release_checked(
+            &game,
+            &package.id,
+            &other,
+            &proposal,
+            &release("other"),
+            NativeInjectorPolicy::Refuse,
+            &[],
+            &expected,
+        )
+        .unwrap_err();
+
+    assert!(
+        error.to_string().contains("different file bytes"),
+        "{error:#}"
+    );
+    assert_eq!(fixture.store.committed_operation_id(), None);
+    assert_eq!(staged_count(&fixture), 0);
+}
+
+#[test]
+fn a_failed_undo_restore_clears_the_previous_commit_and_approvals() {
+    let mut fixture = Fixture::new();
+    let archive = fixture.archive("mod");
+    fixture
+        .store
+        .set_history_context(HistoryContext::new("test-game", fixture.game.clone()));
+    let package = fixture.install_release(&archive, release("mod")).unwrap();
+    assert_eq!(
+        fixture.store.committed_operation_id(),
+        Some(package.id.as_str())
+    );
+    stage_one(&mut fixture);
+    let game = fixture.game.clone();
+    let target = HistoryOperation {
+        id: "earlier-install".to_owned(),
+        kind: HistoryKind::Install,
+        game_id: "test-game".to_owned(),
+        installation: game.clone(),
+        recorded_at: String::new(),
+        packages: Vec::new(),
+        undoes: None,
+    };
+
+    let error = fixture
+        .store
+        .restore_for_undo(&game, &target, &[])
+        .unwrap_err();
+
+    assert!(
+        error.to_string().contains("is not an uninstall"),
+        "{error:#}"
+    );
+    assert_eq!(fixture.store.committed_operation_id(), None);
     assert_eq!(staged_count(&fixture), 0);
 }
 

@@ -51,7 +51,7 @@ impl Store {
                 Err(error) => return Err(error.into()),
             }
             fs::create_dir(&current)?;
-            let identity = super::directory::identity(&current).with_context(|| {
+            let identity = super::directory::optional_identity(&current).with_context(|| {
                 format!("cannot identify created directory {}", current.display())
             })?;
             self.connection.execute(
@@ -103,14 +103,17 @@ impl Store {
             )?;
             match fs::create_dir(&current) {
                 Ok(()) => {
-                    let identity = super::directory::identity(&current).with_context(|| {
-                        format!("cannot identify created directory {}", current.display())
-                    })?;
-                    self.connection.execute(
-                        "UPDATE pending_created_directories SET identity=?4
-                             WHERE transaction_id=?1 AND root=?2 AND relative_path=?3",
-                        params![transaction_id, kind.label(), directory, identity],
-                    )?;
+                    if let Some(identity) = super::directory::optional_identity(&current)
+                        .with_context(|| {
+                            format!("cannot identify created directory {}", current.display())
+                        })?
+                    {
+                        self.connection.execute(
+                            "UPDATE pending_created_directories SET identity=?4
+                                 WHERE transaction_id=?1 AND root=?2 AND relative_path=?3",
+                            params![transaction_id, kind.label(), directory, identity],
+                        )?;
+                    }
                 }
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                     self.connection.execute(
@@ -353,9 +356,9 @@ fn prune_one(game: &Path, relative: &str, identity: Option<&str>) -> Result<Prun
     let Some(expected) = identity else {
         return Ok(Prune::Unproven);
     };
-    let actual = super::directory::identity(&path)
+    let actual = super::directory::optional_identity(&path)
         .with_context(|| format!("cannot identify recorded directory {}", path.display()))?;
-    if actual != expected {
+    if actual.as_deref() != Some(expected) {
         return Ok(Prune::Replaced);
     }
     if fs::read_dir(&path)?.next().is_some() {

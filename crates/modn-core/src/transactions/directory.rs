@@ -144,6 +144,40 @@ pub(super) fn identity(_path: &Path) -> Result<String> {
     bail!("exclusive directory ownership requires reliable native birth identity")
 }
 
+#[cfg(all(test, any(windows, target_os = "linux")))]
+static FAIL_NEXT_IDENTITY: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+#[cfg(all(test, any(windows, target_os = "linux")))]
+pub(super) fn fail_next_identity(path: &Path) {
+    FAIL_NEXT_IDENTITY
+        .lock()
+        .expect("identity seam lock")
+        .insert(path.to_path_buf());
+}
+
+#[cfg(all(test, any(windows, target_os = "linux")))]
+fn injected_identity_failure(path: &Path) -> bool {
+    FAIL_NEXT_IDENTITY
+        .lock()
+        .expect("identity seam lock")
+        .remove(path)
+}
+
+#[cfg(any(windows, target_os = "linux"))]
+pub(super) fn optional_identity(path: &Path) -> Result<Option<String>> {
+    #[cfg(test)]
+    if injected_identity_failure(path) {
+        bail!("injected directory identity failure");
+    }
+    identity(path).map(Some)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub(super) fn optional_identity(_path: &Path) -> Result<Option<String>> {
+    Ok(None)
+}
+
 pub(super) fn verify_directory(path: &Path, expected: &str) -> Result<()> {
     if expected.is_empty() || identity(path)? != expected {
         bail!("owned directory identity changed: {}", path.display());

@@ -443,6 +443,48 @@ fn a_rollback_removes_only_the_game_directory_the_activation_created() {
 }
 
 #[test]
+fn a_rollback_clears_the_current_pointer_of_a_preexisting_game_directory() {
+    let fixture = Fixture::new();
+    fixture.release(GAME_A, OLD, "old");
+    let alpha = fixture.release(GAME_A, NEW, "new");
+    fixture.activate(GAME_A, NEW);
+    fixture.write_intent(
+        "rolling_back",
+        &[IntentEntry {
+            game_id: GAME_A,
+            version: NEW,
+            blake3: alpha,
+            previous: None,
+            staged: unnamed(GAME_A),
+            created_directory: false,
+        }],
+    );
+
+    let opened = open(&fixture);
+
+    assert!(matches!(
+        opened.repair,
+        Some(ActivationRepair::RolledBack { .. })
+    ));
+    assert!(
+        !fixture.root().join(GAME_A).join("current").exists(),
+        "the rollback removes the pointer that the activation wrote"
+    );
+    for version in [OLD, NEW] {
+        assert!(
+            fixture
+                .root()
+                .join(GAME_A)
+                .join("versions")
+                .join(version)
+                .is_dir(),
+            "the rollback keeps every retained release"
+        );
+    }
+    assert!(!fixture.intent_exists(), "the intent is removed");
+}
+
+#[test]
 fn an_intent_from_before_the_new_fields_rolls_back_conservatively() {
     let fixture = Fixture::new();
     fixture.release(GAME_A, OLD, "old");

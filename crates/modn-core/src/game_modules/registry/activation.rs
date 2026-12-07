@@ -51,7 +51,7 @@ pub(in crate::game_modules) struct ActivationRelease {
 #[derive(Debug, Default)]
 pub(in crate::game_modules) struct ActivationProgress {
     moved: Vec<MovedRelease>,
-    switched: Vec<(PathBuf, String)>,
+    switched: Vec<(PathBuf, Option<String>)>,
     created: Vec<PathBuf>,
 }
 
@@ -187,10 +187,25 @@ pub(in crate::game_modules) fn write_current_pointers(
             )
         })?;
         if let Some(previous) = &release.previous {
-            progress.switched.push((directory, previous.clone()));
+            progress.switched.push((directory, Some(previous.clone())));
+        } else if !progress.created.contains(&directory) {
+            progress.switched.push((directory, None));
         }
     }
     Ok(())
+}
+
+pub(super) fn remove_current(directory: &Path) -> Result<()> {
+    match fs::remove_file(directory.join(layout::CURRENT)) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error).with_context(|| {
+            format!(
+                "cannot remove the current pointer in {}",
+                directory.display()
+            )
+        }),
+    }
 }
 
 /// Remove the intent after the last pointer is written.
@@ -243,12 +258,6 @@ pub(in crate::game_modules) fn activate_admitted(
     Ok(())
 }
 
-/// Undo the changes recorded in `progress`, then remove the intent.
-///
-/// The intent records the rollback phase before the first step. It stays on
-/// disk until every step succeeds. A death before the last step therefore
-/// leaves a set that the next open rolls back, even when only some `current`
-/// pointers were restored.
 pub(in crate::game_modules) fn undo_activation(
     root: &Path,
     progress: &ActivationProgress,
@@ -256,9 +265,9 @@ pub(in crate::game_modules) fn undo_activation(
     mark_rolling_back(root)?;
     let mut failures = Vec::new();
     for (directory, previous) in progress.switched.iter().rev() {
-        if let Err(error) = restore_current(root, directory, previous) {
+        if let Err(error) = restore_current(root, directory, previous.as_deref()) {
             failures.push(format!(
-                "cannot restore the active release in {}: {error:#}",
+                "cannot roll back the active release in {}: {error:#}",
                 directory.display()
             ));
         }
@@ -296,14 +305,17 @@ pub(in crate::game_modules) fn undo_activation(
 }
 
 /// Restore one `current` pointer, subject to the test failure seam.
-fn restore_current(root: &Path, directory: &Path, previous: &str) -> Result<()> {
+fn restore_current(root: &Path, directory: &Path, previous: Option<&str>) -> Result<()> {
     #[cfg(test)]
     if injected_pointer_restore_failure(root) {
         bail!("injected activation pointer restore failure");
     }
     #[cfg(not(test))]
     let _ = root;
-    layout::write_current(directory, previous)
+    match previous {
+        Some(version) => layout::write_current(directory, version),
+        None => remove_current(directory),
+    }
 }
 
 pub(super) fn remove_intent(root: &Path) -> Result<()> {
@@ -346,7 +358,7 @@ mod tests {
         let old_staged = old_release.staged.clone();
         let progress = ActivationProgress {
             moved: vec![new_release, old_release],
-            switched: vec![(old_directory.clone(), "1.0.0".to_owned())],
+            switched: vec![(old_directory.clone(), Some("1.0.0".to_owned()))],
             created: vec![new_directory.clone()],
         };
 

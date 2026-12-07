@@ -37,8 +37,6 @@ const POLL: Duration = Duration::from_millis(200);
 /// The seeded pins that the provider may serve, by iroh hash.
 type Allowed = Arc<Mutex<HashMap<Hash, String>>>;
 
-/// The archives this seeder serves now: each entry with the tag that keeps
-/// its blob in the store.
 type Serving = BTreeMap<String, (SeededArchive, TempTag)>;
 
 pub(crate) fn run(roots: &ManagerRoots, json: bool) -> Result<()> {
@@ -116,8 +114,6 @@ pub(crate) fn run(roots: &ManagerRoots, json: bool) -> Result<()> {
     })
 }
 
-/// The archives to add and the pins to withdraw when `archives` becomes the
-/// seeded list.
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Refresh {
     added: Vec<SeededArchive>,
@@ -143,7 +139,6 @@ fn plan<'a>(serving: impl Iterator<Item = &'a str>, archives: &[SeededArchive]) 
     }
 }
 
-/// Add `archives` to the iroh store and to `serving`.
 async fn load(
     store: &FsStore,
     seeds: &SeedStore,
