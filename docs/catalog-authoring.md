@@ -259,6 +259,9 @@ fails. One line per package reports the status:
 
 - `up_to_date`: the manifest already records the newest upstream release.
 - `update_available`: a newer upstream release exists.
+- `updated`: `--update` wrote the newer upstream release into the record. This
+  status appears only with `--update`, and the package counts only under
+  `updated`, not `update_available`.
 - `skipped`: the record has no `checkver` block.
 - `error`: the record or its upstream could not be checked. The message follows
   `error:` and never includes a secret.
@@ -310,7 +313,8 @@ A `checkver` block whose kind does not match any package source, such as a
 ## Update a package record from upstream
 
 `--update` also refreshes every package whose status is `update_available`, or
-the one package you name. It stays stateless and changes only
+the one package you name, and reports each refreshed package as `updated`. It
+stays stateless and changes only
 `mods/<game-id>/<mod-id>.json`. It never reads or writes `catalog.sig`,
 `catalog.pub`, `*.key`, `rotation.*` or `revocation.*`.
 
@@ -363,7 +367,8 @@ After writing at least one record, the command prints the reminder:
 With `--update`, `--json` keeps the check-only object and adds `updated` (a
 boolean) and `kept_previous` (the relative release path or null) to each
 package, `updated` (a count) to the summary, and the top-level `reminder` only
-when a record was written.
+when a record was written. A refreshed package has `status` `updated` and counts
+only in the summary `updated`, never in `update_available`.
 
 ## Sign the catalog
 
