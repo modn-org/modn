@@ -1,39 +1,40 @@
-use super::cleanup::RemovalMode;
 use super::controlled_io::digest_file;
 use super::directory::{covers, quarantine, quarantine_path};
 use super::install::Fault;
 use super::journal::{lock_store, restore_path, target_path, temp_path, JournalFile, Roots};
+use super::withdrawal::{RemovalCommit, TransactionContext, WithdrawalKind};
 use crate::error::{coded, ErrorCode};
 use crate::progress::ProgressEvent;
 use crate::state::{resolve_root, RootKind, Store};
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tempfile::Builder;
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum PendingPolicy {
-    RequireIdle,
-    Allowed,
-}
-
-/// Whether a withdrawal may replace a shared winner with the next claimant.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum RestorePolicy {
-    /// Refuse a winner that another package claims; undo and update use this.
-    Refuse,
-    /// Restore the next claimant's verified bytes; uninstall uses this.
-    Replace,
-}
 
 impl Store {
     /// Uninstall only unchanged manager-owned files, keeping reversible hard-link backups until commit.
     pub fn uninstall(&mut self, game: &Path, package_id: &str) -> Result<()> {
-        let _guard = lock_store(self)?;
-        self.ensure_idle()?;
-        self.begin_removal(game, package_id)?;
-        self.uninstall_locked(game, package_id)
+        let context = TransactionContext::begin(self);
+        let store = &mut *context.store;
+        let _guard = lock_store(store)?;
+        store.ensure_idle()?;
+        let mut commit = RemovalCommit::default();
+        store.begin_removal(game, package_id, &mut commit)?;
+        store.uninstall_locked(game, package_id, &mut commit)
+    }
+
+    pub(crate) fn removal_base(&self) -> Result<String> {
+        let staging = Builder::new()
+            .prefix("txn-undo-")
+            .tempdir_in(&self.state_root)?;
+        let base = staging
+            .path()
+            .file_name()
+            .context("missing transaction id")?
+            .to_string_lossy()
+            .into_owned();
+        Ok(base)
     }
 
     /// Arm the commit point of a removal.
@@ -41,7 +42,12 @@ impl Store {
     /// The next withdrawal reports the `commit` event after its preflight
     /// hashes, just before it journals and quarantines the first owned file.
     /// A cancellation during the preflight therefore stops the removal.
-    pub(crate) fn begin_removal(&mut self, game: &Path, package_id: &str) -> Result<()> {
+    pub(crate) fn begin_removal(
+        &mut self,
+        game: &Path,
+        package_id: &str,
+        commit: &mut RemovalCommit,
+    ) -> Result<()> {
         let catalog = self
             .installed(game)
             .ok()
@@ -49,20 +55,32 @@ impl Store {
             .and_then(|package| package.catalog);
         let package = catalog.map_or_else(|| package_id.to_owned(), |c| c.to_string());
         self.control.checkpoint()?;
-        self.removal_commit = Some(package);
+        commit.arm(package);
         Ok(())
     }
 
-    pub(super) fn uninstall_locked(&mut self, game: &Path, package_id: &str) -> Result<()> {
-        self.uninstall_with_mode_locked(game, package_id, RemovalMode::Strict, None)
-    }
-
-    pub(super) fn uninstall_with_mode_locked(
+    pub(super) fn uninstall_locked(
         &mut self,
         game: &Path,
         package_id: &str,
-        mode: RemovalMode,
+        commit: &mut RemovalCommit,
+    ) -> Result<()> {
+        self.uninstall_kind_locked(
+            game,
+            package_id,
+            WithdrawalKind::StandaloneUninstall,
+            None,
+            commit,
+        )
+    }
+
+    pub(super) fn uninstall_kind_locked(
+        &mut self,
+        game: &Path,
+        package_id: &str,
+        kind: WithdrawalKind,
         fault: Option<Fault>,
+        commit: &mut RemovalCommit,
     ) -> Result<()> {
         let game = self.transaction_root(game)?;
         let content = if self
@@ -76,16 +94,8 @@ impl Store {
             None
         };
         let roots = Roots { game, content };
-        let id = self.withdraw_with_mode_locked(
-            &roots,
-            package_id,
-            Dependents::Refuse,
-            mode,
-            fault,
-            &std::collections::BTreeSet::new(),
-            PendingPolicy::RequireIdle,
-            RestorePolicy::Replace,
-        )?;
+        let id =
+            self.withdraw_kind_locked(&roots, package_id, kind, fault, &BTreeSet::new(), commit)?;
         if let Err(err) = self.commit_uninstall(&id, package_id) {
             if let Err(recovery_error) = self.recover_locked() {
                 bail!(
@@ -101,11 +111,11 @@ impl Store {
         Ok(())
     }
 
-    pub(super) fn withdraw_locked(
+    pub(super) fn withdraw_for_update_locked(
         &mut self,
         game: &Path,
         package_id: &str,
-        dependents: Dependents,
+        commit: &mut RemovalCommit,
     ) -> Result<String> {
         let game = self.transaction_root(game)?;
         let content = if self
@@ -119,15 +129,13 @@ impl Store {
             None
         };
         let roots = Roots { game, content };
-        self.withdraw_with_mode_locked(
+        self.withdraw_kind_locked(
             &roots,
             package_id,
-            dependents,
-            RemovalMode::Strict,
+            WithdrawalKind::UpdateReplacement,
             None,
-            &std::collections::BTreeSet::new(),
-            PendingPolicy::RequireIdle,
-            RestorePolicy::Refuse,
+            &BTreeSet::new(),
+            commit,
         )
     }
 
@@ -135,7 +143,8 @@ impl Store {
         &mut self,
         game: &Path,
         package_id: &str,
-        allowed: &std::collections::BTreeSet<String>,
+        allowed: &BTreeSet<String>,
+        commit: &mut RemovalCommit,
     ) -> Result<String> {
         let game = self.transaction_root(game)?;
         let content = if self
@@ -149,35 +158,27 @@ impl Store {
             None
         };
         let roots = Roots { game, content };
-        self.withdraw_with_mode_locked(
+        self.withdraw_kind_locked(
             &roots,
             package_id,
-            Dependents::Refuse,
-            RemovalMode::Strict,
+            WithdrawalKind::StackRollback,
             None,
             allowed,
-            PendingPolicy::Allowed,
-            RestorePolicy::Refuse,
+            commit,
         )
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "the withdrawal keeps roots, dependent policy, mode and pending policy explicit"
-    )]
-    fn withdraw_with_mode_locked(
+    fn withdraw_kind_locked(
         &mut self,
         roots: &Roots,
         package_id: &str,
-        dependents: Dependents,
-        mode: RemovalMode,
+        kind: WithdrawalKind,
         fault: Option<Fault>,
-        allowed: &std::collections::BTreeSet<String>,
-        pending: PendingPolicy,
-        restore: RestorePolicy,
+        allowed: &BTreeSet<String>,
+        commit: &mut RemovalCommit,
     ) -> Result<String> {
-        let commit = self.removal_commit.take();
-        if matches!(pending, PendingPolicy::RequireIdle) {
+        let package_label = commit.take_package();
+        if kind.requires_idle() {
             self.ensure_no_pending()?;
         }
         let package = self
@@ -190,7 +191,7 @@ impl Store {
                     format!("managed package {package_id} not found for selected game"),
                 )
             })?;
-        if matches!(restore, RestorePolicy::Refuse) {
+        if !kind.restores_shared() {
             if let Some(path) = self.shadowing_claim_path(&package.id)? {
                 return Err(coded(
                     ErrorCode::Conflict,
@@ -201,7 +202,7 @@ impl Store {
             }
         }
         let needed_by = super::catalog::dependents(self, &package.id)?;
-        if matches!(dependents, Dependents::Refuse)
+        if !kind.repoints_dependents()
             && needed_by
                 .iter()
                 .any(|label| !allowed.contains(label.split(' ').next().unwrap_or(label)))
@@ -214,7 +215,7 @@ impl Store {
                 ),
             ));
         }
-        let forced = matches!(mode, RemovalMode::ModifiedOwned);
+        let forced = kind.forced();
         let mut files: Vec<_> = package
             .files
             .iter()
@@ -281,19 +282,13 @@ impl Store {
             let identity = self.managed_directory_identity(package_id, root)?;
             super::directory::verify_directory(&path, &identity)?;
         }
-        let staging = Builder::new().prefix("txn-").tempdir_in(&self.state_root)?;
-        let id = staging
-            .path()
-            .file_name()
-            .context("missing transaction id")?
-            .to_string_lossy()
-            .to_string();
-        let restores = if matches!(restore, RestorePolicy::Replace) {
+        let (id, staging) = self.staging(commit.journal_id())?;
+        let restores = if kind.restores_shared() {
             super::restore::stage_restores(self, &roots.game, &files, staging.path(), &excluding)?
         } else {
             std::collections::BTreeMap::new()
         };
-        if let Some(package) = commit {
+        if let Some(package) = package_label {
             self.control.advance(ProgressEvent::Commit {
                 package: Some(package),
             })?;
@@ -301,7 +296,7 @@ impl Store {
         let _critical = crate::progress::enter_critical_section();
         self.insert_journal(
             &id,
-            if forced { "cleanup" } else { "uninstall" },
+            kind.journal_action(),
             &roots.game,
             package_id,
             None,
@@ -309,7 +304,7 @@ impl Store {
             &package.directories,
         )?;
         super::restore::record_restores(self, &id, &restores)?;
-        let _ = staging.keep();
+        staging.persist();
         let attempt = (|| -> Result<()> {
             if !forced {
                 for (index, root) in package.directories.iter().enumerate() {
@@ -374,10 +369,40 @@ impl Store {
         }
         Ok(id)
     }
+
+    fn staging(&self, explicit: Option<&str>) -> Result<(String, Staging)> {
+        if let Some(id) = explicit {
+            let path = self.state_root.join(id);
+            fs::create_dir_all(&path)?;
+            return Ok((id.to_owned(), Staging::Fixed(path)));
+        }
+        let staging = Builder::new().prefix("txn-").tempdir_in(&self.state_root)?;
+        let id = staging
+            .path()
+            .file_name()
+            .context("missing transaction id")?
+            .to_string_lossy()
+            .to_string();
+        Ok((id, Staging::Temporary(staging)))
+    }
 }
 
-#[derive(Clone, Copy)]
-pub(super) enum Dependents {
-    Refuse,
-    Repoint,
+enum Staging {
+    Temporary(tempfile::TempDir),
+    Fixed(PathBuf),
+}
+
+impl Staging {
+    fn path(&self) -> &Path {
+        match self {
+            Self::Temporary(dir) => dir.path(),
+            Self::Fixed(path) => path,
+        }
+    }
+
+    fn persist(self) {
+        if let Self::Temporary(dir) = self {
+            let _ = dir.keep();
+        }
+    }
 }

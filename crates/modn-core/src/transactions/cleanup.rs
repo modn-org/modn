@@ -1,5 +1,6 @@
 use super::install::Fault;
 use super::journal::lock_store;
+use super::withdrawal::{RemovalCommit, TransactionContext, WithdrawalKind};
 use crate::state::Store;
 use anyhow::{bail, Result};
 use std::path::Path;
@@ -12,12 +13,6 @@ pub enum CleanupApproval {
     Denied,
     /// The caller explicitly approved removal of modified owned files.
     Approved,
-}
-
-#[derive(Clone, Copy)]
-pub(super) enum RemovalMode {
-    Strict,
-    ModifiedOwned,
 }
 
 impl Store {
@@ -46,9 +41,18 @@ impl Store {
         if approval != CleanupApproval::Approved {
             bail!("forced cleanup requires explicit approval");
         }
-        let _guard = lock_store(self)?;
-        self.ensure_idle()?;
-        self.begin_removal(game, package_id)?;
-        self.uninstall_with_mode_locked(game, package_id, RemovalMode::ModifiedOwned, fault)
+        let context = TransactionContext::begin(self);
+        let store = &mut *context.store;
+        let _guard = lock_store(store)?;
+        store.ensure_idle()?;
+        let mut commit = RemovalCommit::default();
+        store.begin_removal(game, package_id, &mut commit)?;
+        store.uninstall_kind_locked(
+            game,
+            package_id,
+            WithdrawalKind::ForcedCleanup,
+            fault,
+            &mut commit,
+        )
     }
 }

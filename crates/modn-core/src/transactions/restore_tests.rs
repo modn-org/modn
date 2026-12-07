@@ -4,9 +4,9 @@
 //! with the exact archive bytes so the restore path can verify the pinned
 //! digest, the member digest and the journal witnesses.
 
-use super::cleanup::RemovalMode;
 use super::install::Fault;
 use super::journal::lock_store;
+use super::withdrawal::{RemovalCommit, WithdrawalKind};
 use super::ManagedPackage;
 use crate::archive::inspect;
 use crate::error::{code_of, ErrorCode};
@@ -146,11 +146,13 @@ impl Fixture {
 
     pub(super) fn crash_uninstall(&mut self, package_id: &str) -> String {
         let _guard = lock_store(&self.store).expect("lock");
-        let result = self.store.uninstall_with_mode_locked(
+        let mut commit = RemovalCommit::default();
+        let result = self.store.uninstall_kind_locked(
             &self.game,
             package_id,
-            RemovalMode::Strict,
+            WithdrawalKind::StandaloneUninstall,
             Some(Fault::CrashAfter(1)),
+            &mut commit,
         );
         assert!(result.is_err(), "the injected stop must fail");
         let pending = self.store.pending().expect("pending");
@@ -321,10 +323,11 @@ fn restore_undo_of_install_refuses_a_winning_package() {
     let second = fixture.install("second", b"second-bytes");
     let allowed = std::collections::BTreeSet::from([second.id.clone()]);
     let _guard = lock_store(&fixture.store).expect("lock");
+    let mut commit = RemovalCommit::default();
 
     let error = fixture
         .store
-        .withdraw_member_locked(&fixture.game, &second.id, &allowed)
+        .withdraw_member_locked(&fixture.game, &second.id, &allowed, &mut commit)
         .expect_err("refuse undo");
     let message = format!("{error:#}");
     assert!(message.contains("CONFLICT"), "{message}");

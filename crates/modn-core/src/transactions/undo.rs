@@ -168,9 +168,19 @@ impl UndoRestore {
 impl Store {
     /// Undo of an install: remove exactly the packages that it installed.
     ///
-    /// All removals share one journal, one ownership commit and one history
-    /// record. A failure restores every file withdrawn so far.
+    /// Every removal has its own journal, ordered across the packages; one
+    /// ownership commit and one history record cover all of them. A failure
+    /// restores every file withdrawn so far.
     pub fn uninstall_for_undo(
+        &mut self,
+        game: &Path,
+        target: &HistoryOperation,
+    ) -> Result<Vec<String>> {
+        let context = super::withdrawal::TransactionContext::begin(self);
+        context.store.uninstall_for_undo_scoped(game, target)
+    }
+
+    fn uninstall_for_undo_scoped(
         &mut self,
         game: &Path,
         target: &HistoryOperation,
@@ -202,10 +212,13 @@ impl Store {
         }
         let allowed: std::collections::BTreeSet<String> = members.iter().cloned().collect();
         self.control.checkpoint()?;
-        self.begin_removal(&game, &target.id)?;
+        let base = self.removal_base()?;
+        let mut commit = super::withdrawal::RemovalCommit::default();
+        self.begin_removal(&game, &target.id, &mut commit)?;
         let mut journals = Vec::new();
-        for id in &members {
-            match self.withdraw_member_locked(&game, id, &allowed) {
+        for (index, id) in members.iter().enumerate() {
+            commit.set_journal_id(format!("{base}-{index:04}"));
+            match self.withdraw_member_locked(&game, id, &allowed, &mut commit) {
                 Ok(journal) => journals.push((journal, id.clone())),
                 Err(err) => {
                     if let Err(recovery) = self.recover_locked() {
