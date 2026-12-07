@@ -38,11 +38,11 @@ impl Store {
         approval: CleanupApproval,
         fault: Option<Fault>,
     ) -> Result<()> {
+        let context = TransactionContext::begin(self);
+        let store = &mut *context.store;
         if approval != CleanupApproval::Approved {
             bail!("forced cleanup requires explicit approval");
         }
-        let context = TransactionContext::begin(self);
-        let store = &mut *context.store;
         let _guard = lock_store(store)?;
         store.ensure_idle()?;
         let mut commit = RemovalCommit::default();

@@ -303,8 +303,8 @@ impl Store {
             &files,
             &package.directories,
         )?;
-        super::restore::record_restores(self, &id, &restores)?;
         staging.persist();
+        super::restore::record_restores(self, &id, &restores)?;
         let attempt = (|| -> Result<()> {
             if !forced {
                 for (index, root) in package.directories.iter().enumerate() {
@@ -374,7 +374,7 @@ impl Store {
         if let Some(id) = explicit {
             let path = self.state_root.join(id);
             fs::create_dir_all(&path)?;
-            return Ok((id.to_owned(), Staging::Fixed(path)));
+            return Ok((id.to_owned(), Staging::fixed(path)));
         }
         let staging = Builder::new().prefix("txn-").tempdir_in(&self.state_root)?;
         let id = staging
@@ -383,26 +383,50 @@ impl Store {
             .context("missing transaction id")?
             .to_string_lossy()
             .to_string();
-        Ok((id, Staging::Temporary(staging)))
+        let path = staging.path().to_owned();
+        Ok((
+            id,
+            Staging {
+                path,
+                temporary: Some(staging),
+                committed: false,
+            },
+        ))
     }
 }
 
-enum Staging {
-    Temporary(tempfile::TempDir),
-    Fixed(PathBuf),
+struct Staging {
+    path: PathBuf,
+    temporary: Option<tempfile::TempDir>,
+    committed: bool,
 }
 
 impl Staging {
-    fn path(&self) -> &Path {
-        match self {
-            Self::Temporary(dir) => dir.path(),
-            Self::Fixed(path) => path,
+    fn fixed(path: PathBuf) -> Self {
+        Self {
+            path,
+            temporary: None,
+            committed: false,
         }
     }
 
-    fn persist(self) {
-        if let Self::Temporary(dir) = self {
-            let _ = dir.keep();
+    fn path(&self) -> &Path {
+        &self.path
+    }
+
+    fn persist(mut self) {
+        self.committed = true;
+        if let Some(directory) = self.temporary.take() {
+            let _ = directory.keep();
         }
+    }
+}
+
+impl Drop for Staging {
+    fn drop(&mut self) {
+        if self.committed || self.temporary.is_some() {
+            return;
+        }
+        let _ = fs::remove_dir_all(&self.path);
     }
 }

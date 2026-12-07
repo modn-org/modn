@@ -89,7 +89,7 @@ pub(super) fn exclusive_roots(game: &Path, plan: &InstallPlan) -> Result<Vec<Str
 }
 
 #[cfg(windows)]
-pub(super) fn identity(path: &Path) -> Result<String> {
+fn available_identity(path: &Path) -> Result<Option<String>> {
     use std::os::windows::fs::MetadataExt;
     let meta = fs::symlink_metadata(path)?;
     if !meta.is_dir() || meta.file_type().is_symlink() {
@@ -97,16 +97,16 @@ pub(super) fn identity(path: &Path) -> Result<String> {
     }
     let handle = winapi_util::Handle::from_path_any(path)?;
     let info = winapi_util::file::information(&handle)?;
-    Ok(format!(
+    Ok(Some(format!(
         "win:{}:{}:{}",
         info.volume_serial_number(),
         info.file_index(),
         meta.creation_time()
-    ))
+    )))
 }
 
 #[cfg(target_os = "linux")]
-pub(super) fn identity(path: &Path) -> Result<String> {
+fn available_identity(path: &Path) -> Result<Option<String>> {
     use rustix::fs::{AtFlags, StatxFlags};
     use std::os::unix::fs::MetadataExt;
 
@@ -121,27 +121,39 @@ pub(super) fn identity(path: &Path) -> Result<String> {
         StatxFlags::BASIC_STATS | StatxFlags::BTIME,
     )
     .map_err(io::Error::from)?;
-    if (stat.stx_mask & StatxFlags::BTIME.bits()) == 0 || stat.stx_ino != meta.ino() {
+    if stat.stx_ino != meta.ino() {
         bail!(
             "filesystem cannot prove directory birth identity: {}",
             path.display()
         );
     }
+    if (stat.stx_mask & StatxFlags::BTIME.bits()) == 0 {
+        return Ok(None);
+    }
     // Device and inode alone can be reused after deletion. An actual birth
     // timestamp makes the reallocated directory a different identity.
-    Ok(format!(
+    Ok(Some(format!(
         "linux:{}:{}:{}:{}:{}",
         stat.stx_dev_major,
         stat.stx_dev_minor,
         stat.stx_ino,
         stat.stx_btime.tv_sec,
         stat.stx_btime.tv_nsec,
-    ))
+    )))
 }
 
 #[cfg(not(any(windows, target_os = "linux")))]
-pub(super) fn identity(_path: &Path) -> Result<String> {
-    bail!("exclusive directory ownership requires reliable native birth identity")
+fn available_identity(_path: &Path) -> Result<Option<String>> {
+    Ok(None)
+}
+
+pub(super) fn identity(path: &Path) -> Result<String> {
+    available_identity(path)?.with_context(|| {
+        format!(
+            "filesystem cannot prove directory birth identity: {}",
+            path.display()
+        )
+    })
 }
 
 #[cfg(all(test, any(windows, target_os = "linux")))]
@@ -149,8 +161,20 @@ static FAIL_NEXT_IDENTITY: std::sync::Mutex<std::collections::BTreeSet<PathBuf>>
     std::sync::Mutex::new(std::collections::BTreeSet::new());
 
 #[cfg(all(test, any(windows, target_os = "linux")))]
+static SKIP_NEXT_IDENTITY: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
+    std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+#[cfg(all(test, any(windows, target_os = "linux")))]
 pub(super) fn fail_next_identity(path: &Path) {
     FAIL_NEXT_IDENTITY
+        .lock()
+        .expect("identity seam lock")
+        .insert(path.to_path_buf());
+}
+
+#[cfg(all(test, any(windows, target_os = "linux")))]
+pub(super) fn skip_next_identity(path: &Path) {
+    SKIP_NEXT_IDENTITY
         .lock()
         .expect("identity seam lock")
         .insert(path.to_path_buf());
@@ -164,18 +188,25 @@ fn injected_identity_failure(path: &Path) -> bool {
         .remove(path)
 }
 
-#[cfg(any(windows, target_os = "linux"))]
-pub(super) fn optional_identity(path: &Path) -> Result<Option<String>> {
-    #[cfg(test)]
-    if injected_identity_failure(path) {
-        bail!("injected directory identity failure");
-    }
-    identity(path).map(Some)
+#[cfg(all(test, any(windows, target_os = "linux")))]
+fn injected_identity_skip(path: &Path) -> bool {
+    SKIP_NEXT_IDENTITY
+        .lock()
+        .expect("identity seam lock")
+        .remove(path)
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub(super) fn optional_identity(_path: &Path) -> Result<Option<String>> {
-    Ok(None)
+pub(super) fn optional_identity(path: &Path) -> Result<Option<String>> {
+    #[cfg(all(test, any(windows, target_os = "linux")))]
+    {
+        if injected_identity_failure(path) {
+            bail!("injected directory identity failure");
+        }
+        if injected_identity_skip(path) {
+            return Ok(None);
+        }
+    }
+    available_identity(path)
 }
 
 pub(super) fn verify_directory(path: &Path, expected: &str) -> Result<()> {
