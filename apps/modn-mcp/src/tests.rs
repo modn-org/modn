@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use std::io::Cursor;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tempfile::TempDir;
-use tokio::io::BufReader;
+use tokio::io::{AsyncWriteExt, BufReader};
 
 fn fixture() -> (TempDir, Config) {
     let temporary = tempfile::tempdir().expect("temporary fixture");
@@ -664,4 +664,59 @@ async fn drain_ready_stderr_stops_on_idle_pipe_without_commit() {
     assert!(!committed);
     assert!(phase.may_kill());
     assert!(kill_flag.load(Ordering::SeqCst));
+}
+
+#[tokio::test]
+async fn drain_ready_stderr_reaches_commit_after_oversized_line() {
+    let mut payload = vec![b'x'; crate::backend::OUTPUT_LIMIT + 4096];
+    payload.extend_from_slice(b"\n{\"phase\":\"commit\",\"package\":\"fixture\"}\n");
+
+    let (notifications, mut rx) =
+        tokio::sync::mpsc::channel(crate::backend::PROGRESS_CHANNEL_CAPACITY);
+    let mut phase = crate::backend::RunPhase::Running;
+    let kill_flag = AtomicBool::new(true);
+
+    let committed = crate::backend::drain_stderr_for_test(
+        BufReader::new(Cursor::new(payload)),
+        Some(json!("drain-oversized")),
+        notifications,
+        &mut phase,
+        &kill_flag,
+    )
+    .await;
+
+    assert!(committed);
+    assert!(!phase.may_kill());
+    assert!(phase.is_committed());
+    assert!(!kill_flag.load(Ordering::SeqCst));
+    let mut forwarded = Vec::new();
+    while let Ok(item) = rx.try_recv() {
+        forwarded.push(item);
+    }
+    assert!(
+        forwarded
+            .iter()
+            .any(|item| item["params"]["message"] == json!("committing fixture")),
+        "{forwarded:?}"
+    );
+}
+
+#[tokio::test]
+async fn line_reader_reports_oversized_before_newline() {
+    let (mut writer, reader) = tokio::io::duplex(crate::backend::OUTPUT_LIMIT + 16 * 1024);
+    let payload = vec![b'x'; crate::backend::OUTPUT_LIMIT + 1024];
+    writer
+        .write_all(&payload)
+        .await
+        .expect("write unterminated");
+
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        crate::backend::next_stderr_line_is_oversized(BufReader::new(reader)),
+    )
+    .await
+    .expect("oversized line must report promptly before newline")
+    .expect("line reader succeeds");
+
+    assert!(result);
 }

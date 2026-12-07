@@ -138,6 +138,12 @@ fn forward_notification(
     }
 }
 
+enum StderrReadOutcome {
+    Continue,
+    Overflow,
+    Error(anyhow::Error),
+}
+
 struct StderrTracker {
     state: StderrState,
     diagnostic_bytes: usize,
@@ -162,20 +168,22 @@ impl StderrTracker {
         line: Result<Option<StderrLine>>,
         phase: &mut RunPhase,
         kill_flag: &AtomicBool,
-    ) -> Option<anyhow::Error> {
+    ) -> StderrReadOutcome {
         match line {
             Ok(None) => {
                 self.state = match self.state {
                     StderrState::DrainingOverflow => StderrState::Overflowed,
                     _ => StderrState::Finished,
                 };
-                None
+                StderrReadOutcome::Continue
             }
             Ok(Some(StderrLine::Oversized)) => {
                 self.state = StderrState::DrainingOverflow;
-                phase
-                    .may_kill()
-                    .then(|| anyhow!("backend output exceeds limit"))
+                if phase.may_kill() {
+                    StderrReadOutcome::Overflow
+                } else {
+                    StderrReadOutcome::Continue
+                }
             }
             Ok(Some(StderrLine::Text(line))) => {
                 if let Some(observation) = self.reporter.observe(&line) {
@@ -189,27 +197,29 @@ impl StderrTracker {
                         observation.notification,
                         &mut self.forwarded_progress,
                     );
-                    None
+                    StderrReadOutcome::Continue
                 } else if matches!(self.state, StderrState::Reading) {
                     self.diagnostic_bytes += line.len() + 1;
                     if self.diagnostic_bytes > OUTPUT_LIMIT {
                         self.state = StderrState::DrainingOverflow;
-                        phase
-                            .may_kill()
-                            .then(|| anyhow!("backend output exceeds limit"))
+                        if phase.may_kill() {
+                            StderrReadOutcome::Overflow
+                        } else {
+                            StderrReadOutcome::Continue
+                        }
                     } else {
-                        None
+                        StderrReadOutcome::Continue
                     }
                 } else {
-                    None
+                    StderrReadOutcome::Continue
                 }
             }
             Err(error) => {
                 if phase.may_kill() {
-                    Some(error)
+                    StderrReadOutcome::Error(error)
                 } else {
                     self.state = StderrState::Failed(error);
-                    None
+                    StderrReadOutcome::Continue
                 }
             }
         }
@@ -233,11 +243,23 @@ impl StderrTracker {
                 break;
             };
             drained += 1;
-            if self.apply_read(line, phase, kill_flag).is_some() {
-                break;
+            match self.apply_read(line, phase, kill_flag) {
+                StderrReadOutcome::Continue | StderrReadOutcome::Overflow => {}
+                StderrReadOutcome::Error(_) => break,
             }
         }
     }
+}
+
+#[cfg(test)]
+pub(crate) async fn next_stderr_line_is_oversized<R: AsyncBufRead + Unpin>(
+    reader: R,
+) -> Result<bool> {
+    let mut line_reader = LineReader::new(reader);
+    Ok(matches!(
+        line_reader.next_line().await?,
+        Some(StderrLine::Oversized)
+    ))
 }
 
 #[cfg(test)]
@@ -332,9 +354,23 @@ async fn supervised(
                 }
             },
             line = stderr.next_line(), if stderr_tracker.state.is_open() => {
-                if let Some(error) = stderr_tracker.apply_read(line, &mut phase, &kill_flag) {
-                    pre_commit_failure = Some(error);
-                    break;
+                match stderr_tracker.apply_read(line, &mut phase, &kill_flag) {
+                    StderrReadOutcome::Continue => {}
+                    StderrReadOutcome::Overflow => {
+                        if phase.may_kill() {
+                            stderr_tracker
+                                .drain_ready_before_kill(&mut stderr, &mut phase, &kill_flag)
+                                .await;
+                        }
+                        if phase.may_kill() {
+                            pre_commit_failure = Some(anyhow!("backend output exceeds limit"));
+                            break;
+                        }
+                    }
+                    StderrReadOutcome::Error(error) => {
+                        pre_commit_failure = Some(error);
+                        break;
+                    }
                 }
             },
             read = stdout.read(&mut chunk), if stdout_state.is_open() => match read {

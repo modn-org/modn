@@ -607,3 +607,47 @@ fn post_commit_stdout_overflow_after_progress_burst_does_not_kill_child() {
         "{notifications:?}"
     );
 }
+
+#[test]
+fn post_commit_after_stderr_overflow_does_not_kill_child() {
+    let temporary = tempfile::tempdir().expect("fixture");
+    let mut server = Server::start_mode(temporary.path(), "stderr_overflow_commit", 5);
+    server.initialize();
+    let (response, notifications) =
+        server.call(json!(84), Some(json!("stderr-overflow-commit-token")));
+    assert_eq!(response["id"], json!(84), "{response}");
+    assert_eq!(response["result"]["isError"], true, "{response}");
+    let text = response["result"]["content"][0]["text"]
+        .as_str()
+        .expect("error text");
+    assert!(
+        text.contains("OUTPUT_AFTER_COMMIT"),
+        "expected OUTPUT_AFTER_COMMIT, got: {response}"
+    );
+    assert!(
+        temporary.path().join("modn").join("finished").exists(),
+        "committed child must not be killed after stderr overflow"
+    );
+    assert!(
+        notifications
+            .iter()
+            .any(|event| event["params"]["message"] == json!("committing fixture")),
+        "{notifications:?}"
+    );
+}
+
+#[test]
+fn unterminated_oversized_stderr_fails_without_waiting_for_deadline() {
+    let temporary = tempfile::tempdir().expect("fixture");
+    let mut server = Server::start_mode(temporary.path(), "stderr_unterminated_hang", 5);
+    server.initialize();
+    let started = Instant::now();
+    let (response, _) = server.call(json!(85), None);
+    let elapsed = started.elapsed();
+    assert_eq!(response["id"], json!(85), "{response}");
+    let text = response["result"]["content"][0]["text"]
+        .as_str()
+        .expect("error text");
+    assert!(text.contains("output exceeds"), "{response}");
+    assert!(elapsed < Duration::from_secs(3), "took {elapsed:?}");
+}

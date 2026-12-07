@@ -160,6 +160,27 @@ fn commit_slow(state: &Path) {
     println!("{}", r#"{"fixture":"commit_slow"}"#);
 }
 
+fn stderr_overflow_commit(state: &Path) {
+    let mut payload = vec![b'x'; 270_000];
+    payload.extend_from_slice(b"\n{\"phase\":\"commit\",\"package\":\"fixture\"}\n");
+    let mut stderr = io::stderr();
+    stderr.write_all(&payload).expect("stderr overflow payload");
+    stderr.flush().expect("stderr overflow flush");
+    std::thread::sleep(Duration::from_millis(150));
+    std::fs::write(state.join("finished"), b"finished").expect("finished marker");
+    event(r#"{"phase":"result","outcome":"succeeded"}"#);
+    println!("{}", r#"{"fixture":"stderr_overflow_commit"}"#);
+}
+
+fn stderr_unterminated_hang() {
+    let mut stderr = io::stderr();
+    stderr
+        .write_all(&vec![b'x'; 300_000])
+        .expect("unterminated stderr payload");
+    stderr.flush().expect("unterminated stderr flush");
+    std::thread::sleep(Duration::from_secs(60));
+}
+
 fn main() {
     let arguments: Vec<_> = std::env::args_os().collect();
     let index = arguments
@@ -207,6 +228,8 @@ fn main() {
         "commit_overflow" => commit_overflow(&state),
         "commit_overflow_burst" => commit_overflow_burst(&state),
         "commit_slow" => commit_slow(&state),
+        "stderr_overflow_commit" => stderr_overflow_commit(&state),
+        "stderr_unterminated_hang" => stderr_unterminated_hang(),
         _ => println!("invalid backend JSON"),
     }
 }

@@ -116,7 +116,7 @@ impl<R: AsyncBufRead + Unpin> LineReader<R> {
                 self.eof = true;
                 if self.discarding {
                     self.discarding = false;
-                    return Ok(Some(StderrLine::Oversized));
+                    return Ok(None);
                 }
                 if self.buffer.is_empty() {
                     return Ok(None);
@@ -127,7 +127,7 @@ impl<R: AsyncBufRead + Unpin> LineReader<R> {
                 if self.discarding {
                     self.reader.consume(index + 1);
                     self.discarding = false;
-                    return Ok(Some(StderrLine::Oversized));
+                    continue;
                 }
                 if self.buffer.len() + index > OUTPUT_LIMIT {
                     self.buffer.clear();
@@ -143,9 +143,10 @@ impl<R: AsyncBufRead + Unpin> LineReader<R> {
                 if self.buffer.len() + length > OUTPUT_LIMIT {
                     self.buffer.clear();
                     self.discarding = true;
-                } else {
-                    self.buffer.extend_from_slice(available);
+                    self.reader.consume(length);
+                    return Ok(Some(StderrLine::Oversized));
                 }
+                self.buffer.extend_from_slice(available);
             }
             self.reader.consume(length);
         }
