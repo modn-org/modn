@@ -102,7 +102,7 @@ fn repair_locked(root: &Path) -> Result<Option<ActivationRepair>> {
         .map(|release| release.game_id.clone())
         .collect::<Vec<_>>();
     let mut failures = Vec::new();
-    if true {
+    if intent.phase == ActivationPhase::Committing {
         for release in &intent.releases {
             if let Err(error) = make_release_available(root, release) {
                 failures.push(format!(
@@ -226,6 +226,9 @@ fn verify_release(directory: &Path, release: &IntentRelease) -> Result<()> {
 }
 
 fn remove_created_entry(root: &Path, release: &IntentRelease) -> Result<()> {
+    if !release.created_directory {
+        return Ok(());
+    }
     match fs::remove_dir_all(root.join(&release.game_id)) {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),

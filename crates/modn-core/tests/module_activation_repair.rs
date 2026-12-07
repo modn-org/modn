@@ -443,6 +443,50 @@ fn a_rollback_removes_only_the_game_directory_the_activation_created() {
 }
 
 #[test]
+fn an_intent_from_before_the_new_fields_rolls_back_conservatively() {
+    let fixture = Fixture::new();
+    fixture.release(GAME_A, OLD, "old");
+    fixture.release(GAME_A, NEW, "new");
+    fixture.activate(GAME_A, NEW);
+    let intent = json!({
+        "schema_version": 1,
+        "releases": [{
+            "game_id": GAME_A,
+            "version": NEW,
+            "blake3": "0".repeat(64),
+            "previous": OLD,
+            "staged": unnamed(GAME_A).to_string_lossy(),
+        }],
+    });
+    fs::write(
+        fixture.root().join("activation.json"),
+        serde_json::to_vec(&intent).expect("activation intent"),
+    )
+    .expect("write activation intent");
+
+    let opened = open(&fixture);
+
+    assert!(matches!(
+        opened.repair,
+        Some(ActivationRepair::RolledBack { .. })
+    ));
+    assert_eq!(fixture.current(GAME_A), OLD);
+    assert_eq!(active(&opened.registry, GAME_A), OLD);
+    for version in [OLD, NEW] {
+        assert!(
+            fixture
+                .root()
+                .join(GAME_A)
+                .join("versions")
+                .join(version)
+                .is_dir(),
+            "an absent created-directory marker keeps the retained release"
+        );
+    }
+    assert!(!fixture.intent_exists(), "the intent is removed");
+}
+
+#[test]
 fn a_corrupt_intent_is_reported_and_the_registry_stays_readable() {
     let fixture = Fixture::new();
     fixture.activate(GAME_A, OLD);
