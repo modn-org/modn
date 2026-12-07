@@ -1,3 +1,6 @@
+#[path = "fomod_tests/duplicates.rs"]
+mod duplicates;
+
 use super::*;
 use crate::error::ErrorCode;
 use std::io::Write;

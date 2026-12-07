@@ -213,3 +213,76 @@ fn fomod_show_describes_the_installer_and_its_defaults_without_writing() {
     let value: Value = serde_json::from_str(&success(&output)).expect("schema JSON");
     assert_eq!(value["installer"], "fomod/ModuleConfig.xml");
 }
+
+#[test]
+fn a_duplicate_group_name_is_refused_and_show_reports_a_defaults_error() {
+    let (temp, game, state, _) = fixture();
+    let duplicate = CONFIG.replace(
+        "</optionalFileGroups>",
+        r#"<group name="Size" type="SelectExactlyOne">
+          <plugins>
+            <plugin name="Small">
+              <description/>
+              <files><file source="opt\small.archive" destination="archive\pc\mod\size.archive"/></files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>"#,
+    );
+    let archive = temp.path().join("duplicate.zip");
+    let mut zip = zip::ZipWriter::new(File::create(&archive).expect("archive"));
+    for (name, bytes) in [
+        ("fomod/ModuleConfig.xml", duplicate.as_bytes()),
+        ("opt/small.archive", b"small".as_slice()),
+    ] {
+        zip.start_file(name, SimpleFileOptions::default())
+            .expect("member");
+        zip.write_all(bytes).expect("member bytes");
+    }
+    zip.finish().expect("closed archive");
+    let path = archive.to_str().expect("UTF-8 path");
+    let install = |args: &[&str]| {
+        let mut command = main_bucket::command(env!("CARGO_BIN_EXE_modn"));
+        command
+            .env("APPDATA", temp.path())
+            .env("MODN_APPDATA", temp.path())
+            .args(["--game", "cyberpunk-2077", "--json", "--state-dir"])
+            .arg(&state)
+            .args(args)
+            .arg("--path")
+            .arg(&game);
+        command.output().expect("real CLI process")
+    };
+    let show = |args: &[&str]| {
+        let mut command = main_bucket::command(env!("CARGO_BIN_EXE_modn"));
+        command
+            .env("APPDATA", temp.path())
+            .env("MODN_APPDATA", temp.path())
+            .args(["--json", "--state-dir"])
+            .arg(&state)
+            .args(args);
+        command.output().expect("real CLI process")
+    };
+
+    let output = install(&["install", path, "--dry-run", "--fomod"]);
+    assert!(!output.status.success());
+    let error: Value = serde_json::from_slice(&output.stderr).expect("JSON error");
+    assert_eq!(error["error"], "INVALID_ARGUMENTS", "{error}");
+    assert!(
+        error["message"]
+            .as_str()
+            .is_some_and(|message| message.contains(r#"more than one group named "Size""#)),
+        "{error}"
+    );
+
+    let value: Value =
+        serde_json::from_str(&success(&show(&["fomod", "show", path]))).expect("schema JSON");
+    assert!(value["defaults"].is_null());
+    assert!(
+        value["defaults_error"]
+            .as_str()
+            .is_some_and(|message| message.contains(r#"more than one group named "Size""#)),
+        "{value}"
+    );
+}
