@@ -230,8 +230,8 @@ operation or recovery without deleting the record.
 So on platforms without a native directory identity, Modn records nothing and
 leaves the directories, as before. A staged install directory without a
 recorded identity is removed only while it contains nothing but real
-directories; a file in it fails recovery. Recovery prunes only a game root that is
-still a real directory at its recorded canonical path. On Linux, directory
+directories; a file in it fails recovery. Recovery prunes only a game root
+that is still a real directory at its recorded canonical path. On Linux, directory
 records are case-sensitive. A directory that a rolled-back install created but
 that still holds content moves into the ledger, so a later prune can remove it.
 `modn game remove` ends the records for that game.
