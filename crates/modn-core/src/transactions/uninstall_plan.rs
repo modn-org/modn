@@ -247,15 +247,18 @@ impl Store {
         selector: &str,
         scope: UninstallScope,
     ) -> Result<Vec<String>> {
-        let _guard = lock_store(self)?;
-        self.ensure_idle()?;
-        let plan = self.plan_uninstall(game, selector, scope)?;
-        let game = self.transaction_root(game)?;
+        let context = super::withdrawal::TransactionContext::begin(self);
+        let store = &mut *context.store;
+        let _guard = lock_store(store)?;
+        store.ensure_idle()?;
+        let plan = store.plan_uninstall(game, selector, scope)?;
+        let game = store.transaction_root(game)?;
         let mut removed: Vec<String> = Vec::new();
+        let mut commit = super::withdrawal::RemovalCommit::default();
         for step in &plan {
-            self.begin_removal(&game, &step.id)?;
-            if let Err(error) = self.uninstall_locked(&game, &step.id) {
-                let gone = self.removed_from(&game, &plan).unwrap_or(removed);
+            store.begin_removal(&game, &step.id, &mut commit)?;
+            if let Err(error) = store.uninstall_locked(&game, &step.id, &mut commit) {
+                let gone = store.removed_from(&game, &plan).unwrap_or(removed);
                 return Err(error.context(format!(
                     "stopped at {}; removed [{}]; run 'modn list' for the packages still installed",
                     step.id,

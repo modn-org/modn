@@ -130,12 +130,14 @@ impl Store {
         policy: NativeInjectorPolicy,
         fault: Option<Fault>,
     ) -> Result<ManagedPackage> {
-        self.committed_operation = None;
+        let context = super::withdrawal::TransactionContext::begin(self);
+        let store = &mut *context.store;
+        store.committed_operation = None;
         release.ensure_native_injector_allowed(policy)?;
-        let _guard = lock_store(self)?;
-        self.ensure_idle()?;
-        let game = self.transaction_root(game)?;
-        self.update_locked(
+        let _guard = lock_store(store)?;
+        store.ensure_idle()?;
+        let game = store.transaction_root(game)?;
+        store.update_locked(
             &game, package_id, archive, proposal, release, approved, policy, fault,
         )
     }
@@ -163,12 +165,13 @@ impl Store {
         approved: &[String],
         plan: impl FnOnce(&Path, &ManagedPackage, &Store) -> Result<InstallPlan>,
     ) -> Result<ManagedPackage> {
-        self.committed_operation = None;
+        let context = super::withdrawal::TransactionContext::begin(self);
+        let store = &mut *context.store;
         release.ensure_native_injector_allowed(policy)?;
-        let _guard = lock_store(self)?;
-        self.ensure_idle()?;
-        let game = self.transaction_root(game)?;
-        let old = self.installed_package(&game, package_id)?;
+        let _guard = lock_store(store)?;
+        store.ensure_idle()?;
+        let game = store.transaction_root(game)?;
+        let old = store.installed_package(&game, package_id)?;
         if old.pinned {
             return Err(coded(
                 ErrorCode::PackagePinned,
@@ -178,8 +181,8 @@ impl Store {
             ));
         }
         let _ = inspect(archive)?;
-        let proposal = plan(archive, &old, &*self)?;
-        self.update_locked(
+        let proposal = plan(archive, &old, &*store)?;
+        store.update_locked(
             &game,
             package_id,
             archive,
@@ -255,7 +258,8 @@ impl Store {
             );
         }
         self.control.checkpoint()?;
-        let journal_id = self.withdraw_locked(game, package_id, Dependents::Repoint)?;
+        let mut commit = RemovalCommit::default();
+        let journal_id = self.withdraw_for_update_locked(game, package_id, &mut commit)?;
         let catalog = CatalogInstall {
             release,
             replacing: Some(Replacement {

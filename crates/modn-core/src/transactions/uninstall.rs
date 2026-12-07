@@ -2,7 +2,7 @@ use super::controlled_io::digest_file;
 use super::directory::{covers, quarantine, quarantine_path};
 use super::install::Fault;
 use super::journal::{lock_store, restore_path, target_path, temp_path, JournalFile, Roots};
-use super::withdrawal::{RemovalCommit, WithdrawalKind};
+use super::withdrawal::{RemovalCommit, TransactionContext, WithdrawalKind};
 use crate::error::{coded, ErrorCode};
 use crate::progress::ProgressEvent;
 use crate::state::{resolve_root, RootKind, Store};
@@ -15,12 +15,26 @@ use tempfile::Builder;
 impl Store {
     /// Uninstall only unchanged manager-owned files, keeping reversible hard-link backups until commit.
     pub fn uninstall(&mut self, game: &Path, package_id: &str) -> Result<()> {
-        let _guard = lock_store(self)?;
-        self.ensure_idle()?;
-        self.committed_operation = None;
+        let context = TransactionContext::begin(self);
+        let store = &mut *context.store;
+        let _guard = lock_store(store)?;
+        store.ensure_idle()?;
         let mut commit = RemovalCommit::default();
-        self.begin_removal(game, package_id, &mut commit)?;
-        self.uninstall_locked(game, package_id, &mut commit)
+        store.begin_removal(game, package_id, &mut commit)?;
+        store.uninstall_locked(game, package_id, &mut commit)
+    }
+
+    pub(crate) fn removal_base(&self) -> Result<String> {
+        let staging = Builder::new()
+            .prefix("txn-undo-")
+            .tempdir_in(&self.state_root)?;
+        let base = staging
+            .path()
+            .file_name()
+            .context("missing transaction id")?
+            .to_string_lossy()
+            .into_owned();
+        Ok(base)
     }
 
     /// Arm the commit point of a removal.

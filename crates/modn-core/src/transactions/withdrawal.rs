@@ -1,3 +1,5 @@
+use crate::state::Store;
+
 /// One withdrawal policy: who may be removed, which files count, and how the
 /// journal treats other pending work.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -41,8 +43,8 @@ impl WithdrawalKind {
 
 /// The transient state of one removal: its commit label and optional journal ID.
 ///
-/// The caller owns it for the whole operation. Dropping it discards any label
-/// that an early error did not reach, so no later removal can reuse it.
+/// The caller owns it for the whole operation, so an early error discards the
+/// label and the next removal on the same store cannot reuse it.
 #[derive(Default)]
 pub(crate) struct RemovalCommit {
     package: Option<String>,
@@ -67,9 +69,25 @@ impl RemovalCommit {
     }
 }
 
-impl Drop for RemovalCommit {
+/// The scope of one write operation on a `Store`.
+///
+/// Creating it forgets the record of the previous write; dropping it discards
+/// staged approvals that no commit stored. A successful commit sets the new
+/// record before this scope drops, so [`Store::committed_operation_id`] stays
+/// readable after the operation returns.
+pub(crate) struct TransactionContext<'a> {
+    pub(crate) store: &'a mut Store,
+}
+
+impl<'a> TransactionContext<'a> {
+    pub(crate) fn begin(store: &'a mut Store) -> Self {
+        store.committed_operation = None;
+        Self { store }
+    }
+}
+
+impl Drop for TransactionContext<'_> {
     fn drop(&mut self) {
-        self.package = None;
-        self.journal_id = None;
+        self.store.approvals = crate::approval::ApprovalStage::default();
     }
 }

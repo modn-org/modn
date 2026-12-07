@@ -328,12 +328,16 @@ fn uninstall_cancellation_during_the_preflight_changes_nothing() {
     let (control, events) = recording(token.clone());
     fixture.store.set_control(control);
     let game = fixture.game.clone();
-    fixture.store.begin_removal(&game, &id).expect("armed");
+    let mut commit = super::withdrawal::RemovalCommit::default();
+    fixture
+        .store
+        .begin_removal(&game, &id, &mut commit)
+        .expect("armed");
 
     token.cancel();
     let error = fixture
         .store
-        .uninstall_locked(&game, &id)
+        .uninstall_locked(&game, &id, &mut commit)
         .expect_err("a cancel during the preflight hashes stops the removal");
 
     assert_eq!(code_of(&error), Some(ErrorCode::Cancelled));

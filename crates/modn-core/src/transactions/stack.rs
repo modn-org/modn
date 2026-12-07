@@ -51,6 +51,19 @@ impl Store {
         game: &Path,
         members: &[StackMember],
         policy: NativeInjectorPolicy,
+        plan: impl FnMut(&Store, &StackMember) -> Result<InstallPlan>,
+    ) -> Result<Vec<ManagedPackage>> {
+        let context = super::withdrawal::TransactionContext::begin(self);
+        context
+            .store
+            .install_catalog_stack_scoped(game, members, policy, plan)
+    }
+
+    fn install_catalog_stack_scoped(
+        &mut self,
+        game: &Path,
+        members: &[StackMember],
+        policy: NativeInjectorPolicy,
         mut plan: impl FnMut(&Store, &StackMember) -> Result<InstallPlan>,
     ) -> Result<Vec<ManagedPackage>> {
         for member in members {
@@ -216,8 +229,9 @@ impl Store {
             .query_map([id], |row| row.get::<_, String>(0))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         drop(statement);
+        let mut commit = super::withdrawal::RemovalCommit::default();
         for package_id in &members {
-            self.uninstall_locked(game, package_id)
+            self.uninstall_locked(game, package_id, &mut commit)
                 .with_context(|| format!("cannot roll back stack package {package_id}"))?;
         }
         self.finish_stack(id, None)?;

@@ -80,6 +80,9 @@ mod update;
 #[cfg(test)]
 mod update_tests;
 mod validation;
+mod withdrawal;
+#[cfg(test)]
+mod withdrawal_tests;
 
 pub use adoption::AdoptionApproval;
 pub use catalog::{

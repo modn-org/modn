@@ -331,7 +331,7 @@ pub(super) fn recover_install(
             bail!("unproven active directory during recovery: {root}");
         }
         if saved {
-            fs::remove_dir(&staged).with_context(|| {
+            prune_empty(&staged).with_context(|| {
                 format!("unproven staging directory not empty: {}", staged.display())
             })?;
         }

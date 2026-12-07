@@ -1,6 +1,7 @@
 use super::catalog::{CatalogInstall, CatalogRelease};
 use super::journal::{lock_store, ManagedPackage};
 use super::native_injector::NativeInjectorPolicy;
+use super::withdrawal::TransactionContext;
 use crate::planning::InstallPlan;
 use crate::state::Store;
 use anyhow::Result;
@@ -125,6 +126,26 @@ impl Store {
         reason = "the internal install path threads the native-injector policy through journaled steps"
     )]
     fn install_inner_with_permissions(
+        &mut self,
+        game: &Path,
+        archive: &Path,
+        proposal: &InstallPlan,
+        fault: Option<Fault>,
+        approved: &[String],
+        release: Option<&CatalogRelease>,
+        policy: NativeInjectorPolicy,
+    ) -> Result<ManagedPackage> {
+        let context = TransactionContext::begin(self);
+        context.store.install_scoped(
+            game, archive, proposal, fault, approved, release, policy,
+        )
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the scoped install path threads the native-injector policy through journaled steps"
+    )]
+    fn install_scoped(
         &mut self,
         game: &Path,
         archive: &Path,
