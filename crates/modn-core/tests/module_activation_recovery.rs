@@ -8,7 +8,7 @@ use modn_core::buckets::{
     catalog_statement, BucketStore, CatalogPublicKey, GitCatalogSource, GitCatalogSync,
     ModuleTrustAck,
 };
-use modn_core::game_modules::{ModuleRegistry, RegisteredModule};
+use modn_core::game_modules::{ActivationRepair, ModuleRegistry, RegisteredModule};
 use modn_core::manager_roots::ManagerRoots;
 use serde_json::json;
 use std::ffi::OsString;
@@ -233,7 +233,11 @@ fn retained_file(roots: &ManagerRoots, name: &str) -> Vec<u8> {
 /// moves and the `current` pointer: every version directory is moved, the
 /// activation intent is still present, and `current` is still the old release.
 /// Returns the published manifest and script bytes.
-fn leave_release_moved_but_inactive(roots: &ManagerRoots, catalog: &Catalog) -> (Vec<u8>, Vec<u8>) {
+fn leave_release_moved_but_inactive(
+    roots: &ManagerRoots,
+    catalog: &Catalog,
+    phase: &str,
+) -> (Vec<u8>, Vec<u8>) {
     let published = catalog.module_directory();
     let manifest = fs::read(published.join("module.json")).expect("published manifest");
     let script = fs::read(published.join("module.lua")).expect("published script");
@@ -260,12 +264,14 @@ fn leave_release_moved_but_inactive(roots: &ManagerRoots, catalog: &Catalog) -> 
     .expect("moved receipt");
     let activation = json!({
         "schema_version": 1,
+        "phase": phase,
         "releases": [{
             "game_id": GAME,
             "version": NEW_VERSION,
             "blake3": digest(&manifest, &script),
             "previous": OLD_VERSION,
             "staged": format!(".staging-catalog-death/{GAME}"),
+            "created_directory": false,
         }],
     });
     fs::write(
@@ -299,7 +305,7 @@ fn process_death_between_moves_and_current_write_activates_the_newer_release() {
 
         catalog.write_module(NEW_VERSION);
         catalog.sign_and_commit("v2");
-        let (manifest, script) = leave_release_moved_but_inactive(roots, &catalog);
+        let (manifest, script) = leave_release_moved_but_inactive(roots, &catalog, "committing");
 
         let pointer = fs::read_to_string(roots.module_registry().join(GAME).join("current"))
             .expect("current pointer");
@@ -346,6 +352,60 @@ fn process_death_between_moves_and_current_write_activates_the_newer_release() {
             active.map(|release| release.module.version).as_deref(),
             Some(NEW_VERSION),
             "the next sync must activate the newer retained release that a death left behind the current pointer (issue #167)"
+        );
+    });
+}
+
+#[test]
+fn an_interrupted_rollback_finishes_on_the_next_open_instead_of_completing() {
+    let isolation = tempfile::tempdir().expect("isolation");
+    let _environment = IsolatedEnvironment::new(isolation.path());
+    main_bucket::seeded_roots(|roots| {
+        let data = roots.data();
+        let store = BucketStore::new(&ManagerRoots::new(data, None));
+        let catalog = Catalog::new();
+        catalog.sync(&store);
+        catalog.trust(&store);
+        catalog.write_module(OLD_VERSION);
+        catalog.sign_and_commit("v1");
+        let synced = catalog.sync(&store);
+        assert_eq!(synced.modules.imported.len(), 1);
+
+        catalog.write_module(NEW_VERSION);
+        catalog.sign_and_commit("v2");
+        let (manifest, script) = leave_release_moved_but_inactive(roots, &catalog, "rolling_back");
+        assert_eq!(retained_file(roots, "module.json"), manifest);
+        assert_eq!(retained_file(roots, "module.lua"), script);
+
+        let opened = ModuleRegistry::open(roots).expect("open finishes the rollback");
+
+        match opened.repair {
+            Some(ActivationRepair::RolledBack { reason, .. }) => {
+                assert!(
+                    reason.contains("resumed an interrupted rollback"),
+                    "{reason}"
+                );
+            }
+            other => panic!("expected the resumed rollback, got {other:?}"),
+        }
+        let active = opened.registry.active(GAME).expect("active release");
+        assert_eq!(
+            active.map(|release| release.module.version).as_deref(),
+            Some(OLD_VERSION),
+            "the resumed rollback keeps the old release instead of completing the moved one"
+        );
+        assert!(
+            roots
+                .module_registry()
+                .join(GAME)
+                .join("versions")
+                .join(NEW_VERSION)
+                .is_dir(),
+            "the rollback preserves the release directory"
+        );
+        assert!(
+            !roots.module_registry().join("activation.json").exists(),
+            "the finished rollback removes the intent"
         );
     });
 }
