@@ -26,35 +26,67 @@ const DEFAULT_RETAIN_DAYS: u32 = 30;
 const DAY: u64 = 86_400;
 
 /// The `seed.*` settings.
-#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct SeedConfig {
-    /// Whether this PC may seed. Off until the user accepts the disclosure.
+    /// Whether this PC seeds now. Off until a `modn seed` succeeds.
     #[serde(default)]
     pub enabled: bool,
+    /// Whether the user accepted what peers can see. `enabled` needs it, and
+    /// turning seeding off leaves it true.
+    #[serde(default)]
+    pub disclosure_accepted: bool,
     /// The upload limit in bytes per second, or no limit.
     #[serde(default)]
     pub max_upload_rate: Option<u64>,
     /// Days that a seeded archive stays after its last upload, or after it
-    /// was added when no peer took it.
+    /// was added when no peer took it. No value keeps every archive.
     #[serde(default = "default_retain_days")]
-    pub retain_days: u32,
+    pub retain_days: Option<u32>,
     /// The most bytes that all seeded archives may use, or no limit.
     #[serde(default)]
     pub quota: Option<u64>,
 }
 
-fn default_retain_days() -> u32 {
-    DEFAULT_RETAIN_DAYS
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredSeedConfig {
+    #[serde(default)]
+    enabled: bool,
+    #[serde(default)]
+    disclosure_accepted: Option<bool>,
+    #[serde(default)]
+    max_upload_rate: Option<u64>,
+    #[serde(default = "default_retain_days")]
+    retain_days: Option<u32>,
+    #[serde(default)]
+    quota: Option<u64>,
+}
+
+impl<'de> Deserialize<'de> for SeedConfig {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let stored = StoredSeedConfig::deserialize(deserializer)?;
+        Ok(Self {
+            enabled: stored.enabled,
+            disclosure_accepted: stored.disclosure_accepted.unwrap_or(stored.enabled),
+            max_upload_rate: stored.max_upload_rate,
+            retain_days: stored.retain_days,
+            quota: stored.quota,
+        })
+    }
+}
+
+fn default_retain_days() -> Option<u32> {
+    Some(DEFAULT_RETAIN_DAYS)
 }
 
 impl Default for SeedConfig {
     fn default() -> Self {
         Self {
             enabled: false,
+            disclosure_accepted: false,
             max_upload_rate: None,
-            retain_days: DEFAULT_RETAIN_DAYS,
+            retain_days: Some(DEFAULT_RETAIN_DAYS),
             quota: None,
         }
     }
@@ -240,12 +272,16 @@ impl SeedStore {
     }
 
     /// Drop the archives whose retention ended at `now`, and return them.
+    /// Without a `retain_days` value it keeps every archive.
     ///
     /// # Errors
     ///
     /// Returns an error when the list or a seeded copy cannot be changed.
     pub fn prune(&self, now: SystemTime) -> Result<Vec<SeededArchive>> {
-        let limit = u64::from(self.config()?.retain_days) * DAY;
+        let Some(days) = self.config()?.retain_days else {
+            return Ok(Vec::new());
+        };
+        let limit = u64::from(days) * DAY;
         let now = unix(now);
         let (removed, kept): (Vec<_>, Vec<_>) = self
             .list()?

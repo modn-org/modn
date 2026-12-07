@@ -68,7 +68,8 @@ enum SeedCommand {
         /// The upload limit in bytes per second; 0 removes the limit.
         #[arg(long, value_name = "BYTES")]
         max_upload_rate: Option<u64>,
-        /// Days that a seeded archive stays after its last upload.
+        /// Days that a seeded archive stays after its last upload; 0 keeps it
+        /// until you stop it.
         #[arg(long, value_name = "DAYS")]
         retain_days: Option<u32>,
         /// The most bytes that seeded archives may use; 0 removes the limit.
@@ -97,7 +98,7 @@ pub(crate) fn run(
             _,
         ) => {
             let mut config = seeds.config()?;
-            if *enabled == Some(true) && !config.enabled {
+            if *enabled == Some(true) && !config.disclosure_accepted {
                 bail!(
                     "turn seeding on with `modn seed <mod>`, which first shows what peers can see"
                 );
@@ -109,7 +110,7 @@ pub(crate) fn run(
                 config.max_upload_rate = (*rate > 0).then_some(*rate);
             }
             if let Some(days) = retain_days {
-                config.retain_days = *days;
+                config.retain_days = (*days > 0).then_some(*days);
             }
             if let Some(quota) = quota {
                 config.quota = (*quota > 0).then_some(*quota);
@@ -133,9 +134,9 @@ fn seed(
     progress: &Progress,
 ) -> Result<()> {
     let mut config = seeds.config()?;
-    if !config.enabled {
+    if !config.disclosure_accepted {
         confirm_disclosure(args.yes, json)?;
-        config.enabled = true;
+        config.disclosure_accepted = true;
         seeds.save_config(&config)?;
     }
     let catalog = BucketStore::new(roots).snapshot(requested)?;
@@ -158,6 +159,10 @@ fn seed(
         }
     };
     let entry = seeds.add(&release, &archive, SystemTime::now())?;
+    if !config.enabled {
+        config.enabled = true;
+        seeds.save_config(&config)?;
+    }
     if json {
         println!(
             "{}",
@@ -264,8 +269,12 @@ fn print_config(config: &SeedConfig, json: bool) -> Result<()> {
     }
     let limit = |value: Option<u64>| value.map_or_else(|| "none".to_owned(), |v| v.to_string());
     println!("seed.enabled = {}", config.enabled);
+    println!("seed.disclosure_accepted = {}", config.disclosure_accepted);
     println!("seed.max_upload_rate = {}", limit(config.max_upload_rate));
-    println!("seed.retain_days = {}", config.retain_days);
+    println!(
+        "seed.retain_days = {}",
+        limit(config.retain_days.map(u64::from))
+    );
     println!("seed.quota = {}", limit(config.quota));
     Ok(())
 }

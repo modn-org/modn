@@ -8,7 +8,7 @@ from their own PCs. This is **seeding**. Seeding is off by default.
 modn seed <mod> [--file <archive>] [--yes]
 modn seed <mod> --stop
 modn seed list
-modn seed config [--enabled false] [--max-upload-rate <bytes>] [--retain-days <days>] [--quota <bytes>]
+modn seed config [--enabled true|false] [--max-upload-rate <bytes>] [--retain-days <days>] [--quota <bytes>]
 modn serve
 ```
 
@@ -35,7 +35,8 @@ the copy and refuses a difference from the release's pin with
 
 - The first `modn seed` turns seeding on. It shows the text above and asks for
   confirmation. `--yes` accepts it without a prompt. Without a terminal and
-  without `--yes`, the command fails and seeding stays off.
+  without `--yes`, the command fails and seeding stays off. Modn turns seeding
+  on only after the archive is seeded, so a failed `modn seed` leaves it off.
 - A record without `redistributable: true` fails with `NOT_REDISTRIBUTABLE`.
 - A copy that would exceed `seed.quota` fails with `SEED_QUOTA_EXCEEDED`.
 - `modn seed <mod> --stop` deletes the seeded copies of that mod.
@@ -49,9 +50,10 @@ the total size. It also deletes the copies whose retention ended.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `seed.enabled` | `false` | Seeding is on. `--enabled false` turns it off. Only `modn seed <mod>` turns it on, after the disclosure. |
+| `seed.disclosure_accepted` | `false` | You accepted what peers can see. Only `modn seed <mod>` sets it, and it stays true after you turn seeding off. |
+| `seed.enabled` | `false` | Seeding is on. `--enabled false` turns it off, and `--enabled true` turns it on again once the disclosure is accepted. |
 | `seed.max_upload_rate` | none | The upload limit in bytes per second, for all peers together. `0` removes the limit. |
-| `seed.retain_days` | `30` | A seeded copy stays for this many days after its last upload, or after it was added. |
+| `seed.retain_days` | `30` | A seeded copy stays for this many days after its last upload, or after it was added. `0` keeps it until you stop it. |
 | `seed.quota` | none | The most bytes that seeded copies may use. `0` removes the limit. |
 
 ## Serve
@@ -64,8 +66,9 @@ Ctrl-C or send `SIGTERM`. It fails with `SEEDING_DISABLED` when seeding is off.
   `peer-secret.key`, which `modn pack share` uses.
 - The server serves only whole seeded archives. It refuses any other request.
 - Each upload updates the archive's last upload time.
-- At start and every 30 minutes, the server deletes expired copies, reloads
-  the seeded list and announces each archive again.
+- At start and every 30 minutes, the server deletes expired copies and reloads
+  the seeded list. It withdraws the copies that are gone, loads the copies that
+  appeared, and refreshes the announcements of the copies it keeps.
 - When it stops, the server withdraws its announcements.
 
 Under `--json`, `serve` prints one line `{"endpoint", "archives"}` when it is

@@ -122,8 +122,20 @@ impl Home {
 
     /// Start `modn serve` and wait for its ready line.
     pub fn serve(&self) -> Seeder {
+        self.serve_inner(None)
+    }
+
+    /// Start `modn serve` with a short refresh interval.
+    pub fn serve_with_refresh(&self, millis: u64) -> Seeder {
+        self.serve_inner(Some(millis))
+    }
+
+    fn serve_inner(&self, refresh: Option<u64>) -> Seeder {
         let _ = fs::remove_file(self.stop_file());
         let mut command = self.command(&["--json", "serve"]);
+        if let Some(millis) = refresh {
+            command.env("MODN_TEST_SEED_REFRESH_MS", millis.to_string());
+        }
         let mut child = command
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
