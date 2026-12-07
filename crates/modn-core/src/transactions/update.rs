@@ -2,7 +2,7 @@ use super::catalog::{CatalogInstall, CatalogRelease};
 use super::install::Fault;
 use super::journal::{lock_store, ManagedPackage, Roots};
 use super::native_injector::NativeInjectorPolicy;
-use super::uninstall::Dependents;
+use super::withdrawal::RemovalCommit;
 use crate::archive::inspect;
 use crate::error::{coded, ErrorCode};
 use crate::history::HistoryFile;
@@ -130,6 +130,7 @@ impl Store {
         policy: NativeInjectorPolicy,
         fault: Option<Fault>,
     ) -> Result<ManagedPackage> {
+        self.committed_operation = None;
         release.ensure_native_injector_allowed(policy)?;
         let _guard = lock_store(self)?;
         self.ensure_idle()?;
@@ -162,6 +163,7 @@ impl Store {
         approved: &[String],
         plan: impl FnOnce(&Path, &ManagedPackage, &Store) -> Result<InstallPlan>,
     ) -> Result<ManagedPackage> {
+        self.committed_operation = None;
         release.ensure_native_injector_allowed(policy)?;
         let _guard = lock_store(self)?;
         self.ensure_idle()?;
