@@ -1,5 +1,5 @@
 use crate::backend::{Backend, CancelToken};
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -87,22 +87,41 @@ impl AppState {
         if assets.latest_ticket != ticket {
             return false;
         }
-        assets.root = root;
+        assets.remember(ticket, root);
         true
     }
 
-    pub(crate) fn theme_root(&self) -> Option<PathBuf> {
+    pub(crate) fn theme_root(&self, ticket: u64) -> Option<PathBuf> {
         self.themes
             .lock()
             .ok()
-            .and_then(|assets| assets.root.clone())
+            .and_then(|assets| assets.root(ticket))
     }
 }
 
+const RECENT_THEME_ROOTS: usize = 8;
+
 #[derive(Default)]
 pub(crate) struct ThemeAssets {
-    pub(crate) root: Option<PathBuf>,
     latest_ticket: u64,
+    recent: VecDeque<(u64, Option<PathBuf>)>,
+}
+
+impl ThemeAssets {
+    fn remember(&mut self, ticket: u64, root: Option<PathBuf>) {
+        self.recent.retain(|(recent, _)| *recent != ticket);
+        self.recent.push_back((ticket, root));
+        while self.recent.len() > RECENT_THEME_ROOTS {
+            self.recent.pop_front();
+        }
+    }
+
+    fn root(&self, ticket: u64) -> Option<PathBuf> {
+        self.recent
+            .iter()
+            .find(|(recent, _)| *recent == ticket)
+            .and_then(|(_, root)| root.clone())
+    }
 }
 
 #[derive(Default)]
@@ -204,7 +223,7 @@ impl Drop for RunGuard {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppState, Appearance, AppearanceMode, Busy, Runs};
+    use super::{AppState, Appearance, AppearanceMode, Busy, RECENT_THEME_ROOTS, Runs};
     use std::sync::Arc;
 
     #[test]
@@ -266,20 +285,42 @@ mod tests {
     }
 
     #[test]
-    fn the_latest_ticket_stores_replaces_and_clears_the_theme_root() {
+    fn each_ticket_serves_its_own_root_and_keeps_serving_after_the_next_one() {
         let state = AppState::new(None, false, Appearance::load(None));
-        assert!(state.theme_root().is_none());
+        assert!(state.theme_root(1).is_none());
         let first = std::env::temp_dir().join("modn-desktop-themed-first");
         let second = std::env::temp_dir().join("modn-desktop-themed-second");
-        let ticket = state.next_theme_ticket();
-        assert!(state.store_theme_root_if_latest(ticket, Some(first.clone())));
-        assert_eq!(state.theme_root(), Some(first));
-        let ticket = state.next_theme_ticket();
-        assert!(state.store_theme_root_if_latest(ticket, Some(second.clone())));
-        assert_eq!(state.theme_root(), Some(second));
-        let ticket = state.next_theme_ticket();
-        assert!(state.store_theme_root_if_latest(ticket, None));
-        assert!(state.theme_root().is_none());
+        let first_ticket = state.next_theme_ticket();
+        assert!(state.store_theme_root_if_latest(first_ticket, Some(first.clone())));
+        assert_eq!(state.theme_root(first_ticket), Some(first.clone()));
+        let second_ticket = state.next_theme_ticket();
+        assert!(state.store_theme_root_if_latest(second_ticket, Some(second.clone())));
+        assert_eq!(state.theme_root(second_ticket), Some(second));
+        assert_eq!(
+            state.theme_root(first_ticket),
+            Some(first),
+            "the outgoing ticket keeps its root while the webview swaps stylesheets"
+        );
+        let cleared = state.next_theme_ticket();
+        assert!(state.store_theme_root_if_latest(cleared, None));
+        assert!(state.theme_root(cleared).is_none());
+    }
+
+    #[test]
+    fn only_the_most_recent_tickets_keep_a_root() {
+        let state = AppState::new(None, false, Appearance::load(None));
+        let mut tickets = Vec::new();
+        for index in 0..=RECENT_THEME_ROOTS {
+            let ticket = state.next_theme_ticket();
+            let root = std::env::temp_dir().join(format!("modn-desktop-themed-{index}"));
+            assert!(state.store_theme_root_if_latest(ticket, Some(root.clone())));
+            assert_eq!(state.theme_root(ticket), Some(root));
+            tickets.push(ticket);
+        }
+        assert!(
+            state.theme_root(tickets[0]).is_none(),
+            "a ticket outside the bounded map must not serve a file"
+        );
     }
 
     #[test]
@@ -291,7 +332,11 @@ mod tests {
         let newer_root = std::env::temp_dir().join("modn-desktop-themed-newer");
         assert!(state.store_theme_root_if_latest(newer, Some(newer_root.clone())));
         assert!(!state.store_theme_root_if_latest(older, Some(older_root)));
-        assert_eq!(state.theme_root(), Some(newer_root));
+        assert_eq!(state.theme_root(newer), Some(newer_root));
+        assert!(
+            state.theme_root(older).is_none(),
+            "a superseded resolve must not pin its asset root"
+        );
     }
 
     #[test]
@@ -302,7 +347,7 @@ mod tests {
         let newer_root = std::env::temp_dir().join("modn-desktop-themed-newer");
         assert!(state.store_theme_root_if_latest(newer, Some(newer_root.clone())));
         assert!(!state.store_theme_root_if_latest(older, None));
-        assert_eq!(state.theme_root(), Some(newer_root));
+        assert_eq!(state.theme_root(newer), Some(newer_root));
     }
 
     #[test]

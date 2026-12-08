@@ -4,9 +4,16 @@ use std::path::{Path, PathBuf};
 
 pub(crate) const ASSET_BASE: &str = "http://modn-theme.localhost/";
 
+const TICKET_PREFIX: &str = "/t/";
+
 const ASSETS_PREFIX: &str = "/assets/";
 
 pub(crate) const ASSET_LIMIT: u64 = 2 * 1024 * 1024;
+
+/// The base a resolved theme writes into its asset URLs, scoped to its ticket.
+pub(crate) fn ticket_base(ticket: u64) -> String {
+    format!("{ASSET_BASE}t/{ticket}/")
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct ThemeAsset {
@@ -32,6 +39,32 @@ impl AssetResponse {
             body: Vec::new(),
         }
     }
+
+    pub(crate) fn not_found() -> Self {
+        Self::status(404)
+    }
+}
+
+/// Serves `/t/<ticket>/assets/<path>` from the root that `root` returns for the ticket.
+pub(crate) fn load_ticket_asset(
+    method: &str,
+    request_path: &str,
+    root: impl FnOnce(u64) -> Option<PathBuf>,
+) -> AssetResponse {
+    let Some((ticket, asset_path)) = ticket_request(request_path) else {
+        return AssetResponse::not_found();
+    };
+    load_asset(root(ticket).as_deref(), method, asset_path)
+}
+
+fn ticket_request(request_path: &str) -> Option<(u64, &str)> {
+    let rest = request_path.strip_prefix(TICKET_PREFIX)?;
+    let (digits, _) = rest.split_once('/')?;
+    if digits.is_empty() || digits.len() > 20 || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let ticket = digits.parse::<u64>().ok()?;
+    Some((ticket, &request_path[TICKET_PREFIX.len() + digits.len()..]))
 }
 
 pub(crate) fn resolve_asset(root: &Path, request_path: &str) -> Result<ThemeAsset, AssetError> {

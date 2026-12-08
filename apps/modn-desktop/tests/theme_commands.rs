@@ -3,6 +3,10 @@
 mod args;
 
 #[cfg(windows)]
+#[path = "../src/app/theme_assets.rs"]
+mod theme_assets;
+
+#[cfg(windows)]
 mod support;
 
 // The shared module sources use `crate::backend` and `crate::app`, so the
@@ -184,5 +188,84 @@ mod theme_commands {
         assert_eq!(fixture.recorded(), fixture.expected(&tail));
         assert_eq!(answer["registered"]["id"], "night-city");
         assert_eq!(answer["digest"], "blake3:fixture");
+    }
+
+    #[test]
+    fn a_resolved_theme_folder_is_served_through_its_ticket() {
+        let Some(binary) = fixture_binary() else {
+            return;
+        };
+        let fixture = Fixture::new(binary);
+        let answer = fixture.call(&["theme", "resolve", "--game", "fixture"]);
+        let root = PathBuf::from(
+            answer["theme"]["assets_dir"]
+                .as_str()
+                .expect("the fixture names its theme directory"),
+        );
+        fs::write(root.join("assets/icon.png"), b"\x89PNG fixture").expect("write the asset");
+        let state = app::state::AppState::new(None, false, app::appearance::Appearance::load(None));
+        let ticket = state.next_theme_ticket();
+        assert!(state.store_theme_root_if_latest(ticket, Some(root.clone())));
+        let base = crate::theme_assets::ticket_base(ticket);
+        assert_eq!(base, format!("http://modn-theme.localhost/t/{ticket}/"));
+        let response = crate::theme_assets::load_ticket_asset(
+            "GET",
+            &format!("/t/{ticket}/assets/icon.png"),
+            |ticket| state.theme_root(ticket),
+        );
+        assert_eq!(response.status, 200);
+        assert_eq!(response.content_type, Some("image/png"));
+        assert_eq!(response.body, b"\x89PNG fixture".to_vec());
+        let unserved = crate::theme_assets::load_ticket_asset("GET", "/assets/icon.png", |_| None);
+        assert_eq!(unserved.status, 404);
+        assert!(unserved.body.is_empty());
+    }
+
+    #[test]
+    fn clearing_the_theme_keeps_an_in_flight_resolve_from_pinning_its_root() {
+        let state = app::state::AppState::new(None, false, app::appearance::Appearance::load(None));
+        let in_flight = state.next_theme_ticket();
+        let root = std::env::temp_dir().join("modn-desktop-theme-cleared");
+        let cleared = state.next_theme_ticket();
+        assert!(state.store_theme_root_if_latest(cleared, None));
+        assert!(
+            !state.store_theme_root_if_latest(in_flight, Some(root)),
+            "a resolve that finishes after clearTheme must not pin its root"
+        );
+        assert_eq!(state.theme_root(in_flight), None);
+        assert_eq!(state.theme_root(cleared), None);
+    }
+
+    #[test]
+    fn a_theme_switch_keeps_the_outgoing_ticket_served() {
+        let Some(binary) = fixture_binary() else {
+            return;
+        };
+        let fixture = Fixture::new(binary);
+        let answer = fixture.call(&["theme", "resolve", "--game", "fixture"]);
+        let root = PathBuf::from(
+            answer["theme"]["assets_dir"]
+                .as_str()
+                .expect("the fixture names its theme directory"),
+        );
+        fs::write(root.join("assets/night.webp"), b"outgoing").expect("write the asset");
+        let state = app::state::AppState::new(None, false, app::appearance::Appearance::load(None));
+        let outgoing = state.next_theme_ticket();
+        assert!(state.store_theme_root_if_latest(outgoing, Some(root.clone())));
+        let incoming = state.next_theme_ticket();
+        assert!(state.store_theme_root_if_latest(incoming, None));
+        assert_eq!(state.theme_root(incoming), None);
+        assert_eq!(
+            state.theme_root(outgoing),
+            Some(root),
+            "the outgoing stylesheet keeps resolving its assets while JS swaps"
+        );
+        let response = crate::theme_assets::load_ticket_asset(
+            "GET",
+            &format!("/t/{outgoing}/assets/night.webp"),
+            |ticket| state.theme_root(ticket),
+        );
+        assert_eq!(response.status, 200);
+        assert_eq!(response.body, b"outgoing".to_vec());
     }
 }

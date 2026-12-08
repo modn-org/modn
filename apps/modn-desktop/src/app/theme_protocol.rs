@@ -1,16 +1,13 @@
 use super::state::AppState;
-use super::theme_assets::{AssetResponse, load_asset};
+use super::theme_assets::{AssetResponse, load_ticket_asset};
 use tauri::Manager;
 
 pub(super) fn register<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> {
     builder.register_uri_scheme_protocol("modn-theme", |context, request| {
         let state = context.app_handle().state::<AppState>();
-        let root = state.theme_root();
-        let asset = load_asset(
-            root.as_deref(),
-            request.method().as_str(),
-            request.uri().path(),
-        );
+        let asset = load_ticket_asset(request.method().as_str(), request.uri().path(), |ticket| {
+            state.theme_root(ticket)
+        });
         response(asset)
     })
 }

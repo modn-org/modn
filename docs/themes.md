@@ -839,22 +839,26 @@ Five commands wrap the CLI contract:
 Each command needs five registrations: the handler, `generate_handler!`, `COMMANDS` in `build.rs`, `capabilities/default.json` and the wrapper in `ui/js/api.js`.
 
 `resolve_theme` answers with the CLI answer plus `asset_base`.
-It removes `assets_dir` at every depth and stores the theme root for the protocol.
-An answer with a null theme stores no root.
+The base is `http://modn-theme.localhost/t/<ticket>/`, where the ticket is a monotonic number for that call.
+It removes `assets_dir` at every depth and stores the theme root under that ticket.
+An answer with a null theme stores no root for its ticket.
+The protocol keeps the roots of the last eight tickets, so an outgoing stylesheet keeps resolving its assets while the loader swaps sheets.
 When two `resolve_theme` calls overlap, the older one answers exactly `{"stale":true,"game":"<game>"}`.
 That answer changes nothing in Rust, and the controller applies nothing.
 
 ### modn-theme protocol
 
 The app registers a URI scheme protocol named `modn-theme` with `register_uri_scheme_protocol`.
-The protocol serves only files under `<assets_dir>/assets/**`.
+The protocol serves only files under `<assets_dir>/assets/**` of a stored ticket, at `/t/<ticket>/assets/**`.
+A request outside that shape, or for a ticket outside the recent set, is a 404.
 It serves only the `.png`, `.webp` and `.woff2` extensions.
 It rejects `..`, backslashes, absolute paths and any path that canonicalises outside the assets directory; each rejection is a 404.
 It sets Content-Type by extension and `Access-Control-Allow-Origin: *`, because fonts are fetched in CORS mode.
 
 On Windows the page URL is `http://modn-theme.localhost/`.
-`resolve_theme` returns that value as `asset_base`.
-The loader also accepts the `modn-theme://localhost/` form.
+`resolve_theme` returns `http://modn-theme.localhost/t/<ticket>/` as `asset_base`.
+The loader also accepts the `modn-theme://localhost/` form, with or without the ticket path.
+The default-theme flag returns the bare `http://modn-theme.localhost/` base.
 The request-to-file resolution is a plain function with unit tests.
 It is not behind `cfg(windows)`.
 
