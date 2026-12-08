@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { failureCode, routeFor, startNxmRouting } from '../../ui/js/nxm.js';
+import { createNxmSetting } from '../../ui/js/home/nxm-setting.js';
 import { messageFor } from '../../ui/js/messages.js';
+import { findByTestId, flush, installDom, installWindow } from './support/fake-dom.mjs';
 
 const RESOLUTION = {
   handle: 'nxm-1',
@@ -131,4 +133,59 @@ test('a failed dismissal still opens the next link', async () => {
   assert.equal(visited.length, 1);
   assert.match(visited[0], /nxm=nxm-6$/);
   assert.deepEqual(toasts, [messageFor('NXM_INVALID'), messageFor('NXM_EXPIRED')]);
+});
+
+test('a failed handler read keeps the toggle disabled and offers Retry', async () => {
+  installDom();
+  installWindow();
+  let fail = true;
+  const calls = [];
+  const card = createNxmSetting({
+    status: async () => {
+      if (fail) {
+        throw { code: 'INVALID_ARGUMENTS' };
+      }
+      return { handler: 'unset' };
+    },
+    set: async ({ register }) => {
+      calls.push(register);
+      return { handler: register ? 'modn' : 'unset', message: '' };
+    },
+  });
+  await card.ready;
+
+  const box = findByTestId(card, 'nxm-handler');
+  assert.equal(box.disabled, true, 'an unknown handler leaves the checkbox disabled');
+  assert.equal(box.checked, false, 'an unknown handler never shows Modn as the owner');
+  const retry = findByTestId(card, 'nxm-handler-retry');
+  assert.equal(retry.hidden, false, 'a failed read offers Retry');
+  const note = findByTestId(card, 'nxm-handler-note');
+  assert.match(note.textContent, /Retry/);
+
+  fail = false;
+  retry.click();
+  await flush();
+  assert.equal(box.disabled, false, 'a known handler enables the checkbox');
+  assert.equal(retry.hidden, true, 'a retry that works retires its button');
+  assert.equal(note.textContent, '');
+  assert.deepEqual(calls, [], 'reading the handler never writes it');
+});
+
+test('a handler change shows the stored owner and keeps the checkbox usable', async () => {
+  installDom();
+  installWindow();
+  const card = createNxmSetting({
+    status: async () => ({ handler: 'unset' }),
+    set: async ({ register }) => ({ handler: register ? 'modn' : 'unset', message: 'Saved.' }),
+  });
+  await card.ready;
+
+  const box = findByTestId(card, 'nxm-handler');
+  box.checked = true;
+  for (const listener of box.listeners.get('change') || []) {
+    await listener();
+  }
+  assert.equal(box.disabled, false);
+  assert.equal(box.checked, true);
+  assert.equal(findByTestId(card, 'nxm-handler-note').textContent, 'Saved.');
 });

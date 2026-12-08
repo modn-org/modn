@@ -28,6 +28,8 @@ function cardLabel(entry) {
   return `Open ${name} at ${path}`;
 }
 
+const busyCards = new WeakSet();
+
 /**
  * Shows a short reason on one card.
  * @param {HTMLElement} card
@@ -55,12 +57,18 @@ export function setCardBusy(card, busy) {
     return;
   }
   if (busy) {
+    busyCards.add(card);
     card.dataset.busy = 'true';
     card.setAttribute('aria-disabled', 'true');
   } else {
+    busyCards.delete(card);
     delete card.dataset.busy;
     card.setAttribute('aria-disabled', 'false');
   }
+}
+
+function isCardBusy(card) {
+  return busyCards.has(card);
 }
 
 /**
@@ -128,7 +136,7 @@ export function buildCard(entry, handlers) {
   error.hidden = true;
 
   const activate = () => {
-    if (card.dataset.busy === 'true') {
+    if (isCardBusy(card)) {
       return;
     }
     clearCardError(card);
@@ -170,6 +178,9 @@ export function buildCard(entry, handlers) {
     );
     remove.addEventListener('click', (event) => {
       event.stopPropagation();
+      if (isCardBusy(card)) {
+        return;
+      }
       handlers.remove(entry, card, remove);
     });
     card.append(remove);

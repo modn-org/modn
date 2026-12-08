@@ -38,8 +38,8 @@ fn each_navigation_renders_into_a_fresh_container() {
         "each navigation must create its own container"
     );
     assert!(
-        route.contains("module.render(routeContainer, ctx)"),
-        "the view must render into the navigation container"
+        route.contains("module.render(routeContainer, ctx, signal)"),
+        "the view must render into the navigation container with its view signal"
     );
     assert!(
         !route.contains("module.render(root, ctx)") && !route.contains("module.render(mount, ctx)"),

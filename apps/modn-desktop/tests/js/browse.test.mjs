@@ -71,6 +71,31 @@ test('the Featured view is offered only with a featured collection', () => {
   );
 });
 
+test('losing the featured collection falls back to Name and re-renders', () => {
+  installDom();
+  let changes = 0;
+  const controls = createBrowseControls(() => {
+    changes += 1;
+  });
+  const view = controls.element.children[0].children[1];
+  controls.setFeatured(['alpha']);
+  view.value = 'featured';
+  for (const listener of view.listeners.get('change') || []) {
+    listener();
+  }
+  assert.equal(controls.state.view, 'featured');
+  assert.equal(changes, 1, 'the user pick re-renders once');
+
+  controls.setFeatured([]);
+  assert.equal(controls.state.view, 'name', 'the view falls back to Name');
+  assert.deepEqual(
+    view.children.map((option) => option.value),
+    ['name'],
+    'the picker no longer offers Featured',
+  );
+  assert.equal(changes, 2, 'the fallback re-renders the grid');
+});
+
 test('Update all updates each package in turn and stops at a refusal', async () => {
   installDom();
   const calls = [];
