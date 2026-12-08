@@ -412,7 +412,7 @@ export async function render(root, ctx, signal) {
     if (signal?.aborted) {
       return;
     }
-    suggestion?.destroy();
+    suggestion?.dismiss();
     suggestion = null;
     suggestionHost.replaceChildren();
     if (state.packages.length > 0) {

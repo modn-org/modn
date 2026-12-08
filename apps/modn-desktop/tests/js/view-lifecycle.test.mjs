@@ -219,6 +219,49 @@ test('an aborted library closes a pending suggestion approval and ignores Allow'
   );
 });
 
+test('a suggestion install keeps its completion toast and Undo', async () => {
+  installDom();
+  let installed = false;
+  installWindow({
+    invoke: async (command) => {
+      if (command === 'list_installations') {
+        return [{ game_id: 'demo', path: 'C:/game' }];
+      }
+      if (command === 'catalog') {
+        return [];
+      }
+      if (command === 'list_packages') {
+        return installed ? [{ id: 'pkg-lovely', mod_id: 'lovely' }] : [];
+      }
+      if (command === 'collection_suggestion') {
+        return {
+          suggestion: {
+            bucket: 'main',
+            id: 'essentials',
+            name: 'Essentials',
+            mods: [{ id: 'lovely', name: 'Lovely' }],
+          },
+        };
+      }
+      if (command === 'install_collection') {
+        installed = true;
+        return { operationId: 'op-1' };
+      }
+      return {};
+    },
+  });
+  const root = document.createElement('div');
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, new AbortController().signal);
+  findByTestId(root, 'suggestion-install').click();
+  await flush();
+  const toast = findByTestId(document.body, 'toast');
+  assert.ok(toast, 'the successful install shows a completion toast');
+  assert.match(toast.textContent, /Install done/);
+  assert.ok(findByTestId(document.body, 'toast-undo'), 'the toast offers Undo');
+  assert.equal(findByTestId(root, 'collection-suggestion'), null, 'the answered sheet is gone');
+  assert.equal(findByTestId(root, 'suggestion-install'), null, 'its install button is destroyed');
+});
+
 test('an aborted library closes a pending collection approval and ignores Allow', async () => {
   installDom();
   const calls = [];
