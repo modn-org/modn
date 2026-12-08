@@ -172,6 +172,95 @@ test('aborting the library drops a pending pack choice before it imports', async
   assert.equal(findByTestId(root, 'library-import-pack'), null, 'the pack button is destroyed');
 });
 
+test('an aborted library closes a pending suggestion approval and ignores Allow', async () => {
+  installDom();
+  const calls = [];
+  installWindow({
+    invoke: async (command) => {
+      calls.push(command);
+      if (command === 'list_installations') {
+        return [{ game_id: 'demo', path: 'C:/game' }];
+      }
+      if (command === 'catalog' || command === 'list_packages') {
+        return [];
+      }
+      if (command === 'collection_suggestion') {
+        return {
+          suggestion: {
+            bucket: 'main',
+            id: 'essentials',
+            name: 'Essentials',
+            mods: [{ id: 'lovely', name: 'Lovely', native_injector: true }],
+          },
+        };
+      }
+      if (command === 'install_collection') {
+        throw { code: 'APPROVAL_REQUIRED', uncovered: { native_injector: true } };
+      }
+      return {};
+    },
+  });
+  const root = document.createElement('div');
+  const controller = new AbortController();
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  const install = findByTestId(root, 'suggestion-install');
+  install.click();
+  await flush();
+  const allow = findByTestId(document.body, 'ask-allow');
+  assert.ok(allow, 'the refusal opens an approval prompt');
+  controller.abort();
+  assert.equal(findByTestId(document.body, 'ask-allow'), null, 'the abort closes the prompt');
+  allow.click();
+  await flush();
+  assert.equal(
+    calls.filter((command) => command === 'install_collection').length,
+    1,
+    'Allow after navigation starts no install',
+  );
+});
+
+test('an aborted library closes a pending collection approval and ignores Allow', async () => {
+  installDom();
+  const calls = [];
+  installWindow({
+    invoke: async (command) => {
+      calls.push(command);
+      if (command === 'list_installations') {
+        return [{ game_id: 'demo', path: 'C:/game' }];
+      }
+      if (command === 'list_collections') {
+        return [{ bucket: 'friends', id: 'extras', name: 'Extras', mods: ['c'] }];
+      }
+      if (command === 'collection_suggestion') {
+        return {};
+      }
+      if (command === 'catalog' || command === 'list_packages') {
+        return [];
+      }
+      if (command === 'install_collection') {
+        throw { code: 'APPROVAL_REQUIRED', uncovered: { native_injector: true } };
+      }
+      return {};
+    },
+  });
+  const root = document.createElement('div');
+  const controller = new AbortController();
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  findByTestId(root, 'collection-install-friends-extras').click();
+  await flush();
+  const allow = findByTestId(document.body, 'ask-allow');
+  assert.ok(allow, 'the refusal opens an approval prompt');
+  controller.abort();
+  assert.equal(findByTestId(document.body, 'ask-allow'), null, 'the abort closes the prompt');
+  allow.click();
+  await flush();
+  assert.equal(
+    calls.filter((command) => command === 'install_collection').length,
+    1,
+    'Allow after navigation starts no install',
+  );
+});
+
 test('a details view drops an in-flight load once its route aborts', async () => {
   installDom();
   const pending = deferred();

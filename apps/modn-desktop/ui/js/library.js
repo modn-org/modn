@@ -158,6 +158,8 @@ export async function render(root, ctx, signal) {
     },
   });
   const fomodHost = element('div');
+  let collections = null;
+  let suggestion = null;
   function releaseView() {
     if (released) {
       return;
@@ -166,6 +168,8 @@ export async function render(root, ctx, signal) {
     window.clearTimeout(searchTimer);
     installButton.destroy();
     packButton.destroy();
+    collections?.destroy();
+    suggestion?.destroy();
     for (const entry of operations.values()) {
       entry.button.destroy();
     }
@@ -284,7 +288,7 @@ export async function render(root, ctx, signal) {
   }
 
   const suggestionHost = element('div');
-  const collections = createCollectionsCard(ctx, {
+  collections = createCollectionsCard(ctx, {
     hooks,
     launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
     onSettled: refresh,
@@ -408,8 +412,10 @@ export async function render(root, ctx, signal) {
     if (signal?.aborted) {
       return;
     }
+    suggestion?.destroy();
+    suggestion = null;
+    suggestionHost.replaceChildren();
     if (state.packages.length > 0) {
-      suggestionHost.replaceChildren();
       return;
     }
     let answer = null;
@@ -421,21 +427,19 @@ export async function render(root, ctx, signal) {
     if (signal?.aborted) {
       return;
     }
-    suggestionHost.replaceChildren();
-    const suggestion = answer && answer.suggestion;
-    if (!suggestion || absentMods(suggestion).length === 0) {
+    const offer = answer && answer.suggestion;
+    if (!offer || absentMods(offer).length === 0) {
       return;
     }
-    suggestionHost.append(
-      createSuggestionSheet(suggestion, ctx, {
-        hooks,
-        launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
-        onAnswered: async () => {
-          await refresh();
-          await checkSuggestion();
-        },
-      }),
-    );
+    suggestion = createSuggestionSheet(offer, ctx, {
+      hooks,
+      launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
+      onAnswered: async () => {
+        await refresh();
+        await checkSuggestion();
+      },
+    });
+    suggestionHost.append(suggestion.element);
   }
 
   featuredCollection({ gameId: ctx.gameId })
