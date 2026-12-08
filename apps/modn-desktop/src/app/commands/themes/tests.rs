@@ -5,7 +5,7 @@ use super::{
 use crate::app::appearance::Appearance;
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
-use crate::app::theme_assets::ASSET_BASE;
+use crate::app::theme_assets::{ASSET_BASE, ticket_base};
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::fs;
@@ -130,52 +130,61 @@ fn the_default_theme_answer_has_the_documented_shape() {
 
 #[test]
 fn a_null_theme_stores_no_root_and_adds_the_asset_base() {
-    let resolved = resolved_theme(json!({
-        "game": "cyberpunk-2077",
-        "theme": null,
-        "fallback": null,
-        "diagnostics": [],
-    }))
+    let resolved = resolved_theme(
+        7,
+        json!({
+            "game": "cyberpunk-2077",
+            "theme": null,
+            "fallback": null,
+            "diagnostics": [],
+        }),
+    )
     .expect("the default theme is a valid answer");
     assert!(resolved.root.is_none());
     assert_eq!(resolved.answer["theme"], Value::Null);
-    assert_eq!(resolved.answer["asset_base"], ASSET_BASE);
+    assert_eq!(resolved.answer["asset_base"], ticket_base(7));
     assert!(resolved.answer.get("assets_dir").is_none());
 }
 
 #[test]
 fn a_missing_theme_key_stores_no_root() {
-    let resolved =
-        resolved_theme(json!({"game": "cyberpunk-2077"})).expect("an absent theme is the default");
+    let resolved = resolved_theme(7, json!({"game": "cyberpunk-2077"}))
+        .expect("an absent theme is the default");
     assert!(resolved.root.is_none());
-    assert_eq!(resolved.answer["asset_base"], ASSET_BASE);
+    assert_eq!(resolved.answer["asset_base"], ticket_base(7));
 }
 
 #[test]
 fn a_theme_answer_strips_assets_dir_and_stores_the_directory() {
     let folder = unique_folder();
-    let resolved = resolved_theme(json!({
-        "game": "cyberpunk-2077",
-        "theme": {
-            "id": "night-city",
-            "assets_dir": folder.to_string_lossy(),
-        },
-        "fallback": null,
-        "diagnostics": [],
-    }))
+    let resolved = resolved_theme(
+        11,
+        json!({
+            "game": "cyberpunk-2077",
+            "theme": {
+                "id": "night-city",
+                "assets_dir": folder.to_string_lossy(),
+            },
+            "fallback": null,
+            "diagnostics": [],
+        }),
+    )
     .expect("an existing absolute directory is valid");
     assert_eq!(resolved.root.as_deref(), Some(folder.as_path()));
     assert_eq!(resolved.answer["theme"]["id"], "night-city");
     assert!(resolved.answer["theme"].get("assets_dir").is_none());
-    assert_eq!(resolved.answer["asset_base"], ASSET_BASE);
+    assert_eq!(resolved.answer["asset_base"], ticket_base(11));
     fs::remove_dir_all(&folder).expect("remove the disposable folder");
 }
 
 #[test]
 fn a_relative_assets_dir_is_refused() {
-    let error = resolved_theme(json!({
-        "theme": {"assets_dir": "themes/cyberpunk-2077/night-city"},
-    }))
+    let error = resolved_theme(
+        1,
+        json!({
+            "theme": {"assets_dir": "themes/cyberpunk-2077/night-city"},
+        }),
+    )
     .expect_err("a relative directory cannot be served");
     assert_eq!(error.code, "THEME_INVALID");
 }
@@ -184,8 +193,11 @@ fn a_relative_assets_dir_is_refused() {
 fn a_missing_assets_dir_is_refused() {
     let folder = unique_folder();
     let missing = folder.join("missing");
-    let error = resolved_theme(json!({"theme": {"assets_dir": missing.to_string_lossy()}}))
-        .expect_err("a missing directory cannot be served");
+    let error = resolved_theme(
+        1,
+        json!({"theme": {"assets_dir": missing.to_string_lossy()}}),
+    )
+    .expect_err("a missing directory cannot be served");
     assert_eq!(error.code, "THEME_INVALID");
     fs::remove_dir_all(&folder).expect("remove the disposable folder");
 }
@@ -197,32 +209,35 @@ fn a_missing_or_non_string_assets_dir_is_refused() {
         json!({"theme": {"assets_dir": null}}),
         json!({"theme": {"assets_dir": 7}}),
     ] {
-        let error = resolved_theme(answer).expect_err("a theme needs its directory");
+        let error = resolved_theme(1, answer).expect_err("a theme needs its directory");
         assert_eq!(error.code, "THEME_INVALID");
     }
 }
 
 #[test]
 fn a_non_object_theme_is_refused() {
-    let error =
-        resolved_theme(json!({"theme": "night-city"})).expect_err("a theme is an object or null");
+    let error = resolved_theme(1, json!({"theme": "night-city"}))
+        .expect_err("a theme is an object or null");
     assert_eq!(error.code, "THEME_INVALID");
 }
 
 #[test]
 fn a_non_object_answer_is_refused() {
-    let error = resolved_theme(json!(["theme"])).expect_err("an answer is an object");
+    let error = resolved_theme(1, json!(["theme"])).expect_err("an answer is an object");
     assert_eq!(error.code, "THEME_INVALID");
 }
 
 #[test]
 fn a_resolved_answer_keeps_the_fallback_and_diagnostics() {
-    let resolved = resolved_theme(json!({
-        "game": "cyberpunk-2077",
-        "theme": null,
-        "fallback": {"reason": "theme-invalid", "message": "theme night-city is invalid"},
-        "diagnostics": [{"rule": "unknown-property", "message": "property \"transform\" is not allowed"}],
-    }))
+    let resolved = resolved_theme(
+        3,
+        json!({
+            "game": "cyberpunk-2077",
+            "theme": null,
+            "fallback": {"reason": "theme-invalid", "message": "theme night-city is invalid"},
+            "diagnostics": [{"rule": "unknown-property", "message": "property \"transform\" is not allowed"}],
+        }),
+    )
     .expect("a fallback answer is valid");
     assert_eq!(resolved.answer["fallback"]["reason"], "theme-invalid");
     assert_eq!(
@@ -259,8 +274,8 @@ fn a_failed_resolve_clears_the_root_of_its_own_ticket() {
     .expect_err("the failed request reports its error");
     assert_eq!(error.code, "BACKEND_FAILED");
     assert!(
-        state.theme_root().is_none(),
-        "a failed resolve must stop serving the previous theme folder"
+        state.theme_root(ticket).is_none(),
+        "a failed resolve must stop serving the theme folder of its own ticket"
     );
     fs::remove_dir_all(&folder).expect("remove the disposable folder");
 }
@@ -280,8 +295,42 @@ fn a_superseded_failed_resolve_keeps_the_newer_root() {
     )
     .expect("a superseded failure answers with the stale shape");
     assert_eq!(answer, stale_answer("cyberpunk-2077"));
-    assert_eq!(state.theme_root(), Some(folder.clone()));
+    assert_eq!(state.theme_root(newer), Some(folder.clone()));
+    assert!(
+        state.theme_root(older).is_none(),
+        "the late failure of a superseded ticket must pin no root"
+    );
     fs::remove_dir_all(&folder).expect("remove the disposable folder");
+}
+
+#[test]
+fn two_resolved_answers_keep_their_own_bases_and_roots() {
+    let state = AppState::new(None, false, Appearance::load(None));
+    let first_root = unique_folder();
+    let second_root = unique_folder();
+    let first_ticket = state.next_theme_ticket();
+    let first = resolved_theme(
+        first_ticket,
+        json!({"theme": {"assets_dir": first_root.to_string_lossy()}}),
+    )
+    .expect("the first theme answer");
+    assert!(state.store_theme_root_if_latest(first_ticket, first.root.clone()));
+    let second_ticket = state.next_theme_ticket();
+    let second = resolved_theme(
+        second_ticket,
+        json!({"theme": {"assets_dir": second_root.to_string_lossy()}}),
+    )
+    .expect("the second theme answer");
+    assert!(state.store_theme_root_if_latest(second_ticket, second.root.clone()));
+    assert_ne!(first.answer["asset_base"], second.answer["asset_base"]);
+    assert_eq!(
+        state.theme_root(first_ticket),
+        Some(first_root.clone()),
+        "the outgoing ticket must keep serving while the webview swaps sheets"
+    );
+    assert_eq!(state.theme_root(second_ticket), Some(second_root.clone()));
+    fs::remove_dir_all(&first_root).expect("remove the first disposable folder");
+    fs::remove_dir_all(&second_root).expect("remove the second disposable folder");
 }
 
 #[test]

@@ -80,6 +80,30 @@ test('accepts the native scheme base', () => {
   );
 });
 
+test('accepts a ticket-scoped base', () => {
+  const base = `${BASE}t/12/`;
+  assert.equal(rewriteAssetUrls('url(assets/a.png)', base), `url(${base}assets/a.png)`);
+});
+
+test('accepts a ticket-scoped native base', () => {
+  const base = 'modn-theme://localhost/t/3/';
+  assert.equal(rewriteAssetUrls('url(assets/a.png)', base), `url(${base}assets/a.png)`);
+});
+
+test('refuses a ticket path without its trailing slash', () => {
+  assert.throws(() => rewriteAssetUrls('', `${BASE}t/12`));
+});
+
+test('refuses a non-numeric ticket', () => {
+  assert.throws(() => rewriteAssetUrls('', `${BASE}t/abc/`));
+});
+
+test('refuses a base path outside the ticket grammar', () => {
+  for (const base of [`${BASE}t/1/assets/`, `${BASE}../`, `${BASE}t/1//`, `${BASE}t/1/x/`]) {
+    assert.throws(() => rewriteAssetUrls('', base), `${base} must be refused`);
+  }
+});
+
 test('refuses a base without the trailing slash', () => {
   assert.throws(() => rewriteAssetUrls('', 'http://modn-theme.localhost'));
 });

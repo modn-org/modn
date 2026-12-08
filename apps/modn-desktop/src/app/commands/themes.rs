@@ -1,7 +1,7 @@
 use super::{args, run_blocking};
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
-use crate::app::theme_assets::ASSET_BASE;
+use crate::app::theme_assets::{ASSET_BASE, ticket_base};
 use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -42,7 +42,7 @@ pub(crate) async fn resolve_theme(
         Ok(value) => value,
         Err(error) => return resolve_failure(&state, ticket, &game, error),
     };
-    let resolved = match resolved_theme(value) {
+    let resolved = match resolved_theme(ticket, value) {
         Ok(resolved) => resolved,
         Err(error) => return resolve_failure(&state, ticket, &game, error),
     };
@@ -151,7 +151,7 @@ pub(super) fn stale_answer(game: &str) -> Value {
     json!({"stale": true, "game": game})
 }
 
-pub(super) fn resolved_theme(mut value: Value) -> Result<ResolvedTheme, CommandError> {
+pub(super) fn resolved_theme(ticket: u64, mut value: Value) -> Result<ResolvedTheme, CommandError> {
     let Some(object) = value.as_object_mut() else {
         return Err(CommandError::theme_invalid());
     };
@@ -168,10 +168,7 @@ pub(super) fn resolved_theme(mut value: Value) -> Result<ResolvedTheme, CommandE
         Some(Value::Null) | None => None,
         Some(_) => return Err(CommandError::theme_invalid()),
     };
-    object.insert(
-        "asset_base".to_owned(),
-        Value::String(ASSET_BASE.to_owned()),
-    );
+    object.insert("asset_base".to_owned(), Value::String(ticket_base(ticket)));
     Ok(ResolvedTheme {
         answer: value,
         root,

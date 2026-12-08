@@ -263,6 +263,66 @@ test('a pending selection re-enables every choice after a failure', async () => 
   assert.match(panel.textContent, /could not start/);
 });
 
+test('a pending import holds every theme action until it settles', async () => {
+  const gate = deferred();
+  let imports = 0;
+  const { control, trigger, panel } = setup({
+    importAndRefresh: async () => {
+      imports += 1;
+      await gate.promise;
+      return { registered: { id: 'night-city' } };
+    },
+  });
+  control.setGame('fixture');
+  await open(control, trigger);
+  findByTestId(panel, 'theme-import').click();
+  for (const id of ['theme-use', 'theme-reset', 'theme-import']) {
+    assert.equal(findByTestId(panel, id).disabled, true, `${id} must be disabled`);
+  }
+  findByTestId(panel, 'theme-import').click();
+  findByTestId(panel, 'theme-use').click();
+  assert.equal(imports, 1, 'a pending import starts no second import');
+  gate.resolve();
+  await flush();
+  for (const id of ['theme-use', 'theme-reset', 'theme-import']) {
+    assert.equal(findByTestId(panel, id).disabled, false, `${id} must be enabled`);
+  }
+});
+
+test('a stale mutation never clears the lock of the next game visit', async () => {
+  const firstGate = deferred();
+  const secondGate = deferred();
+  const { control, trigger, panel } = setup({
+    selectAndApply: async (game) => {
+      await (game === 'first' ? firstGate.promise : secondGate.promise);
+      return { applied: true, name: game, source: { label: 'local registry' }, variant: '' };
+    },
+  });
+  control.setGame('first');
+  await open(control, trigger);
+  findByTestId(panel, 'theme-use').click();
+  assert.equal(findByTestId(panel, 'theme-use').disabled, true);
+  control.setGame('second');
+  await flush();
+  assert.equal(
+    findByTestId(panel, 'theme-use').disabled,
+    false,
+    'the next game starts unlocked',
+  );
+  findByTestId(panel, 'theme-use').click();
+  assert.equal(findByTestId(panel, 'theme-use').disabled, true);
+  firstGate.resolve();
+  await flush();
+  assert.equal(
+    findByTestId(panel, 'theme-use').disabled,
+    true,
+    'the stale finally must keep the new game locked',
+  );
+  secondGate.resolve();
+  await flush();
+  assert.equal(findByTestId(panel, 'theme-use').disabled, false);
+});
+
 test('Import theme reloads the list after a registration', async () => {
   const { control, trigger, panel, calls } = setup();
   control.setGame('fixture');
