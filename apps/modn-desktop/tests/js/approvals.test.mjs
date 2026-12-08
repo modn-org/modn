@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { renderAsk } from '../../ui/js/library/ask.js';
 import { approvalsFrom } from '../../ui/js/library/approvals.js';
+import { installDom } from './support/fake-dom.mjs';
 
 const PLAN = {
   approval: {
@@ -84,4 +86,16 @@ test('no plan keeps only the refusal data', async () => {
     native: false,
     executables: ['C:/game/bin/one.exe'],
   });
+});
+
+test('renderAsk opens nothing when no permission is requested', () => {
+  installDom();
+  let answered = 0;
+  const count = () => {
+    answered += 1;
+  };
+  assert.equal(renderAsk({ native: false, executables: [] }, count, count), null);
+  assert.equal(renderAsk(null, count, count), null);
+  assert.equal(document.body.childElementCount, 0, 'an empty ask must not open the prompt');
+  assert.equal(answered, 0);
 });

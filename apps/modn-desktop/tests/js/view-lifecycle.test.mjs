@@ -115,6 +115,63 @@ test('library clears its search timer and operation buttons when the view aborts
   assert.ok(!buttonLabels().includes('Install Alpha'), 'the tile operation is destroyed');
 });
 
+test('a failed archive pick returns the library install button to idle', async () => {
+  installDom();
+  installWindow({
+    invoke: async (command) => {
+      if (command === 'list_installations') {
+        return [{ game_id: 'demo', path: 'C:/game' }];
+      }
+      if (command === 'catalog' || command === 'list_packages') {
+        return [];
+      }
+      if (command === 'pick_archive') {
+        throw new Error('picker failed');
+      }
+      return {};
+    },
+  });
+  const root = document.createElement('div');
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, new AbortController().signal);
+  const install = findByTestId(root, 'library-install-archive');
+  install.click();
+  await flush();
+  assert.equal(install.dataset.state, 'idle', 'a failed prepare must not leave the button preparing');
+  assert.equal(install.disabled, false, 'the button is usable again after a failed prepare');
+  assert.equal(install.textContent, 'Install archive');
+});
+
+test('aborting the library drops a pending pack choice before it imports', async () => {
+  installDom();
+  const chosen = deferred();
+  const calls = [];
+  installWindow({
+    invoke: async (command) => {
+      calls.push(command);
+      if (command === 'list_installations') {
+        return [{ game_id: 'demo', path: 'C:/game' }];
+      }
+      if (command === 'catalog' || command === 'list_packages') {
+        return [];
+      }
+      if (command === 'pick_pack') {
+        return chosen.promise;
+      }
+      return {};
+    },
+  });
+  const root = document.createElement('div');
+  const controller = new AbortController();
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  findByTestId(root, 'library-import-pack').click();
+  await flush();
+  controller.abort();
+  chosen.resolve('C:/packs/setup.json');
+  await flush();
+  assert.ok(!calls.includes('import_pack'), 'an aborted view must not import the chosen pack');
+  assert.equal(findByTestId(root, 'library-import-pack'), null, 'the pack button is destroyed');
+});
+
 test('a details view drops an in-flight load once its route aborts', async () => {
   installDom();
   const pending = deferred();
