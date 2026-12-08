@@ -19,26 +19,38 @@
 const WINDOWS_ASSET_BASE = `http${'://'}modn-theme.localhost/`;
 const NATIVE_ASSET_BASE = 'modn-theme://localhost/';
 const ALLOWED_ASSET_BASES = [WINDOWS_ASSET_BASE, NATIVE_ASSET_BASE];
+const TICKET_PATH = /^t\/\d{1,20}\/$/;
 let ownedSheets = [];
 /**
  * Prefixes each theme-relative asset URL with the protocol base.
  *
- * Only the three canonical forms `url(assets/`, `url("assets/` and
- * `url('assets/` are rewritten. The quote style is kept.
+ * The base is one of `ALLOWED_ASSET_BASES`, optionally followed by the
+ * `t/<ticket>/` path of the resolve answer that named the folder. Only the
+ * three canonical forms `url(assets/`, `url("assets/` and `url('assets/` are
+ * rewritten. The quote style is kept.
  * @param {string} css
  * @param {string} assetBase
  * @returns {string}
  */
 export function rewriteAssetUrls(css, assetBase) {
-  if (!ALLOWED_ASSET_BASES.includes(assetBase)) {
-    throw new Error('unexpected theme asset base');
-  }
+  const base = checkedAssetBase(assetBase);
   if (typeof css !== 'string') {
     throw new Error('theme css must be text');
   }
   return css.replace(/url\((["']?)assets\//g, (_match, quote) => {
-    return `url(${quote}${assetBase}assets/`;
+    return `url(${quote}${base}assets/`;
   });
+}
+function checkedAssetBase(assetBase) {
+  const origin =
+    typeof assetBase === 'string'
+      ? ALLOWED_ASSET_BASES.find((base) => assetBase.startsWith(base))
+      : undefined;
+  const ticket = origin ? assetBase.slice(origin.length) : null;
+  if (!origin || (ticket !== '' && !TICKET_PATH.test(ticket))) {
+    throw new Error('unexpected theme asset base');
+  }
+  return assetBase;
 }
 function layerThemeCss(css, assetBase) {
   return `@layer theme {\n${rewriteAssetUrls(css, assetBase)}\n}`;

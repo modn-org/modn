@@ -3,6 +3,7 @@ import { messageFor } from '../messages.js';
 import { showToast } from '../toast.js';
 import { applyTheme, browserEnvironment } from './loader.js';
 let generation = 0;
+let ticket = 0;
 let activeGame = null;
 const MAX_NOTICES = 50;
 const shownNotices = new Set();
@@ -47,13 +48,29 @@ function noticeKey(game, resolved, text) {
 export function resetNoticeMemory() {
   shownNotices.clear();
 }
+function stale() {
+  return { applied: false, stale: true };
+}
+/**
+ * Opens a game visit. The visit generation invalidates every selection that
+ * was queued for an earlier visit, even when the user returns to the same game
+ * before that selection starts.
+ * @param {string} game
+ */
+function enterGame(game) {
+  if (game === activeGame) {
+    return;
+  }
+  activeGame = game;
+  generation += 1;
+}
 /**
  * Resolves and applies the theme of one game.
  *
- * A stale answer is dropped: the ticket is compared after the promise settles,
- * so navigating to another game cannot repaint the newer screen. A failed
- * current request removes the previous game's sheets before it reports
- * `unavailable`.
+ * Each call takes a resolve ticket. An answer with an older ticket is dropped
+ * after the promise settles, so navigating to another game cannot repaint the
+ * newer screen. A failed current request removes the previous game's sheets
+ * before it reports `unavailable`.
  * @param {string} game
  * @param {{api?: Object, applyTheme?: Function, toast?: Function}} [deps]
  * @returns {Promise<Object>}
@@ -62,20 +79,20 @@ export async function loadThemeForGame(game, deps = {}) {
   const client = deps.api || api;
   const apply = deps.applyTheme || applyResolved;
   const toast = deps.toast || showToast;
-  const ticket = ++generation;
-  activeGame = game;
+  enterGame(game);
+  const expected = ++ticket;
   let resolved;
   try {
     resolved = await client.resolveTheme(game);
   } catch (error) {
-    if (ticket !== generation) {
-      return { applied: false, stale: true };
+    if (expected !== ticket) {
+      return stale();
     }
     apply({ theme: null });
     return { applied: false, unavailable: true, message: messageFor(error) };
   }
-  if (ticket !== generation || (resolved && resolved.stale === true)) {
-    return { applied: false, stale: true };
+  if (expected !== ticket || (resolved && resolved.stale === true)) {
+    return stale();
   }
   const result = apply(resolved);
   const diagnostics = Array.isArray(resolved.diagnostics) ? resolved.diagnostics : [];
@@ -100,8 +117,19 @@ export async function loadThemeForGame(game, deps = {}) {
 }
 let selectionDepth = 0;
 let selectionTail = Promise.resolve();
+/**
+ * Runs a selection in click order. `enqueueGen` is the game visit at the click,
+ * so a selection that waits behind another one is dropped when the user leaves
+ * that visit before it starts. Two selections queued in one visit keep the same
+ * generation and both run.
+ * @param {Function} run
+ * @returns {Promise<Object>}
+ */
 function queueSelection(run) {
-  const next = selectionDepth === 0 ? run() : selectionTail.then(run, run);
+  const enqueueGen = generation;
+  const guarded = () =>
+    generation === enqueueGen ? run() : Promise.resolve(stale());
+  const next = selectionDepth === 0 ? guarded() : selectionTail.then(guarded, guarded);
   selectionDepth += 1;
   selectionTail = next.then(
     () => {
@@ -115,19 +143,19 @@ function queueSelection(run) {
 }
 async function storeAndApply(game, store, deps) {
   if (activeGame !== game) {
-    return { applied: false, stale: true };
+    return stale();
   }
   const start = generation;
   await store();
   if (generation !== start || activeGame !== game) {
-    return { applied: false, stale: true };
+    return stale();
   }
   return loadThemeForGame(game, deps);
 }
 /**
  * Selects a theme and its variant, then resolves and applies the selection.
  *
- * The generation and game are checked after the selection settles, so a
+ * The visit generation and game are checked after the selection settles, so a
  * selection that finishes after the user navigated away applies nothing.
  * @param {string} game
  * @param {string} theme
@@ -148,7 +176,7 @@ export function selectAndApply(game, theme, variant, deps = {}) {
 /**
  * Stores the explicit no-theme choice, then resolves and applies the default.
  *
- * The generation and game are checked after the selection settles, so a
+ * The visit generation and game are checked after the selection settles, so a
  * selection that finishes after the user navigated away applies nothing.
  * @param {string} game
  * @param {{api?: Object, applyTheme?: Function, toast?: Function}} [deps]
@@ -191,11 +219,16 @@ export async function importAndRefresh(game, deps = {}) {
 /**
  * Removes the theme sheets and drops any pending answer, so the shell returns
  * to the default theme when no game is active.
+ *
+ * The resolve ticket moves past every request that is still in flight. That
+ * request keeps its own ticket-scoped base, so it cannot become the root the
+ * current screen reads and no stylesheet of the default theme points at it.
  * @param {{applyTheme?: Function}} [deps]
  * @returns {Object}
  */
 export function clearTheme(deps = {}) {
   const apply = deps.applyTheme || applyResolved;
+  ticket += 1;
   generation += 1;
   activeGame = null;
   return apply({ theme: null });
