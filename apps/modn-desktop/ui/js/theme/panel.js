@@ -209,7 +209,7 @@ export function createThemePanel(host, deps = {}) {
           render();
         }
       } finally {
-        if (state.mutation && state.mutation.gen === expected) {
+        if (state.mutation?.gen === expected) {
           state.mutation = null;
           render();
         }

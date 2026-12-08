@@ -222,6 +222,21 @@ mod theme_commands {
     }
 
     #[test]
+    fn clearing_the_theme_keeps_an_in_flight_resolve_from_pinning_its_root() {
+        let state = app::state::AppState::new(None, false, app::appearance::Appearance::load(None));
+        let in_flight = state.next_theme_ticket();
+        let root = std::env::temp_dir().join("modn-desktop-theme-cleared");
+        let cleared = state.next_theme_ticket();
+        assert!(state.store_theme_root_if_latest(cleared, None));
+        assert!(
+            !state.store_theme_root_if_latest(in_flight, Some(root)),
+            "a resolve that finishes after clearTheme must not pin its root"
+        );
+        assert_eq!(state.theme_root(in_flight), None);
+        assert_eq!(state.theme_root(cleared), None);
+    }
+
+    #[test]
     fn a_theme_switch_keeps_the_outgoing_ticket_served() {
         let Some(binary) = fixture_binary() else {
             return;
