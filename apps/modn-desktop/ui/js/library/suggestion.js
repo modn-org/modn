@@ -38,11 +38,12 @@ export function chosenRequest(mods, checked) {
  * @param {{gameId: string, path: string}} ctx
  * @param {{hooks: Object, launchUndo: Function,
  *   onAnswered: () => Promise<void>}} options
- * @returns {HTMLElement}
+ * @returns {{element: HTMLElement, destroy: () => void}}
  */
 export function createSuggestionSheet(suggestion, ctx, options) {
   const mods = absentMods(suggestion);
   const checked = new Set(mods.map((mod) => mod.id));
+  let destroyed = false;
   const sheet = element('section', 'modn-card modn-suggestion');
   sheet.dataset.testid = 'collection-suggestion';
   sheet.setAttribute('aria-label', `Suggested collection: ${suggestion.name}`);
@@ -112,6 +113,9 @@ export function createSuggestionSheet(suggestion, ctx, options) {
         bucket: suggestion.bucket,
         collection: suggestion.id,
       });
+      if (destroyed) {
+        return;
+      }
       await options.onAnswered();
     } catch (error) {
       decline.disabled = false;
@@ -121,5 +125,15 @@ export function createSuggestionSheet(suggestion, ctx, options) {
   const actions = element('div', 'modn-actions');
   actions.append(install.element, decline);
   sheet.append(list, actions);
-  return sheet;
+
+  function destroy() {
+    if (destroyed) {
+      return;
+    }
+    destroyed = true;
+    install.destroy();
+    sheet.remove();
+  }
+
+  return { element: sheet, destroy };
 }

@@ -108,6 +108,14 @@ export function createFomodSheet(schema, archive, ctx, options) {
     },
   });
 
+  const cancel = element('button', 'modn-button modn-button--quiet', 'Cancel');
+  cancel.type = 'button';
+  cancel.dataset.testid = 'fomod-cancel';
+  cancel.addEventListener('click', () => {
+    install.destroy();
+    void options.onDone();
+  });
+
   function render() {
     current = walk(schema, choices);
     stepsHost.replaceChildren();
@@ -130,15 +138,9 @@ export function createFomodSheet(schema, archive, ctx, options) {
     const found = problems(current);
     issues.replaceChildren(...found.map((text) => element('li', undefined, text)));
     install.setExternalDisabled(found.length > 0);
+    cancel.disabled = operationActive;
   }
 
-  const cancel = element('button', 'modn-button modn-button--quiet', 'Cancel');
-  cancel.type = 'button';
-  cancel.dataset.testid = 'fomod-cancel';
-  cancel.addEventListener('click', () => {
-    install.destroy();
-    void options.onDone();
-  });
   const actions = element('div', 'modn-actions');
   actions.append(install.element, cancel);
   sheet.append(stepsHost, issues, actions);
