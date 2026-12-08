@@ -1,6 +1,6 @@
 import { declineCollection, installCollection } from '../api.js';
 import { messageFor } from '../messages.js';
-import { createOperationButton } from '../op-button.js';
+import { createOperationButton, isOperationActive } from '../op-button.js';
 import { showToast } from '../toast.js';
 import { element } from './dom.js';
 
@@ -49,6 +49,7 @@ export function createSuggestionSheet(suggestion, ctx, options) {
   sheet.append(element('h2', undefined, `Start with ${suggestion.name}`));
   sheet.append(element('p', 'modn-muted', suggestion.summary));
   const list = element('ul', 'modn-suggestion__list');
+  const boxes = [];
   for (const mod of mods) {
     const item = element('li', 'modn-suggestion__item');
     const label = element('label');
@@ -62,8 +63,9 @@ export function createSuggestionSheet(suggestion, ctx, options) {
       } else {
         checked.delete(mod.id);
       }
-      install.button.disabled = checked.size === 0;
+      install.setExternalDisabled(checked.size === 0);
     });
+    boxes.push(box);
     label.append(box, element('span', undefined, ` ${mod.name ?? mod.id} ${mod.version ?? ''}`));
     item.append(label);
     if (mod.native_injector === true) {
@@ -80,6 +82,12 @@ export function createSuggestionSheet(suggestion, ctx, options) {
     ariaLabel: `Install the selected mods of ${suggestion.name}`,
     ask: true,
     prepare: async () => chosenRequest(mods, checked),
+    onStateChange: (name) => {
+      const active = isOperationActive(name);
+      for (const box of boxes) {
+        box.disabled = active;
+      }
+    },
     run: ({ runId, params, approvals }) =>
       installCollection({
         gameId: ctx.gameId,

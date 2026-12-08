@@ -1,5 +1,5 @@
 import { installMod, planInstall, undo, uninstall, update } from '../api.js';
-import { createOperationButton } from '../op-button.js';
+import { createOperationButton, isOperationActive } from '../op-button.js';
 import { showToast } from '../toast.js';
 import { element, detailsHref, initials } from './dom.js';
 import { createPinButton } from './pin.js';
@@ -21,11 +21,17 @@ export function undoHooks(gameId) {
   };
 }
 
+function isActiveButtonState(buttonState) {
+  return buttonState === 'running'
+    || buttonState === 'finishing'
+    || isOperationActive(buttonState);
+}
+
 function operationEntry(operations, key, build) {
   const current = operations.get(key);
   if (current) {
     const buttonState = current.button.button.dataset.state;
-    if (buttonState === 'running' || buttonState === 'finishing') {
+    if (isActiveButtonState(buttonState)) {
       return current;
     }
     current.button.destroy();
@@ -48,7 +54,7 @@ function runningEntries(operations, subject, offered) {
       continue;
     }
     const state = entry.button.button.dataset.state;
-    if (state === 'running' || state === 'finishing') {
+    if (isActiveButtonState(state)) {
       entries.push(entry);
     }
   }

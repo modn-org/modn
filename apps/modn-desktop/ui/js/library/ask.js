@@ -13,23 +13,31 @@ function line(className, text) {
  * @param {{native: boolean, executables: string[]}} permissions
  * @param {() => void} onAllow
  * @param {() => void} onDecline
- * @returns {() => void} closes the ask if it is still shown
+ * @returns {(() => void)|null} closes the ask if it is still shown; null when
+ *   there is nothing to ask about
  */
 export function renderAsk(permissions, onAllow, onDecline) {
+  const native = Boolean(permissions && permissions.native);
+  const executables = permissions && Array.isArray(permissions.executables)
+    ? permissions.executables
+    : [];
+  if (!native && executables.length === 0) {
+    return null;
+  }
   const ask = document.createElement('div');
   ask.className = 'modn-approval';
   ask.setAttribute('data-modn-protected', 'approval');
   ask.setAttribute('role', 'group');
   ask.setAttribute('aria-label', 'Approval request');
   ask.append(line('modn-approval__question', 'This change needs your approval.'));
-  if (permissions.native) {
+  if (native) {
     ask.append(line('modn-approval__question', 'Allow native code through the native injector.'));
   }
-  if (permissions.executables.length > 0) {
+  if (executables.length > 0) {
     ask.append(line('modn-approval__question', 'Allow these executables:'));
     const list = document.createElement('ul');
     list.className = 'modn-approval__list';
-    for (const path of permissions.executables) {
+    for (const path of executables) {
       const item = document.createElement('li');
       item.className = 'modn-approval__path';
       item.textContent = path;

@@ -8,7 +8,13 @@ import {
   selectionsDocument,
   walk,
 } from '../../ui/js/library/fomod-rules.js';
-import { findByTestId, flush, installDom, installWindow } from './support/fake-dom.mjs';
+import {
+  deferred,
+  findByTestId,
+  flush,
+  installDom,
+  installWindow,
+} from './support/fake-dom.mjs';
 
 const SCHEMA = {
   installer: 'fomod/ModuleConfig.xml',
@@ -153,10 +159,50 @@ test('Install hands the visible choices to the reviewed install', async () => {
   assert.equal(done(), 1);
 });
 
-test('Cancel closes the wizard without an install', async () => {
+test('Cancel destroys the operation button and closes the wizard', async () => {
   const { node, calls, done } = sheet();
+  assert.ok(findByTestId(node, 'fomod-install'), 'the wizard starts with an install button');
   findByTestId(node, 'fomod-cancel').click();
   await flush();
   assert.equal(done(), 1);
+  assert.equal(findByTestId(node, 'fomod-install'), null, 'Cancel destroys the operation button');
   assert.equal(calls.filter((call) => call.command === 'install_fomod').length, 0);
+});
+
+test('a running install locks every option and keeps the Cancel button', async () => {
+  installDom();
+  const writing = deferred();
+  installWindow({
+    invoke: async (command) => {
+      if (command === 'install_fomod') {
+        return writing.promise;
+      }
+      return {};
+    },
+  });
+  const node = createFomodSheet(SCHEMA, 'C:/mods/demo.zip', { gameId: 'demo', path: 'C:/game' }, {
+    hooks: {},
+    launchUndo: null,
+    onDone: async () => {},
+  });
+  document.body.append(node);
+  change(findByTestId(node, 'fomod-option-Main-Size-Small'), true);
+  change(findByTestId(node, 'fomod-option-Patches-Patch-Fix'), true);
+  const install = findByTestId(node, 'fomod-install');
+  install.click();
+  await flush();
+  assert.equal(install.dataset.state, 'running');
+  assert.equal(
+    findByTestId(node, 'fomod-option-Main-Size-Small').disabled,
+    true,
+    'options lock during the operation',
+  );
+  assert.equal(install.disabled, false);
+  writing.resolve({ operationId: 'op-1' });
+  await flush();
+  assert.equal(
+    findByTestId(node, 'fomod-option-Main-Size-Small').disabled,
+    false,
+    'options unlock after the operation',
+  );
 });
