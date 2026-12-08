@@ -178,15 +178,18 @@ export async function render(root) {
 
   async function removeFlow(entry, card, control) {
     control.disabled = true;
+    setCardBusy(card, true);
     clearCardError(card);
     try {
       const removed = await removeGame({ gameId: entry.gameId, path: entry.path });
       if (!removed) {
         control.disabled = false;
+        setCardBusy(card, false);
         return;
       }
     } catch (error) {
       control.disabled = false;
+      setCardBusy(card, false);
       showCardError(card, messageFor(error));
       return;
     }

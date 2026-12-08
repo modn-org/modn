@@ -27,6 +27,15 @@ function makeButton(overrides = {}) {
   return { button, askHost, document };
 }
 
+function makeRefusingButton(approval = { nativeInjector: true, executables: [], complete: true }) {
+  installWindow();
+  return makeButton({
+    run: async () => {
+      throw { code: 'APPROVAL_REQUIRED', approval };
+    },
+  });
+}
+
 test('the progress fill paints inside the button', async () => {
   let emit = null;
   installWindow({
@@ -71,7 +80,7 @@ test('reserves the run before the first await', async () => {
     },
   });
   const first = button.start();
-  assert.equal(button.button.dataset.state, 'running');
+  assert.equal(button.button.dataset.state, 'preparing');
   assert.equal(button.button.textContent, 'Preparing…');
   assert.equal(button.button.disabled, true);
   const second = button.start();
@@ -337,4 +346,154 @@ test('a result with operationId binds the toast Undo', async () => {
   });
   await button.start();
   assert.ok(findByTestId(toastHost(), 'toast-undo'), 'a bound result offers Undo');
+});
+
+test('a settling button keeps its clicks and offers Undo after onSettled', async () => {
+  installWindow();
+  const settling = deferred();
+  const undone = [];
+  let settled = 0;
+  const { button } = makeButton({
+    onSettled: async () => {
+      settled += 1;
+      await settling.promise;
+    },
+    runUndo: async (args) => {
+      undone.push(args);
+      return {};
+    },
+    run: async () => ({ operationId: 'op-settle' }),
+  });
+  const running = button.start();
+  await flush();
+  assert.equal(button.button.dataset.state, 'settling');
+  assert.equal(button.button.disabled, true, 'a settling button cannot start another run');
+  assert.equal(settled, 1);
+  assert.equal(toastHost(), null, 'Undo must wait until the operation has settled');
+  button.button.click();
+  assert.equal(button.button.dataset.state, 'settling', 'a click during settling is ignored');
+  settling.resolve();
+  await running;
+  assert.equal(button.button.dataset.state, 'idle');
+  const undo = findByTestId(toastHost(), 'toast-undo');
+  assert.ok(undo, 'Undo appears only after settling');
+  undo.click();
+  await flush();
+  assert.equal(undone.length, 1, 'the Undo click is not dropped');
+  assert.equal(undone[0].operationId, 'op-settle');
+});
+
+test('progress events cannot overwrite Cancelling or Finishing', async () => {
+  let emit = null;
+  installWindow({ listen: async (_event, callback) => { emit = callback; return () => {}; } });
+  const writing = deferred();
+  let runId = '';
+  const { button } = makeButton({
+    run: async (args) => {
+      runId = args.runId;
+      return writing.promise;
+    },
+  });
+  const running = button.start();
+  await flush();
+  emit({ payload: { runId, event: { phase: 'download', bytes: 1, total: 4 } } });
+  assert.equal(button.button.textContent, 'Cancel · 25 %');
+  button.button.click();
+  await flush();
+  assert.equal(button.button.textContent, 'Cancelling…');
+  emit({ payload: { runId, event: { phase: 'extract' } } });
+  assert.equal(button.button.textContent, 'Cancelling…', 'a non-commit event cannot reopen Cancel');
+  emit({ payload: { runId, event: { phase: 'commit' } } });
+  assert.equal(button.button.dataset.state, 'finishing');
+  assert.equal(button.button.textContent, 'Finishing...');
+  emit({ payload: { runId, event: { phase: 'download', bytes: 3, total: 4 } } });
+  assert.equal(button.button.textContent, 'Finishing...', 'Finishing ignores later progress');
+  writing.resolve({ operationId: 'op-progress' });
+  await running;
+});
+
+test('a failed cancel returns a running write to Cancel', async () => {
+  installWindow({
+    invoke: async (command) => {
+      if (command === 'cancel_run') {
+        throw new Error('cancel failed');
+      }
+      return {};
+    },
+  });
+  const writing = deferred();
+  const { button } = makeButton({
+    run: async () => writing.promise,
+  });
+  const running = button.start();
+  await flush();
+  button.button.click();
+  await flush();
+  assert.equal(button.button.dataset.state, 'running');
+  assert.equal(button.button.textContent, 'Cancel');
+  assert.equal(button.button.disabled, false);
+  writing.resolve({});
+  await running;
+});
+
+test('a failed cancel cannot reopen a finishing run', async () => {
+  const failing = deferred();
+  let emit = null;
+  installWindow({
+    invoke: async (command) => {
+      if (command === 'cancel_run') return failing.promise;
+      return {};
+    },
+    listen: async (_event, callback) => { emit = callback; return () => {}; },
+  });
+  const writing = deferred();
+  let runId = '';
+  const { button } = makeButton({
+    run: async (args) => {
+      runId = args.runId;
+      return writing.promise;
+    },
+  });
+  const running = button.start();
+  await flush();
+  button.button.click();
+  await flush();
+  assert.equal(button.button.dataset.state, 'cancelling');
+  emit({ payload: { runId, event: { phase: 'commit' } } });
+  assert.equal(button.button.dataset.state, 'finishing');
+  failing.reject(new Error('cancel failed'));
+  await flush();
+  assert.equal(button.button.dataset.state, 'finishing', 'a late cancel failure cannot reopen Cancel');
+  assert.equal(button.button.textContent, 'Finishing...');
+  assert.equal(button.button.disabled, true);
+  writing.resolve({ operationId: 'op-late' });
+  await running;
+});
+
+test('an approval refusal with nothing to ask about reports an error', async () => {
+  const { button, askHost } = makeRefusingButton({ nativeInjector: false, executables: [] });
+  await button.start();
+  assert.equal(findByTestId(askHost, 'ask-allow'), null, 'an empty ask must not open');
+  assert.equal(button.button.dataset.state, 'idle');
+  assert.equal(
+    lastToast().textContent,
+    'Modn could not read the approval request. Run the operation again.',
+  );
+});
+
+test('start, reset and setBlocked close an open approval ask', async () => {
+  for (const action of ['start', 'reset', 'setBlocked']) {
+    const { button, askHost } = makeRefusingButton();
+    await button.start();
+    assert.ok(findByTestId(askHost, 'ask-allow'), `${action} begins with an ask`);
+    if (action === 'start') {
+      await button.start({ run: async () => ({ operationId: 'op-new' }) });
+    } else if (action === 'reset') {
+      button.reset();
+    } else {
+      button.setBlocked('This mod cannot install.');
+    }
+    assert.equal(findByTestId(askHost, 'ask-allow'), null, `${action} closes the ask`);
+    assert.equal(button.button.dataset.state, action === 'setBlocked' ? 'blocked' : 'idle');
+  }
 });

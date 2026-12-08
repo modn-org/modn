@@ -51,12 +51,17 @@ export function createBrowseControls(onChange) {
 
   function renderViews() {
     const options = [{ value: 'name', label: 'Name' }];
+    let fellBack = false;
     if (state.featured.length > 0) {
       options.unshift({ value: 'featured', label: 'Featured' });
     } else if (state.view === 'featured') {
       state.view = 'name';
+      fellBack = true;
     }
     setOptions(view.select, options, state.view);
+    if (fellBack) {
+      onChange();
+    }
   }
 
   function setFeatured(ids) {

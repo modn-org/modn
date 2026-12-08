@@ -38,7 +38,7 @@ function row(collection, ctx, options) {
     onError: options.onError,
   });
   item.append(text, install.element);
-  return item;
+  return { item, install };
 }
 
 /**
@@ -49,13 +49,27 @@ function row(collection, ctx, options) {
  * @param {{gameId: string, path: string}} ctx
  * @param {{hooks: Object, launchUndo: Function,
  *   onSettled: () => void|Promise<void>, onError?: (message: string) => void}} options
- * @returns {{element: HTMLElement, load: () => Promise<void>}}
+ * @returns {{element: HTMLElement, load: () => Promise<void>,
+ *   destroy: () => void}}
  */
 export function createCollectionsCard(ctx, options) {
   const card = element('section', 'modn-card modn-collections');
   card.dataset.testid = 'library-collections';
   card.setAttribute('aria-label', 'Collections');
   card.hidden = true;
+  const buttons = [];
+  let destroyed = false;
+
+  function clear() {
+    for (const button of buttons.splice(0)) {
+      button.destroy();
+    }
+  }
+
+  function destroy() {
+    destroyed = true;
+    clear();
+  }
 
   async function load() {
     let collections = [];
@@ -65,13 +79,19 @@ export function createCollectionsCard(ctx, options) {
     } catch {
       collections = [];
     }
+    if (destroyed) {
+      return;
+    }
+    clear();
     const list = element('ul', 'modn-collections__list');
     for (const collection of collections) {
-      list.append(row(collection, ctx, options));
+      const entry = row(collection, ctx, options);
+      buttons.push(entry.install);
+      list.append(entry.item);
     }
     card.replaceChildren(element('h2', undefined, 'Collections'), list);
     card.hidden = collections.length === 0;
   }
 
-  return { element: card, load };
+  return { element: card, load, destroy };
 }

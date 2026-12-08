@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  clearTheme,
   loadThemeForGame,
   resetAndApply,
   resetNoticeMemory,
@@ -119,3 +120,89 @@ test('a none selection that finishes after navigation applies and resolves nothi
   assert.equal(apply.calls.length, 2);
 });
 
+
+test('a selection queued before navigation is dropped after returning to the same game', async () => {
+  resetNoticeMemory();
+  let settleFirst;
+  const selected = [];
+  const resolvedGames = [];
+  const api = {
+    selectTheme: (game, theme) => {
+      selected.push([game, theme]);
+      if (theme === 'night-city') {
+        return new Promise((resolve) => {
+          settleFirst = resolve;
+        });
+      }
+      return Promise.resolve({ selected: { game, theme } });
+    },
+    resolveTheme: async (game) => {
+      resolvedGames.push(game);
+      return answer({ game });
+    },
+  };
+  const deps = { api, applyTheme: applyStub(), toast: () => {} };
+  await loadThemeForGame('first', deps);
+  const useTheme = selectAndApply('first', 'night-city', null, deps);
+  const useDefault = selectNoneAndApply('first', deps);
+  await loadThemeForGame('second', deps);
+  await loadThemeForGame('first', deps);
+  resolvedGames.length = 0;
+  settleFirst({ selected: { game: 'first', theme: 'night-city' } });
+  const results = await Promise.all([useTheme, useDefault]);
+  assert.deepEqual(results.map((result) => result.stale), [true, true]);
+  assert.deepEqual(selected, [['first', 'night-city']]);
+  assert.deepEqual(resolvedGames, []);
+});
+
+test('a selection queued before clearTheme is dropped after the game loads again', async () => {
+  resetNoticeMemory();
+  let settleFirst;
+  const selected = [];
+  const api = {
+    selectTheme: (game, theme) => {
+      selected.push([game, theme]);
+      if (theme === 'night-city') {
+        return new Promise((resolve) => {
+          settleFirst = resolve;
+        });
+      }
+      return Promise.resolve({ selected: { game, theme } });
+    },
+    resolveTheme: async (game) => answer({ game }),
+  };
+  const deps = { api, applyTheme: applyStub(), toast: () => {} };
+  await loadThemeForGame('first', deps);
+  const useTheme = selectAndApply('first', 'night-city', null, deps);
+  const useDefault = selectNoneAndApply('first', deps);
+  clearTheme({ applyTheme: () => ({ applied: false, error: null }) });
+  await loadThemeForGame('first', deps);
+  settleFirst({ selected: { game: 'first', theme: 'night-city' } });
+  const results = await Promise.all([useTheme, useDefault]);
+  assert.deepEqual(results.map((result) => result.stale), [true, true]);
+  assert.deepEqual(selected, [['first', 'night-city']]);
+});
+
+test('two selections queued in one game visit both run', async () => {
+  resetNoticeMemory();
+  const selected = [];
+  const api = {
+    selectTheme: async (game, theme) => {
+      selected.push([game, theme]);
+      return { selected: { game, theme } };
+    },
+    resolveTheme: async (game) => answer({ game }),
+  };
+  const deps = { api, applyTheme: applyStub(), toast: () => {} };
+  await loadThemeForGame('visit', deps);
+  const results = await Promise.all([
+    selectAndApply('visit', 'night-city', 'neon', deps),
+    selectNoneAndApply('visit', deps),
+  ]);
+  assert.deepEqual(selected, [
+    ['visit', 'night-city'],
+    ['visit', null],
+  ]);
+  assert.equal(results[0].stale, undefined);
+  assert.equal(results[1].stale, undefined);
+});

@@ -10,6 +10,15 @@ const mount = document.getElementById('modn-view');
 const themePanel = createThemePanel(document.getElementById('modn-theme-host'));
 let navigation = 0;
 let activeGame;
+let viewController = null;
+
+/**
+ * The AbortSignal of the view that owns the screen now.
+ * @returns {AbortSignal|null}
+ */
+export function currentViewSignal() {
+  return viewController ? viewController.signal : null;
+}
 
 function applyThemeFor(gameId) {
   if (gameId === activeGame) {
@@ -61,6 +70,11 @@ async function renderRoute() {
   const { module, ctx } = parseRoute();
   const current = ++navigation;
   applyThemeFor(ctx.gameId || null);
+  if (viewController) {
+    viewController.abort();
+  }
+  viewController = new AbortController();
+  const { signal } = viewController;
   const routeContainer = document.createElement('div');
   mount.replaceChildren(routeContainer);
   if (!module) {
@@ -72,7 +86,7 @@ async function renderRoute() {
     return;
   }
   try {
-    await module.render(routeContainer, ctx);
+    await module.render(routeContainer, ctx, signal);
   } catch (error) {
     if (current !== navigation || !routeContainer.isConnected) {
       return;

@@ -1,15 +1,12 @@
-#[expect(
-    dead_code,
-    reason = "ASSET_BASE belongs to the command layer and these tests never read it"
-)]
 #[path = "../src/app/theme_assets.rs"]
 mod theme_assets;
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::Cursor;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use theme_assets::{ASSET_LIMIT, load_asset, read_asset_body, resolve_asset};
+use theme_assets::{ASSET_LIMIT, load_asset, load_ticket_asset, read_asset_body, resolve_asset};
 
 struct Fixture {
     base: PathBuf,
@@ -284,4 +281,88 @@ fn methods_other_than_get_answer_405() {
         assert_eq!(response.status, 405, "{method} must not be served");
         assert!(response.body.is_empty());
     }
+}
+
+#[test]
+fn a_ticket_base_names_the_ticket_path() {
+    assert_eq!(
+        theme_assets::ticket_base(7),
+        "http://modn-theme.localhost/t/7/"
+    );
+}
+
+#[test]
+fn each_ticket_serves_only_the_root_of_its_own_ticket() {
+    let fixture = Fixture::new();
+    fixture.write("assets/icon.png", b"first");
+    let other = fixture.base.join("other");
+    fs::create_dir_all(other.join("assets")).expect("create the other theme");
+    fs::write(other.join("assets/icon.png"), b"second").expect("write the other asset");
+    let roots: HashMap<u64, PathBuf> = [(1, fixture.root.clone()), (2, other)].into();
+    let lookup = |ticket: u64| roots.get(&ticket).cloned();
+    let first = load_ticket_asset("GET", "/t/1/assets/icon.png", lookup);
+    assert_eq!(first.status, 200);
+    assert_eq!(first.body, b"first".to_vec());
+    let second = load_ticket_asset("GET", "/t/2/assets/icon.png", lookup);
+    assert_eq!(second.status, 200);
+    assert_eq!(second.body, b"second".to_vec());
+    let unknown = load_ticket_asset("GET", "/t/3/assets/icon.png", lookup);
+    assert_eq!(unknown.status, 404);
+    assert!(unknown.body.is_empty());
+}
+
+#[test]
+fn an_outgoing_ticket_still_serves_after_the_newer_root_is_stored() {
+    let fixture = Fixture::new();
+    fixture.write("assets/night.webp", b"first");
+    let newer = fixture.base.join("newer");
+    fs::create_dir_all(newer.join("assets")).expect("create the newer theme");
+    fs::write(newer.join("assets/day.webp"), b"second").expect("write the newer asset");
+    let roots: HashMap<u64, PathBuf> = [(4, fixture.root.clone()), (5, newer)].into();
+    let lookup = |ticket: u64| roots.get(&ticket).cloned();
+    let outgoing = load_ticket_asset("GET", "/t/4/assets/night.webp", lookup);
+    assert_eq!(outgoing.status, 200);
+    assert_eq!(outgoing.body, b"first".to_vec());
+    assert_eq!(
+        load_ticket_asset("GET", "/t/4/assets/day.webp", lookup).status,
+        404,
+        "a ticket only reaches the files of its own theme"
+    );
+    assert_eq!(
+        load_ticket_asset("GET", "/t/5/assets/day.webp", lookup).status,
+        200
+    );
+}
+
+#[test]
+fn a_request_without_a_well_formed_ticket_is_refused() {
+    let fixture = Fixture::new();
+    fixture.write("assets/icon.png", b"fixture");
+    let lookup = |_: u64| Some(fixture.root.clone());
+    for request in [
+        "/assets/icon.png",
+        "/t//assets/icon.png",
+        "/t/abc/assets/icon.png",
+        "/t/1/assets/../theme.css",
+        "/t/1/theme.css",
+        "/t/1",
+        "/t/",
+        "/t/1/assets",
+        "/t/1/assets/",
+        "/t/99999999999999999999999999/assets/icon.png",
+    ] {
+        let response = load_ticket_asset("GET", request, lookup);
+        assert_eq!(response.status, 404, "{request} must be refused");
+        assert!(response.body.is_empty(), "{request} must have no body");
+    }
+}
+
+#[test]
+fn a_ticket_request_still_honours_the_method() {
+    let fixture = Fixture::new();
+    fixture.write("assets/icon.png", b"fixture");
+    let lookup = |_: u64| Some(fixture.root.clone());
+    let response = load_ticket_asset("POST", "/t/1/assets/icon.png", lookup);
+    assert_eq!(response.status, 405);
+    assert!(response.body.is_empty());
 }

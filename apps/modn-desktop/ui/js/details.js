@@ -97,8 +97,12 @@ function actionFor(model, ctx) {
  * its operation history with Undo, Copy diagnostics and Open log folder.
  * @param {HTMLElement} root
  * @param {{gameId: string, modId: string, path: string}} ctx
+ * @param {AbortSignal} [signal]
  */
-export async function render(root, ctx) {
+export async function render(root, ctx, signal) {
+  if (signal?.aborted) {
+    return;
+  }
   const view = element('div', 'modn-view modn-details');
   view.dataset.testid = 'mod-details';
   view.dataset.gameId = ctx.gameId;
@@ -162,6 +166,24 @@ export async function render(root, ctx) {
   let operation = null;
   let adoption = null;
 
+  function releaseView() {
+    if (operation) {
+      operation.destroy();
+      operation = null;
+    }
+    if (adoption) {
+      adoption.destroy();
+      adoption = null;
+    }
+  }
+  if (signal) {
+    if (signal.aborted) {
+      releaseView();
+    } else {
+      signal.addEventListener('abort', releaseView, { once: true });
+    }
+  }
+
   async function copyReport(button) {
     button.disabled = true;
     try {
@@ -180,11 +202,17 @@ export async function render(root, ctx) {
   }
 
   async function reload() {
+    if (signal?.aborted) {
+      return;
+    }
     root.replaceChildren();
-    await render(root, ctx);
+    await render(root, ctx, signal);
   }
 
   function renderAction(model) {
+    if (signal?.aborted) {
+      return;
+    }
     if (operation) {
       operation.destroy();
       operation = null;
@@ -221,6 +249,9 @@ export async function render(root, ctx) {
   }
 
   async function apply() {
+    if (signal?.aborted) {
+      return;
+    }
     status.classList.remove('modn-status--error');
     status.textContent = 'Loading mod…';
     let model = { entry: null, installed: null, hasUpdate: false };
@@ -236,6 +267,9 @@ export async function render(root, ctx) {
           catalog({ gameId: ctx.gameId, path: ctx.path, query: ctx.modId }),
           listPackages({ gameId: ctx.gameId, path: ctx.path }),
         ]);
+        if (signal?.aborted) {
+          return;
+        }
         model = modelOf(ctx.modId, entries, packages);
         title.textContent =
           model.entry && typeof model.entry.name === 'string' ? model.entry.name : ctx.modId;
@@ -247,6 +281,9 @@ export async function render(root, ctx) {
         renderAction(model);
         status.textContent = '';
       } catch (error) {
+        if (signal?.aborted) {
+          return;
+        }
         const message = messageFor(error);
         showError(message);
         description.textContent = 'Mod details are unavailable.';
@@ -256,6 +293,9 @@ export async function render(root, ctx) {
           operation.setBlocked(message);
         }
       }
+    }
+    if (signal?.aborted) {
+      return;
     }
     await historySection.load(model);
   }

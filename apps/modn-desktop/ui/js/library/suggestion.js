@@ -1,6 +1,6 @@
 import { declineCollection, installCollection } from '../api.js';
 import { messageFor } from '../messages.js';
-import { createOperationButton } from '../op-button.js';
+import { createOperationButton, isOperationActive } from '../op-button.js';
 import { showToast } from '../toast.js';
 import { element } from './dom.js';
 
@@ -33,22 +33,27 @@ export function chosenRequest(mods, checked) {
 /**
  * The first-install suggestion sheet: a `main` collection with each absent
  * mod preselected. Install installs the checked mods as one stack; Not now
- * remembers the answer.
+ * remembers the answer. dismiss closes an answered sheet after a settling
+ * install shows its result; destroy closes it at once.
  * @param {Object} suggestion
  * @param {{gameId: string, path: string}} ctx
  * @param {{hooks: Object, launchUndo: Function,
  *   onAnswered: () => Promise<void>}} options
- * @returns {HTMLElement}
+ * @returns {{element: HTMLElement, dismiss: () => void, destroy: () => void}}
  */
 export function createSuggestionSheet(suggestion, ctx, options) {
   const mods = absentMods(suggestion);
   const checked = new Set(mods.map((mod) => mod.id));
+  let destroyed = false;
+  let installState = 'idle';
+  let destroyWhenSettled = false;
   const sheet = element('section', 'modn-card modn-suggestion');
   sheet.dataset.testid = 'collection-suggestion';
   sheet.setAttribute('aria-label', `Suggested collection: ${suggestion.name}`);
   sheet.append(element('h2', undefined, `Start with ${suggestion.name}`));
   sheet.append(element('p', 'modn-muted', suggestion.summary));
   const list = element('ul', 'modn-suggestion__list');
+  const boxes = [];
   for (const mod of mods) {
     const item = element('li', 'modn-suggestion__item');
     const label = element('label');
@@ -62,8 +67,9 @@ export function createSuggestionSheet(suggestion, ctx, options) {
       } else {
         checked.delete(mod.id);
       }
-      install.button.disabled = checked.size === 0;
+      install.setExternalDisabled(checked.size === 0);
     });
+    boxes.push(box);
     label.append(box, element('span', undefined, ` ${mod.name ?? mod.id} ${mod.version ?? ''}`));
     item.append(label);
     if (mod.native_injector === true) {
@@ -80,6 +86,17 @@ export function createSuggestionSheet(suggestion, ctx, options) {
     ariaLabel: `Install the selected mods of ${suggestion.name}`,
     ask: true,
     prepare: async () => chosenRequest(mods, checked),
+    onStateChange: (name) => {
+      installState = name;
+      const active = isOperationActive(name);
+      for (const box of boxes) {
+        box.disabled = active;
+      }
+      if (destroyWhenSettled && !active) {
+        destroyWhenSettled = false;
+        install.destroy();
+      }
+    },
     run: ({ runId, params, approvals }) =>
       installCollection({
         gameId: ctx.gameId,
@@ -104,6 +121,9 @@ export function createSuggestionSheet(suggestion, ctx, options) {
         bucket: suggestion.bucket,
         collection: suggestion.id,
       });
+      if (destroyed) {
+        return;
+      }
       await options.onAnswered();
     } catch (error) {
       decline.disabled = false;
@@ -113,5 +133,28 @@ export function createSuggestionSheet(suggestion, ctx, options) {
   const actions = element('div', 'modn-actions');
   actions.append(install.element, decline);
   sheet.append(list, actions);
-  return sheet;
+
+  function destroy() {
+    if (destroyed) {
+      return;
+    }
+    destroyed = true;
+    install.destroy();
+    sheet.remove();
+  }
+
+  function dismiss() {
+    if (destroyed) {
+      return;
+    }
+    destroyed = true;
+    sheet.remove();
+    if (installState === 'settling') {
+      destroyWhenSettled = true;
+      return;
+    }
+    install.destroy();
+  }
+
+  return { element: sheet, destroy, dismiss };
 }
