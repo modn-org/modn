@@ -36,8 +36,12 @@ const FILTERS = [
  * one-click operations.
  * @param {HTMLElement} root
  * @param {{gameId: string, path: string}} ctx
+ * @param {AbortSignal} [signal]
  */
-export async function render(root, ctx) {
+export async function render(root, ctx, signal) {
+  if (signal?.aborted) {
+    return;
+  }
   const state = {
     entries: [],
     packages: [],
@@ -46,6 +50,8 @@ export async function render(root, ctx) {
     loadToken: 0,
   };
   const operations = new Map();
+  let searchTimer = 0;
+  let released = false;
   const view = element('div', 'modn-view modn-library');
   const header = element('header', 'modn-view__header modn-library__hero');
   const titles = element('div', 'modn-row__text');
@@ -152,6 +158,20 @@ export async function render(root, ctx) {
     },
   });
   const fomodHost = element('div');
+  function releaseView() {
+    if (released) {
+      return;
+    }
+    released = true;
+    window.clearTimeout(searchTimer);
+    installButton.destroy();
+    for (const entry of operations.values()) {
+      entry.button.destroy();
+    }
+    operations.clear();
+  }
+  onViewAbort(signal, releaseView);
+
   function showFomod(schema, archive) {
     fomodHost.replaceChildren(
       createFomodSheet(schema, archive, ctx, {
@@ -252,6 +272,9 @@ export async function render(root, ctx) {
 
   view.append(header, status, recoverHost, undoHost);
 
+  if (signal?.aborted) {
+    return;
+  }
   if (!ctx.path) {
     status.textContent = 'Choose an installation first.';
     view.append(installationList(installations, ctx), back);
@@ -272,8 +295,6 @@ export async function render(root, ctx) {
   view.append(toolbar, fomodHost, suggestionHost, collections.element, grid, back);
   root.append(view);
   setFilter('all');
-
-  let searchTimer = 0;
 
   function emptyTitle() {
     if (state.query) {
@@ -326,6 +347,9 @@ export async function render(root, ctx) {
   }
 
   async function refresh() {
+    if (signal?.aborted) {
+      return;
+    }
     const token = ++state.loadToken;
     status.classList.remove('modn-status--error');
     status.textContent = 'Loading mods…';
@@ -334,7 +358,7 @@ export async function render(root, ctx) {
         catalog({ gameId: ctx.gameId, path: ctx.path, query: state.query || undefined }),
         listPackages({ gameId: ctx.gameId, path: ctx.path }),
       ]);
-      if (token !== state.loadToken) {
+      if (token !== state.loadToken || signal?.aborted) {
         return;
       }
       state.entries = Array.isArray(entries) ? entries : [];
@@ -344,7 +368,7 @@ export async function render(root, ctx) {
       updateAll.sync();
       renderGrid();
     } catch (error) {
-      if (token !== state.loadToken) {
+      if (token !== state.loadToken || signal?.aborted) {
         return;
       }
       status.textContent = messageFor(error);
@@ -380,6 +404,9 @@ export async function render(root, ctx) {
     recoverHost.hidden = false;
   }
   async function checkSuggestion() {
+    if (signal?.aborted) {
+      return;
+    }
     if (state.packages.length > 0) {
       suggestionHost.replaceChildren();
       return;
@@ -389,6 +416,9 @@ export async function render(root, ctx) {
       answer = await collectionSuggestion({ gameId: ctx.gameId, path: ctx.path });
     } catch {
       answer = null;
+    }
+    if (signal?.aborted) {
+      return;
     }
     suggestionHost.replaceChildren();
     const suggestion = answer && answer.suggestion;
@@ -409,15 +439,39 @@ export async function render(root, ctx) {
 
   featuredCollection({ gameId: ctx.gameId })
     .then((featured) => {
+      if (signal?.aborted) {
+        return;
+      }
       const ids = (featured && Array.isArray(featured.mods) ? featured.mods : [])
         .map((mod) => mod.id)
         .filter((id) => typeof id === 'string');
       browse.setFeatured(ids);
     })
-    .catch(() => browse.setFeatured([]));
+    .catch(() => {
+      if (!signal?.aborted) {
+        browse.setFeatured([]);
+      }
+    });
   await refresh();
+  if (signal?.aborted) {
+    return;
+  }
   await checkSuggestion();
+  if (signal?.aborted) {
+    return;
+  }
   await collections.load();
+}
+
+function onViewAbort(signal, cleanup) {
+  if (!signal) {
+    return;
+  }
+  if (signal.aborted) {
+    cleanup();
+    return;
+  }
+  signal.addEventListener('abort', cleanup, { once: true });
 }
 
 function installationList(installations, ctx) {

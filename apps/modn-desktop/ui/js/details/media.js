@@ -37,13 +37,21 @@ export function createMediaSection(ctx) {
   show.dataset.testid = 'show-media';
   const gallery = element('div', 'modn-details__gallery');
   const note = element('p', 'modn-muted');
+  note.dataset.testid = 'media-note';
   section.append(show, gallery, note);
 
   show.addEventListener('click', async () => {
     show.disabled = true;
     note.textContent = 'Downloading images…';
     try {
-      const files = await loadMedia({ gameId: ctx.gameId, modId: ctx.modId });
+      const answer = await loadMedia({ gameId: ctx.gameId, modId: ctx.modId });
+      const files = Array.isArray(answer) ? answer : [];
+      if (files.length === 0) {
+        gallery.replaceChildren();
+        show.hidden = true;
+        note.textContent = 'No images available for this mod.';
+        return;
+      }
       gallery.replaceChildren(
         ...files.map((file) => {
           const image = element('img', 'modn-details__image');

@@ -322,7 +322,9 @@ Modn**. The checkbox shows whether the current command of the registration is
 the one Modn wrote. Checking it registers the app with its current backend
 configuration; clearing it gives the scheme back, as `--unregister-nxm-handler`
 does. The note under the checkbox reports the result, or that another program
-opens the links now.
+opens the links now. When Modn cannot read the current handler, the checkbox
+stays disabled and the card offers Retry, so the setting never starts from an
+unknown state.
 
 The app does not register itself on its own. To register without the window,
 launch it once with `--register-nxm-handler` and the usual configuration:

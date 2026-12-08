@@ -125,19 +125,18 @@ export function createPlanSection(ctx) {
   body.append(status, list, note);
   section.append(summary, body, close);
 
-  let loading = false;
-  let loaded = false;
+  let loadStatus = 'idle';
 
   async function loadPlan() {
-    if (loading || loaded) {
+    if (loadStatus === 'loading' || loadStatus === 'loaded') {
       return;
     }
     if (!ctx.path) {
       status.textContent = 'Choose an installation first.';
-      loaded = true;
+      loadStatus = 'loaded';
       return;
     }
-    loading = true;
+    loadStatus = 'loading';
     status.classList.remove('modn-review__status--error');
     status.textContent = 'Reading the file plan…';
     try {
@@ -148,12 +147,11 @@ export function createPlanSection(ctx) {
       });
       const plan = planOf(report);
       renderPlan(plan, blockersOf(report, plan), approvalNeeds(report), status, list, note);
-      loaded = true;
+      loadStatus = 'loaded';
     } catch (error) {
       status.textContent = messageFor(error);
       status.classList.add('modn-review__status--error');
-    } finally {
-      loading = false;
+      loadStatus = 'error';
     }
   }
 
