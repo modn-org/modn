@@ -33,17 +33,20 @@ export function chosenRequest(mods, checked) {
 /**
  * The first-install suggestion sheet: a `main` collection with each absent
  * mod preselected. Install installs the checked mods as one stack; Not now
- * remembers the answer.
+ * remembers the answer. dismiss closes an answered sheet after a settling
+ * install shows its result; destroy closes it at once.
  * @param {Object} suggestion
  * @param {{gameId: string, path: string}} ctx
  * @param {{hooks: Object, launchUndo: Function,
  *   onAnswered: () => Promise<void>}} options
- * @returns {{element: HTMLElement, destroy: () => void}}
+ * @returns {{element: HTMLElement, dismiss: () => void, destroy: () => void}}
  */
 export function createSuggestionSheet(suggestion, ctx, options) {
   const mods = absentMods(suggestion);
   const checked = new Set(mods.map((mod) => mod.id));
   let destroyed = false;
+  let installState = 'idle';
+  let destroyWhenSettled = false;
   const sheet = element('section', 'modn-card modn-suggestion');
   sheet.dataset.testid = 'collection-suggestion';
   sheet.setAttribute('aria-label', `Suggested collection: ${suggestion.name}`);
@@ -84,9 +87,14 @@ export function createSuggestionSheet(suggestion, ctx, options) {
     ask: true,
     prepare: async () => chosenRequest(mods, checked),
     onStateChange: (name) => {
+      installState = name;
       const active = isOperationActive(name);
       for (const box of boxes) {
         box.disabled = active;
+      }
+      if (destroyWhenSettled && !active) {
+        destroyWhenSettled = false;
+        install.destroy();
       }
     },
     run: ({ runId, params, approvals }) =>
@@ -135,5 +143,18 @@ export function createSuggestionSheet(suggestion, ctx, options) {
     sheet.remove();
   }
 
-  return { element: sheet, destroy };
+  function dismiss() {
+    if (destroyed) {
+      return;
+    }
+    destroyed = true;
+    sheet.remove();
+    if (installState === 'settling') {
+      destroyWhenSettled = true;
+      return;
+    }
+    install.destroy();
+  }
+
+  return { element: sheet, destroy, dismiss };
 }
