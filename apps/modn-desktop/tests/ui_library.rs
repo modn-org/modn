@@ -76,6 +76,8 @@ fn library_composes_the_shared_modules() {
 #[test]
 fn op_button_handles_progress_cancel_and_approval() {
     let op = read("ui/js/op-button.js");
+    let view = read("ui/js/op-button-view.js");
+    let source = format!("{op}\n{view}");
     for fragment in [
         "'commit'",
         "Finishing...",
@@ -89,13 +91,11 @@ fn op_button_handles_progress_cancel_and_approval() {
         "renderAsk(",
         "approvalsFrom(",
     ] {
-        assert!(op.contains(fragment), "op-button.js must handle {fragment}");
+        assert!(source.contains(fragment), "must handle {fragment}");
     }
+    assert!(op.contains("button.dataset.state = state.name"), "state");
     for state in ["idle", "running", "finishing", "blocked"] {
-        assert!(
-            op.contains(&format!("dataset.state = '{state}'")),
-            "op-button.js must expose data-state={state}"
-        );
+        assert!(op.contains(&format!("name: '{state}'")), "defines {state}");
     }
     assert!(
         op.contains("from './library/approvals.js'") && op.contains("from './library/ask.js'"),
@@ -242,23 +242,22 @@ fn library_filter_tabs_support_keyboard_navigation() {
 #[test]
 fn op_button_reserves_its_operation_before_the_first_await() {
     let op = read("ui/js/op-button.js");
+    let view = read("ui/js/op-button-view.js");
     let start = op.find("async function start(").expect("start function");
     let body = &op[start..];
     let first_await = body.find("await ").expect("start awaits");
-    let reserved = body.find("runId = id").expect("the run id is reserved");
-    assert!(
-        reserved < first_await,
-        "start must reserve runId synchronously before any await"
-    );
+    let reserved = body.find("const id = newRunId()").expect("run reserved");
+    assert!(reserved < first_await, "reserved before await");
     let head = &body[..first_await];
     assert!(
-        head.contains("newRunId(") && head.contains("dataset.state = 'running'"),
+        head.contains("transition({ type: 'START', runId: id, active })"),
         "the reserved operation must exist before prepare runs"
     );
-    assert!(
-        head.contains("button.disabled = true"),
-        "a reserved operation must ignore further clicks"
-    );
+    assert!(op.contains("button.disabled = view.disabled"), "disabled");
+    let preparing = view.find("case 'preparing':").expect("preparing view");
+    let running = view[preparing..].find("case 'running':").expect("running");
+    let preparing_view = &view[preparing..preparing + running];
+    assert!(preparing_view.contains("disabled: true"), "ignores clicks");
 }
 
 #[test]
@@ -309,19 +308,19 @@ fn after_commit_failures_are_completed_operations() {
         .expect("the completed branch");
     let rest = &op[branch..];
     let end = rest
-        .find("} else if (BLOCKED_CODES.has(code))")
-        .expect("the blocked branch follows");
+        .find("if (code === 'APPROVAL_REQUIRED'")
+        .expect("the approval branch follows");
     let block = &rest[..end];
-    for fragment in [
-        "setIdle(active.idleLabel)",
-        "showToast(messageFor(code))",
-        "onSettled",
-    ] {
-        assert!(
-            block.contains(fragment),
-            "an after-commit failure must {fragment} like a completed operation"
-        );
-    }
+    assert!(block.contains("await settle(generationAtStart)"), "settle");
+    assert!(block.contains("showToast(messageFor(code))"), "toast");
+    assert!(block.contains("return;"), "returns");
+    let settle = op.find("async function settle(").expect("settle function");
+    let settle_body = &op[settle..];
+    assert!(settle_body.contains("onSettled"), "onSettled");
+    let settled = op.find("case 'SETTLED':").expect("settled state");
+    let next = op[settled..].find("case 'DECLINE':").expect("decline");
+    let settled_body = &op[settled..settled + next];
+    assert!(settled_body.contains("name: 'idle'"), "settled is idle");
 }
 
 #[test]
