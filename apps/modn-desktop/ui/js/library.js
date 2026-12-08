@@ -165,12 +165,12 @@ export async function render(root, ctx, signal) {
     released = true;
     window.clearTimeout(searchTimer);
     installButton.destroy();
+    packButton.destroy();
     for (const entry of operations.values()) {
       entry.button.destroy();
     }
     operations.clear();
   }
-  onViewAbort(signal, releaseView);
 
   function showFomod(schema, archive) {
     fomodHost.replaceChildren(
@@ -205,6 +205,7 @@ export async function render(root, ctx, signal) {
     status,
     onSettled: refresh,
   });
+  onViewAbort(signal, releaseView);
   actions.append(playButton, installButton.element, packButton.element, updateAll.element);
   actions.append(createRecentMenu({ gameId: ctx.gameId, onChanged: refresh, undoHost }));
   header.append(titles, actions);

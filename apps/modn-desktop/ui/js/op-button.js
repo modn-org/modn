@@ -202,8 +202,8 @@ export function createOperationButton(options) {
         state = { ...state, name: 'running', detail: '' };
         break;
       case 'SETTLE':
-        if (previous !== 'running' && previous !== 'cancelling' && previous !== 'finishing'
-          && previous !== 'asking' && previous !== 'settling') return false;
+        if (previous !== 'preparing' && previous !== 'running' && previous !== 'cancelling'
+          && previous !== 'finishing' && previous !== 'asking' && previous !== 'settling') return false;
         state = { ...state, name: 'settling', runId: null, detail: '', percent: 0 };
         break;
       case 'SETTLED':

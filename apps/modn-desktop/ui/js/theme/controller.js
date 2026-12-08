@@ -51,12 +51,6 @@ export function resetNoticeMemory() {
 function stale() {
   return { applied: false, stale: true };
 }
-/**
- * Opens a game visit. The visit generation invalidates every selection that
- * was queued for an earlier visit, even when the user returns to the same game
- * before that selection starts.
- * @param {string} game
- */
 function enterGame(game) {
   if (game === activeGame) {
     return;
@@ -117,14 +111,6 @@ export async function loadThemeForGame(game, deps = {}) {
 }
 let selectionDepth = 0;
 let selectionTail = Promise.resolve();
-/**
- * Runs a selection in click order. `enqueueGen` is the game visit at the click,
- * so a selection that waits behind another one is dropped when the user leaves
- * that visit before it starts. Two selections queued in one visit keep the same
- * generation and both run.
- * @param {Function} run
- * @returns {Promise<Object>}
- */
 function queueSelection(run) {
   const enqueueGen = generation;
   const guarded = () =>

@@ -186,12 +186,6 @@ export function createThemePanel(host, deps = {}) {
     field.append(selectElement);
     panel.append(field);
   }
-  /**
-   * Holds one theme mutation at a time. The mutation remembers the game
-   * generation of its click, so its `finally` clears only that mutation and
-   * never the lock of a later game visit.
-   * @param {Function} operation
-   */
   function startMutation(operation) {
     if (state.mutation) {
       return;
