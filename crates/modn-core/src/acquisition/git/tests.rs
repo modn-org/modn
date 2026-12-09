@@ -107,7 +107,7 @@ fn pinned_commit_is_fetched_packed_and_cached() {
             .file_name()
             .unwrap()
             .to_string_lossy()
-            .contains(&format!("#git-{pinned}-blake3-")),
+            .contains(&format!("#git-v2-{pinned}-blake3-")),
         "{}",
         first.path.display()
     );
@@ -249,5 +249,72 @@ fn a_tree_with_a_symlink_or_submodule_is_rejected() {
         };
         assert!(message.contains(expected), "{message}");
         assert!(!staging.join("archive.zip").exists());
+    }
+}
+
+#[test]
+fn old_flat_git_cache_entries_are_ignored_and_repacked_with_wrapper() {
+    let root = tempfile::tempdir().unwrap();
+    let (bare, pinned) = bare_repository(root.path());
+    let source = GitSource::new("fixture/project".into(), pinned.clone());
+    let cache = ArchiveCache::new(root.path().join("cache"));
+    fs::create_dir_all(cache.root()).unwrap();
+    let old_bytes = b"old flat-layout cached zip";
+    let old_digest = blake3::hash(old_bytes).to_hex().to_string();
+    let old_path = cache.root().join(format!(
+        "test-game#fixture#1.0#git-{pinned}-blake3-{old_digest}.zip"
+    ));
+    fs::write(&old_path, old_bytes).unwrap();
+
+    let key = GitCacheKey::new("test-game", "fixture", "1.0", &pinned);
+    assert!(cache.git_cached(&key).unwrap().is_none());
+
+    let acquired = source
+        .acquire_url(&file_url(&bare), &cache, &key, CacheUse::Reuse, &control())
+        .unwrap();
+    assert_eq!(acquired.origin, Origin::Download);
+    assert_ne!(acquired.path, old_path);
+    let entries = zip_entries(&acquired.path);
+    let names: Vec<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["project/mod/info.json", "project/plugins/one.lua"]);
+
+    let listed = cache.entries(Some("fixture")).unwrap();
+    assert!(listed
+        .iter()
+        .any(|entry| entry.path == old_path && entry.retired));
+    assert!(listed
+        .iter()
+        .any(|entry| entry.path == acquired.path && !entry.retired));
+}
+
+#[test]
+fn reserved_and_trailing_dot_repo_names_pack_under_a_safe_wrapper() {
+    for (repo, expected_prefix) in [
+        ("con", "repo-con/"),
+        ("aux", "repo-aux/"),
+        ("project.", "repo-project/"),
+        ("...", "repo/"),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let (bare, pinned) = bare_repository(root.path());
+        let source = GitSource::new(format!("fixture/{repo}"), pinned);
+        let staging = root.path().join("staging");
+        fs::create_dir_all(&staging).unwrap();
+        let packed = source
+            .pack_url(&file_url(&bare), &staging, &control())
+            .unwrap();
+        let inspected = crate::archive::inspect(&packed.path).unwrap();
+        let paths: Vec<&str> = inspected
+            .files
+            .iter()
+            .map(|file| file.entry.as_str())
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                format!("{expected_prefix}mod/info.json"),
+                format!("{expected_prefix}plugins/one.lua"),
+            ]
+        );
     }
 }
