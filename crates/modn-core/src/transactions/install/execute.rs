@@ -17,7 +17,7 @@ use crate::state::Store;
 use anyhow::{bail, Context, Result};
 use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io;
 use std::path::Path;
 use tempfile::Builder;
 
@@ -145,67 +145,13 @@ impl Store {
         self.begin_staging(&id, &game, &inspection.blake3, replaced_journal)?;
         self.ensure_content_root(&id, &roots, proposal.content_base.as_deref())?;
         let staged = (|| -> Result<Vec<JournalFile>> {
-            if inspection.format == crate::archive::ArchiveFormat::SevenZ {
-                let files = super::super::staging::stage_7z(
-                    archive,
-                    &inspection,
-                    proposal,
-                    staging.path(),
-                    &control,
-                )?;
-                if inspect(archive)?.blake3 != inspection.blake3 {
-                    bail!("archive changed between inspection and extraction");
-                }
-                return Ok(files);
-            }
-            let mut zip = zip::ZipArchive::new(File::open(archive)?)?;
-            let original_names: HashMap<_, _> = inspection
-                .files
-                .iter()
-                .map(|file| {
-                    (
-                        file.entry.as_str(),
-                        file.original_entry.as_deref().unwrap_or(&file.entry),
-                    )
-                })
-                .collect();
-            let mut files = Vec::new();
-            for (n, op) in proposal.operations.iter().enumerate() {
-                control.checkpoint()?;
-                let archive_name = original_names
-                    .get(op.source.as_str())
-                    .context("source is not present in inspected ZIP")?;
-                let mut input = zip.by_name(archive_name)?;
-                if input.is_dir() || input.size() != op.bytes {
-                    bail!("archive metadata changed for {}", op.source);
-                }
-                let stage = staging.path().join(format!("{n}.bin"));
-                let mut output = OpenOptions::new()
-                    .create_new(true)
-                    .write(true)
-                    .open(&stage)?;
-                let copied = super::super::controlled_io::copy(
-                    &mut input,
-                    &mut output,
-                    op.bytes + 1,
-                    &control,
-                )?;
-                output.flush()?;
-                output.sync_all()?;
-                if copied != op.bytes {
-                    bail!("archive extraction size mismatch for {}", op.source);
-                }
-                files.push(JournalFile {
-                    ordinal: n,
-                    root: crate::state::RootKind::from_label(&op.root)
-                        .context("plan operation has an unknown root")?,
-                    destination: op.destination.clone(),
-                    archive_entry: op.source.clone(),
-                    blake3: digest(&stage)?,
-                    bytes: copied,
-                });
-            }
-            drop(zip);
+            let files = super::super::staging::stage_plan(
+                archive,
+                &inspection,
+                proposal,
+                staging.path(),
+                &control,
+            )?;
             if inspect(archive)?.blake3 != inspection.blake3 {
                 bail!("archive changed between inspection and extraction");
             }

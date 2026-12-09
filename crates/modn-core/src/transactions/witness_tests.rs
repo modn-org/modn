@@ -1,4 +1,5 @@
 use super::*;
+use crate::error::{code_of, ErrorCode};
 use tempfile::tempdir;
 
 fn blake3_of(bytes: &[u8]) -> String {
@@ -100,4 +101,53 @@ fn place_restore_keeps_the_restore_wording() {
     )
     .expect_err("size mismatch");
     assert_eq!(error.to_string(), "restore staging size mismatch");
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_witness_in_restore_or_toggle_recovery_returns_conflict() {
+    use std::os::unix::fs::symlink;
+
+    let dir = tempdir().expect("temp");
+    let outside = dir.path().join("outside.txt");
+    fs::write(&outside, b"old").expect("outside");
+    let dest = dir.path().join("a.txt");
+    fs::write(&dest, b"new").expect("dest");
+
+    let backup = WitnessSlots::Restore
+        .backup(&dest, "txn-sym", 0)
+        .expect("backup path");
+    symlink(&outside, &backup).expect("symlink backup witness");
+
+    let error = recover_replace(
+        "txn-sym",
+        "pending",
+        WitnessSlots::Restore,
+        "profile toggle",
+        &dest,
+        0,
+        &blake3_of(b"old"),
+        Some(&blake3_of(b"new")),
+    )
+    .expect_err("symlinked backup witness must refuse");
+    assert_eq!(code_of(&error), Some(ErrorCode::Conflict));
+    assert_eq!(fs::read(&dest).expect("dest preserved"), b"new");
+
+    let staged = WitnessSlots::Restore
+        .staged(&dest, "txn-sym2", 0)
+        .expect("staged path");
+    symlink(&outside, &staged).expect("symlink staged witness");
+    let dest2 = dir.path().join("b.txt");
+    let error = recover_create(
+        "txn-sym2",
+        "pending",
+        WitnessSlots::Restore,
+        "profile toggle",
+        &dest2,
+        0,
+        &blake3_of(b"old"),
+    )
+    .expect_err("symlinked staged witness must refuse");
+    assert_eq!(code_of(&error), Some(ErrorCode::Conflict));
+    assert!(fs::symlink_metadata(&staged).is_ok());
 }

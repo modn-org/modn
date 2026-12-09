@@ -1,13 +1,12 @@
-use super::controlled_io::{copy, digest_file};
-use super::journal::{lock_store, JournalFile, ManagedPackage, Roots};
+use super::controlled_io::digest_file;
+use super::journal::{lock_store, ManagedPackage, Roots};
 use super::validation::{validate_ownership, validate_plan, ExistingTargets};
 use crate::archive::inspect;
 use crate::error::coded;
 use crate::planning::preview_adoption_with_appdata;
 use crate::state::Store;
 use anyhow::{bail, Context, Result};
-use std::fs::{self, File, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::path::Path;
 use tempfile::Builder;
 
@@ -139,45 +138,8 @@ impl Store {
             .prefix("adopt-")
             .tempdir_in(&self.state_root)?;
         control.checkpoint()?;
-        let files = if inspection.format == crate::archive::ArchiveFormat::SevenZ {
-            super::staging::stage_7z(archive, &inspection, &proposal, staging.path(), &control)?
-        } else {
-            let mut zip = zip::ZipArchive::new(File::open(archive)?)?;
-            let mut files = Vec::new();
-            for (ordinal, operation) in proposal.operations.iter().enumerate() {
-                control.checkpoint()?;
-                let member = inspection
-                    .files
-                    .iter()
-                    .find(|entry| entry.entry == operation.source)
-                    .context("selected archive member missing")?;
-                let mut input =
-                    zip.by_name(member.original_entry.as_deref().unwrap_or(&member.entry))?;
-                if input.is_dir() || input.size() != operation.bytes {
-                    bail!("archive member changed during adoption");
-                }
-                let path = staging.path().join(format!("{ordinal}.bin"));
-                let mut output = OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(&path)?;
-                let bytes = copy(&mut input, &mut output, operation.bytes + 1, &control)?;
-                output.flush()?;
-                if bytes != operation.bytes {
-                    bail!("archive extraction size mismatch");
-                }
-                files.push(JournalFile {
-                    ordinal,
-                    root: crate::state::RootKind::from_label(&operation.root)
-                        .context("adoption operation has an unknown root")?,
-                    destination: operation.destination.clone(),
-                    archive_entry: operation.source.clone(),
-                    blake3: digest_file(&path, &control)?,
-                    bytes,
-                });
-            }
-            files
-        };
+        let files =
+            super::staging::stage_plan(archive, &inspection, &proposal, staging.path(), &control)?;
         control.checkpoint()?;
         super::content::validate_staged_content(&proposal, staging.path())?;
         if inspect(archive)?.blake3 != reviewed_blake3 {

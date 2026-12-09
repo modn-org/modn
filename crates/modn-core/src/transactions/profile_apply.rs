@@ -269,6 +269,7 @@ impl Store {
         profile_toggle_apply::execute_prepared(
             self,
             &prepared.prepared,
+            profile_toggle_apply::ProfileJournalAction::Apply,
             "",
             fault,
             move |store, id| {

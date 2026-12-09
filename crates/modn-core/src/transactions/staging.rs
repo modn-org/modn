@@ -1,13 +1,32 @@
+//! Staging and hashing archive members (ZIP and 7z) for install, adoption,
+//! restore, undo verification, and profile switches.
+
 use super::controlled_io::copy;
 use super::journal::{digest, JournalFile};
-use crate::archive::Inspection;
+use crate::archive::{ArchiveFormat, Inspection};
 use crate::planning::InstallPlan;
 use crate::progress::{Cancelled, OperationControl};
 use anyhow::{anyhow, bail, Context, Result};
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
-use std::io::{self, Write};
-use std::path::Path;
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+
+/// One archive member requested for staging or hashing.
+#[derive(Clone, Copy)]
+pub(super) struct MemberRequest<'a> {
+    pub(super) ordinal: usize,
+    pub(super) source: &'a str,
+    pub(super) bytes: u64,
+}
+
+/// One staged member on disk with its verified byte count and BLAKE3 digest.
+pub(super) struct StagedMember {
+    pub(super) ordinal: usize,
+    pub(super) path: PathBuf,
+    pub(super) blake3: String,
+    pub(super) bytes: u64,
+}
 
 fn decoder_order(mut archive: sevenz_rust2::Archive) -> Result<sevenz_rust2::Archive> {
     let mut groups = vec![Vec::new(); archive.blocks.len()];
@@ -47,14 +66,134 @@ fn decoder_order(mut archive: sevenz_rust2::Archive) -> Result<sevenz_rust2::Arc
     Ok(archive)
 }
 
-pub(super) fn stage_7z(
+/// Stage the requested archive members (ZIP or 7z) into `staging` as
+/// `<ordinal>.bin`, returning them in the same order as `requests`.
+pub(super) fn stage_members(
     archive: &Path,
     inspection: &Inspection,
-    plan: &InstallPlan,
+    requests: &[MemberRequest<'_>],
     staging: &Path,
     control: &OperationControl,
-) -> Result<Vec<JournalFile>> {
-    let original: HashMap<_, _> = inspection
+) -> Result<Vec<StagedMember>> {
+    match inspection.format {
+        ArchiveFormat::Zip => stage_zip_members(archive, inspection, requests, staging, control),
+        ArchiveFormat::SevenZ => stage_7z_members(archive, inspection, requests, staging, control),
+        _ => bail!("archive format cannot be installed"),
+    }
+}
+
+/// Hash one ZIP member in memory without extracting it to disk.
+pub(super) fn hash_zip_member(
+    archive: &Path,
+    inspection: &Inspection,
+    source: &str,
+    expected_bytes: u64,
+    control: &OperationControl,
+) -> Result<String> {
+    let original = original_name(inspection, source)?;
+    let mut zip = zip::ZipArchive::new(File::open(archive)?)?;
+    let mut input = zip.by_name(original)?;
+    if input.is_dir() {
+        bail!("archive metadata changed for {source}");
+    }
+    hash_reader(&mut input, expected_bytes, control, source)
+}
+
+fn hash_reader(
+    input: &mut impl Read,
+    expected_bytes: u64,
+    control: &OperationControl,
+    source: &str,
+) -> Result<String> {
+    let mut hasher = blake3::Hasher::new();
+    let mut remaining = expected_bytes.saturating_add(1);
+    let mut copied = 0u64;
+    let mut buffer = [0u8; 64 * 1024];
+    while remaining > 0 {
+        control.checkpoint()?;
+        let limit = remaining.min(buffer.len() as u64) as usize;
+        let read = input.read(&mut buffer[..limit])?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+        copied += read as u64;
+        remaining -= read as u64;
+    }
+    if copied != expected_bytes {
+        bail!("archive extraction size mismatch for {source}");
+    }
+    Ok(hasher.finalize().to_hex().to_string())
+}
+
+fn original_name<'a>(inspection: &'a Inspection, source: &str) -> Result<&'a str> {
+    inspection
+        .files
+        .iter()
+        .find(|file| file.entry == source)
+        .map(|file| file.original_entry.as_deref().unwrap_or(&file.entry))
+        .with_context(|| format!("source is not present in inspected archive: {source}"))
+}
+
+fn stage_zip_members(
+    archive: &Path,
+    inspection: &Inspection,
+    requests: &[MemberRequest<'_>],
+    staging: &Path,
+    control: &OperationControl,
+) -> Result<Vec<StagedMember>> {
+    let original: HashMap<&str, &str> = inspection
+        .files
+        .iter()
+        .map(|file| {
+            (
+                file.entry.as_str(),
+                file.original_entry.as_deref().unwrap_or(&file.entry),
+            )
+        })
+        .collect();
+    let mut zip = zip::ZipArchive::new(File::open(archive)?)?;
+    let mut staged = Vec::with_capacity(requests.len());
+    for request in requests {
+        control.checkpoint()?;
+        let archive_name = original
+            .get(request.source)
+            .copied()
+            .context("source is not present in inspected ZIP")?;
+        let mut input = zip.by_name(archive_name)?;
+        if input.is_dir() || input.size() != request.bytes {
+            bail!("archive metadata changed for {}", request.source);
+        }
+        let path = staging.join(format!("{}.bin", request.ordinal));
+        let mut output = OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&path)?;
+        let copied = copy(&mut input, &mut output, request.bytes + 1, control)?;
+        output.flush()?;
+        output.sync_all()?;
+        drop(output);
+        if copied != request.bytes {
+            bail!("archive extraction size mismatch for {}", request.source);
+        }
+        staged.push(StagedMember {
+            ordinal: request.ordinal,
+            blake3: digest(&path)?,
+            path,
+            bytes: copied,
+        });
+    }
+    Ok(staged)
+}
+
+fn stage_7z_members(
+    archive: &Path,
+    inspection: &Inspection,
+    requests: &[MemberRequest<'_>],
+    staging: &Path,
+    control: &OperationControl,
+) -> Result<Vec<StagedMember>> {
+    let original: HashMap<&str, &str> = inspection
         .files
         .iter()
         .map(|entry| {
@@ -64,14 +203,16 @@ pub(super) fn stage_7z(
             )
         })
         .collect();
-    let selected: HashMap<_, _> = plan
-        .operations
-        .iter()
-        .enumerate()
-        .map(|(ordinal, op)| (original[op.source.as_str()], ordinal))
-        .collect();
-    let mut staged: Vec<Option<JournalFile>> = std::iter::repeat_with(|| None)
-        .take(plan.operations.len())
+    let mut selected: HashMap<&str, usize> = HashMap::with_capacity(requests.len());
+    for (index, request) in requests.iter().enumerate() {
+        let name = original
+            .get(request.source)
+            .copied()
+            .context("source is not present in inspected 7z")?;
+        selected.insert(name, index);
+    }
+    let mut staged: Vec<Option<StagedMember>> = std::iter::repeat_with(|| None)
+        .take(requests.len())
         .collect();
     let metadata = sevenz_rust2::ArchiveReader::open(archive, sevenz_rust2::Password::empty())?
         .archive()
@@ -90,7 +231,7 @@ pub(super) fn stage_7z(
         if entry.is_directory {
             return Ok(true);
         }
-        let Some(&ordinal) = selected.get(entry.name.as_str()) else {
+        let Some(&index) = selected.get(entry.name.as_str()) else {
             // Solid 7z blocks are sequential: even ignored files must be drained
             // before the decoder can reach the next selected member.
             let copied = match copy(input, &mut io::sink(), entry.size + 1, control) {
@@ -104,36 +245,34 @@ pub(super) fn stage_7z(
             }
             return Ok(true);
         };
-        let op = &plan.operations[ordinal];
-        if staged[ordinal].is_some() || entry.size != op.bytes {
+        let request = &requests[index];
+        if staged[index].is_some() || entry.size != request.bytes {
             return Err(sevenz_rust2::Error::Other(
                 format!("duplicate or changed archive entry: {}", entry.name).into(),
             ));
         }
-        let staged_file = (|| -> Result<JournalFile> {
-            let stage = staging.join(format!("{ordinal}.bin"));
+        let staged_file = (|| -> Result<StagedMember> {
+            let path = staging.join(format!("{}.bin", request.ordinal));
             let mut output = OpenOptions::new()
                 .create_new(true)
                 .write(true)
-                .open(&stage)?;
-            let copied = copy(input, &mut output, op.bytes + 1, control)?;
+                .open(&path)?;
+            let copied = copy(input, &mut output, request.bytes + 1, control)?;
             output.flush()?;
             output.sync_all()?;
-            if copied != op.bytes {
-                bail!("7z extraction size mismatch: {}", op.source);
+            drop(output);
+            if copied != request.bytes {
+                bail!("7z extraction size mismatch: {}", request.source);
             }
-            Ok(JournalFile {
-                ordinal,
-                root: crate::state::RootKind::from_label(&op.root)
-                    .unwrap_or(crate::state::RootKind::Game),
-                destination: op.destination.clone(),
-                archive_entry: op.source.clone(),
-                blake3: digest(&stage)?,
+            Ok(StagedMember {
+                ordinal: request.ordinal,
+                blake3: digest(&path)?,
+                path,
                 bytes: copied,
             })
         })();
         match staged_file {
-            Ok(file) => staged[ordinal] = Some(file),
+            Ok(file) => staged[index] = Some(file),
             Err(error) => return stop(error, &mut cancelled),
         }
         Ok(true)
@@ -144,12 +283,44 @@ pub(super) fn stage_7z(
     staged
         .into_iter()
         .enumerate()
-        .map(|(ordinal, file)| {
-            file.ok_or_else(|| {
-                anyhow!(
-                    "missing selected 7z member: {}",
-                    plan.operations[ordinal].source
-                )
+        .map(|(index, file)| {
+            file.ok_or_else(|| anyhow!("missing selected 7z member: {}", requests[index].source))
+        })
+        .collect()
+}
+
+/// Stage every operation of `plan` (ZIP or 7z) into `staging`, returning the
+/// corresponding [`JournalFile`] records.
+pub(super) fn stage_plan(
+    archive: &Path,
+    inspection: &Inspection,
+    plan: &InstallPlan,
+    staging: &Path,
+    control: &OperationControl,
+) -> Result<Vec<JournalFile>> {
+    let requests: Vec<MemberRequest<'_>> = plan
+        .operations
+        .iter()
+        .enumerate()
+        .map(|(ordinal, op)| MemberRequest {
+            ordinal,
+            source: op.source.as_str(),
+            bytes: op.bytes,
+        })
+        .collect();
+    let staged = stage_members(archive, inspection, &requests, staging, control)?;
+    staged
+        .into_iter()
+        .zip(&plan.operations)
+        .map(|(member, op)| {
+            Ok(JournalFile {
+                ordinal: member.ordinal,
+                root: crate::state::RootKind::from_label(&op.root)
+                    .context("plan operation has an unknown root")?,
+                destination: op.destination.clone(),
+                archive_entry: op.source.clone(),
+                blake3: member.blake3,
+                bytes: member.bytes,
             })
         })
         .collect()
@@ -158,7 +329,7 @@ pub(super) fn stage_7z(
 /// End a 7z entry callback with `error`, remembering a cancellation.
 ///
 /// The decoder callback can only return a `sevenz_rust2::Error`, so a
-/// cancellation stops the walk and `stage_7z` reports it after the walk.
+/// cancellation stops the walk and `stage_7z_members` reports it after the walk.
 fn stop(error: anyhow::Error, cancelled: &mut bool) -> Result<bool, sevenz_rust2::Error> {
     if error.downcast_ref::<Cancelled>().is_some() {
         *cancelled = true;
@@ -199,9 +370,6 @@ mod tests {
             .archive()
             .clone();
         assert!(parsed.is_solid, "fixture must use solid compression");
-        // Model a valid header with a streamless directory between two data
-        // streams in the same solid block. The locked library's decoder would
-        // visit only A and the directory, silently missing B in this ordering.
         parsed
             .files
             .insert(1, ArchiveEntry::new_directory(directory));

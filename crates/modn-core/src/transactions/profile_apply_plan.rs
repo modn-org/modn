@@ -123,6 +123,13 @@ impl Store {
         }
         keys.sort();
         keys.dedup();
+        if keys
+            .iter()
+            .any(|(root, _)| RootKind::from_label(root) == Some(RootKind::Content))
+        {
+            result.prepared.roots.content =
+                recorded_root(&self.connection, &game, RootKind::Content)?;
+        }
         let mut entries = Vec::new();
         for (root, path_key) in keys {
             let group = claims.get(&(root.clone(), path_key.clone()));
@@ -157,13 +164,6 @@ impl Store {
                 entries.push(entry);
                 result.report.changes.push(change);
             }
-        }
-        if entries
-            .iter()
-            .any(|entry| entry.file.root == RootKind::Content)
-        {
-            result.prepared.roots.content =
-                recorded_root(&self.connection, &game, RootKind::Content)?;
         }
         result.prepared.toggle.changes = result.report.changes.clone();
         result.prepared.entries = entries;

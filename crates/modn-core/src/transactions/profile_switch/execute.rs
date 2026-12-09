@@ -301,7 +301,7 @@ fn overrides(prepared: &PreparedSwitch) -> impl Iterator<Item = Override<'_>> {
 
 /// Quarantine every removed or replaced path, then place every staged write.
 fn place(
-    store: &Store,
+    store: &mut Store,
     prepared: &PreparedSwitch,
     id: &str,
     control: &OperationControl,
@@ -314,7 +314,7 @@ fn place(
     }
     for write in &prepared.writes {
         control.checkpoint()?;
-        place_write(store, id, write)?;
+        place_write(store, &prepared.roots, id, write)?;
     }
     if fault == Some(SwitchFault::CancelAfterMoves) {
         control.token().cancel();
@@ -354,12 +354,13 @@ fn quarantine(dest: &Path, id: &str, ordinal: usize, blake3: &str) -> Result<()>
 }
 
 /// Move one staged member into place through a `.tmp` witness.
-fn place_write(store: &Store, id: &str, write: &Write) -> Result<()> {
-    if let Some(parent) = write.target.parent() {
-        if !parent.is_dir() {
-            fs::create_dir_all(parent)?;
-        }
-    }
+fn place_write(
+    store: &mut Store,
+    roots: &super::super::journal::Roots,
+    id: &str,
+    write: &Write,
+) -> Result<()> {
+    store.create_parents(id, roots, write.root, &write.relative_path)?;
     let temp = super::super::journal::temp_path(&write.target, id, write.ordinal)?;
     let staged = store
         .state_root
