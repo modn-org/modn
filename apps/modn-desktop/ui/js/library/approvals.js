@@ -29,7 +29,7 @@ export async function approvalsFrom(err, code, plan) {
   let native = (refusal ? refusal.nativeInjector === true : false)
     || code === 'NATIVE_INJECTOR_NOT_ALLOWED';
   let executables = refusal ? executablePaths(refusal.executables) : [];
-  if (refusal && refusal.complete === true) {
+  if (refusal && refusal.complete === true && (!native || executables.length > 0)) {
     return { native, executables };
   }
   if (plan) {

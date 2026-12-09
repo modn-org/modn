@@ -326,7 +326,11 @@ pub(super) fn exec(
     };
     drop(stdin);
 
-    record_evidence(backend, args, status, &stdout_bytes, &stderr_raw)?;
+    if committed {
+        let _ = record_evidence(backend, args, status, &stdout_bytes, &stderr_raw);
+    } else {
+        record_evidence(backend, args, status, &stdout_bytes, &stderr_raw)?;
+    }
 
     if committed {
         let stderr_lost = match policy.commit {

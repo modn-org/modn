@@ -1,4 +1,6 @@
 use super::support::Fixture;
+use super::support::backend::{BackendErrorKind, CancelToken};
+use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -49,4 +51,47 @@ fn non_envelope_refusal_logs_stderr_details_without_exposing_them_in_display() {
     let details = entry["details"].as_str().expect("string details");
     assert!(details.starts_with("Backend refused"), "{details}");
     assert!(details.contains("fixture refusal"), "{details}");
+}
+
+#[test]
+fn inactivity_refusal_preserves_uncovered_approvals() {
+    let f = Fixture::new();
+    let args = f.registration_args("approval-both");
+    let error = f
+        .backend
+        .call_with_inactivity_timeout(&args)
+        .expect_err("the approval refusal must fail");
+    assert_eq!(error.kind(), BackendErrorKind::Refused);
+    assert_eq!(error.code(), Some("NATIVE_INJECTOR_NOT_ALLOWED"));
+    let approval = error
+        .approval()
+        .expect("inactivity calls must preserve uncovered approval details");
+    assert!(approval.native_injector);
+    assert_eq!(
+        approval.executables,
+        ["tools/native-helper.exe", "engine/tools/inject.exe"]
+    );
+    assert!(approval.complete);
+}
+
+#[test]
+fn evidence_write_failure_does_not_hide_a_committed_result() {
+    let f = Fixture::new();
+    let blocked = f.backend.state.join("blocked-evidence");
+    fs::write(&blocked, b"not a directory").expect("create blocking file");
+    let mut backend = f.backend.clone();
+    backend.evidence = Some(blocked);
+
+    assert!(
+        backend
+            .call(&[OsString::from("game"), OsString::from("list")])
+            .is_err(),
+        "an uncommitted call fails closed when evidence cannot be written"
+    );
+
+    let args = f.progress_args("complete");
+    let result = backend
+        .call_with_progress(&args, &CancelToken::new(), &mut |_| {})
+        .expect("committed operation must return its result despite evidence failure");
+    assert_eq!(result["operation_id"], "fixture-operation");
 }

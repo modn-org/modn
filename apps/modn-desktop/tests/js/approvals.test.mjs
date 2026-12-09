@@ -72,6 +72,30 @@ test('a complete refusal skips the redundant plan dry run', async () => {
   });
 });
 
+test('a native-only refusal with no executables still checks the plan for tools', async () => {
+  let planCalls = 0;
+  const approvals = await approvalsFrom(
+    {
+      code: 'NATIVE_INJECTOR_NOT_ALLOWED',
+      approval: {
+        nativeInjector: true,
+        executables: [],
+        complete: true,
+      },
+    },
+    'NATIVE_INJECTOR_NOT_ALLOWED',
+    async () => {
+      planCalls += 1;
+      return PLAN;
+    },
+  );
+  assert.equal(planCalls, 1);
+  assert.deepEqual(approvals, {
+    native: true,
+    executables: ['C:/game/bin/one.exe', 'C:/game/bin/two.exe'],
+  });
+});
+
 test('a failing plan leaves the refusal data intact', async () => {
   const approvals = await approvalsFrom(
     {
