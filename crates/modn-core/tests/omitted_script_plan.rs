@@ -21,8 +21,7 @@ fn zip_fixture(path: &Path, entries: &[(&str, &[u8])]) {
 
 fn setup_fixture(root: &Path, lua_script: &str) -> (ManagerRoots, PathBuf, PathBuf) {
     let state = root.join("state");
-    let modules = root.join("modules");
-    let module_dir = modules.join("script-game");
+    let module_dir = root.join("modules/script-game");
     fs::create_dir_all(&module_dir).expect("module dir");
     fs::write(
         module_dir.join("module.json"),
@@ -35,7 +34,7 @@ fn setup_fixture(root: &Path, lua_script: &str) -> (ManagerRoots, PathBuf, PathB
     fs::create_dir_all(&game).expect("game dir");
     fs::write(game.join("Game.exe"), b"marker").expect("marker");
 
-    let roots = ManagerRoots::new(&state, None).with_development_modules(Some(modules));
+    let roots = ManagerRoots::new(&state, None).with_development_modules(Some(module_dir));
     (roots, state, game)
 }
 
