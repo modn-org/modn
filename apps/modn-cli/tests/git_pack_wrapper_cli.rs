@@ -89,7 +89,6 @@ fn run_balatro(
         .env("MODN_GAME_MODULES_DIR", modules)
         .env("MODN_APPDATA", appdata)
         .env("APPDATA", appdata)
-        .env("LOCALAPPDATA", appdata)
         .env("MODN_TEST_GIT_REMOTE_BASE", file_url(remote_base))
         .args(args)
         .output()
@@ -212,6 +211,8 @@ fn flat_root_git_mod_installs_under_repo_wrapper_and_smods_stays_under_smods() {
         &appdata,
         &remote_base,
         &[
+            "--game",
+            "balatro",
             "install",
             "balatro-git/balatro/handy",
             "--path",
@@ -237,6 +238,8 @@ fn flat_root_git_mod_installs_under_repo_wrapper_and_smods_stays_under_smods() {
         &appdata,
         &remote_base,
         &[
+            "--game",
+            "balatro",
             "install",
             "balatro-git/balatro/smods",
             "--path",
