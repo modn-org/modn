@@ -221,12 +221,8 @@ pub(super) fn recover_replace(
         Err(error) => return Err(error.into()),
     }
     remove_witness(&staged)?;
-    fs::hard_link(&backup, dest).with_context(|| {
-        format!(
-            "cannot restore {} from its {label} witness",
-            dest.display()
-        )
-    })?;
+    fs::hard_link(&backup, dest)
+        .with_context(|| format!("cannot restore {} from its {label} witness", dest.display()))?;
     if digest(dest)? != old_blake3 {
         bail!(
             "transaction {id} restored a changed file; run 'modn doctor': {}",

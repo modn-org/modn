@@ -163,7 +163,12 @@ fn place_one(
     id: &str,
 ) -> Result<()> {
     if entry.file.blake3.is_empty() {
-        store.create_parents(id, &prepared.roots, entry.file.root, &entry.file.destination)?;
+        store.create_parents(
+            id,
+            &prepared.roots,
+            entry.file.root,
+            &entry.file.destination,
+        )?;
     }
     let target = prepared
         .roots

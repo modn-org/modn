@@ -223,14 +223,15 @@ pub(super) fn stage_member(
         source: candidate.archive_entry.as_str(),
         bytes: candidate.bytes,
     };
-    let staged = stage_members(archive, &inspection, &[request], staging, &store.control)
-        .map_err(|error| {
+    let staged = stage_members(archive, &inspection, &[request], staging, &store.control).map_err(
+        |error| {
             if crate::error::code_of(&error) == Some(ErrorCode::Cancelled) {
                 error
             } else {
                 missing_entry(candidate, &format!("{error:#}"))
             }
-        })?;
+        },
+    )?;
     let member = staged
         .into_iter()
         .next()
