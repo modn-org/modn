@@ -21,7 +21,7 @@ use crate::error::{code_of, coded, ErrorCode};
 use crate::game_modules::{ignored_catalog_modules, stage_catalog_modules_at, CatalogModuleReport};
 use anyhow::{anyhow, bail, Context, Result};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use tempfile::TempDir;
 
 pub(super) struct SyncOutcome<R> {
