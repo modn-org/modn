@@ -1,5 +1,5 @@
-use super::{Backend, SEQUENCE};
 use super::error::BackendError;
+use super::{Backend, SEQUENCE};
 use serde::Serialize;
 use serde_json::Value;
 use std::ffi::OsString;
@@ -181,8 +181,7 @@ pub(super) fn exec(
         while let Ok(item) = stderr_rx.try_recv() {
             match item {
                 StderrItem::Event(event) => {
-                    if policy.commit == CommitPolicy::ProgressCommitEvent
-                        && event.phase == "commit"
+                    if policy.commit == CommitPolicy::ProgressCommitEvent && event.phase == "commit"
                     {
                         committed = true;
                         timeout_deadline = None;
