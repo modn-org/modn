@@ -135,8 +135,8 @@ impl CatalogSigner {
 
     pub(super) fn pinned_key(&self) -> Result<CatalogPublicKey> {
         self.validate()?;
-        let key =
-            CatalogPublicKey::parse(&self.public_key).context("pinned catalog signer is invalid")?;
+        let key = CatalogPublicKey::parse(&self.public_key)
+            .context("pinned catalog signer is invalid")?;
         if key.key_id().to_string() != self.key_id {
             bail!("pinned catalog signer key ID does not match its public key");
         }

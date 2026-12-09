@@ -322,8 +322,15 @@ impl BucketStore {
         open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
     ) -> Result<ZipCatalogSync> {
         let mut transport = ZipTransport { open };
-        sync_catalog(self, &mut transport, name, None, Some(expected), Some(hosts))
-            .map(ZipCatalogSync::from)
+        sync_catalog(
+            self,
+            &mut transport,
+            name,
+            None,
+            Some(expected),
+            Some(hosts),
+        )
+        .map(ZipCatalogSync::from)
     }
 
     pub(super) fn registered_zip(&self, name: &str) -> Result<Option<super::ZipCatalogRevision>> {

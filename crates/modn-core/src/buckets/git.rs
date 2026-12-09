@@ -346,8 +346,15 @@ impl BucketStore {
         expected: &CatalogExpectation,
     ) -> Result<GitCatalogSync> {
         let mut transport = GitTransport;
-        sync_catalog(self, &mut transport, name, None, Some(expected), Some(hosts))
-            .map(GitCatalogSync::from)
+        sync_catalog(
+            self,
+            &mut transport,
+            name,
+            None,
+            Some(expected),
+            Some(hosts),
+        )
+        .map(GitCatalogSync::from)
     }
 }
 
