@@ -1,5 +1,5 @@
 use super::super::{
-    issue, prohibited_payload, resolve_with_claims, resolve_with_permissions, InstallPlan,
+    issue, prohibited_archive_entry, resolve_with_claims, resolve_with_permissions, InstallPlan,
     PlanStatus,
 };
 use crate::error::{coded, ErrorCode};
@@ -78,7 +78,7 @@ pub fn preview_fomod_install(
     }
     for file in &inspection.files {
         let message = format!("Executable payload: {}", file.entry);
-        if prohibited_payload(&file.entry)
+        if prohibited_archive_entry(&file.entry)
             && !plan
                 .blockers
                 .iter()
