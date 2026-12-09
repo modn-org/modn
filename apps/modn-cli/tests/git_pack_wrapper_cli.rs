@@ -103,6 +103,9 @@ fn setup_balatro_fixture(root: &Path) -> (PathBuf, PathBuf, PathBuf, PathBuf) {
     let state = root.join("manager");
     main_bucket::seed_state(&state);
     let modules = root.join("modules");
+    let cyberpunk_src =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../buckets/main/games/cyberpunk-2077");
+    main_bucket::copy_main_module(&cyberpunk_src, &modules.join("cyberpunk-2077"));
     let balatro_src =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../buckets/main/games/balatro");
     main_bucket::copy_main_module(&balatro_src, &modules.join("balatro"));
