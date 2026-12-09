@@ -1,5 +1,4 @@
 use super::*;
-use crate::error::{code_of, ErrorCode};
 use tempfile::tempdir;
 
 fn blake3_of(bytes: &[u8]) -> String {
@@ -106,6 +105,7 @@ fn place_restore_keeps_the_restore_wording() {
 #[cfg(unix)]
 #[test]
 fn symlinked_witness_in_restore_or_toggle_recovery_returns_conflict() {
+    use crate::error::{code_of, ErrorCode};
     use std::os::unix::fs::symlink;
 
     let dir = tempdir().expect("temp");
