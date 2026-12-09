@@ -114,6 +114,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--modn-space-2xs);
+  min-width: 0;
 }
 
 .modn-theme-select {
@@ -121,6 +122,11 @@
   flex-wrap: wrap;
   gap: var(--modn-space-s);
   width: 100%;
+}
+
+.modn-theme-select > button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .modn-theme-actions {

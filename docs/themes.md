@@ -404,7 +404,7 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-theme-panel` | Theme control | `css/theme.css` | `js/theme/panel.js` | Theme control panel |
 | `.modn-theme-pick` | Theme control | `css/theme.css` | `js/theme/panel.js` | Theme choice button |
 | `.modn-theme-pick--chosen` | Theme control | `css/theme.css` | `js/theme/panel.js` | Selected theme choice button |
-| `.modn-theme-select` | Theme control | `css/theme.css` | `js/theme/panel.js` | Variant dropdown |
+| `.modn-theme-select` | Theme control | `css/theme.css` | `js/theme/panel.js` | Variant picker |
 | `.modn-theme-shell` | Theme control | `css/theme.css` | `index.html` | Theme shell header |
 | `.modn-theme-source` | Theme control | `css/theme.css` | `js/theme/panel.js` | Theme source label |
 | `.modn-theme-status` | Theme control | `css/theme.css` | `js/theme/panel.js` | Theme status line |
