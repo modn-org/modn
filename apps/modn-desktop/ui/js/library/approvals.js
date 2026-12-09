@@ -9,11 +9,11 @@ function plannedUncoveredIn(value) {
   return null;
 }
 
-function executablePaths(value) {
-  if (!value || !Array.isArray(value.executables)) {
+function executablePaths(items) {
+  if (!Array.isArray(items)) {
     return [];
   }
-  return value.executables.filter((path) => typeof path === 'string' && path.length > 0);
+  return items.filter((path) => typeof path === 'string' && path.length > 0);
 }
 
 /**
@@ -28,7 +28,7 @@ export async function approvalsFrom(err, code, plan) {
     : null;
   let native = (refusal ? refusal.nativeInjector === true : false)
     || code === 'NATIVE_INJECTOR_NOT_ALLOWED';
-  let executables = executablePaths(refusal);
+  let executables = refusal ? executablePaths(refusal.executables) : [];
   if (refusal && refusal.complete === true) {
     return { native, executables };
   }
@@ -42,7 +42,7 @@ export async function approvalsFrom(err, code, plan) {
     if (planned) {
       native = native || planned.native_injector === true;
       const merged = new Set(executables);
-      for (const path of executablePaths(planned)) {
+      for (const path of executablePaths(planned.executables)) {
         merged.add(path);
       }
       executables = [...merged];
