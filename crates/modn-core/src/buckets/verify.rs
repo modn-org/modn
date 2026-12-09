@@ -14,7 +14,7 @@ use std::path::Path;
 
 const MAX_CATALOG_PUBLIC_KEY_BYTES: u64 = 4 * 1024;
 
-/// Minisign signer pinned for one Git catalog at first sync.
+/// Minisign signer pinned for one signed catalog at first sync.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "CatalogSignerWire")]
 #[non_exhaustive]
@@ -135,8 +135,8 @@ impl CatalogSigner {
 
     pub(super) fn pinned_key(&self) -> Result<CatalogPublicKey> {
         self.validate()?;
-        let key = CatalogPublicKey::parse(&self.public_key)
-            .context("pinned catalog signer is invalid")?;
+        let key =
+            CatalogPublicKey::parse(&self.public_key).context("pinned catalog signer is invalid")?;
         if key.key_id().to_string() != self.key_id {
             bail!("pinned catalog signer key ID does not match its public key");
         }
@@ -257,6 +257,8 @@ pub(in crate::buckets) struct CatalogVerification {
     pub(in crate::buckets) key_change: Option<CatalogKeyChange>,
     /// Published key statements that added no trust to this pin.
     pub(in crate::buckets) ignored_key_statements: Vec<String>,
+    /// Parsed `sequence.json` from this revision, when present.
+    pub(in crate::buckets) signed_sequence: Option<SignedSequence>,
     /// Highest signed sequence to store, when this revision carries one.
     pub(in crate::buckets) accepted: Option<StoredSequence>,
     /// Non-fatal warnings, such as an expired signed catalog.
@@ -329,6 +331,7 @@ pub(in crate::buckets) fn verify_catalog_tree(
             pinned: true,
             key_change: None,
             ignored_key_statements: ignored,
+            signed_sequence,
             accepted,
             warnings,
         });
@@ -380,6 +383,7 @@ pub(in crate::buckets) fn verify_catalog_tree(
             pinned: false,
             key_change: None,
             ignored_key_statements: outcome.ignored,
+            signed_sequence,
             accepted,
             warnings,
         });
@@ -409,6 +413,7 @@ pub(in crate::buckets) fn verify_catalog_tree(
         pinned: false,
         key_change: Some(change.report()),
         ignored_key_statements: outcome.ignored,
+        signed_sequence,
         accepted,
         warnings,
     })

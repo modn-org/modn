@@ -118,9 +118,6 @@ pub struct BucketStore {
     /// Test seam: the next registration write fails before any file changes.
     #[cfg(test)]
     pub(super) fail_next_registration_write: std::sync::atomic::AtomicBool,
-    /// Test seam: the next registration restore fails before any file changes.
-    #[cfg(test)]
-    pub(super) fail_next_registration_restore: std::sync::atomic::AtomicBool,
     /// Test seam: the next registration removal fails before any file changes.
     #[cfg(test)]
     pub(super) fail_next_registration_remove: std::sync::atomic::AtomicBool,
@@ -138,8 +135,6 @@ impl BucketStore {
             roots: roots.clone(),
             #[cfg(test)]
             fail_next_registration_write: std::sync::atomic::AtomicBool::new(false),
-            #[cfg(test)]
-            fail_next_registration_restore: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             fail_next_registration_remove: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
@@ -328,29 +323,37 @@ impl BucketStore {
         Ok(info)
     }
 
-    pub(super) fn publish_git(
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "unified catalog registration publication names every persisted field"
+    )]
+    pub(super) fn publish_catalog(
         &self,
         name: &str,
         path: PathBuf,
-        git: super::GitCatalogRevision,
+        git: Option<super::git::StoredGitCatalogRevision>,
+        zip: Option<super::zip_source::StoredZipCatalogRevision>,
         mirrors: Vec<super::CatalogHost>,
         trusted: bool,
         accepted: Option<super::sequence::StoredSequence>,
     ) -> Result<()> {
-        let signer_key_id = git.signer.key_id.clone();
-        let module_trust = trusted.then_some(super::ModuleSourceTrust { signer_key_id });
-        let trust = if module_trust.is_some() {
-            ModuleTrustState::Trusted
-        } else {
-            ModuleTrustState::Untrusted
-        };
-        self.load(name, &path, trust)?;
+        let signer_key_id = zip
+            .as_ref()
+            .map(|zip| zip.signer.key_id.clone())
+            .or_else(|| {
+                git.as_ref()
+                    .and_then(|git| git.signer.as_ref().map(|signer| signer.key_id.clone()))
+            });
+        let module_trust = trusted
+            .then_some(signer_key_id)
+            .flatten()
+            .map(|signer_key_id| super::ModuleSourceTrust { signer_key_id });
         self.write_registration(
             name,
             &Registration {
                 path,
-                git: Some(git.into()),
-                zip: None,
+                git,
+                zip,
                 module_trust,
                 mirrors: Some(mirrors),
                 accepted,
@@ -367,6 +370,20 @@ impl BucketStore {
             bail!("bucket is not registered: {name}");
         }
         bounded_json(&self.root.join("registrations").join(format!("{name}.json")))
+    }
+
+    /// Registered bucket names and their on-disk root paths, without loading
+    /// package manifests.
+    ///
+    /// # Errors
+    /// Returns an error when the registration directory or a registration file
+    /// is unsafe or unreadable.
+    pub fn registered_roots(&self) -> Result<Vec<(String, PathBuf)>> {
+        Ok(self
+            .registrations()?
+            .into_iter()
+            .map(|(name, registration)| (name, registration.path))
+            .collect())
     }
 
     /// List the local main bucket and registered local buckets.

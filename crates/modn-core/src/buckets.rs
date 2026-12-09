@@ -21,10 +21,12 @@ mod signature;
 mod snapshot;
 mod store;
 mod suggestion;
+mod sync;
 mod test_hooks;
 mod trust;
 mod trust_decision;
 mod update;
+mod verify;
 mod version;
 mod zip_source;
 
@@ -58,7 +60,8 @@ pub use rotation::{
     rotation_statement, rotation_statement_with_sequence, CatalogKeyChange, KeyChangeKind,
 };
 pub use sequence::{
-    CatalogWarning, CatalogWarningKind, SignedSequence, StoredSequence, SEQUENCE_FILE,
+    parse_sequence_expiry, read_sequence, CatalogWarning, CatalogWarningKind, SignedSequence,
+    StoredSequence, SEQUENCE_FILE,
 };
 pub use signature::{
     catalog_statement, verify_catalog, verify_catalog_directory, verify_signed_bytes, CatalogKeyId,

@@ -48,44 +48,6 @@ impl BucketStore {
         Ok(())
     }
 
-    /// The stored registration bytes, or `None` when the bucket is not registered.
-    pub(in crate::buckets) fn stored_registration_bytes(
-        &self,
-        name: &str,
-    ) -> Result<Option<Vec<u8>>> {
-        match fs::read(self.root.join("registrations").join(format!("{name}.json"))) {
-            Ok(bytes) => Ok(Some(bytes)),
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error.into()),
-        }
-    }
-
-    /// Put a registration file back exactly as it was, or remove it when it did not exist.
-    pub(in crate::buckets) fn restore_registration(
-        &self,
-        name: &str,
-        bytes: Option<&[u8]>,
-    ) -> Result<()> {
-        #[cfg(test)]
-        if self
-            .fail_next_registration_restore
-            .swap(false, std::sync::atomic::Ordering::SeqCst)
-        {
-            bail!("injected registration restore failure");
-        }
-        match bytes {
-            Some(bytes) => self.write_registration_bytes(name, bytes),
-            None => {
-                let path = self.root.join("registrations").join(format!("{name}.json"));
-                match fs::remove_file(path) {
-                    Ok(()) => Ok(()),
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-                    Err(error) => Err(error.into()),
-                }
-            }
-        }
-    }
-
     /// The accepted signed sequence of one registered bucket, when it has one.
     pub(in crate::buckets) fn stored_sequence(&self, name: &str) -> Result<Option<StoredSequence>> {
         let path = self.root.join("registrations").join(format!("{name}.json"));

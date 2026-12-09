@@ -6,10 +6,8 @@
 //! still carries it.
 
 use crate::catalog::sequence::{self, SequenceFile};
-use modn_core::buckets::{CatalogWarning, CatalogWarningKind};
+use modn_core::buckets::{BucketStore, CatalogWarning, CatalogWarningKind};
 use modn_core::manager_roots::ManagerRoots;
-use serde_json::Value;
-use std::path::PathBuf;
 
 /// What one accepted catalog reported about its signed number and expiry.
 #[derive(Clone, Debug, Default)]
@@ -60,17 +58,11 @@ fn accepted(roots: &ManagerRoots, name: &str) -> Option<SequenceFile> {
     let root = if name == "main" {
         roots.official_main()
     } else {
-        registered_tree(roots, name)?
+        BucketStore::new(roots)
+            .registered_roots()
+            .ok()?
+            .into_iter()
+            .find_map(|(id, path)| (id == name).then_some(path))?
     };
     sequence::read(&root).ok().flatten()
-}
-
-fn registered_tree(roots: &ManagerRoots, name: &str) -> Option<PathBuf> {
-    let path = roots
-        .bucket_registrations()
-        .join("registrations")
-        .join(format!("{name}.json"));
-    let bytes = std::fs::read(path).ok()?;
-    let value: Value = serde_json::from_slice(&bytes).ok()?;
-    Some(PathBuf::from(value.get("path")?.as_str()?))
 }

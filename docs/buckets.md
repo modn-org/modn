@@ -171,10 +171,9 @@ is already active is reported `unchanged`. A sync whose fetched revision
 matches the registration still stages and checks its modules; it never skips
 the module step.
 
-A ZIP sync publishes the registration before it commits staged modules. When
-that commit fails, it restores the previous registration and removes the new
-snapshot. If the restore itself fails, sync keeps the new tree, because the
-registration may still point at it, and reports both errors.
+ZIP catalog sync follows the same commit-before-publish order as Git catalog
+sync: it validates the catalog and commits staged modules before updating the
+registration file atomically.
 
 After a revision verifies with the pinned key, a `relocation.json` whose primary
 differs from the registered primary publishes the catalog and updates the
