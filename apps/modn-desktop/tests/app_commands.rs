@@ -47,7 +47,7 @@ fn install_archive_rechecks_the_plan_and_digest_before_the_write() {
         .find("ensure_review_unchanged(")
         .expect("install_archive must recheck the review");
     let write = body
-        .find("run_write(&app, &state, run, commit)")
+        .find("run_write(app, state, run, commit)")
         .expect("install_archive must write through run_write");
     assert!(recheck < write, "the recheck must run before the write");
     assert_eq!(
@@ -97,7 +97,8 @@ fn undo_passes_the_approvals_to_the_cli() {
     let source = read("src/app/commands/history.rs");
     let body = handler_body(&source, "undo");
     assert!(
-        body.contains("args::undo(&operation_id, allow_native_injector, &allow_executables)?"),
+        body.contains("approvals.allow_native_injector")
+            && body.contains("&approvals.allow_executables"),
         "undo must validate the approvals through args::undo"
     );
 }

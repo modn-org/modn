@@ -4,10 +4,9 @@ use crate::app::state::AppState;
 use serde_json::{Value, json};
 use tauri::Manager;
 
-#[tauri::command]
-pub(crate) async fn set_appearance(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
+pub(crate) fn set_appearance(
+    app: &tauri::AppHandle,
+    state: &AppState,
     mode: String,
 ) -> Result<Value, CommandError> {
     let Some(mode) = AppearanceMode::parse(&mode) else {

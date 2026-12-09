@@ -9,20 +9,13 @@ use serde_json::Value;
 use std::ffi::OsString;
 
 /// The handles of links that arrived since the webview last asked.
-#[tauri::command]
-pub(crate) async fn take_nxm_links(
-    state: tauri::State<'_, AppState>,
-) -> Result<Vec<String>, CommandError> {
-    Ok(state.nxm.take_unseen())
+pub(crate) fn take_nxm_links(state: &AppState) -> Vec<String> {
+    state.nxm.take_unseen()
 }
 
 /// The catalog releases that the link behind `handle` downloads. The
 /// result names the Nexus mod and file, never the key or the expiry.
-#[tauri::command]
-pub(crate) async fn resolve_nxm(
-    state: tauri::State<'_, AppState>,
-    handle: String,
-) -> Result<Value, CommandError> {
+pub(crate) async fn resolve_nxm(state: &AppState, handle: String) -> Result<Value, CommandError> {
     let link = state
         .nxm
         .link(&handle)
@@ -37,28 +30,18 @@ pub(crate) async fn resolve_nxm(
 }
 
 /// Forget the link behind `handle`.
-#[tauri::command]
-pub(crate) async fn dismiss_nxm(
-    state: tauri::State<'_, AppState>,
-    handle: String,
-) -> Result<(), CommandError> {
+pub(crate) fn dismiss_nxm(state: &AppState, handle: String) {
     state.nxm.remove(&handle);
-    Ok(())
 }
 
 /// Who opens `nxm://` links: `modn`, `other_program` or `unset`.
-#[tauri::command]
-pub(crate) async fn nxm_handler_status() -> Result<Value, CommandError> {
+pub(crate) fn nxm_handler_status() -> Result<Value, CommandError> {
     Ok(serde_json::json!({"handler": Handler::current_user().status()}))
 }
 
 /// Make Modn the per-user `nxm://` handler, or give the scheme back to the
 /// previous handler.
-#[tauri::command]
-pub(crate) async fn set_nxm_handler(
-    state: tauri::State<'_, AppState>,
-    register: bool,
-) -> Result<Value, CommandError> {
+pub(crate) fn set_nxm_handler(state: &AppState, register: bool) -> Result<Value, CommandError> {
     let (action, command) = if register {
         let exe = std::env::current_exe().map_err(anyhow::Error::from)?;
         (Action::Register, command_line(&exe, &state.backend()?)?)

@@ -7,7 +7,7 @@ import { invoke } from '../api.js';
  * @returns {Promise<Object|null>}
  */
 export async function fomodInstaller({ archive }) {
-  return invoke('fomod_installer', { archive });
+  return invoke('cli_query', { request: { op: 'fomod_installer', archive } });
 }
 
 /**
@@ -19,7 +19,15 @@ export async function fomodInstaller({ archive }) {
  * @returns {Promise<Object>}
  */
 export async function installFomod({ gameId, path, archive, selections, runId }) {
-  return invoke('install_fomod', { gameId, path, archive, selections, runId });
+  return invoke('cli_write', {
+    runId,
+    request: {
+      op: 'install_fomod',
+      installation: { gameId, path },
+      archive,
+      selections,
+    },
+  });
 }
 
 /**
@@ -29,7 +37,14 @@ export async function installFomod({ gameId, path, archive, selections, runId })
  * @returns {Promise<Object>}
  */
 export async function adoptCatalog({ gameId, path, modId, runId }) {
-  return invoke('adopt_catalog', { gameId, path, modId, runId });
+  return invoke('cli_write', {
+    runId,
+    request: {
+      op: 'adopt_catalog',
+      installation: { gameId, path },
+      modId,
+    },
+  });
 }
 
 /**
@@ -40,5 +55,5 @@ export async function adoptCatalog({ gameId, path, modId, runId }) {
  *   summary?: string, mods: string[], suggested: boolean}[]>}
  */
 export async function listCollections({ gameId }) {
-  return invoke('list_collections', { gameId });
+  return invoke('cli_query', { request: { op: 'list_collections', gameId } });
 }

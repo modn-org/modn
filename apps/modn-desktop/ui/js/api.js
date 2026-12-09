@@ -1,6 +1,8 @@
 /**
- * The only module that touches the Tauri global. Every wrapper returns the
- * backend JSON unchanged; failures reject with `{code, message, approval?}`.
+ * The only module that touches the Tauri global. Every wrapper routes through
+ * one of the five typed domain commands (`cli_query`, `cli_write`, `theme`,
+ * `nxm`, `host`) and returns the backend JSON unchanged; failures reject with
+ * `{code, message, approval?}`.
  * The optional `approval` names the capabilities a refusal left uncovered, so
  * the ask flow can resend them as `allowNativeInjector` and `allowExecutables`.
  * @typedef {Object} Game
@@ -85,8 +87,8 @@
  */
 
 /**
- * Calls one Rust command. The modules in `api/` call it too; nothing else
- * touches the Tauri global.
+ * Calls one Rust domain command. The modules in `api/` call it too; nothing
+ * else touches the Tauri global.
  */
 export function invoke(command, args) {
   return window.__TAURI__.core.invoke(command, args);
@@ -99,14 +101,22 @@ export function newRunId() {
   return `run-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
+function installation(gameId, path) {
+  return { gameId, path };
+}
+
+function approvals(allowNativeInjector, allowExecutables) {
+  return { allowNativeInjector, allowExecutables };
+}
+
 /** @returns {Promise<Game[]>} `modn game list` installations. */
 export async function listGames() {
-  return invoke('list_games', {});
+  return invoke('cli_query', { request: { op: 'list_games' } });
 }
 
 /** @param {{gameId: string}} args @returns {Promise<Game[]>} installations of one game. */
 export async function listInstallations({ gameId }) {
-  return invoke('list_installations', { gameId });
+  return invoke('cli_query', { request: { op: 'list_installations', gameId } });
 }
 
 /**
@@ -114,7 +124,9 @@ export async function listInstallations({ gameId }) {
  * @returns {Promise<ManagedPackage[]>} manager-owned packages for one installation.
  */
 export async function listPackages({ gameId, path }) {
-  return invoke('list_packages', { gameId, path });
+  return invoke('cli_query', {
+    request: { op: 'list_packages', installation: installation(gameId, path) },
+  });
 }
 
 /**
@@ -122,17 +134,19 @@ export async function listPackages({ gameId, path }) {
  * @returns {Promise<BucketPackage[]>} bucket catalog entries for the game.
  */
 export async function catalog({ gameId, path, query }) {
-  return invoke('catalog', { gameId, path, query });
+  return invoke('cli_query', {
+    request: { op: 'catalog', installation: installation(gameId, path), query },
+  });
 }
 
 /** @returns {Promise<string|null>} chosen `.zip` or `.7z` path; null on cancel. */
 export async function pickArchive() {
-  return invoke('pick_archive', {});
+  return invoke('host', { request: { op: 'pick_archive' } });
 }
 
 /** @returns {Promise<string|null>} chosen pack lockfile path; null on cancel. */
 export async function pickPack() {
-  return invoke('pick_pack', {});
+  return invoke('host', { request: { op: 'pick_pack' } });
 }
 
 /**
@@ -148,13 +162,14 @@ export async function importPack({
   allowExecutables = [],
   runId,
 }) {
-  return invoke('import_pack', {
-    gameId,
-    path,
-    pack,
-    allowNativeInjector,
-    allowExecutables,
+  return invoke('cli_write', {
     runId,
+    request: {
+      op: 'import_pack',
+      installation: installation(gameId, path),
+      pack,
+      approvals: approvals(allowNativeInjector, allowExecutables),
+    },
   });
 }
 
@@ -172,13 +187,14 @@ export async function installArchive({
   allowExecutables = [],
   runId,
 }) {
-  return invoke('install_archive', {
-    gameId,
-    path,
-    archive,
-    allowNativeInjector,
-    allowExecutables,
+  return invoke('cli_write', {
     runId,
+    request: {
+      op: 'install_archive',
+      installation: installation(gameId, path),
+      archive,
+      approvals: approvals(allowNativeInjector, allowExecutables),
+    },
   });
 }
 
@@ -188,7 +204,14 @@ export async function installArchive({
  * @returns {Promise<{uninstalled: string, packages: string[]}>}
  */
 export async function uninstall({ gameId, path, packageId, runId }) {
-  return invoke('uninstall', { gameId, path, packageId, runId });
+  return invoke('cli_write', {
+    runId,
+    request: {
+      op: 'uninstall',
+      installation: installation(gameId, path),
+      packageId,
+    },
+  });
 }
 
 /**
@@ -208,14 +231,15 @@ export async function installMod({
   nxm = null,
   runId,
 }) {
-  return invoke('install_mod', {
-    gameId,
-    path,
-    modId,
-    allowNativeInjector,
-    allowExecutables,
-    nxm,
+  return invoke('cli_write', {
     runId,
+    request: {
+      op: 'install_mod',
+      installation: installation(gameId, path),
+      modId,
+      approvals: approvals(allowNativeInjector, allowExecutables),
+      nxm,
+    },
   });
 }
 
@@ -225,7 +249,14 @@ export async function installMod({
  * @returns {Promise<{package: string, pinned: boolean, changed: boolean}>}
  */
 export async function setPin({ gameId, path, packageId, pinned }) {
-  return invoke('set_pin', { gameId, path, packageId, pinned });
+  return invoke('cli_query', {
+    request: {
+      op: 'set_pin',
+      installation: installation(gameId, path),
+      packageId,
+      pinned,
+    },
+  });
 }
 
 /**
@@ -234,7 +265,7 @@ export async function setPin({ gameId, path, packageId, pinned }) {
  * @returns {Promise<{recovered: number}>}
  */
 export async function recover({ gameId }) {
-  return invoke('recover', { gameId });
+  return invoke('cli_query', { request: { op: 'recover', gameId } });
 }
 
 /**
@@ -243,7 +274,9 @@ export async function recover({ gameId }) {
  * @returns {Promise<{suggestion: Object|null}>}
  */
 export async function collectionSuggestion({ gameId, path }) {
-  return invoke('collection_suggestion', { gameId, path });
+  return invoke('cli_query', {
+    request: { op: 'collection_suggestion', installation: installation(gameId, path) },
+  });
 }
 
 /**
@@ -253,7 +286,7 @@ export async function collectionSuggestion({ gameId, path }) {
  * @returns {Promise<{mods: {id: string}[]}>}
  */
 export async function featuredCollection({ gameId }) {
-  return invoke('featured_collection', { gameId });
+  return invoke('cli_query', { request: { op: 'featured_collection', gameId } });
 }
 
 /**
@@ -261,7 +294,9 @@ export async function featuredCollection({ gameId }) {
  * @param {{gameId: string, bucket: string, collection: string}} args
  */
 export async function declineCollection({ gameId, bucket, collection }) {
-  return invoke('decline_collection', { gameId, bucket, collection });
+  return invoke('cli_query', {
+    request: { op: 'decline_collection', gameId, bucket, collection },
+  });
 }
 
 /**
@@ -280,20 +315,23 @@ export async function installCollection({
   allowExecutables = [],
   runId,
 }) {
-  return invoke('install_collection', {
-    gameId,
-    path,
-    bucket,
-    collection,
-    skip,
-    allowNativeInjector,
-    allowExecutables,
+  return invoke('cli_write', {
     runId,
+    request: {
+      op: 'install_collection',
+      installation: installation(gameId, path),
+      bucket,
+      collection,
+      skip,
+      approvals: approvals(allowNativeInjector, allowExecutables),
+    },
   });
 }
 
 export async function planInstall({ gameId, path, modId }) {
-  return invoke('plan_install', { gameId, path, modId });
+  return invoke('cli_query', {
+    request: { op: 'plan_install', installation: installation(gameId, path), modId },
+  });
 }
 
 /**
@@ -303,7 +341,7 @@ export async function planInstall({ gameId, path, modId }) {
  *   files, each served from the `modn-media` protocol.
  */
 export async function loadMedia({ gameId, modId }) {
-  return invoke('load_media', { gameId, modId });
+  return invoke('cli_query', { request: { op: 'load_media', gameId, modId } });
 }
 
 /**
@@ -320,18 +358,19 @@ export async function update({
   allowExecutables = [],
   runId,
 }) {
-  return invoke('update', {
-    gameId,
-    path,
-    packageId,
-    allowNativeInjector,
-    allowExecutables,
+  return invoke('cli_write', {
     runId,
+    request: {
+      op: 'update',
+      installation: installation(gameId, path),
+      packageId,
+      approvals: approvals(allowNativeInjector, allowExecutables),
+    },
   });
 }
 
 export async function history({ gameId }) {
-  return invoke('history', { gameId });
+  return invoke('cli_query', { request: { op: 'history', gameId } });
 }
 
 /**
@@ -348,32 +387,40 @@ export async function undo({
   allowExecutables = [],
   runId,
 }) {
-  return invoke('undo', {
-    operationId,
-    allowNativeInjector,
-    allowExecutables,
+  return invoke('cli_write', {
     runId,
+    request: {
+      op: 'undo',
+      operationId,
+      approvals: approvals(allowNativeInjector, allowExecutables),
+    },
   });
 }
 
 export async function detectGames() {
-  return invoke('detect_games', {});
+  return invoke('cli_query', { request: { op: 'detect_games' } });
 }
 
 export async function activateGame({ gameId, path }) {
-  return invoke('activate_game', { gameId, path });
+  return invoke('cli_query', {
+    request: { op: 'activate_game', installation: installation(gameId, path) },
+  });
 }
 
 export async function addGame({ gameId }) {
-  return invoke('add_game', { gameId });
+  return invoke('host', { request: { op: 'add_game', gameId } });
 }
 
 export async function removeGame({ gameId, path }) {
-  return invoke('remove_game', { gameId, path });
+  return invoke('host', {
+    request: { op: 'remove_game', installation: installation(gameId, path) },
+  });
 }
 
 export async function play({ gameId, path }) {
-  return invoke('play', { gameId, path });
+  return invoke('cli_query', {
+    request: { op: 'play', installation: installation(gameId, path) },
+  });
 }
 
 /**
@@ -381,7 +428,7 @@ export async function play({ gameId, path }) {
  * @returns {Promise<string>}
  */
 export async function diagnostics() {
-  return invoke('diagnostics', {});
+  return invoke('cli_query', { request: { op: 'diagnostics' } });
 }
 
 /**
@@ -389,7 +436,7 @@ export async function diagnostics() {
  * @returns {Promise<void>}
  */
 export async function copyDiagnostics() {
-  return invoke('copy_diagnostics', {});
+  return invoke('host', { request: { op: 'copy_diagnostics' } });
 }
 
 /**
@@ -397,7 +444,7 @@ export async function copyDiagnostics() {
  * @returns {Promise<void>}
  */
 export async function openLogFolder() {
-  return invoke('open_log_folder', {});
+  return invoke('host', { request: { op: 'open_log_folder' } });
 }
 
 /**
@@ -406,7 +453,7 @@ export async function openLogFolder() {
  * @returns {Promise<{appearance: string}>}
  */
 export async function setAppearance(mode) {
-  return invoke('set_appearance', { mode });
+  return invoke('host', { request: { op: 'set_appearance', mode } });
 }
 
 /**
@@ -415,7 +462,7 @@ export async function setAppearance(mode) {
  * @returns {Promise<{themes: Object[], diagnostics: Object[]}>}
  */
 export async function listThemes(game) {
-  return invoke('list_themes', { game });
+  return invoke('theme', { request: { op: 'list', game } });
 }
 
 /**
@@ -425,7 +472,7 @@ export async function listThemes(game) {
  *   never reaches the webview.
  */
 export async function resolveTheme(game) {
-  return invoke('resolve_theme', { game });
+  return invoke('theme', { request: { op: 'resolve', game } });
 }
 
 /**
@@ -438,7 +485,9 @@ export async function resolveTheme(game) {
  *   variant: string|null}}>}
  */
 export async function selectTheme(game, theme, variant) {
-  return invoke('select_theme', { game, theme: theme ?? null, variant });
+  return invoke('theme', {
+    request: { op: 'select', game, theme: theme ?? null, variant },
+  });
 }
 
 /**
@@ -456,7 +505,7 @@ export async function selectNoTheme(game) {
  * @returns {Promise<{reset: string[]}>}
  */
 export async function resetTheme(game) {
-  return invoke('reset_theme', { game });
+  return invoke('theme', { request: { op: 'reset', game } });
 }
 
 /**
@@ -465,11 +514,11 @@ export async function resetTheme(game) {
  *   cancel result when the picker closes.
  */
 export async function importTheme() {
-  return invoke('import_theme', {});
+  return invoke('theme', { request: { op: 'import' } });
 }
 
 export async function cancelRun({ runId }) {
-  return invoke('cancel_run', { runId });
+  return invoke('host', { request: { op: 'cancel_run', runId } });
 }
 
 export async function onProgress(runId, callback) {

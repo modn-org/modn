@@ -236,12 +236,56 @@ export function installDom() {
   return document;
 }
 
-export function installWindow({ invoke = async () => ({}), listen = async () => () => {} } = {}) {
+const THEME_OPS = {
+  list: 'list_themes',
+  resolve: 'resolve_theme',
+  select: 'select_theme',
+  reset: 'reset_theme',
+  import: 'import_theme',
+};
+
+const NXM_OPS = {
+  take_links: 'take_nxm_links',
+  resolve: 'resolve_nxm',
+  dismiss: 'dismiss_nxm',
+  handler_status: 'nxm_handler_status',
+  set_handler: 'set_nxm_handler',
+};
+
+function unpackDomainCall(command, args) {
+  if (!args || typeof args !== 'object' || !args.request || typeof args.request.op !== 'string') {
+    return { command, args };
+  }
+  const { op, installation, approvals, ...rest } = args.request;
+  const flat = { ...rest };
+  if (installation && typeof installation === 'object') {
+    flat.gameId = installation.gameId;
+    flat.path = installation.path;
+  }
+  if (approvals && typeof approvals === 'object') {
+    flat.allowNativeInjector = approvals.allowNativeInjector;
+    flat.allowExecutables = approvals.allowExecutables;
+  }
+  if (args.runId !== undefined) {
+    flat.runId = args.runId;
+  }
+  if (command === 'theme') return { command: THEME_OPS[op] || op, args: flat };
+  if (command === 'nxm') return { command: NXM_OPS[op] || op, args: flat };
+  return { command: op, args: flat };
+}
+
+export function installWindow({ invoke = async () => ({}), listen = async () => () => {}, raw = false } = {}) {
   const timers = new Map();
   let nextTimer = 1;
   let nextRun = 1;
+  const dispatch = raw
+    ? invoke
+    : (command, args) => {
+        const unpacked = unpackDomainCall(command, args);
+        return invoke(unpacked.command, unpacked.args);
+      };
   const window = {
-    __TAURI__: { core: { invoke }, event: { listen } },
+    __TAURI__: { core: { invoke: dispatch }, event: { listen } },
     crypto: { randomUUID: () => `run-${nextRun++}` },
     setTimeout(callback) {
       const id = nextTimer++;

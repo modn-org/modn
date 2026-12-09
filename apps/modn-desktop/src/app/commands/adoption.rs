@@ -2,27 +2,23 @@
 //! verified catalog release of the mod, without the original archive.
 
 use super::args::{selected, valid_id, with_path};
-use super::{ensure_not_cancelled, installation, run_blocking, run_write};
+use super::{ensure_not_cancelled, run_blocking, run_write};
 use crate::app::error::{CommandError, plan_blocked};
-use crate::app::state::AppState;
+use crate::app::state::{AppState, RunGuard};
 use crate::backend::Game;
 use serde_json::Value;
 use std::ffi::OsString;
 
 /// Preview the adoption of `mod_id` from its catalog release, then commit it
 /// when the preview has no blockers. Game files never change.
-#[tauri::command]
 pub(crate) async fn adopt_catalog(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
+    app: &tauri::AppHandle,
+    state: &AppState,
+    run: RunGuard,
+    game: Game,
     mod_id: String,
-    run_id: String,
 ) -> Result<Value, CommandError> {
-    let run = state.runs.start(&run_id)?;
     let backend = state.backend()?;
-    let game = installation(game_id, path);
     if !valid_id(&mod_id) {
         return Err(CommandError::invalid_id());
     }
@@ -33,7 +29,7 @@ pub(crate) async fn adopt_catalog(
         return Err(plan_blocked().into());
     }
     let commit = adopt(&game, &mod_id, true);
-    run_write(&app, &state, run, commit).await
+    run_write(app, state, run, commit).await
 }
 
 /// `adopt --catalog <mod> --dry-run`, or the acknowledged commit.
