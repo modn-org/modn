@@ -121,7 +121,7 @@ fn pinned_commit_is_fetched_packed_and_cached() {
     );
     let entries = zip_entries(&first.path);
     let names: Vec<&str> = entries.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["mod/info.json", "plugins/one.lua"]);
+    assert_eq!(names, ["project/mod/info.json", "project/plugins/one.lua"]);
     assert_eq!(entries[1].1, b"return 'one'", "the pinned commit, not HEAD");
 
     let second = source

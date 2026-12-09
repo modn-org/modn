@@ -93,15 +93,20 @@ impl GitSource {
         Self { repository, commit }
     }
 
+    fn repo_name(&self) -> Result<&str> {
+        let parts: Vec<&str> = self.repository.split('/').collect();
+        if parts.len() != 2 || !parts.iter().all(|part| segment(part)) {
+            bail!("invalid Git repository; expected owner/project");
+        }
+        Ok(parts[1])
+    }
+
     /// Validate the source and return the remote URL.
     ///
     /// Test builds may map the GitHub base to a local `file` URL. Release
     /// builds never read that override and always return GitHub HTTPS.
     pub fn remote_url(&self) -> Result<String> {
-        let parts: Vec<&str> = self.repository.split('/').collect();
-        if parts.len() != 2 || !parts.iter().all(|part| segment(part)) {
-            bail!("invalid Git repository; expected owner/project");
-        }
+        let _ = self.repo_name()?;
         if !valid_commit(&self.commit) {
             bail!("Git source commit must be exactly 40 lowercase hex characters");
         }
@@ -128,8 +133,10 @@ impl GitSource {
         staging: &Path,
         control: &OperationControl,
     ) -> Result<pack::PackedArchive> {
+        let repo = self.repo_name()?;
         pack_commit(
             url,
+            repo,
             &self.commit,
             staging,
             self.test_transport(url),

@@ -147,6 +147,7 @@ pub(super) fn clone_catalog(
 
 pub(super) fn pack_commit(
     url: &str,
+    repo: &str,
     commit: &str,
     staging: &Path,
     allow_file: bool,
@@ -188,7 +189,7 @@ pub(super) fn pack_commit(
     .map_err(|error| anyhow!("GIT_SOURCE_FETCH_FAILED: cannot read the pinned tree: {error:#}"))?;
     let entries = parse_tree(&tree)?;
     let archive = staging.join("archive.zip");
-    let blake3 = write_archive(&repository, entries, &archive)?;
+    let blake3 = write_archive(&repository, repo, entries, &archive)?;
     Ok(PackedArchive {
         path: archive,
         blake3,
@@ -250,7 +251,12 @@ fn parse_tree(tree: &[u8]) -> Result<Vec<TreeEntry>> {
     Ok(entries)
 }
 
-fn write_archive(repository: &Path, entries: Vec<TreeEntry>, archive: &Path) -> Result<String> {
+fn write_archive(
+    repository: &Path,
+    repo: &str,
+    entries: Vec<TreeEntry>,
+    archive: &Path,
+) -> Result<String> {
     let hooks = git::empty_hooks()?;
     let environment = GitEnvironment {
         directory: repository,
@@ -307,7 +313,7 @@ fn write_archive(repository: &Path, entries: Vec<TreeEntry>, archive: &Path) -> 
             .compression_method(zip::CompressionMethod::Deflated)
             .unix_permissions(if entry.executable { 0o755 } else { 0o644 })
             .last_modified_time(time);
-        zip.start_file(entry.path, options)?;
+        zip.start_file(format!("{repo}/{}", entry.path), options)?;
         let copied = std::io::copy(&mut reader.by_ref().take(size), &mut zip)?;
         if copied != size {
             bail!("GIT_SOURCE_FETCH_FAILED: git cat-file ended early");

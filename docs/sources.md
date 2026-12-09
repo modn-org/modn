@@ -323,7 +323,7 @@ A cancellation during the fetch or clone stops the Git process tree and returns 
 Modn reads the tree with `ls-tree` and `cat-file`.
 It does not check out files and does not read attributes.
 It refuses symbolic links, submodules and other non-regular entries with `GIT_SOURCE_UNSUPPORTED_ENTRY`.
-It writes the regular files into a deterministic ZIP.
+It writes the regular files into a deterministic ZIP with each entry prefixed by `<repo>/` (the repository name from `owner/<repo>`), matching GitHub's archive zipball layout.
 The ZIP BLAKE3 digest is the archive digest.
 The cache is keyed by the package release, commit and digest.
 A later install of the same release reuses the cached ZIP and makes no Git call.
