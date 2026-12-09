@@ -117,6 +117,9 @@
 }
 
 .modn-theme-select {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--modn-space-s);
   width: 100%;
 }
 
