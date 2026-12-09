@@ -197,6 +197,18 @@ test('arrow keys move focus across variant buttons', async () => {
   assert.equal(document.activeElement, picker.children[1]);
 });
 
+test('activating a variant button preserves focus on the matching newly rendered button', async () => {
+  const { control, trigger, panel } = setup();
+  control.setGame('fixture');
+  await open(control, trigger);
+  const picker = findByTestId(panel, 'theme-variant');
+  picker.children[1].focus();
+  picker.children[1].click();
+  const updated = findByTestId(panel, 'theme-variant');
+  assert.equal(updated.children[1].getAttribute('aria-pressed'), 'true');
+  assert.equal(document.activeElement, updated.children[1]);
+});
+
 test('Use default theme selects the explicit default and reloads the list', async () => {
   const { control, trigger, panel, calls } = setup();
   control.setGame('fixture');

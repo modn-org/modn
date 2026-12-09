@@ -49,6 +49,7 @@ export function createThemePanel(host, deps = {}) {
   const selectNone = deps.selectNoneAndApply || selectNoneAndApply;
   const importTheme = deps.importAndRefresh || importAndRefresh;
   const state = initialState();
+  let focusVariant = null;
   const root = element('div', 'modn-theme-control');
   const trigger = element('button', 'modn-button modn-button--quiet modn-theme-button', 'Theme');
   trigger.type = 'button';
@@ -181,11 +182,11 @@ export function createThemePanel(host, deps = {}) {
       );
       button.type = 'button';
       button.value = value;
-      button.dataset.variant = value;
       button.setAttribute('aria-pressed', String(picked));
       button.disabled = locked();
       button.setAttribute('aria-disabled', String(locked()));
       button.addEventListener('click', () => {
+        focusVariant = value;
         state.variant = value;
         render();
       });
@@ -217,6 +218,13 @@ export function createThemePanel(host, deps = {}) {
     });
     field.append(group);
     panel.append(field);
+    if (focusVariant !== null) {
+      const target = buttons.find((button) => button.value === focusVariant);
+      focusVariant = null;
+      if (target) {
+        target.focus();
+      }
+    }
   }
   function startMutation(operation) {
     if (state.mutation) {
@@ -415,6 +423,7 @@ export function createThemePanel(host, deps = {}) {
     }
   }
   function setOpen(next) {
+    focusVariant = null;
     state.open = next;
     panel.hidden = !state.open;
     state.message = null;
@@ -447,6 +456,7 @@ export function createThemePanel(host, deps = {}) {
         return;
       }
       state.game = next || null;
+      focusVariant = null;
       state.generation += 1;
       state.themes = [];
       state.listDiagnostics = [];
