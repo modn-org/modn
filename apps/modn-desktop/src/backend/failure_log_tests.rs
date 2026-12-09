@@ -1,4 +1,4 @@
-use super::{LIMIT_BYTES, ROTATIONS, format_utc, logged_by_cli, path, record, redact};
+use super::{LIMIT_BYTES, ROTATIONS, format_utc, path, record, redact};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -113,14 +113,6 @@ fn the_log_rotates_and_keeps_a_bounded_number_of_files() {
         assert!(size <= LIMIT_BYTES, "{name}: {size}");
     }
     let _ = fs::remove_dir_all(folder);
-}
-
-#[test]
-fn failures_with_a_cli_envelope_are_left_to_the_cli() {
-    assert!(logged_by_cli(
-        "Backend refused (exit 1): \n{\"error\":\"PLAN_STALE\",\"message\":\"x\"}"
-    ));
-    assert!(!logged_by_cli("Backend exceeded 60 seconds"));
 }
 
 #[test]

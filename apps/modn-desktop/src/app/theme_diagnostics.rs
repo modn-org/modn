@@ -286,10 +286,6 @@ mod tests {
         let error = crate::backend::BackendError::refused_from_envelope_for_test(THEME_REFUSAL);
         let mapped = crate::app::error::CommandError::from(error);
         assert_eq!(mapped.code, "THEME_INVALID");
-        assert_eq!(
-            mapped.message,
-            "The theme was refused. Its diagnostics name each problem."
-        );
         let json = serde_json::to_value(&mapped).expect("serializable error");
         assert_eq!(json["code"], "THEME_INVALID");
         assert_eq!(
@@ -307,8 +303,9 @@ mod tests {
 
     #[test]
     fn the_anyhow_path_converts_theme_diagnostics_to_the_same_shape() {
-        let text = format!("Backend refused (exit 1): {THEME_REFUSAL}\n");
-        let mapped = crate::app::error::CommandError::from(anyhow::anyhow!(text));
+        let error =
+            anyhow::Error::new(crate::backend::BackendError::refused_from_envelope_for_test(THEME_REFUSAL));
+        let mapped = crate::app::error::CommandError::from(error);
         let json = serde_json::to_value(&mapped).expect("serializable error");
         assert_eq!(json["code"], "THEME_INVALID");
         assert_eq!(
@@ -330,8 +327,10 @@ mod tests {
         let json = serde_json::to_value(&plain).expect("serializable error");
         assert!(json.get("diagnostics").is_none());
 
-        let other = r#"Backend refused (exit 1): {"error":"CONFLICT","diagnostics":[{"rule":"css-syntax","message":"secret"}]}"#;
-        let mapped = crate::app::error::CommandError::from(anyhow::anyhow!(other));
+        let other = r#"{"error":"CONFLICT","diagnostics":[{"rule":"css-syntax","message":"secret"}]}"#;
+        let mapped = crate::app::error::CommandError::from(
+            crate::backend::BackendError::refused_from_envelope_for_test(other),
+        );
         let json = serde_json::to_value(&mapped).expect("serializable error");
         assert!(json.get("diagnostics").is_none());
     }

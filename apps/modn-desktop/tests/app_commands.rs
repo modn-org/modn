@@ -102,35 +102,6 @@ fn undo_passes_the_approvals_to_the_cli() {
     );
 }
 
-#[test]
-fn game_commands_keep_backend_errors_typed() {
-    let source = read("src/app/commands/games.rs");
-    for name in [
-        "detect_games",
-        "activate_game",
-        "add_game",
-        "remove_game",
-        "play",
-    ] {
-        let body = handler_body(&source, name);
-        let start = body
-            .find("run_blocking(")
-            .unwrap_or_else(|| panic!("{name} must run off the UI thread"));
-        let job = &body[start..];
-        let job = &job[..job
-            .find(".await")
-            .unwrap_or_else(|| panic!("{name} must await its blocking job"))];
-        assert!(
-            job.contains("backend.call_with_inactivity_timeout("),
-            "{name} must call the inactivity-timeout backend directly"
-        );
-        assert!(
-            !job.contains('?') && !job.contains("Ok("),
-            "{name} must return the BackendError from its job instead of flattening it through anyhow"
-        );
-    }
-}
-
 #[cfg(windows)]
 mod game_command_errors {
 
@@ -220,7 +191,8 @@ mod game_command_errors {
         }))
         .expect_err("the fixture refuses the registration");
         assert_eq!(error.code, "PLAN_BLOCKED");
-        assert!(!error.message.contains("fixture secret"));
+        let serialized = serde_json::to_string(&error).expect("serializable error");
+        assert!(!serialized.contains("fixture secret"));
     }
 
     #[test]

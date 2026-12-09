@@ -12,10 +12,11 @@ pub(super) enum StderrItem {
     Event(ProgressEvent),
     Envelope(ErrorEnvelope),
     Oversized,
-    Done { failed: bool },
+    Done { raw: Vec<u8>, failed: bool },
 }
 
 pub(super) enum StdoutItem {
+    Started,
     Oversized,
     Done { bytes: Vec<u8>, failed: bool },
 }
@@ -27,9 +28,11 @@ pub(super) fn read_stderr(
     tx: Sender<StderrItem>,
     activity: Arc<AtomicU64>,
     start: Instant,
+    capture_raw: bool,
 ) {
     let mut reader = BufReader::new(stderr);
     let mut pending = Vec::new();
+    let mut raw = Vec::new();
     let mut chunk = [0_u8; CHUNK];
     let mut discarding = false;
     loop {
@@ -38,11 +41,15 @@ pub(super) fn read_stderr(
                 if !discarding && !pending.is_empty() {
                     emit_line(&pending, &tx);
                 }
-                let _ = tx.send(StderrItem::Done { failed: false });
+                let _ = tx.send(StderrItem::Done { raw, failed: false });
                 return;
             }
             Ok(count) => {
                 touch(&activity, start);
+                if capture_raw && (raw.len() as u64) < OUTPUT_LIMIT {
+                    let remaining = (OUTPUT_LIMIT as usize).saturating_sub(raw.len());
+                    raw.extend_from_slice(&chunk[..count.min(remaining)]);
+                }
                 if discarding {
                     continue;
                 }
@@ -58,7 +65,7 @@ pub(super) fn read_stderr(
                 }
             }
             Err(_) => {
-                let _ = tx.send(StderrItem::Done { failed: true });
+                let _ = tx.send(StderrItem::Done { raw, failed: true });
                 return;
             }
         }
@@ -74,12 +81,17 @@ pub(super) fn read_stdout(
     let mut reader = stdout;
     let mut bytes = Vec::new();
     let mut chunk = [0_u8; CHUNK];
+    let mut started = false;
     let mut oversized = false;
     loop {
         match reader.read(&mut chunk) {
             Ok(0) => break,
             Ok(count) => {
                 touch(&activity, start);
+                if !started {
+                    started = true;
+                    let _ = tx.send(StdoutItem::Started);
+                }
                 if oversized {
                     continue;
                 }

@@ -263,6 +263,7 @@ fn fixture_scenario(args: &[OsString]) -> Option<&'static str> {
         "committed-stall" => Some("committed-stall"),
         "game-launch" => Some("game-launch"),
         "refuse" => Some("refuse"),
+        "approval-both" => Some("approval-both"),
         "overflow-failure" => Some("overflow-failure"),
         "overflow-stall-failure" => Some("overflow-stall-failure"),
         _ => None,
@@ -309,6 +310,20 @@ fn registration_scenario(scenario: &str, state: &Path) -> anyhow::Result<()> {
             eprintln!(
                 "{}",
                 json!({"error":"PLAN_BLOCKED","message":"fixture secret refusal text"})
+            );
+            std::process::exit(1);
+        }
+        "approval-both" => {
+            eprintln!(
+                "{}",
+                json!({
+                    "error":"NATIVE_INJECTOR_NOT_ALLOWED",
+                    "package":"main/fixture/mod",
+                    "uncovered":{
+                        "native_injector":true,
+                        "executables":["tools/native-helper.exe","engine/tools/inject.exe"]
+                    }
+                })
             );
             std::process::exit(1);
         }

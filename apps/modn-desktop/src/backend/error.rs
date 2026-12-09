@@ -41,9 +41,21 @@ pub(super) struct ErrorEnvelope {
     pub(super) diagnostics: Vec<Value>,
 }
 
+fn is_code(code: &str) -> bool {
+    !code.is_empty()
+        && code.len() <= 64
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+}
+
 impl ErrorEnvelope {
     pub(super) fn parse(value: &Value) -> Option<Self> {
-        let code = value.get("error")?.as_str()?.to_owned();
+        let code = value.get("error")?.as_str()?;
+        if !is_code(code) {
+            return None;
+        }
+        let code = code.to_owned();
         let diagnostics = if code == "THEME_INVALID" {
             value
                 .get("diagnostics")
@@ -90,6 +102,19 @@ impl BackendError {
             message: format!(
                 "Backend made no progress for {:.1} seconds before its commit point; the operation was cancelled and stopped",
                 timeout.as_secs_f64()
+            ),
+        }
+    }
+
+    pub(super) fn fixed_timeout(timeout: Duration) -> Self {
+        Self {
+            kind: BackendErrorKind::Timeout,
+            code: None,
+            approval: None,
+            diagnostics: Vec::new(),
+            message: format!(
+                "Backend exceeded {} seconds. A write may need recovery. Run CLI doctor and recover before retrying",
+                timeout.as_secs()
             ),
         }
     }
@@ -207,6 +232,14 @@ impl BackendError {
             message: String::new(),
         }
     }
+
+    pub(crate) fn timeout_for_test() -> Self {
+        Self::fixed_timeout(Duration::from_secs(60))
+    }
+
+    pub(crate) fn output_for_test() -> Self {
+        Self::output()
+    }
 }
 
 impl std::fmt::Display for BackendError {
@@ -311,5 +344,13 @@ mod tests {
         let envelope = ErrorEnvelope::parse(&value).expect("a CLI error envelope");
         assert_eq!(envelope.code, "PLAN_BLOCKED");
         assert!(envelope.diagnostics.is_empty());
+    }
+
+    #[test]
+    fn malformed_error_codes_are_ignored() {
+        for bad in ["", "lowercase", "WITH SPACE", &"A".repeat(65)] {
+            let value = json!({"error": bad});
+            assert!(ErrorEnvelope::parse(&value).is_none(), "bad code: {bad}");
+        }
     }
 }

@@ -144,8 +144,8 @@ fn executable_approval(plan: &PlanDocument, approved: &[String]) -> Option<Vec<S
             "NO_INSTALLABLE_FILES" => continue,
             _ => return None,
         }
-        let path = executable_path(&blocker.message)?;
-        if approved.iter().any(|approved| approved == path) {
+        let path = blocker.executable.as_deref()?;
+        if !args::game_relative(path) || approved.iter().any(|approved| approved == path) {
             return None;
         }
         candidates.insert(path.to_string());
@@ -154,14 +154,6 @@ fn executable_approval(plan: &PlanDocument, approved: &[String]) -> Option<Vec<S
         return None;
     }
     Some(candidates.into_iter().collect())
-}
-
-fn executable_path(message: &str) -> Option<&str> {
-    let path = message
-        .strip_prefix("Executable payload: ")
-        .or_else(|| message.strip_prefix("Executable target: "))?;
-    let tool = path.ends_with(".exe") && path.split('/').any(|part| part == "tools");
-    (tool && args::game_relative(path)).then_some(path)
 }
 
 fn ensure_review_unchanged(

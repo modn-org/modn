@@ -15,15 +15,18 @@ pub(crate) fn prohibited_payload(path: &str) -> bool {
     .iter()
     .any(|suffix| lower.ends_with(suffix))
 }
+pub(crate) fn is_approvable_tool_executable(source: &str, destination: &str) -> bool {
+    destination.ends_with(".exe")
+        && destination.split('/').any(|part| part == "tools")
+        && (source == destination || source.ends_with(&format!("/{destination}")))
+}
 pub(crate) fn approved_tool_executable(
     source: &str,
     destination: &str,
     approved: &[String],
 ) -> bool {
-    destination.ends_with(".exe")
-        && destination.split('/').any(|part| part == "tools")
+    is_approvable_tool_executable(source, destination)
         && approved.iter().any(|path| path == destination)
-        && (source == destination || source.ends_with(&format!("/{destination}")))
 }
 pub(crate) fn is_replaced(replaced: &[String], relative: &str) -> bool {
     let key = crate::transactions::directory_candidate_key(relative);
@@ -78,6 +81,18 @@ pub(super) fn issue(issues: &mut Vec<PlanIssue>, code: &str, value: impl Into<St
     issues.push(PlanIssue {
         code: code.into(),
         message: value.into(),
+        executable: None,
+    });
+}
+fn executable_issue(
+    issues: &mut Vec<PlanIssue>,
+    value: impl Into<String>,
+    executable: Option<String>,
+) {
+    issues.push(PlanIssue {
+        code: "EXECUTABLE_PAYLOAD".into(),
+        message: value.into(),
+        executable,
     });
 }
 /// Resolve untrusted module mappings into a read-only preview. Tool
@@ -183,6 +198,17 @@ fn resolve_inner(
         })
         .map(|operation| operation.source.as_str())
         .collect();
+    let approvable_by_source: HashMap<&str, String> = proposed
+        .operations
+        .iter()
+        .filter(|operation| {
+            crate::archive::validated_name(&operation.destination)
+                .is_ok_and(|normalized| normalized == operation.destination)
+                && is_approvable_tool_executable(&operation.source, &operation.destination)
+                && !approved.iter().any(|path| path == &operation.destination)
+        })
+        .map(|operation| (operation.source.as_str(), operation.destination.clone()))
+        .collect();
     for entry in &inspection.files {
         sources.insert(entry.entry.as_str(), entry.bytes);
         if crate::archive::validated_name(&entry.entry).is_err() {
@@ -193,10 +219,10 @@ fn resolve_inner(
             );
         }
         if prohibited_payload(&entry.entry) && !approved_sources.contains(entry.entry.as_str()) {
-            issue(
+            executable_issue(
                 &mut blockers,
-                "EXECUTABLE_PAYLOAD",
                 format!("Executable payload: {}", entry.entry),
+                approvable_by_source.get(entry.entry.as_str()).cloned(),
             );
         }
     }
@@ -282,10 +308,13 @@ fn resolve_inner(
         if prohibited_payload(&request.destination)
             && !approved_tool_executable(&request.source, &request.destination, approved)
         {
-            issue(
+            let executable = (is_approvable_tool_executable(&request.source, &request.destination)
+                && !approved.iter().any(|path| path == &request.destination))
+            .then(|| request.destination.clone());
+            executable_issue(
                 &mut blockers,
-                "EXECUTABLE_PAYLOAD",
                 format!("Executable target: {}", request.destination),
+                executable,
             );
             continue;
         }

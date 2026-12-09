@@ -484,3 +484,24 @@ fn registration_is_not_killed_after_stdout_starts_before_a_failure() {
     assert_eq!(error.kind(), BackendErrorKind::Refused);
     assert_eq!(error.code(), Some("INSTALL_FAILED"));
 }
+
+#[test]
+fn inactivity_refusal_preserves_uncovered_approvals() {
+    let f = Fixture::new();
+    let args = f.registration_args("approval-both");
+    let error = f
+        .backend
+        .call_with_inactivity_timeout(&args)
+        .expect_err("the approval refusal must fail");
+    assert_eq!(error.kind(), BackendErrorKind::Refused);
+    assert_eq!(error.code(), Some("NATIVE_INJECTOR_NOT_ALLOWED"));
+    let approval = error
+        .approval()
+        .expect("inactivity calls must preserve uncovered approval details");
+    assert!(approval.native_injector);
+    assert_eq!(
+        approval.executables,
+        ["tools/native-helper.exe", "engine/tools/inject.exe"]
+    );
+    assert!(approval.complete);
+}

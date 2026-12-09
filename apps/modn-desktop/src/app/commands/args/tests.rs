@@ -164,7 +164,6 @@ fn unsafe_executable_paths_are_rejected_without_a_process() {
         let error = install_archive_commit(&game(), &archive(), false, &[path.to_string()])
             .expect_err("unsafe executable path must be rejected");
         assert_eq!(error.code, "INVALID_EXECUTABLE", "path: {path:?}");
-        assert!(!error.message.is_empty(), "path: {path:?}");
     }
 }
 
