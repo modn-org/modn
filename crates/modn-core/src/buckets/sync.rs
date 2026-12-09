@@ -88,12 +88,8 @@ pub(super) fn sync_catalog<T: CatalogTransport>(
     }
     fs::create_dir_all(&store.root)?;
     let lock_path = store.root.join(".git-sync.lock");
-    let _lock = acquire_lock(
-        &lock_path,
-        "unsafe catalog lock",
-        "catalog sync already running",
-        LOCK_WAIT,
-    )?;
+    let lock_busy = format!("{} catalog sync already running", T::KIND_NAME);
+    let _lock = acquire_lock(&lock_path, "unsafe catalog lock", &lock_busy, LOCK_WAIT)?;
 
     // Enforce any stored followed-key state unconditionally under the lock,
     // even when a caller (such as `modn module update` or `modn update`)
@@ -134,7 +130,15 @@ pub(super) fn sync_catalog<T: CatalogTransport>(
         .prefix(T::STAGE_PREFIX)
         .tempdir_in(&store.root)?;
     let (fetched, served_source) =
-        fetch_first(transport, name, &sources, &stage, &mut failed_sources)?;
+        match fetch_first(transport, name, &sources, &stage, &mut failed_sources) {
+            Ok(result) => result,
+            Err(error) => {
+                if code_of(&error) == Some(ErrorCode::GitProcessTreeNotStopped) {
+                    let _ = stage.keep();
+                }
+                return Err(error);
+            }
+        };
     let catalog = T::fetched_path(&fetched).to_path_buf();
     let served_by = T::host_of(&served_source);
     let stored_sequence = store.stored_sequence(name)?;
