@@ -32,3 +32,21 @@ fn game_launch_returns_before_the_started_game_exits() {
     fs::write(state.join("game-release"), b"yes").expect("release the fixture game");
     wait_for_file(&state.join("game-exited"));
 }
+
+#[test]
+fn non_envelope_refusal_logs_stderr_details_without_exposing_them_in_display() {
+    let f = Fixture::new();
+    f.mode("failure");
+    let error = f
+        .backend
+        .games()
+        .expect_err("non-envelope refusal must fail");
+    assert!(!error.to_string().contains("fixture refusal"));
+    let log = fs::read_to_string(f.backend.state.join("log.txt")).expect("log.txt");
+    let entry: serde_json::Value = serde_json::from_str(log.trim()).expect("one JSON line");
+    assert_eq!(entry["source"], "desktop");
+    assert_eq!(entry["code"], "BACKEND_FAILED");
+    let details = entry["details"].as_str().expect("string details");
+    assert!(details.starts_with("Backend refused"), "{details}");
+    assert!(details.contains("fixture refusal"), "{details}");
+}

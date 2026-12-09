@@ -1,5 +1,5 @@
 use super::error::BackendError;
-use super::{Backend, SEQUENCE};
+use super::{Backend, OUTPUT_LIMIT, SEQUENCE};
 use serde::Serialize;
 use serde_json::Value;
 use std::ffi::OsString;
@@ -28,6 +28,7 @@ pub(super) const FIXED_DEADLINE: Duration = Duration::from_secs(60);
 pub(super) const EOF_GRACE: Duration = Duration::from_millis(250);
 const CANCEL_GRACE: Duration = Duration::from_secs(15);
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
+const DIAGNOSTIC_STDERR_LIMIT: usize = 16 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Deadline {
@@ -146,12 +147,16 @@ pub(super) fn exec(
 
     let start = Instant::now();
     let activity = Arc::new(AtomicU64::new(0));
-    let capture_raw = backend.evidence.is_some();
+    let raw_limit = if backend.evidence.is_some() {
+        OUTPUT_LIMIT as usize
+    } else {
+        DIAGNOSTIC_STDERR_LIMIT
+    };
     let (stderr_tx, stderr_rx) = mpsc::channel();
     let (stdout_tx, stdout_rx) = mpsc::channel();
     {
         let activity = Arc::clone(&activity);
-        thread::spawn(move || read_stderr(stderr, stderr_tx, activity, start, capture_raw));
+        thread::spawn(move || read_stderr(stderr, stderr_tx, activity, start, raw_limit));
     }
     {
         let activity = Arc::clone(&activity);
@@ -163,10 +168,11 @@ pub(super) fn exec(
     let mut committed = false;
     let mut timed_out = false;
     let mut killed = false;
+    let mut stream_killed = false;
     let mut timeout_deadline = None;
     let mut stderr_done = false;
     let mut stdout_done = false;
-    let mut stdout_bytes = None;
+    let mut stdout_bytes = Vec::new();
     let mut stderr_raw = Vec::new();
     let mut stderr_failed = false;
     let mut stderr_truncated = false;
@@ -210,19 +216,25 @@ pub(super) fn exec(
         }
         while let Ok(item) = stdout_rx.try_recv() {
             match item {
-                StdoutItem::Started => {
+                StdoutItem::Chunk(bytes) => {
                     if policy.commit == CommitPolicy::StdoutStarted {
                         committed = true;
                     }
-                }
-                StdoutItem::Oversized => stdout_truncated = true,
-                StdoutItem::Done { bytes, failed } => {
-                    stdout_done = true;
-                    if failed {
-                        stdout_failed = true;
-                    } else if !stdout_truncated {
-                        stdout_bytes = Some(bytes);
+                    if !stdout_truncated {
+                        stdout_bytes.extend_from_slice(&bytes);
+                        if stdout_bytes.len() as u64 > OUTPUT_LIMIT {
+                            stdout_truncated = true;
+                            stdout_bytes.clear();
+                        }
                     }
+                }
+                StdoutItem::Oversized => {
+                    stdout_truncated = true;
+                    stdout_bytes.clear();
+                }
+                StdoutItem::Done { failed } => {
+                    stdout_done = true;
+                    stdout_failed |= failed;
                 }
             }
         }
@@ -240,7 +252,7 @@ pub(super) fn exec(
         if may_kill(committed) {
             match policy.deadline {
                 Deadline::Fixed(limit) => {
-                    if start.elapsed() > limit {
+                    if !killed && start.elapsed() > limit {
                         let _ = child.kill();
                         timed_out = true;
                         killed = true;
@@ -261,7 +273,7 @@ pub(super) fn exec(
                             }
                             timeout_deadline = Some(Instant::now() + CANCEL_GRACE);
                         }
-                    } else if idle >= timeout {
+                    } else if !killed && idle >= timeout {
                         let _ = child.kill();
                         timed_out = true;
                         killed = true;
@@ -270,23 +282,29 @@ pub(super) fn exec(
             }
         }
         if timeout_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            if may_kill(committed) {
+            if may_kill(committed) && !killed {
                 let _ = child.kill();
                 killed = true;
             }
             timeout_deadline = None;
         }
         if may_kill(committed)
+            && !killed
+            && !stream_killed
             && (stdout_truncated || stderr_truncated || stdout_failed || stderr_failed)
         {
             let _ = child.kill();
+            stream_killed = true;
         }
         match child.try_wait() {
             Ok(Some(status)) => {
                 if stdout_done && stderr_done {
                     break status;
                 }
-                if let Some(grace) = policy.eof_grace {
+                let grace = policy
+                    .eof_grace
+                    .or_else(|| (killed || stream_killed).then_some(EOF_GRACE));
+                if let Some(grace) = grace {
                     let exited = *exited_at.get_or_insert_with(Instant::now);
                     if exited.elapsed() >= grace {
                         break status;
@@ -308,13 +326,7 @@ pub(super) fn exec(
     };
     drop(stdin);
 
-    record_evidence(
-        backend,
-        args,
-        status,
-        stdout_bytes.as_deref().unwrap_or_default(),
-        &stderr_raw,
-    )?;
+    record_evidence(backend, args, status, &stdout_bytes, &stderr_raw)?;
 
     if committed {
         let stderr_lost = match policy.commit {
@@ -331,13 +343,13 @@ pub(super) fn exec(
                 error_code,
                 approval,
                 diagnostics,
+                &stderr_raw,
             )),
             CommittedOutcome::OutputLost | CommittedOutcome::StreamLost => {
                 Err(BackendError::output_after_commit())
             }
             CommittedOutcome::Readable => {
-                let bytes = stdout_bytes.ok_or_else(BackendError::output_after_commit)?;
-                let stdout = String::from_utf8_lossy(&bytes);
+                let stdout = String::from_utf8_lossy(&stdout_bytes);
                 serde_json::from_str(&stdout).map_err(|_| BackendError::output_after_commit())
             }
         };
@@ -370,10 +382,10 @@ pub(super) fn exec(
             error_code,
             approval,
             diagnostics,
+            &stderr_raw,
         ));
     }
-    let bytes = stdout_bytes.ok_or_else(BackendError::output)?;
-    let stdout = String::from_utf8_lossy(&bytes);
+    let stdout = String::from_utf8_lossy(&stdout_bytes);
     serde_json::from_str(&stdout).map_err(|_| BackendError::invalid_json())
 }
 

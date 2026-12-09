@@ -178,7 +178,7 @@ impl Backend {
             (_, Some(code)) => code,
             (_, None) => "BACKEND_FAILED",
         };
-        failure_log::record(&self.state, code, &operation(args), &error.to_string());
+        failure_log::record(&self.state, code, &operation(args), error.log_details());
     }
 
     pub fn games(&self) -> Result<Vec<Game>> {

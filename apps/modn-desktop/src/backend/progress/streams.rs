@@ -16,9 +16,9 @@ pub(super) enum StderrItem {
 }
 
 pub(super) enum StdoutItem {
-    Started,
+    Chunk(Vec<u8>),
     Oversized,
-    Done { bytes: Vec<u8>, failed: bool },
+    Done { failed: bool },
 }
 
 const CHUNK: usize = 8 * 1024;
@@ -28,7 +28,7 @@ pub(super) fn read_stderr(
     tx: Sender<StderrItem>,
     activity: Arc<AtomicU64>,
     start: Instant,
-    capture_raw: bool,
+    capture_raw_limit: usize,
 ) {
     let mut reader = BufReader::new(stderr);
     let mut pending = Vec::new();
@@ -46,8 +46,8 @@ pub(super) fn read_stderr(
             }
             Ok(count) => {
                 touch(&activity, start);
-                if capture_raw && (raw.len() as u64) < OUTPUT_LIMIT {
-                    let remaining = (OUTPUT_LIMIT as usize).saturating_sub(raw.len());
+                if raw.len() < capture_raw_limit {
+                    let remaining = capture_raw_limit - raw.len();
                     raw.extend_from_slice(&chunk[..count.min(remaining)]);
                 }
                 if discarding {
@@ -79,44 +79,34 @@ pub(super) fn read_stdout(
     start: Instant,
 ) {
     let mut reader = stdout;
-    let mut bytes = Vec::new();
     let mut chunk = [0_u8; CHUNK];
-    let mut started = false;
+    let mut total = 0_u64;
     let mut oversized = false;
     loop {
         match reader.read(&mut chunk) {
             Ok(0) => break,
             Ok(count) => {
                 touch(&activity, start);
-                if !started {
-                    started = true;
-                    let _ = tx.send(StdoutItem::Started);
-                }
                 if oversized {
                     continue;
                 }
-                bytes.extend_from_slice(&chunk[..count]);
-                if bytes.len() as u64 > OUTPUT_LIMIT {
+                total += count as u64;
+                if total > OUTPUT_LIMIT {
                     // Keep the pipe moving so a writer that committed is not
                     // blocked, and free the unusable result as it arrives.
                     oversized = true;
-                    bytes = Vec::new();
                     let _ = tx.send(StdoutItem::Oversized);
+                } else if tx.send(StdoutItem::Chunk(chunk[..count].to_vec())).is_err() {
+                    return;
                 }
             }
             Err(_) => {
-                let _ = tx.send(StdoutItem::Done {
-                    bytes: Vec::new(),
-                    failed: true,
-                });
+                let _ = tx.send(StdoutItem::Done { failed: true });
                 return;
             }
         }
     }
-    let _ = tx.send(StdoutItem::Done {
-        bytes,
-        failed: false,
-    });
+    let _ = tx.send(StdoutItem::Done { failed: false });
 }
 
 fn touch(activity: &AtomicU64, start: Instant) {
