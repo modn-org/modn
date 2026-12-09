@@ -133,3 +133,72 @@ fn profile_toggle_crash_removes_witnesses_after_commit_cleanup() {
     fixture.store.recover().expect("recover");
     assert!(fs::symlink_metadata(&witness).is_err());
 }
+
+#[test]
+fn profile_toggle_crash_enable_create_prunes_new_directories() {
+    use crate::archive::inspect;
+    use crate::planning::{InstallPlan, PlanStatus, PlannedFile};
+    use std::fs::File;
+    use std::io::Write;
+    use tempfile::tempdir;
+    use zip::write::SimpleFileOptions;
+
+    let mut fixture = Fixture::new();
+    let preexisting = fixture.game.join("preexisting");
+    fs::create_dir_all(&preexisting).expect("preexisting dir");
+
+    let archive_dir = tempdir().expect("archive dir");
+    let archive = archive_dir.path().join("nested.zip");
+    {
+        let mut zip = zip::ZipWriter::new(File::create(&archive).expect("zip"));
+        zip.start_file("pack/deep.plugin", SimpleFileOptions::default())
+            .expect("entry");
+        zip.write_all(b"nested-bytes").expect("bytes");
+        zip.finish().expect("finish");
+    }
+    let checked = inspect(&archive).expect("inspect");
+    let dest = "preexisting/created_dir/deep/item.plugin";
+    let proposal = InstallPlan {
+        archive_blake3: checked.blake3,
+        game_installation: fixture.game.clone(),
+        status: PlanStatus::Reviewable,
+        metadata_only: true,
+        operations: vec![PlannedFile {
+            source: "pack/deep.plugin".into(),
+            destination: dest.into(),
+            bytes: checked.files[0].bytes,
+            kind: "file-copy".into(),
+            owned_directory: None,
+            root: "game".into(),
+        }],
+        blockers: Vec::new(),
+        skipped_generated_files: Vec::new(),
+        content_base: None,
+        content_root: None,
+        overrides: Vec::new(),
+    };
+    let game = fixture.game.clone();
+    let package = fixture
+        .store
+        .install_operations_zip(&game, &archive, &proposal)
+        .expect("install");
+    let cache = fixture.store.state_root.join("cache");
+    fs::create_dir_all(&cache).expect("cache");
+    fs::copy(&archive, cache.join("test-game#nested#1.0#0000000.zip")).expect("cache");
+
+    fixture
+        .store
+        .profile_toggle(&fixture.game, "default", &package.id, false)
+        .expect("disable");
+    assert_eq!(fixture.store.recover().expect("prune after disable"), 0);
+    assert!(!preexisting.join("created_dir").exists());
+
+    crash_toggle(&mut fixture, &package.id, true);
+    assert!(preexisting.join("created_dir/deep/item.plugin").is_file());
+
+    assert_eq!(fixture.store.recover().expect("recover"), 1);
+    assert!(!preexisting.join("created_dir").exists());
+    assert!(preexisting.is_dir());
+    assert!(fixture.game.join("addons").is_dir());
+    assert!(!enabled(&fixture, &package.id));
+}

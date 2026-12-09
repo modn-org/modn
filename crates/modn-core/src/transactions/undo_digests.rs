@@ -1,4 +1,4 @@
-use super::staging::{hash_zip_member, stage_plan};
+use super::staging::{hash_zip_members, stage_plan};
 use crate::archive::ArchiveFormat;
 use crate::planning::InstallPlan;
 use crate::progress::OperationControl;
@@ -16,22 +16,23 @@ pub(super) fn selected_digests(
     let inspection = crate::archive::inspect(archive)?;
     match inspection.format {
         ArchiveFormat::Zip => {
-            let mut digests = BTreeMap::new();
-            for operation in &plan.operations {
-                control.checkpoint()?;
-                let digest = hash_zip_member(
-                    archive,
-                    &inspection,
-                    &operation.source,
-                    operation.bytes,
-                    control,
-                )?;
-                digests.insert(
-                    (operation.root.clone(), operation.destination.clone()),
-                    digest,
-                );
-            }
-            Ok(digests)
+            let requests: Vec<(&str, u64)> = plan
+                .operations
+                .iter()
+                .map(|operation| (operation.source.as_str(), operation.bytes))
+                .collect();
+            let hashes = hash_zip_members(archive, &inspection, &requests, control)?;
+            Ok(plan
+                .operations
+                .iter()
+                .zip(hashes)
+                .map(|(operation, digest)| {
+                    (
+                        (operation.root.clone(), operation.destination.clone()),
+                        digest,
+                    )
+                })
+                .collect())
         }
         ArchiveFormat::SevenZ => {
             let staging = tempfile::Builder::new()

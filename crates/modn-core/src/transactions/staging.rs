@@ -90,13 +90,42 @@ pub(super) fn hash_zip_member(
     expected_bytes: u64,
     control: &OperationControl,
 ) -> Result<String> {
-    let original = original_name(inspection, source)?;
+    let mut digests = hash_zip_members(archive, inspection, &[(source, expected_bytes)], control)?;
+    Ok(digests.pop().expect("one request produces one digest"))
+}
+
+/// Hash requested ZIP members in memory from a single archive open.
+pub(super) fn hash_zip_members(
+    archive: &Path,
+    inspection: &Inspection,
+    requests: &[(&str, u64)],
+    control: &OperationControl,
+) -> Result<Vec<String>> {
+    let original: HashMap<&str, &str> = inspection
+        .files
+        .iter()
+        .map(|file| {
+            (
+                file.entry.as_str(),
+                file.original_entry.as_deref().unwrap_or(&file.entry),
+            )
+        })
+        .collect();
     let mut zip = zip::ZipArchive::new(File::open(archive)?)?;
-    let mut input = zip.by_name(original)?;
-    if input.is_dir() {
-        bail!("archive metadata changed for {source}");
+    let mut digests = Vec::with_capacity(requests.len());
+    for &(source, expected_bytes) in requests {
+        control.checkpoint()?;
+        let archive_name = original
+            .get(source)
+            .copied()
+            .with_context(|| format!("source is not present in inspected archive: {source}"))?;
+        let mut input = zip.by_name(archive_name)?;
+        if input.is_dir() {
+            bail!("archive metadata changed for {source}");
+        }
+        digests.push(hash_reader(&mut input, expected_bytes, control, source)?);
     }
-    hash_reader(&mut input, expected_bytes, control, source)
+    Ok(digests)
 }
 
 fn hash_reader(
@@ -124,15 +153,6 @@ fn hash_reader(
         bail!("archive extraction size mismatch for {source}");
     }
     Ok(hasher.finalize().to_hex().to_string())
-}
-
-fn original_name<'a>(inspection: &'a Inspection, source: &str) -> Result<&'a str> {
-    inspection
-        .files
-        .iter()
-        .find(|file| file.entry == source)
-        .map(|file| file.original_entry.as_deref().unwrap_or(&file.entry))
-        .with_context(|| format!("source is not present in inspected archive: {source}"))
 }
 
 fn stage_zip_members(

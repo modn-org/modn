@@ -315,3 +315,117 @@ fn profile_apply_plan_reports_changes_without_writing() {
     assert_eq!(fixture.bytes(), b"second-bytes");
     assert_eq!(fixture.winner(), Some(second.id.clone()));
 }
+
+#[test]
+fn profile_apply_updates_content_root_claims_when_priority_changes() {
+    use crate::manager_roots::ManagerRoots;
+    use crate::planning::preview_install_zip_with_claims;
+    use crate::state::Store;
+    use std::fs::File;
+    use std::io::Write;
+    use tempfile::tempdir;
+    use zip::write::SimpleFileOptions;
+
+    const MODULE_LUA: &str = r#"return {
+        game_id="content-game", api_version=3, version="1.0.0",
+        marker="ContentGame.exe", common_paths={},
+        validate=function() return true end,
+        steam_name=function() return "Content Game" end,
+        is_epic=function() return false end,
+        scan=function() return {mods={},framework_signals={},incomplete=false,redmod_available=false} end,
+        doctor=function() return {} end,
+        plan=function(files)
+            local operations={}
+            for _, file in ipairs(files) do
+                table.insert(operations,{source=file.source,destination=file.source,kind="content-mod",package_root="",root="content"})
+            end
+            return {schema_version=1,operations=operations,blockers={}}
+        end,
+    }"#;
+
+    let temp = tempdir().expect("fixture");
+    let game = temp.path().join("game");
+    fs::create_dir_all(&game).expect("game dir");
+    fs::write(game.join("ContentGame.exe"), b"marker").expect("marker");
+    let game = game.canonicalize().expect("canonical game");
+    let appdata = temp.path().join("appdata");
+    let content = appdata.join("Fixture/Mods");
+    fs::create_dir_all(&content).expect("content root");
+    let module = temp.path().join("module");
+    fs::create_dir_all(&module).expect("module dir");
+    fs::write(
+        module.join("module.json"),
+        r#"{"game_id":"content-game","version":"1.0.0","api_version":3,"entrypoint":"module.lua","content_root":{"base":"appdata","path":"Fixture/Mods"}}"#,
+    )
+    .expect("module manifest");
+    fs::write(module.join("module.lua"), MODULE_LUA).expect("module lua");
+    let roots = ManagerRoots::new(temp.path(), None).with_development_modules(Some(module));
+    let mut store = Store::open(&temp.path().join("state/state.sqlite")).expect("store");
+    let cache = store.state_root.join("cache");
+    fs::create_dir_all(&cache).expect("cache dir");
+
+    let install_content = |store: &mut Store, name: &str, bytes: &[u8]| {
+        let archive = temp.path().join(format!("{name}.zip"));
+        let mut zip = zip::ZipWriter::new(File::create(&archive).expect("zip"));
+        zip.start_file("packs/shared.lua", SimpleFileOptions::default())
+            .expect("entry");
+        zip.write_all(bytes).expect("bytes");
+        zip.finish().expect("finish");
+        let proposal = preview_install_zip_with_claims(
+            store,
+            &roots,
+            "content-game",
+            &game,
+            &archive,
+            &[],
+            Some(&appdata),
+        )
+        .expect("preview");
+        let pkg = store
+            .install_operations_zip(&game, &archive, &proposal)
+            .expect("install");
+        fs::copy(
+            &archive,
+            cache.join(format!("content-game#{name}#1.0#0000000.zip")),
+        )
+        .expect("seed cache");
+        pkg
+    };
+
+    let first = install_content(&mut store, "first", b"first-content");
+    let second = install_content(&mut store, "second", b"second-content");
+    let deployed = content.join("packs/shared.lua");
+    assert_eq!(
+        fs::read(&deployed).expect("second bytes"),
+        b"second-content"
+    );
+
+    store
+        .move_priority(&game, "default", &second.id, &Placement::Rank(2))
+        .expect("reorder");
+    let planned = store
+        .plan_profile_apply(&game, Some("default"))
+        .expect("plan content profile apply");
+    assert_eq!(planned.changes.len(), 1);
+    assert_eq!(planned.changes[0].action, ToggleAction::Replace);
+    assert_eq!(planned.changes[0].to.as_deref(), Some(first.id.as_str()));
+    assert_eq!(
+        fs::read(&deployed).expect("dry-run unchanged"),
+        b"second-content"
+    );
+
+    let applied = store
+        .apply_profile(&game, Some("default"))
+        .expect("apply content profile");
+    assert_eq!(applied.changes.len(), 1);
+    assert_eq!(fs::read(&deployed).expect("first bytes"), b"first-content");
+    let winner: String = store
+        .connection
+        .query_row(
+            "SELECT package_id FROM managed_files WHERE root='content'",
+            [],
+            |row| row.get(0),
+        )
+        .expect("content winner");
+    assert_eq!(winner, first.id);
+}

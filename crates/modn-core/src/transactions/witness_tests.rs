@@ -133,11 +133,11 @@ fn symlinked_witness_in_restore_or_toggle_recovery_returns_conflict() {
     assert_eq!(code_of(&error), Some(ErrorCode::Conflict));
     assert_eq!(fs::read(&dest).expect("dest preserved"), b"new");
 
+    let dest2 = dir.path().join("b.txt");
     let staged = WitnessSlots::Restore
-        .staged(&dest, "txn-sym2", 0)
+        .staged(&dest2, "txn-sym2", 0)
         .expect("staged path");
     symlink(&outside, &staged).expect("symlink staged witness");
-    let dest2 = dir.path().join("b.txt");
     let error = recover_create(
         "txn-sym2",
         "pending",
