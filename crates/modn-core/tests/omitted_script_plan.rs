@@ -1,6 +1,7 @@
 use modn_core::archive::inspect;
+use modn_core::fomod::Selections;
 use modn_core::manager_roots::ManagerRoots;
-use modn_core::planning::{resolve, PlanStatus};
+use modn_core::planning::{preview_fomod_install, resolve, PlanStatus};
 use modn_core::state::Store;
 use std::fs::{self, File};
 use std::io::Write;
@@ -272,5 +273,104 @@ fn skipped_generated_ps1_script_still_blocks_with_executable_payload() {
             .any(|issue| issue.code == "EXECUTABLE_PAYLOAD"),
         "{:?}",
         plan.blockers
+    );
+}
+
+const FOMOD_CONFIG: &str = r#"<config>
+  <installSteps order="Explicit">
+    <installStep name="Main">
+      <optionalFileGroups order="Explicit">
+        <group name="Option" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Safe">
+              <description/>
+              <files><file source="opt\main.lua" destination="main.lua"/></files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+            <plugin name="RenamedScript">
+              <description/>
+              <files><file source="opt\release.ps1" destination="notes.txt"/></files>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+  </installSteps>
+</config>"#;
+
+fn fomod_selections(option: &str) -> Selections {
+    serde_json::from_value(serde_json::json!({ "steps": { "Main": { "Option": [option] } } }))
+        .expect("selections")
+}
+
+#[test]
+fn fomod_omitted_ps1_script_allows_review_without_blocking() {
+    let dir = tempdir().expect("tempdir");
+    let (roots, _state, game) = setup_fixture(dir.path(), OMIT_PS1_MODULE);
+    let archive = dir.path().join("fomod-omitted-ps1.zip");
+    zip_fixture(
+        &archive,
+        &[
+            ("fomod/ModuleConfig.xml", FOMOD_CONFIG.as_bytes()),
+            ("opt/main.lua", b"return true"),
+            ("opt/release.ps1", b"Write-Host 'build'"),
+        ],
+    );
+
+    let preview = preview_fomod_install(
+        None,
+        &roots,
+        "script-game",
+        &game,
+        &archive,
+        &fomod_selections("Safe"),
+        None,
+    )
+    .expect("preview");
+    assert_eq!(
+        preview.plan.status,
+        PlanStatus::Reviewable,
+        "{:?}",
+        preview.plan.blockers
+    );
+    assert_eq!(preview.plan.operations.len(), 1);
+    assert_eq!(preview.plan.operations[0].source, "opt/main.lua");
+    assert_eq!(preview.plan.operations[0].destination, "mods/main.lua");
+}
+
+#[test]
+fn fomod_selected_and_renamed_ps1_source_blocks_with_executable_payload() {
+    let dir = tempdir().expect("tempdir");
+    let (roots, _state, game) = setup_fixture(dir.path(), OMIT_PS1_MODULE);
+    let archive = dir.path().join("fomod-renamed-ps1.zip");
+    zip_fixture(
+        &archive,
+        &[
+            ("fomod/ModuleConfig.xml", FOMOD_CONFIG.as_bytes()),
+            ("opt/main.lua", b"return true"),
+            ("opt/release.ps1", b"Write-Host 'build'"),
+        ],
+    );
+
+    let preview = preview_fomod_install(
+        None,
+        &roots,
+        "script-game",
+        &game,
+        &archive,
+        &fomod_selections("RenamedScript"),
+        None,
+    )
+    .expect("preview");
+    assert_eq!(preview.plan.status, PlanStatus::Blocked);
+    assert!(
+        preview
+            .plan
+            .blockers
+            .iter()
+            .any(|issue| issue.code == "EXECUTABLE_PAYLOAD"),
+        "{:?}",
+        preview.plan.blockers
     );
 }
