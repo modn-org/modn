@@ -217,6 +217,7 @@ impl CatalogTransport for GitTransport {
 
     const KIND_NAME: &'static str = "Git";
     const STAGE_PREFIX: &'static str = "git-catalog-";
+    const LOCK_BUSY: &'static str = "Git catalog sync already running";
 
     fn previous(&self, store: &BucketStore, name: &str) -> Result<Option<Self::Revision>> {
         store.git_revision(name)

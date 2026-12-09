@@ -42,6 +42,7 @@ pub(super) trait CatalogTransport {
 
     const KIND_NAME: &'static str;
     const STAGE_PREFIX: &'static str;
+    const LOCK_BUSY: &'static str;
 
     fn previous(&self, store: &BucketStore, name: &str) -> Result<Option<Self::Revision>>;
     fn previous_source(revision: &Self::Revision) -> &Self::Source;
@@ -88,8 +89,7 @@ pub(super) fn sync_catalog<T: CatalogTransport>(
     }
     fs::create_dir_all(&store.root)?;
     let lock_path = store.root.join(".git-sync.lock");
-    let lock_busy = format!("{} catalog sync already running", T::KIND_NAME);
-    let _lock = acquire_lock(&lock_path, "unsafe catalog lock", &lock_busy, LOCK_WAIT)?;
+    let _lock = acquire_lock(&lock_path, "unsafe catalog lock", T::LOCK_BUSY, LOCK_WAIT)?;
 
     // Enforce any stored followed-key state unconditionally under the lock,
     // even when a caller (such as `modn module update` or `modn update`)

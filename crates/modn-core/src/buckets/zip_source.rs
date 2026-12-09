@@ -178,6 +178,7 @@ where
 
     const KIND_NAME: &'static str = "ZIP";
     const STAGE_PREFIX: &'static str = "zip-catalog-";
+    const LOCK_BUSY: &'static str = "catalog sync already running";
 
     fn previous(&self, store: &BucketStore, name: &str) -> Result<Option<Self::Revision>> {
         let previous = store.zip_revision(name)?;
