@@ -323,69 +323,6 @@ impl BucketStore {
         Ok(info)
     }
 
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "unified catalog registration publication names every persisted field"
-    )]
-    pub(super) fn publish_catalog(
-        &self,
-        name: &str,
-        path: PathBuf,
-        git: Option<super::git::StoredGitCatalogRevision>,
-        zip: Option<super::zip_source::StoredZipCatalogRevision>,
-        mirrors: Vec<super::CatalogHost>,
-        trusted: bool,
-        accepted: Option<super::sequence::StoredSequence>,
-    ) -> Result<()> {
-        let signer_key_id = zip
-            .as_ref()
-            .map(|zip| zip.signer.key_id.clone())
-            .or_else(|| {
-                git.as_ref()
-                    .and_then(|git| git.signer.as_ref().map(|signer| signer.key_id.clone()))
-            });
-        let module_trust = trusted
-            .then_some(signer_key_id)
-            .flatten()
-            .map(|signer_key_id| super::ModuleSourceTrust { signer_key_id });
-        self.write_registration(
-            name,
-            &Registration {
-                path,
-                git,
-                zip,
-                module_trust,
-                mirrors: Some(mirrors),
-                accepted,
-            },
-        )
-    }
-
-    /// Read one registration without creating registry directories.
-    pub(super) fn registration(&self, name: &str) -> Result<Registration> {
-        if !valid_id(name) || name == "main" {
-            bail!("invalid or reserved bucket name");
-        }
-        if !self.registrations()?.contains_key(name) {
-            bail!("bucket is not registered: {name}");
-        }
-        bounded_json(&self.root.join("registrations").join(format!("{name}.json")))
-    }
-
-    /// Registered bucket names and their on-disk root paths, without loading
-    /// package manifests.
-    ///
-    /// # Errors
-    /// Returns an error when the registration directory or a registration file
-    /// is unsafe or unreadable.
-    pub fn registered_roots(&self) -> Result<Vec<(String, PathBuf)>> {
-        Ok(self
-            .registrations()?
-            .into_iter()
-            .map(|(name, registration)| (name, registration.path))
-            .collect())
-    }
-
     /// List the local main bucket and registered local buckets.
     pub fn list(&self) -> Result<Vec<BucketInfo>> {
         let mut all = vec![self.official()?.0];

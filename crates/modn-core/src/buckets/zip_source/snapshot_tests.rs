@@ -396,10 +396,21 @@ fn a_failed_publish_after_the_module_commit_converges_on_the_next_sync() {
         "{error}"
     );
     assert_eq!(published_snapshot(state.path()), before);
+    let committed =
+        crate::game_modules::ModuleRegistry::new(&ManagerRoots::new(state.path(), None))
+            .active("test-game")
+            .expect("read active module")
+            .expect("committed module release");
+    assert_eq!(committed.module.version, "2");
 
     let retried = sync(&store, changed).expect("the next sync publishes the revision");
     assert_ne!(published_snapshot(state.path()), before);
     assert_eq!(retried.modules.imported.len(), 1);
+    assert_eq!(retried.modules.imported[0].version, "2");
+    assert_eq!(
+        retried.modules.imported[0].outcome,
+        crate::game_modules::ReleaseOutcome::Unchanged
+    );
 }
 #[test]
 fn a_signer_rotation_with_unchanged_content_publishes_a_new_snapshot() {

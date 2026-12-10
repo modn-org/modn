@@ -103,7 +103,7 @@ pub(super) fn sync_catalog<T: CatalogTransport>(
         registered,
         expected,
         stored_followed.as_ref(),
-        follow_update.is_some(),
+        follow_update,
     )?;
     let effective_expected = expected.or(enforced_follow.as_ref());
 
@@ -291,12 +291,37 @@ fn enforce_followed_expectation(
     registered: bool,
     expected: Option<&CatalogExpectation>,
     stored: Option<&FollowedCatalog>,
-    updating_follow: bool,
+    follow_update: Option<&FollowedCatalog>,
 ) -> Result<Option<CatalogExpectation>> {
+    if let Some(followed) = follow_update {
+        if !matches!(
+            expected,
+            Some(CatalogExpectation::FollowedKey { key, .. }) if *key == followed.key
+        ) {
+            return Err(coded(
+                ErrorCode::BucketFingerprintMismatch,
+                format!(
+                    "followed key {} does not match the sync expectation for catalog {name}",
+                    followed.key.key_id()
+                ),
+            ));
+        }
+        if registered {
+            if let Some(stored) = stored.filter(|stored| stored.key != followed.key) {
+                return Err(coded(
+                    ErrorCode::BucketFingerprintMismatch,
+                    format!(
+                        "catalog {name} already follows key {}; remove it before following a different key",
+                        stored.key.key_id()
+                    ),
+                ));
+            }
+        }
+    }
     let Some(stored) = stored else {
         return Ok(None);
     };
-    if !registered && updating_follow {
+    if !registered && follow_update.is_some() {
         return Ok(None);
     }
     match expected {

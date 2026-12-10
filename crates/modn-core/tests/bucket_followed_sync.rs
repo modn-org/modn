@@ -205,3 +205,109 @@ fn registered_followed_bucket_refuses_conflicting_expectation() {
         assert_eq!(code_of(&error), Some(ErrorCode::BucketFingerprintMismatch));
     });
 }
+
+#[test]
+fn git_sync_refuses_to_overwrite_existing_zip_or_local_bucket() {
+    main_bucket::seeded_roots(|roots| {
+        let state = tempfile::tempdir().expect("state");
+        let profile = state.path().join("profile");
+        let store = BucketStore::new(&main_bucket::roots_with_profile(roots.data(), &profile));
+        let signer = KeyFixture::generate();
+        let zip_path = state.path().join("community.zip");
+        build_signed_zip(&signer, "community", &zip_path);
+        let zip_source = ZipCatalogSource::new(zip_path.to_string_lossy().into_owned());
+        store
+            .sync_zip_with_signer("community", Some(zip_source), open_local_zip)
+            .expect("register zip bucket");
+
+        let remote = catalog_git::signed_remote(|_| {});
+        let error = store
+            .sync_git_with_signer("community", Some(remote.source()))
+            .expect_err("git sync must not overwrite existing zip bucket");
+        assert!(
+            error.to_string().contains("is not a Git catalog"),
+            "{error:#}"
+        );
+        assert!(store.zip_revision("community").expect("zip").is_some());
+        assert!(store.git_revision("community").expect("git").is_none());
+
+        let local_dir = state.path().join("local-bucket");
+        fs::create_dir_all(local_dir.join("mods/test-game")).expect("local mods");
+        fs::write(
+            local_dir.join("bucket.json"),
+            r#"{"schema_version":2,"name":"local","title":"Local"}"#,
+        )
+        .expect("local bucket metadata");
+        fs::write(
+            local_dir.join("mods/test-game/mod.json"),
+            catalog_git::package(),
+        )
+        .expect("local package");
+        store
+            .add("local", &local_dir)
+            .expect("register local bucket");
+
+        let error = store
+            .sync_git_with_signer("local", Some(remote.source()))
+            .expect_err("git sync must not overwrite existing local bucket");
+        assert!(
+            error.to_string().contains("is not a Git catalog"),
+            "{error:#}"
+        );
+        assert!(store.git_revision("local").expect("git").is_none());
+    });
+}
+
+#[test]
+fn sync_following_refuses_mismatched_expectation_and_followed_key() {
+    main_bucket::seeded_roots(|roots| {
+        let state = tempfile::tempdir().expect("state");
+        let profile = state.path().join("profile");
+        let store = BucketStore::new(&main_bucket::roots_with_profile(roots.data(), &profile));
+        let signer_a = KeyFixture::generate();
+        let signer_b = KeyFixture::generate();
+        let zip_path = state.path().join("community.zip");
+        build_signed_zip(&signer_a, "community", &zip_path);
+        let source = ZipCatalogSource::new(zip_path.to_string_lossy().into_owned());
+
+        let expected_a = CatalogExpectation::FollowedKey {
+            key: signer_a.key.clone(),
+            digest: None,
+        };
+        let mismatched_follow = FollowedCatalog::new(signer_b.key.clone());
+        let error = store
+            .sync_zip_following(
+                "community",
+                Some(source.clone()),
+                &expected_a,
+                &mismatched_follow,
+                open_local_zip,
+            )
+            .expect_err("mismatched FollowedKey and followed state must refuse");
+        assert_eq!(code_of(&error), Some(ErrorCode::BucketFingerprintMismatch));
+        assert!(store
+            .followed_catalog("community")
+            .expect("followed")
+            .is_none());
+        assert!(!profile.join("buckets/followed/community.json").exists());
+        assert!(store.zip_revision("community").expect("zip").is_none());
+
+        let known_a = CatalogExpectation::KnownFingerprint(signer_a.key.key_id());
+        let follow_a = FollowedCatalog::new(signer_a.key.clone());
+        let error = store
+            .sync_zip_following(
+                "community",
+                Some(source),
+                &known_a,
+                &follow_a,
+                open_local_zip,
+            )
+            .expect_err("KnownFingerprint expectation with followed state must refuse");
+        assert_eq!(code_of(&error), Some(ErrorCode::BucketFingerprintMismatch));
+        assert!(store
+            .followed_catalog("community")
+            .expect("followed")
+            .is_none());
+        assert!(store.zip_revision("community").expect("zip").is_none());
+    });
+}

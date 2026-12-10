@@ -1,5 +1,6 @@
 //! Registration file reads and the atomic registration write.
 use super::BucketStore;
+use crate::buckets::manifest::valid_id;
 use crate::buckets::sequence::StoredSequence;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -108,6 +109,69 @@ impl BucketStore {
         let registration: Registration =
             bounded_json(&self.root.join("registrations").join(format!("{name}.json")))?;
         registration.revision(name)
+    }
+
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "unified catalog registration publication names every persisted field"
+    )]
+    pub(in crate::buckets) fn publish_catalog(
+        &self,
+        name: &str,
+        path: PathBuf,
+        git: Option<crate::buckets::git::StoredGitCatalogRevision>,
+        zip: Option<crate::buckets::zip_source::StoredZipCatalogRevision>,
+        mirrors: Vec<crate::buckets::CatalogHost>,
+        trusted: bool,
+        accepted: Option<StoredSequence>,
+    ) -> Result<()> {
+        let signer_key_id = zip
+            .as_ref()
+            .map(|zip| zip.signer.key_id.clone())
+            .or_else(|| {
+                git.as_ref()
+                    .and_then(|git| git.signer.as_ref().map(|signer| signer.key_id.clone()))
+            });
+        let module_trust = trusted
+            .then_some(signer_key_id)
+            .flatten()
+            .map(|signer_key_id| crate::buckets::trust::ModuleSourceTrust { signer_key_id });
+        self.write_registration(
+            name,
+            &Registration {
+                path,
+                git,
+                zip,
+                module_trust,
+                mirrors: Some(mirrors),
+                accepted,
+            },
+        )
+    }
+
+    /// Read one registration without creating registry directories.
+    pub(in crate::buckets) fn registration(&self, name: &str) -> Result<Registration> {
+        if !valid_id(name) || name == "main" {
+            bail!("invalid or reserved bucket name");
+        }
+        if !self.registrations()?.contains_key(name) {
+            bail!("bucket is not registered: {name}");
+        }
+        bounded_json(&self.root.join("registrations").join(format!("{name}.json")))
+    }
+
+    /// Registered bucket names and their on-disk root paths, without loading
+    /// package manifests.
+    ///
+    /// # Errors
+    /// Returns an error when the registration directory or a registration file
+    /// is unsafe or unreadable.
+    pub fn registered_roots(&self) -> Result<Vec<(String, PathBuf)>> {
+        Ok(self
+            .registrations()?
+            .into_iter()
+            .map(|(name, registration)| (name, registration.path))
+            .collect())
     }
 }
 

@@ -220,7 +220,13 @@ impl CatalogTransport for GitTransport {
     const LOCK_BUSY: &'static str = "Git catalog sync already running";
 
     fn previous(&self, store: &BucketStore, name: &str) -> Result<Option<Self::Revision>> {
-        store.git_revision(name)
+        let previous = store.git_revision(name)?;
+        if previous.is_none() && store.registrations()?.contains_key(name) {
+            bail!(
+                "bucket {name} is not a Git catalog; remove it and sync it again to change its source kind"
+            );
+        }
+        Ok(previous)
     }
 
     fn previous_source(revision: &Self::Revision) -> &Self::Source {
