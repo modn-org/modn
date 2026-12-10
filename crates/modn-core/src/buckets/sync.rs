@@ -5,6 +5,7 @@
 //! commit-before-publish module activation, and snapshot retirement.
 
 use super::expectation::CatalogExpectation;
+use super::followed::FollowedCatalog;
 use super::git::{validate_tree, StoredGitCatalogRevision};
 use super::lock::{acquire_lock, LOCK_WAIT};
 use super::manifest::valid_id;
@@ -82,6 +83,7 @@ pub(super) fn sync_catalog<T: CatalogTransport>(
     source: Option<T::Source>,
     expected: Option<&CatalogExpectation>,
     hosts: Option<&[CatalogHost]>,
+    follow_update: Option<&FollowedCatalog>,
 ) -> Result<SyncOutcome<T::Revision>> {
     BucketStore::check_registry_root(&store.root)?;
     if !valid_id(name) || name == "main" {
@@ -92,15 +94,17 @@ pub(super) fn sync_catalog<T: CatalogTransport>(
     let _lock = acquire_lock(&lock_path, "unsafe catalog lock", T::LOCK_BUSY, LOCK_WAIT)?;
 
     // Enforce any stored followed-key state unconditionally under the lock,
-    // even when a caller (such as `modn module update` or `modn update`)
-    // passes no explicit expectation.
-    let enforced_follow = match (expected, store.followed_catalog(name)?) {
-        (None, Some(followed)) => Some(CatalogExpectation::FollowedKey {
-            key: followed.key,
-            digest: None,
-        }),
-        _ => None,
-    };
+    // even when a caller passes no expectation or a conflicting one on a
+    // registered bucket.
+    let registered = store.registrations()?.contains_key(name);
+    let stored_followed = store.followed_catalog(name)?;
+    let enforced_follow = enforce_followed_expectation(
+        name,
+        registered,
+        expected,
+        stored_followed.as_ref(),
+        follow_update.is_some(),
+    )?;
     let effective_expected = expected.or(enforced_follow.as_ref());
 
     let previous = transport.previous(store, name)?;
@@ -216,21 +220,47 @@ pub(super) fn sync_catalog<T: CatalogTransport>(
 
     // Validate the whole catalog and commit staged game modules before
     // publishing registration for BOTH Git and ZIP catalogs.
-    store.validate_catalog(name, &published_path, trust)?;
-    let imported = match staged {
-        Some(staged) => staged.commit()?,
-        None => Vec::new(),
+    let previous_followed = if let Some(followed) = follow_update {
+        store
+            .save_followed_catalog_locked(name, followed)
+            .with_context(|| format!("cannot store the followed key of catalog {name}"))?;
+        Some(stored_followed.as_ref())
+    } else {
+        None
     };
-    let (git, zip) = T::registration_parts(revision.clone());
-    store.publish_catalog(
-        name,
-        published_path,
-        git,
-        zip,
-        mirrors,
-        trust == ModuleTrustState::Trusted,
-        verification.accepted,
-    )?;
+    let publish = || -> Result<_> {
+        store.validate_catalog(name, &published_path, trust)?;
+        let imported = match staged {
+            Some(staged) => staged.commit()?,
+            None => Vec::new(),
+        };
+        let (git, zip) = T::registration_parts(revision.clone());
+        store.publish_catalog(
+            name,
+            published_path.clone(),
+            git,
+            zip,
+            mirrors,
+            trust == ModuleTrustState::Trusted,
+            verification.accepted,
+        )?;
+        Ok(imported)
+    };
+    let imported = match publish() {
+        Ok(imported) => imported,
+        Err(error) => {
+            if let Some(previous_followed) = previous_followed {
+                if let Err(restore_error) =
+                    store.restore_followed_catalog_locked(name, previous_followed)
+                {
+                    return Err(error.context(format!(
+                        "the followed key of catalog {name} could not be restored: {restore_error:#}"
+                    )));
+                }
+            }
+            return Err(error);
+        }
+    };
     if !(unchanged && previous_registration.is_some()) {
         let _ = stage.keep();
     }
@@ -254,6 +284,48 @@ pub(super) fn sync_catalog<T: CatalogTransport>(
             moved_to,
         },
     })
+}
+
+fn enforce_followed_expectation(
+    name: &str,
+    registered: bool,
+    expected: Option<&CatalogExpectation>,
+    stored: Option<&FollowedCatalog>,
+    updating_follow: bool,
+) -> Result<Option<CatalogExpectation>> {
+    let Some(stored) = stored else {
+        return Ok(None);
+    };
+    if !registered && updating_follow {
+        return Ok(None);
+    }
+    match expected {
+        None => Ok(Some(CatalogExpectation::FollowedKey {
+            key: stored.key.clone(),
+            digest: None,
+        })),
+        Some(CatalogExpectation::FollowedKey { key, .. }) if *key != stored.key => Err(coded(
+            ErrorCode::BucketFingerprintMismatch,
+            format!(
+                "catalog {name} already follows key {}; remove it before following a different key",
+                stored.key.key_id()
+            ),
+        )),
+        Some(CatalogExpectation::KnownFingerprint(expected_id))
+            if *expected_id != stored.key.key_id() =>
+        {
+            Err(coded(
+                ErrorCode::BucketFingerprintMismatch,
+                format!(
+                    "catalog {name} follows key {}, which does not match expected fingerprint {expected_id}",
+                    stored.key.key_id()
+                ),
+            ))
+        }
+        Some(CatalogExpectation::FollowedKey { .. } | CatalogExpectation::KnownFingerprint(_)) => {
+            Ok(None)
+        }
+    }
 }
 
 fn fetch_first<T: CatalogTransport>(

@@ -67,7 +67,8 @@ pub(super) fn refresh(roots: &modn_core::manager_roots::ManagerRoots) -> Result<
         || signature_reader(&source, &signature),
     )?;
     let (digest, changed, key_id) = (updated.digest, updated.changed, updated.key_id);
-    let report = crate::buckets::catalog_report(roots, "main", &updated.warnings);
+    let report =
+        crate::buckets::catalog_report("main", updated.sequence.as_ref(), &updated.warnings);
     let (release, newer) = match selection {
         Some(selection) => (Some(selection.tag), selection.newer),
         None => (None, None),

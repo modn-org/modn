@@ -107,10 +107,7 @@ impl BucketStore {
         }
         let registration: Registration =
             bounded_json(&self.root.join("registrations").join(format!("{name}.json")))?;
-        registration
-            .revision(name)?
-            .context("bucket is not a Git catalog")
-            .map(Some)
+        registration.revision(name)
     }
 }
 

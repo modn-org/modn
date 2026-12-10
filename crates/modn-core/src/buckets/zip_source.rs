@@ -310,7 +310,8 @@ impl BucketStore {
         open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
     ) -> Result<ZipCatalogSync> {
         let mut transport = ZipTransport { open };
-        sync_catalog(self, &mut transport, name, source, expected, None).map(ZipCatalogSync::from)
+        sync_catalog(self, &mut transport, name, source, expected, None, None)
+            .map(ZipCatalogSync::from)
     }
 
     /// Sync a registered catalog from the hosts of one signed followed-key
@@ -330,6 +331,53 @@ impl BucketStore {
             None,
             Some(expected),
             Some(hosts),
+            None,
+        )
+        .map(ZipCatalogSync::from)
+    }
+
+    /// Sync a ZIP catalog while persisting `followed` atomically with
+    /// publication under the sync lock.
+    pub fn sync_zip_following(
+        &self,
+        name: &str,
+        source: Option<ZipCatalogSource>,
+        expected: &CatalogExpectation,
+        followed: &super::FollowedCatalog,
+        open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
+    ) -> Result<ZipCatalogSync> {
+        let mut transport = ZipTransport { open };
+        sync_catalog(
+            self,
+            &mut transport,
+            name,
+            source,
+            Some(expected),
+            None,
+            Some(followed),
+        )
+        .map(ZipCatalogSync::from)
+    }
+
+    /// Sync a registered ZIP catalog from signed record hosts while persisting
+    /// `followed` atomically with publication under the sync lock.
+    pub fn sync_zip_from_hosts_following(
+        &self,
+        name: &str,
+        hosts: &[CatalogHost],
+        expected: &CatalogExpectation,
+        followed: &super::FollowedCatalog,
+        open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
+    ) -> Result<ZipCatalogSync> {
+        let mut transport = ZipTransport { open };
+        sync_catalog(
+            self,
+            &mut transport,
+            name,
+            None,
+            Some(expected),
+            Some(hosts),
+            Some(followed),
         )
         .map(ZipCatalogSync::from)
     }

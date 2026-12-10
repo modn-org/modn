@@ -8,6 +8,7 @@
 //! moves only after that sync verifies, so a failed or interrupted sync keeps
 //! the previous registration and catalog.
 
+use super::lock::{acquire_lock, LOCK_WAIT};
 use super::manifest::valid_id;
 use super::signature::CatalogPublicKey;
 use super::store::{bounded_json, BucketStore};
@@ -106,12 +107,39 @@ impl BucketStore {
         }))
     }
 
-    /// Store the followed state of catalog `name` atomically.
+    pub(super) fn has_followed_file(&self, name: &str) -> Result<bool> {
+        match fs::symlink_metadata(self.followed_path(name)?) {
+            Ok(_) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Store the followed state of catalog `name` atomically under the sync lock.
     ///
     /// # Errors
     ///
-    /// Returns an error when the state cannot be written.
+    /// Returns an error when the state cannot be written or the lock cannot be acquired.
     pub fn save_followed_catalog(&self, name: &str, followed: &FollowedCatalog) -> Result<()> {
+        Self::check_registry_root(&self.root)?;
+        if !valid_id(name) || name == "main" {
+            bail!("invalid or reserved catalog name");
+        }
+        fs::create_dir_all(&self.root)?;
+        let _lock = acquire_lock(
+            &self.root.join(".git-sync.lock"),
+            "unsafe catalog lock",
+            "catalog sync already running",
+            LOCK_WAIT,
+        )?;
+        self.save_followed_catalog_locked(name, followed)
+    }
+
+    pub(super) fn save_followed_catalog_locked(
+        &self,
+        name: &str,
+        followed: &FollowedCatalog,
+    ) -> Result<()> {
         Self::check_registry_root(&self.root)?;
         let path = self.followed_path(name)?;
         let file = FollowedFile {
@@ -130,16 +158,43 @@ impl BucketStore {
         Ok(())
     }
 
-    /// Forget the followed key of catalog `name`.
+    pub(super) fn restore_followed_catalog_locked(
+        &self,
+        name: &str,
+        previous: Option<&FollowedCatalog>,
+    ) -> Result<()> {
+        match previous {
+            Some(previous) => self.save_followed_catalog_locked(name, previous),
+            None => self.forget_followed_catalog_locked(name),
+        }
+    }
+
+    /// Forget the followed key of catalog `name` under the sync lock.
     ///
-    /// The sync restores the previous state with this method when a follow
-    /// attempt fails, and `bucket remove` clears the key after it removes the
+    /// `bucket remove` clears the key atomically after it removes the
     /// registration.
     ///
     /// # Errors
     ///
     /// Returns an error when the stored key file exists and cannot be removed.
     pub fn forget_followed_catalog(&self, name: &str) -> Result<()> {
+        if !valid_id(name) || name == "main" {
+            bail!("invalid or reserved catalog name");
+        }
+        if !self.root.exists() {
+            return Ok(());
+        }
+        Self::check_registry_root(&self.root)?;
+        let _lock = acquire_lock(
+            &self.root.join(".git-sync.lock"),
+            "unsafe catalog lock",
+            "catalog sync already running",
+            LOCK_WAIT,
+        )?;
+        self.forget_followed_catalog_locked(name)
+    }
+
+    pub(super) fn forget_followed_catalog_locked(&self, name: &str) -> Result<()> {
         match fs::remove_file(self.followed_path(name)?) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),

@@ -84,9 +84,9 @@ fn update(
     }
     let pinned = registry.pin_status(game)?.is_some();
     let modules = if store.zip_revision(&bucket)?.is_some() {
-        crate::buckets::sync_zip_catalog(&store, roots, &bucket, None, None, json_output)?.modules
+        crate::buckets::sync_zip_catalog(&store, &bucket, None, None, None, json_output)?.modules
     } else if store.git_revision(&bucket)?.is_some() {
-        crate::buckets::sync_catalog(&store, roots, &bucket, None, None, json_output)?.modules
+        crate::buckets::sync_catalog(&store, &bucket, None, None, None, json_output)?.modules
     } else {
         bail!(
             "bucket {bucket} is neither a Git nor a ZIP catalog; cannot update game module {game}"

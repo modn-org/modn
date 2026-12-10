@@ -1,13 +1,9 @@
 //! Sequence and expiry lines that catalog sync and refresh print.
 //!
-//! The accepted number lives in the signed catalog tree, so the report reads
-//! the installed copy that the sync just published. The expiry warning comes
-//! from the core sync result; the line names the signed expiry when the tree
-//! still carries it.
+//! Both the accepted number and any expiry warning come straight from the
+//! verified core sync or update result rather than re-reading files on disk.
 
-use crate::catalog::sequence::{self, SequenceFile};
-use modn_core::buckets::{BucketStore, CatalogWarning, CatalogWarningKind};
-use modn_core::manager_roots::ManagerRoots;
+use modn_core::buckets::{CatalogWarning, CatalogWarningKind, SignedSequence};
 
 /// What one accepted catalog reported about its signed number and expiry.
 #[derive(Clone, Debug, Default)]
@@ -20,20 +16,19 @@ pub(crate) struct CatalogReport {
     pub(crate) lines: Vec<String>,
 }
 
-/// Read the accepted number of one catalog and word its report.
-pub(crate) fn catalog(
-    roots: &ManagerRoots,
+/// Format the accepted sequence number and expiry warnings of one catalog.
+pub(crate) fn from_sequence(
     name: &str,
+    sequence: Option<&SignedSequence>,
     warnings: &[CatalogWarning],
 ) -> CatalogReport {
-    let sequence = accepted(roots, name);
-    let number = sequence.as_ref().map(|file| file.sequence);
+    let number = sequence.map(SignedSequence::sequence);
     let mut lines = Vec::new();
     if let Some(number) = number {
         lines.push(format!("sequence {number} accepted"));
     }
     for warning in warnings {
-        lines.push(warning_line(name, sequence.as_ref(), warning));
+        lines.push(warning_line(name, sequence, warning));
     }
     CatalogReport {
         sequence: number,
@@ -42,27 +37,14 @@ pub(crate) fn catalog(
     }
 }
 
-fn warning_line(name: &str, sequence: Option<&SequenceFile>, warning: &CatalogWarning) -> String {
+fn warning_line(name: &str, sequence: Option<&SignedSequence>, warning: &CatalogWarning) -> String {
     if warning.kind == CatalogWarningKind::Expired {
         let expires = sequence
-            .and_then(|file| file.expires.as_deref())
+            .and_then(SignedSequence::expires)
             .unwrap_or("its signed expiry");
         return format!(
             "warning: catalog {name} expired on {expires}; its publisher asks users not to rely on it. The sync completed."
         );
     }
     format!("warning: {}", warning.message)
-}
-
-fn accepted(roots: &ManagerRoots, name: &str) -> Option<SequenceFile> {
-    let root = if name == "main" {
-        roots.official_main()
-    } else {
-        BucketStore::new(roots)
-            .registered_roots()
-            .ok()?
-            .into_iter()
-            .find_map(|(id, path)| (id == name).then_some(path))?
-    };
-    sequence::read(&root).ok().flatten()
 }

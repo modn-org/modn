@@ -4,10 +4,10 @@
 //! when every registered host fails to fetch does it look up the signed
 //! record of the key on the Mainline DHT and fetch the hosts the record
 //! names, with the record digest. The registration moves to those hosts only
-//! after the fetched catalog verifies, so a failed or interrupted sync keeps
-//! the previous registration and catalog. The followed key is stored before
-//! any sync can publish a registration, so a registration never exists
-//! without it.
+//! after the fetched catalog verifies, and `BucketStore` stores the followed
+//! key atomically under the sync lock during publication, so a failed or
+//! interrupted sync keeps the previous state and never leaves a registration
+//! without its key.
 
 use super::{classify_source, emit_report, sync_value, CatalogKind};
 use crate::catalog_dht::CatalogDht;
@@ -16,7 +16,6 @@ use modn_core::buckets::{
     BucketStore, CatalogExpectation, CatalogPublicKey, CatalogRecord, FollowedCatalog, OriginSource,
 };
 use modn_core::error::{code_of, coded, ErrorCode};
-use modn_core::manager_roots::ManagerRoots;
 use serde_json::Value;
 use std::path::Path;
 use std::time::SystemTime;
@@ -30,63 +29,26 @@ pub(super) struct Request<'a> {
     pub(super) republish: Option<bool>,
 }
 
-pub(super) fn sync(
-    store: &BucketStore,
-    roots: &ManagerRoots,
-    request: &Request<'_>,
-    json: bool,
-) -> Result<Value> {
+pub(super) fn sync(store: &BucketStore, request: &Request<'_>, json: bool) -> Result<Value> {
     let name = request.name;
     let previous = store.followed_catalog(name)?;
-    let mut followed = followed_state(previous.as_ref(), name, request.key)?;
+    let registered = store.zip_revision(name)?.is_some() || store.git_revision(name)?.is_some();
+    let mut followed = followed_state(previous.as_ref(), registered, name, request.key)?;
     if let Some(republish) = request.republish {
         followed.republish = republish;
     }
-    // Store the key before any sync can publish a registration. A registration
-    // without its followed key would stop enforcing that key on later syncs.
-    store
-        .save_followed_catalog(name, &followed)
-        .with_context(|| format!("cannot store the followed key of catalog {name}"))?;
-    match sync_followed(store, roots, request, &mut followed, json) {
-        Ok(value) => {
-            // The record and origin are final now. A failure here keeps the
-            // key that the pre-sync write stored.
-            store.save_followed_catalog(name, &followed)?;
-            Ok(value)
-        }
-        Err(error) => restore_followed(store, name, previous.as_ref(), error),
-    }
-}
-
-/// Put back the followed state that the failed sync replaced.
-fn restore_followed(
-    store: &BucketStore,
-    name: &str,
-    previous: Option<&FollowedCatalog>,
-    error: anyhow::Error,
-) -> Result<Value> {
-    let restored = match previous {
-        Some(previous) => store.save_followed_catalog(name, previous),
-        None => store.forget_followed_catalog(name),
-    };
-    match restored {
-        Ok(()) => Err(error),
-        Err(restore) => Err(error.context(format!(
-            "the followed key of catalog {name} could not be restored: {restore:#}"
-        ))),
-    }
+    sync_followed(store, request, &mut followed, registered, json)
 }
 
 fn sync_followed(
     store: &BucketStore,
-    roots: &ManagerRoots,
     request: &Request<'_>,
     followed: &mut FollowedCatalog,
+    registered: bool,
     json: bool,
 ) -> Result<Value> {
     let name = request.name;
     let key = followed.key.clone();
-    let registered = store.zip_revision(name)?.is_some() || store.git_revision(name)?.is_some();
     let mut dht = None;
     let mut value = None;
     if registered || request.source.is_some() {
@@ -95,11 +57,13 @@ fn sync_followed(
             key: key.clone(),
             digest: None,
         };
-        match sync_value(store, roots, name, kind, Some(&expected), None, json) {
+        let mut next = followed.clone();
+        if request.source.is_some() {
+            next.origin_source = OriginSource::Registration;
+        }
+        match sync_value(store, name, kind, Some(&expected), None, Some(&next), json) {
             Ok(synced) => {
-                if request.source.is_some() {
-                    followed.origin_source = OriginSource::Registration;
-                }
+                *followed = next;
                 value = Some(synced);
             }
             Err(error) if code_of(&error) == Some(ErrorCode::CatalogUnreachable) => {
@@ -119,14 +83,20 @@ fn sync_followed(
         None => {
             let client = dht.insert(CatalogDht::new()?);
             let record = lookup(client, name, &key, registered)?;
-            let value = sync_from_record(store, roots, name, &key, &record, registered, json)?;
-            followed.origin_source = OriginSource::Dht;
-            followed.record = Some(record.bytes().to_vec());
+            let mut next = followed.clone();
+            next.origin_source = OriginSource::Dht;
+            next.record = Some(record.bytes().to_vec());
+            let value = sync_from_record(store, name, &key, &record, &next, registered, json)?;
+            *followed = next;
             value
         }
     };
     if followed.republish {
+        let before_record = followed.record.clone();
         republish(&mut dht, name, followed, json);
+        if followed.record != before_record {
+            store.save_followed_catalog(name, followed)?;
+        }
     }
     value["followed_key"] = serde_json::json!(key.key_id().to_string());
     value["origin_source"] = serde_json::to_value(followed.origin_source)?;
@@ -137,16 +107,18 @@ fn sync_followed(
 /// The stored followed state, or a new one for `key`.
 fn followed_state(
     stored: Option<&FollowedCatalog>,
+    registered: bool,
     name: &str,
     key: Option<&str>,
 ) -> Result<FollowedCatalog> {
     let requested = key.map(parse_key).transpose()?;
     match (stored, requested) {
-        (Some(followed), Some(requested)) if followed.key != requested => bail!(
+        (Some(followed), Some(requested)) if registered && followed.key != requested => bail!(
             "catalog {name} follows key {}; remove the bucket before you follow key {}",
             followed.key.key_id(),
             requested.key_id()
         ),
+        (Some(_), Some(key)) if !registered => Ok(FollowedCatalog::new(key)),
         (Some(followed), _) => Ok(followed.clone()),
         (None, Some(key)) => Ok(FollowedCatalog::new(key)),
         (None, None) => bail!("catalog {name} follows no signer key"),
@@ -202,10 +174,10 @@ fn lookup(
 /// because the sync reads the record hosts directly instead of writing them.
 fn sync_from_record(
     store: &BucketStore,
-    roots: &ManagerRoots,
     name: &str,
     key: &CatalogPublicKey,
     record: &CatalogRecord,
+    followed: &FollowedCatalog,
     registered: bool,
     json: bool,
 ) -> Result<Value> {
@@ -229,11 +201,11 @@ fn sync_from_record(
             .context("the signed record names no host of the registered source kind")?;
         let value = sync_value(
             store,
-            roots,
             name,
             kind,
             Some(&expected),
             Some(origins),
+            Some(followed),
             json,
         )?;
         emit_report(
@@ -253,7 +225,15 @@ fn sync_from_record(
             (None, Some(source)) => CatalogKind::Git(Some(source)),
             (None, None) => continue,
         };
-        match sync_value(store, roots, name, kind, Some(&expected), None, json) {
+        match sync_value(
+            store,
+            name,
+            kind,
+            Some(&expected),
+            None,
+            Some(followed),
+            json,
+        ) {
             Ok(value) => return Ok(value),
             Err(error) if code_of(&error) == Some(ErrorCode::CatalogUnreachable) => {
                 failures.push(format!("{error:#}"));

@@ -1,15 +1,13 @@
 use crate::commands::ThemeCommand;
 use anyhow::{bail, Context, Result};
+use modn_core::buckets::BucketStore;
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::themes::{
     inspect_theme_dir, BucketThemeRoot, CssChecker, LightningChecker, RegisteredTheme, Resolved,
     SelectionStore, ThemeCatalog, ThemeError, ThemeManifest, ThemeProblem, ThemeRegistry,
 };
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
-use std::ffi::OsStr;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 const THEME_INVALID: &str = "THEME_INVALID";
 
@@ -251,48 +249,24 @@ fn resolve(
 
 fn catalog(roots: &ManagerRoots, checker: &dyn CssChecker) -> ThemeCatalog {
     ThemeCatalog::build(
-        &bucket_roots(roots.profile(), &roots.official_main()),
+        &bucket_roots(roots),
         &ThemeRegistry::new(roots.profile()),
         checker,
     )
 }
 
-fn bucket_roots(profile: &Path, official_main: &Path) -> Vec<BucketThemeRoot> {
-    let mut roots = vec![BucketThemeRoot::official(official_main.to_path_buf())];
-    roots.extend(registered_roots(profile));
-    roots
+fn bucket_roots(roots: &ManagerRoots) -> Vec<BucketThemeRoot> {
+    let mut theme_roots = vec![BucketThemeRoot::official(roots.official_main())];
+    theme_roots.extend(registered_roots(roots));
+    theme_roots
 }
 
-fn registered_roots(profile: &Path) -> Vec<BucketThemeRoot> {
-    let directory = profile.join("buckets").join("registrations");
-    let Ok(entries) = fs::read_dir(directory) else {
-        return Vec::new();
-    };
-    let mut roots = BTreeMap::new();
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension() != Some(OsStr::new("json")) {
-            continue;
-        }
-        let Some(id) = path.file_stem().and_then(OsStr::to_str) else {
-            continue;
-        };
-        if id == "main" {
-            continue;
-        }
-        let Ok(bytes) = fs::read(&path) else {
-            continue;
-        };
-        let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
-            continue;
-        };
-        let Some(root) = value.get("path").and_then(Value::as_str) else {
-            continue;
-        };
-        roots.insert(id.to_owned(), PathBuf::from(root));
-    }
-    roots
+fn registered_roots(roots: &ManagerRoots) -> Vec<BucketThemeRoot> {
+    BucketStore::new(roots)
+        .registered_roots()
+        .unwrap_or_default()
         .into_iter()
+        .filter(|(id, _)| id != "main")
         .map(|(id, root)| BucketThemeRoot::bucket(id, root))
         .collect()
 }
@@ -383,6 +357,7 @@ fn print_resolved(resolved: &Resolved) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn registration_files_supply_named_bucket_roots() {
@@ -394,11 +369,17 @@ mod tests {
             br#"{"path":"C:\\bucket"}"#,
         )
         .expect("registration");
-        fs::write(registrations.join("main.json"), br#"{"path":"C:\\main"}"#)
-            .expect("main registration");
-        let roots = registered_roots(temp.path());
+        let manager_roots = ManagerRoots::new(temp.path(), None);
+        let roots = registered_roots(&manager_roots);
         assert_eq!(roots.len(), 1);
         assert_eq!(roots[0].bucket_id(), "community");
         assert_eq!(roots[0].root(), Path::new("C:\\bucket"));
+
+        fs::write(registrations.join("main.json"), br#"{"path":"C:\\main"}"#)
+            .expect("main registration");
+        assert!(
+            registered_roots(&manager_roots).is_empty(),
+            "stray main.json must fail closed"
+        );
     }
 }

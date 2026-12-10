@@ -1,5 +1,5 @@
 use super::lock::{acquire_lock, LOCK_WAIT};
-use super::sequence::{accept_sequence, read_sequence, CatalogWarning};
+use super::sequence::{accept_sequence, read_sequence, CatalogWarning, SignedSequence};
 use super::signature::{main_bucket_public_key, verify_catalog, CatalogKeyId};
 use super::BucketStore;
 use crate::acquisition::MAX_DOWNLOAD_BYTES;
@@ -21,6 +21,8 @@ pub struct MainCatalogUpdate {
     pub changed: bool,
     /// Key that signed the accepted release.
     pub key_id: CatalogKeyId,
+    /// Parsed `sequence.json` from this release, when present.
+    pub sequence: Option<SignedSequence>,
     /// Non-fatal warnings, such as an expired signed catalog.
     pub warnings: Vec<CatalogWarning>,
 }
@@ -213,16 +215,17 @@ impl BucketStore {
             #[cfg(test)]
             sequence_tests::fail_point(&root)?;
             swap(&root, had_main, remove_directory)?;
-            Ok((digest, changed, verified.key_id, warnings))
+            Ok((digest, changed, verified.key_id, signed_sequence, warnings))
         })();
         let cleanup = remove_directory(&stage);
         match result {
-            Ok((digest, changed, key_id, warnings)) => {
+            Ok((digest, changed, key_id, sequence, warnings)) => {
                 cleanup?;
                 Ok(MainCatalogUpdate {
                     digest,
                     changed,
                     key_id,
+                    sequence,
                     warnings,
                 })
             }

@@ -288,7 +288,7 @@ impl CatalogTransport for GitTransport {
 }
 
 impl BucketStore {
-    /// Read the published Git revision without fetching. Local registrations return an error.
+    /// Read the published Git revision without fetching.
     pub fn git_revision(&self, name: &str) -> Result<Option<GitCatalogRevision>> {
         if !valid_id(name) || name == "main" {
             bail!("invalid or reserved Git catalog name");
@@ -335,7 +335,8 @@ impl BucketStore {
         expected: Option<&CatalogExpectation>,
     ) -> Result<GitCatalogSync> {
         let mut transport = GitTransport;
-        sync_catalog(self, &mut transport, name, source, expected, None).map(GitCatalogSync::from)
+        sync_catalog(self, &mut transport, name, source, expected, None, None)
+            .map(GitCatalogSync::from)
     }
 
     /// Sync a registered catalog from the hosts of one signed followed-key
@@ -354,6 +355,51 @@ impl BucketStore {
             None,
             Some(expected),
             Some(hosts),
+            None,
+        )
+        .map(GitCatalogSync::from)
+    }
+
+    /// Sync a Git catalog while persisting `followed` atomically with
+    /// publication under the sync lock.
+    pub fn sync_git_following(
+        &self,
+        name: &str,
+        source: Option<GitCatalogSource>,
+        expected: &CatalogExpectation,
+        followed: &super::FollowedCatalog,
+    ) -> Result<GitCatalogSync> {
+        let mut transport = GitTransport;
+        sync_catalog(
+            self,
+            &mut transport,
+            name,
+            source,
+            Some(expected),
+            None,
+            Some(followed),
+        )
+        .map(GitCatalogSync::from)
+    }
+
+    /// Sync a registered Git catalog from signed record hosts while persisting
+    /// `followed` atomically with publication under the sync lock.
+    pub fn sync_git_from_hosts_following(
+        &self,
+        name: &str,
+        hosts: &[CatalogHost],
+        expected: &CatalogExpectation,
+        followed: &super::FollowedCatalog,
+    ) -> Result<GitCatalogSync> {
+        let mut transport = GitTransport;
+        sync_catalog(
+            self,
+            &mut transport,
+            name,
+            None,
+            Some(expected),
+            Some(hosts),
+            Some(followed),
         )
         .map(GitCatalogSync::from)
     }
