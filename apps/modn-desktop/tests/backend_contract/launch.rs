@@ -95,3 +95,75 @@ fn evidence_write_failure_does_not_hide_a_committed_result() {
         .expect("committed operation must return its result despite evidence failure");
     assert_eq!(result["operation_id"], "fixture-operation");
 }
+
+fn release_pipe_holder(f: &Fixture) {
+    let state = &f.backend.state;
+    wait_for_file(&state.join("holder-started"));
+    fs::write(state.join("holder-release"), b"yes").expect("release the pipe holder");
+    wait_for_file(&state.join("holder-exited"));
+}
+
+#[test]
+fn a_descendant_holding_the_pipes_does_not_block_a_progress_call() {
+    let f = Fixture::new();
+    let args = f.progress_args("descendant-holds-pipes");
+    let start = Instant::now();
+    let result = f
+        .backend
+        .call_with_progress(&args, &CancelToken::new(), &mut |_| {})
+        .expect("a committed result must survive an inherited pipe handle");
+    assert_eq!(result["id"], "owned-package");
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "EOF_GRACE must bound the wait for inherited pipe handles"
+    );
+    assert!(
+        !f.backend.state.join("holder-exited").is_file(),
+        "the descendant must still hold the pipes when the call returns"
+    );
+    release_pipe_holder(&f);
+}
+
+#[test]
+fn a_descendant_holding_the_pipes_does_not_block_a_fixed_deadline_call() {
+    let f = Fixture::new();
+    f.mode("pipe-holder");
+    let start = Instant::now();
+    let games = f
+        .backend
+        .games()
+        .expect("game list must survive an inherited pipe handle");
+    assert_eq!(games, vec![f.game.clone()]);
+    assert!(
+        start.elapsed() < Duration::from_secs(5),
+        "EOF_GRACE must bound the wait for inherited pipe handles"
+    );
+    assert!(
+        !f.backend.state.join("holder-exited").is_file(),
+        "the descendant must still hold the pipes when the call returns"
+    );
+    release_pipe_holder(&f);
+}
+
+#[test]
+fn a_timeout_cancel_that_exits_zero_before_the_kill_deadline_is_not_a_timeout() {
+    let f = Fixture::new();
+    let args = f.progress_args("exit-after-timeout-cancel");
+    let backend = f
+        .backend
+        .clone()
+        .with_inactivity_timeout(Duration::from_millis(200));
+    let start = Instant::now();
+    let result = backend
+        .call_with_progress(&args, &CancelToken::new(), &mut |_| {})
+        .expect("an un-killed exit 0 must win over the timeout cancel");
+    assert_eq!(result["id"], "owned-package");
+    assert!(
+        start.elapsed() < Duration::from_secs(10),
+        "the exit must land before the cancel grace period expires"
+    );
+    assert!(
+        !f.backend.state.join("write.json").is_file(),
+        "the fixture exits before the commit point"
+    );
+}

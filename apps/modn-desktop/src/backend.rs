@@ -138,7 +138,7 @@ impl Backend {
             ExecPolicy {
                 deadline: Deadline::Inactivity(timeout),
                 commit: CommitPolicy::ProgressCommitEvent,
-                eof_grace: None,
+                eof_grace: EOF_GRACE,
                 progress: Some(ProgressSink { cancel, on_event }),
             },
         )
@@ -153,7 +153,7 @@ impl Backend {
             ExecPolicy {
                 deadline: Deadline::Inactivity(timeout),
                 commit: CommitPolicy::StdoutStarted,
-                eof_grace: Some(EOF_GRACE),
+                eof_grace: EOF_GRACE,
                 progress: None,
             },
         )
@@ -165,7 +165,7 @@ impl Backend {
             ExecPolicy {
                 deadline: Deadline::Fixed(FIXED_DEADLINE),
                 commit: CommitPolicy::None,
-                eof_grace: None,
+                eof_grace: EOF_GRACE,
                 progress: None,
             },
         )

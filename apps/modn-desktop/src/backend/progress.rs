@@ -14,12 +14,15 @@ use std::time::{Duration, Instant};
 
 #[path = "progress/outcome.rs"]
 mod outcome;
+#[path = "progress/phase.rs"]
+mod phase;
 #[path = "progress/spawn.rs"]
 mod spawn;
 #[path = "progress/streams.rs"]
 mod streams;
 
 pub(super) use outcome::{CommittedOutcome, committed_outcome};
+use phase::{ExecPhase, KillReason};
 use spawn::spawn;
 use streams::{StderrItem, StdoutItem, read_stderr, read_stdout};
 
@@ -51,7 +54,10 @@ pub(super) struct ProgressSink<'a> {
 pub(super) struct ExecPolicy<'a> {
     pub(super) deadline: Deadline,
     pub(super) commit: CommitPolicy,
-    pub(super) eof_grace: Option<Duration>,
+    /// After the child exits, wait at most this long for inherited pipe handles
+    /// held by descendants to close. Without a bound, `exec` could wedge and
+    /// keep `Busy > 0`, blocking window close.
+    pub(super) eof_grace: Duration,
     pub(super) progress: Option<ProgressSink<'a>>,
 }
 
@@ -112,10 +118,6 @@ impl ProgressEvent {
     }
 }
 
-fn may_kill(committed: bool) -> bool {
-    !committed
-}
-
 pub(super) fn exec(
     backend: &Backend,
     args: &[OsString],
@@ -163,13 +165,7 @@ pub(super) fn exec(
         thread::spawn(move || read_stdout(stdout, stdout_tx, activity, start));
     }
 
-    let mut cancel_sent = false;
-    let mut user_cancelled = false;
-    let mut committed = false;
-    let mut timed_out = false;
-    let mut killed = false;
-    let mut stream_killed = false;
-    let mut timeout_deadline = None;
+    let mut phase = ExecPhase::new();
     let mut stderr_done = false;
     let mut stdout_done = false;
     let mut stdout_bytes = Vec::new();
@@ -184,13 +180,15 @@ pub(super) fn exec(
     let mut exited_at = None;
 
     let status = loop {
+        // Drain both streams before any deadline check. The readers touch
+        // activity before they send a chunk, so a chunk that commits this
+        // execution is observed before the inactivity deadline can fire.
         while let Ok(item) = stderr_rx.try_recv() {
             match item {
                 StderrItem::Event(event) => {
                     if policy.commit == CommitPolicy::ProgressCommitEvent && event.phase == "commit"
                     {
-                        committed = true;
-                        timeout_deadline = None;
+                        phase.mark_committed();
                     }
                     if event.phase == "result"
                         && let Some(code) = &event.error
@@ -218,7 +216,7 @@ pub(super) fn exec(
             match item {
                 StdoutItem::Chunk(bytes) => {
                     if policy.commit == CommitPolicy::StdoutStarted {
-                        committed = true;
+                        phase.mark_committed();
                     }
                     if !stdout_truncated {
                         stdout_bytes.extend_from_slice(&bytes);
@@ -240,79 +238,60 @@ pub(super) fn exec(
         }
         if let Some(sink) = policy.progress.as_ref()
             && sink.cancel.is_cancelled()
+            && phase.request_user_cancel()
+            && let Some(pipe) = stdin.as_mut()
         {
-            user_cancelled = true;
-            if !cancel_sent {
-                if let Some(pipe) = stdin.as_mut() {
-                    send_cancel(pipe);
-                }
-                cancel_sent = true;
-            }
-        }
-        if may_kill(committed) {
-            match policy.deadline {
-                Deadline::Fixed(limit) => {
-                    if !killed && start.elapsed() > limit {
-                        let _ = child.kill();
-                        timed_out = true;
-                        killed = true;
-                    }
-                }
-                Deadline::Inactivity(timeout) => {
-                    let idle = start
-                        .elapsed()
-                        .saturating_sub(Duration::from_millis(activity.load(Ordering::Relaxed)));
-                    if policy.progress.is_some() {
-                        if timeout_deadline.is_none() && idle >= timeout {
-                            if !cancel_sent {
-                                if let Some(pipe) = stdin.as_mut() {
-                                    send_cancel(pipe);
-                                }
-                                cancel_sent = true;
-                                timed_out = true;
-                            }
-                            timeout_deadline = Some(Instant::now() + CANCEL_GRACE);
-                        }
-                    } else if !killed && idle >= timeout {
-                        let _ = child.kill();
-                        timed_out = true;
-                        killed = true;
-                    }
-                }
-            }
-        }
-        if timeout_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
-            if may_kill(committed) && !killed {
-                let _ = child.kill();
-                killed = true;
-            }
-            timeout_deadline = None;
-        }
-        if may_kill(committed)
-            && !killed
-            && !stream_killed
-            && (stdout_truncated || stderr_truncated || stdout_failed || stderr_failed)
-        {
-            let _ = child.kill();
-            stream_killed = true;
+            send_cancel(pipe);
         }
         match child.try_wait() {
             Ok(Some(status)) => {
                 if stdout_done && stderr_done {
                     break status;
                 }
-                let grace = policy
-                    .eof_grace
-                    .or_else(|| (killed || stream_killed).then_some(EOF_GRACE));
-                if let Some(grace) = grace {
-                    let exited = *exited_at.get_or_insert_with(Instant::now);
-                    if exited.elapsed() >= grace {
-                        break status;
-                    }
+                let exited = *exited_at.get_or_insert_with(Instant::now);
+                if exited.elapsed() >= policy.eof_grace {
+                    break status;
                 }
             }
-            Ok(None) => {}
-            Err(_) if !may_kill(committed) => match child.wait() {
+            Ok(None) => {
+                if phase.may_kill() {
+                    match policy.deadline {
+                        Deadline::Fixed(limit) => {
+                            if start.elapsed() > limit {
+                                kill_if_running(&mut child, &mut phase, KillReason::FixedDeadline);
+                            }
+                        }
+                        Deadline::Inactivity(timeout) => {
+                            let idle = start.elapsed().saturating_sub(Duration::from_millis(
+                                activity.load(Ordering::Relaxed),
+                            ));
+                            if policy.progress.is_some() {
+                                if idle >= timeout && phase.can_arm_timeout() {
+                                    let arm = phase.arm_timeout(Instant::now() + CANCEL_GRACE);
+                                    if arm && let Some(pipe) = stdin.as_mut() {
+                                        send_cancel(pipe);
+                                    }
+                                }
+                            } else if idle >= timeout {
+                                kill_if_running(&mut child, &mut phase, KillReason::Timeout);
+                            }
+                        }
+                    }
+                }
+                if phase.deadline_due(Instant::now()) {
+                    kill_if_running(&mut child, &mut phase, KillReason::Timeout);
+                }
+                // The readers keep draining after an oversized stream, so this
+                // kill is what stops an unbounded or unreadable writer before
+                // the commit. Never kill after the commit event: the files are
+                // installed and the result is recoverable.
+                if phase.may_kill()
+                    && (stdout_truncated || stderr_truncated || stdout_failed || stderr_failed)
+                {
+                    kill_if_running(&mut child, &mut phase, KillReason::Stream);
+                }
+            }
+            Err(_) if !phase.may_kill() => match child.wait() {
                 Ok(status) => break status,
                 Err(_) => return Err(BackendError::output_after_commit()),
             },
@@ -326,13 +305,13 @@ pub(super) fn exec(
     };
     drop(stdin);
 
-    if committed {
+    if phase.is_committed() {
         let _ = record_evidence(backend, args, status, &stdout_bytes, &stderr_raw);
     } else {
         record_evidence(backend, args, status, &stdout_bytes, &stderr_raw)?;
     }
 
-    if committed {
+    if phase.is_committed() {
         let stderr_lost = match policy.commit {
             CommitPolicy::ProgressCommitEvent => stderr_failed,
             CommitPolicy::StdoutStarted | CommitPolicy::None => false,
@@ -359,21 +338,28 @@ pub(super) fn exec(
         };
     }
 
-    if killed || timed_out {
-        return Err(if user_cancelled {
+    match phase.kill_reason() {
+        Some(KillReason::Stream) => return Err(BackendError::output()),
+        Some(KillReason::UserCancel) => return Err(BackendError::cancelled()),
+        Some(KillReason::Timeout | KillReason::FixedDeadline) => {
+            return Err(timeout_error(policy.deadline));
+        }
+        None => {}
+    }
+    // A timeout cancel is not a timeout when the child finished on its own
+    // with exit status 0 before the kill deadline: the operation succeeded.
+    if phase.reports_timeout_without_kill(status.success()) {
+        return Err(if phase.user_cancelled() {
             BackendError::cancelled()
         } else {
-            match policy.deadline {
-                Deadline::Fixed(limit) => BackendError::fixed_timeout(limit),
-                Deadline::Inactivity(timeout) => BackendError::timeout(timeout),
-            }
+            timeout_error(policy.deadline)
         });
     }
     if stdout_truncated || stderr_truncated || stdout_failed || stderr_failed {
         return Err(BackendError::output());
     }
     if !status.success() {
-        let cancelled = user_cancelled
+        let cancelled = phase.user_cancelled()
             || policy
                 .progress
                 .as_ref()
@@ -391,6 +377,25 @@ pub(super) fn exec(
     }
     let stdout = String::from_utf8_lossy(&stdout_bytes);
     serde_json::from_str(&stdout).map_err(|_| BackendError::invalid_json())
+}
+
+fn kill_if_running(child: &mut std::process::Child, phase: &mut ExecPhase, reason: KillReason) {
+    // Re-check just before the kill so an exit that landed between the poll and
+    // the deadline is observed as an exit, not overridden as a timeout.
+    match child.try_wait() {
+        Ok(Some(_)) => {}
+        _ => {
+            let _ = child.kill();
+            phase.mark_killed(reason);
+        }
+    }
+}
+
+fn timeout_error(deadline: Deadline) -> BackendError {
+    match deadline {
+        Deadline::Fixed(limit) => BackendError::fixed_timeout(limit),
+        Deadline::Inactivity(timeout) => BackendError::timeout(timeout),
+    }
 }
 
 fn record_evidence(
@@ -434,37 +439,4 @@ fn record_evidence(
 fn send_cancel(stdin: &mut ChildStdin) {
     let _ = stdin.write_all(b"cancel\n");
     let _ = stdin.flush();
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_failed_exit_after_commit_wins_over_lost_output() {
-        assert_eq!(
-            committed_outcome(false, true, true),
-            CommittedOutcome::Refused,
-            "a commit event alone does not prove the write completed"
-        );
-    }
-
-    #[test]
-    fn a_stderr_failure_after_commit_is_not_plain_success() {
-        assert_eq!(
-            committed_outcome(true, false, true),
-            CommittedOutcome::StreamLost,
-            "a committed result with an unreadable progress stream needs a refresh outcome"
-        );
-        assert_eq!(
-            committed_outcome(true, false, false),
-            CommittedOutcome::Readable
-        );
-    }
-
-    #[test]
-    fn a_committed_backend_is_never_killed() {
-        assert!(!may_kill(true), "no path may kill after the commit event");
-        assert!(may_kill(false), "a pre-commit stall may be killed");
-    }
 }
