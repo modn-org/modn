@@ -102,7 +102,7 @@ def journey_finishing(runner):
     uia.set_file_dialog(uia.dialog_for(session), archive, session)
     session.wait_for(lambda s: s.find_all(prefix="Cancel"), "Cancel affordance", timeout=40)
     session.wait_for(
-        lambda s: [c for c in s.find_all(prefix="Cancel") if not c.IsEnabled],
+        lambda s: [c for c in s.find_all(prefix="Finishing") if not c.IsEnabled],
         "disabled commit-phase button",
         timeout=40,
     )
