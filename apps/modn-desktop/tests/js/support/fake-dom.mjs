@@ -236,12 +236,119 @@ export function installDom() {
   return document;
 }
 
-export function installWindow({ invoke = async () => ({}), listen = async () => () => {} } = {}) {
+const CLI_QUERY_OPS = new Set([
+  'list_games',
+  'list_installations',
+  'list_packages',
+  'catalog',
+  'plan_install',
+  'load_media',
+  'set_pin',
+  'recover',
+  'collection_suggestion',
+  'list_collections',
+  'featured_collection',
+  'decline_collection',
+  'history',
+  'detect_games',
+  'activate_game',
+  'play',
+  'fomod_installer',
+  'diagnostics',
+]);
+
+const CLI_WRITE_OPS = new Set([
+  'install_archive',
+  'install_mod',
+  'uninstall',
+  'update',
+  'undo',
+  'install_collection',
+  'import_pack',
+  'install_fomod',
+  'adopt_catalog',
+]);
+
+const THEME_OPS = {
+  list: 'list_themes',
+  resolve: 'resolve_theme',
+  select: 'select_theme',
+  reset: 'reset_theme',
+  import: 'import_theme',
+};
+
+const NXM_OPS = {
+  take_links: 'take_nxm_links',
+  resolve: 'resolve_nxm',
+  dismiss: 'dismiss_nxm',
+  handler_status: 'nxm_handler_status',
+  set_handler: 'set_nxm_handler',
+};
+
+const HOST_OPS = new Set([
+  'pick_archive',
+  'pick_pack',
+  'add_game',
+  'remove_game',
+  'copy_diagnostics',
+  'open_log_folder',
+  'set_appearance',
+  'cancel_run',
+]);
+
+function resolvedCommand(command, args, op) {
+  if (command === 'cli_write') {
+    if (!CLI_WRITE_OPS.has(op)) {
+      throw new Error(`Invalid cli_write op: ${op}`);
+    }
+    if (typeof args.runId !== 'string' || args.runId.length === 0) {
+      throw new Error(`cli_write op ${op} requires non-empty runId`);
+    }
+    return op;
+  }
+  if (args.runId !== undefined) {
+    throw new Error(`Domain command ${command} op ${op} must not pass runId`);
+  }
+  if (command === 'cli_query' && CLI_QUERY_OPS.has(op)) return op;
+  if (command === 'theme' && Object.hasOwn(THEME_OPS, op)) return THEME_OPS[op];
+  if (command === 'nxm' && Object.hasOwn(NXM_OPS, op)) return NXM_OPS[op];
+  if (command === 'host' && HOST_OPS.has(op)) return op;
+  throw new Error(`Invalid domain call: command=${command}, op=${op}`);
+}
+
+function unpackDomainCall(command, args) {
+  if (!args || typeof args !== 'object' || !args.request || typeof args.request.op !== 'string') {
+    throw new Error(`Invalid domain call payload for command=${command}`);
+  }
+  const { op, installation, approvals, ...rest } = args.request;
+  const legacyCommand = resolvedCommand(command, args, op);
+  const flat = { ...rest };
+  if (installation && typeof installation === 'object') {
+    flat.gameId = installation.gameId;
+    flat.path = installation.path;
+  }
+  if (approvals && typeof approvals === 'object') {
+    flat.allowNativeInjector = approvals.allowNativeInjector;
+    flat.allowExecutables = approvals.allowExecutables;
+  }
+  if (args.runId !== undefined) {
+    flat.runId = args.runId;
+  }
+  return { command: legacyCommand, args: flat };
+}
+
+export function installWindow({ invoke = async () => ({}), listen = async () => () => {}, raw = false } = {}) {
   const timers = new Map();
   let nextTimer = 1;
   let nextRun = 1;
+  const dispatch = raw
+    ? invoke
+    : (command, args) => {
+        const unpacked = unpackDomainCall(command, args);
+        return invoke(unpacked.command, unpacked.args);
+      };
   const window = {
-    __TAURI__: { core: { invoke }, event: { listen } },
+    __TAURI__: { core: { invoke: dispatch }, event: { listen } },
     crypto: { randomUUID: () => `run-${nextRun++}` },
     setTimeout(callback) {
       const id = nextTimer++;

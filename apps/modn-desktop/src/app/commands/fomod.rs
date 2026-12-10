@@ -3,9 +3,9 @@
 //! shape, writes the selections file and runs the reviewed install.
 
 use super::args::{selected, with_path};
-use super::{ensure_not_cancelled, installation, run_blocking, run_write};
+use super::{ensure_not_cancelled, run_blocking, run_write};
 use crate::app::error::{CommandError, plan_blocked};
-use crate::app::state::AppState;
+use crate::app::state::{AppState, RunGuard};
 use crate::backend::{Game, PlanDocument};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -23,9 +23,8 @@ pub(crate) struct Selections {
 }
 
 /// The installer schema of `archive`, or `null` when it has no installer.
-#[tauri::command]
 pub(crate) async fn fomod_installer(
-    state: tauri::State<'_, AppState>,
+    state: &AppState,
     archive: String,
 ) -> Result<Value, CommandError> {
     let backend = state.backend()?;
@@ -34,19 +33,15 @@ pub(crate) async fn fomod_installer(
 }
 
 /// Install `archive` through its FOMOD installer with `selections`.
-#[tauri::command]
 pub(crate) async fn install_fomod(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
+    app: &tauri::AppHandle,
+    state: &AppState,
+    run: RunGuard,
+    game: Game,
     archive: String,
     selections: Selections,
-    run_id: String,
 ) -> Result<Value, CommandError> {
-    let run = state.runs.start(&run_id)?;
     let backend = state.backend()?;
-    let game = installation(game_id, path);
     let archive = PathBuf::from(archive);
     let file = SelectionsFile::write(&selections)?;
     let preview = install(&game, &archive, file.path(), None);
@@ -59,7 +54,7 @@ pub(crate) async fn install_fomod(
         return Err(plan_blocked().into());
     }
     let commit = install(&game, &archive, file.path(), Some(&plan.review_identity));
-    run_write(&app, &state, run, commit).await
+    run_write(app, state, run, commit).await
 }
 
 fn show(archive: &Path) -> Vec<OsString> {

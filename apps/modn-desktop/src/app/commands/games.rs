@@ -3,7 +3,7 @@ use crate::app::error::CommandError;
 use crate::app::state::AppState;
 use crate::backend::Game;
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
@@ -14,8 +14,7 @@ fn installations_of(games: Vec<Game>, game_id: &str) -> Vec<Game> {
         .collect()
 }
 
-#[tauri::command]
-pub(crate) async fn list_games(state: tauri::State<'_, AppState>) -> Result<Value, CommandError> {
+pub(crate) async fn list_games(state: &AppState) -> Result<Value, CommandError> {
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
     run_blocking(&busy, move || -> Result<Value, anyhow::Error> {
@@ -25,9 +24,8 @@ pub(crate) async fn list_games(state: tauri::State<'_, AppState>) -> Result<Valu
     .await
 }
 
-#[tauri::command]
 pub(crate) async fn list_installations(
-    state: tauri::State<'_, AppState>,
+    state: &AppState,
     game_id: String,
 ) -> Result<Value, CommandError> {
     let backend = state.backend()?;
@@ -39,8 +37,7 @@ pub(crate) async fn list_installations(
     .await
 }
 
-#[tauri::command]
-pub(crate) async fn detect_games(state: tauri::State<'_, AppState>) -> Result<Value, CommandError> {
+pub(crate) async fn detect_games(state: &AppState) -> Result<Value, CommandError> {
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
     run_blocking(&busy, move || {
@@ -49,25 +46,19 @@ pub(crate) async fn detect_games(state: tauri::State<'_, AppState>) -> Result<Va
     .await
 }
 
-#[tauri::command]
-pub(crate) async fn activate_game(
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
-) -> Result<Value, CommandError> {
+pub(crate) async fn activate_game(state: &AppState, game: Game) -> Result<Value, CommandError> {
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
-    let args = args::game_add(&game_id, Path::new(&path));
+    let args = args::game_add(&game.game_id, &game.path);
     run_blocking(&busy, move || backend.call_with_inactivity_timeout(&args)).await
 }
 
-#[tauri::command]
 pub(crate) async fn add_game(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
+    app: &tauri::AppHandle,
+    state: &AppState,
     game_id: String,
 ) -> Result<Option<Value>, CommandError> {
-    let Some(folder) = pick_folder(&app).await? else {
+    let Some(folder) = pick_folder(app).await? else {
         return Ok(None);
     };
     let backend = state.backend()?;
@@ -77,32 +68,25 @@ pub(crate) async fn add_game(
     Ok(Some(game))
 }
 
-#[tauri::command]
 pub(crate) async fn remove_game(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
+    app: &tauri::AppHandle,
+    state: &AppState,
+    game: Game,
 ) -> Result<Option<Value>, CommandError> {
-    if !confirm_removal(&app, &game_id).await? {
+    if !confirm_removal(app, &game.game_id).await? {
         return Ok(None);
     }
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
-    let args = args::game_remove(&game_id, Path::new(&path));
+    let args = args::game_remove(&game.game_id, &game.path);
     let removed = run_blocking(&busy, move || backend.call_with_inactivity_timeout(&args)).await?;
     Ok(Some(removed))
 }
 
-#[tauri::command]
-pub(crate) async fn play(
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
-) -> Result<Value, CommandError> {
+pub(crate) async fn play(state: &AppState, game: Game) -> Result<Value, CommandError> {
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
-    let args = args::play(&game_id, Path::new(&path));
+    let args = args::play(&game.game_id, &game.path);
     run_blocking(&busy, move || backend.call_with_inactivity_timeout(&args)).await
 }
 

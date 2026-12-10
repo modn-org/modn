@@ -2,6 +2,7 @@ import {
   catalog,
   collectionSuggestion,
   featuredCollection,
+  fomodInstaller,
   installArchive,
   listInstallations,
   listPackages,
@@ -9,7 +10,6 @@ import {
   play,
   recover,
 } from './api.js';
-import { fomodInstaller } from './api/onboarding.js';
 import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { displayPath } from './path.js';

@@ -1,14 +1,32 @@
+use super::domain::{CliQuery, CliWrite, HostOp, NxmOp, ThemeOp};
 use super::{COMMANDS, ensure_not_cancelled, progress_payload, with_operation_id};
 use crate::app::state::Runs;
 use crate::backend::ProgressEvent;
 use serde_json::{Value, json};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+fn read_path(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|error| panic!("cannot read {path:?}: {error}"))
+}
+
 fn read(relative: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
-    fs::read_to_string(&path).unwrap_or_else(|error| panic!("cannot read {path:?}: {error}"))
+    read_path(&Path::new(env!("CARGO_MANIFEST_DIR")).join(relative))
+}
+
+/// `ui/js/api.js` plus every domain module under `ui/js/api/`, in path order.
+fn api_sources() -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/js");
+    let mut paths = vec![root.join("api.js")];
+    let mut domains: Vec<PathBuf> = fs::read_dir(root.join("api"))
+        .expect("the API domain module directory")
+        .map(|entry| entry.expect("an API domain module entry").path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "js"))
+        .collect();
+    domains.sort();
+    paths.extend(domains);
+    paths.iter().map(|path| read_path(path)).collect()
 }
 
 fn sorted(mut names: Vec<String>) -> Vec<String> {
@@ -24,6 +42,7 @@ fn contract() -> Vec<String> {
 #[test]
 fn command_contract_has_no_duplicates() {
     assert_eq!(contract().len(), COMMANDS.len());
+    assert_eq!(COMMANDS.len(), 5);
 }
 
 #[test]
@@ -101,10 +120,7 @@ fn build_manifest_lists_exactly_the_command_contract() {
 
 #[test]
 fn webview_api_invokes_exactly_the_registered_commands() {
-    let mut source = read("ui/js/api.js");
-    for module in ["ui/js/api/nxm.js", "ui/js/api/onboarding.js"] {
-        source.push_str(&read(module));
-    }
+    let source = api_sources();
     let mut invoked = Vec::new();
     let mut rest = source.as_str();
     while let Some(index) = rest.find("invoke('") {
@@ -116,6 +132,49 @@ fn webview_api_invokes_exactly_the_registered_commands() {
         rest = &after[end..];
     }
     assert_eq!(sorted(invoked), contract());
+}
+
+#[test]
+fn domain_enums_reject_unknown_ops_and_unknown_fields() {
+    serde_json::from_value::<CliQuery>(json!({"op": "list_games"})).expect("valid query");
+    assert!(serde_json::from_value::<CliQuery>(json!({"op": "unknown_op"})).is_err());
+    assert!(
+        serde_json::from_value::<CliQuery>(json!({"op": "list_games", "extra": true})).is_err()
+    );
+    assert!(
+        serde_json::from_value::<CliQuery>(json!({
+            "op": "list_installations",
+            "gameId": "balatro",
+            "extra": true
+        }))
+        .is_err()
+    );
+
+    serde_json::from_value::<CliWrite>(json!({
+        "op": "undo",
+        "operationId": "op-1",
+        "approvals": {"allowNativeInjector": true, "allowExecutables": ["tools/a.exe"]}
+    }))
+    .expect("valid write");
+    assert!(
+        serde_json::from_value::<CliWrite>(json!({
+            "op": "undo",
+            "operationId": "op-1",
+            "extra": 1
+        }))
+        .is_err()
+    );
+
+    serde_json::from_value::<ThemeOp>(json!({"op": "import"})).expect("valid theme op");
+    assert!(serde_json::from_value::<ThemeOp>(json!({"op": "import", "extra": 1})).is_err());
+
+    serde_json::from_value::<NxmOp>(json!({"op": "take_links"})).expect("valid nxm op");
+    assert!(serde_json::from_value::<NxmOp>(json!({"op": "take_links", "extra": 1})).is_err());
+
+    serde_json::from_value::<HostOp>(json!({"op": "copy_diagnostics"})).expect("valid host op");
+    assert!(
+        serde_json::from_value::<HostOp>(json!({"op": "copy_diagnostics", "extra": 1})).is_err()
+    );
 }
 
 #[test]
@@ -171,43 +230,21 @@ fn a_cancel_that_arrives_during_the_checks_refuses_the_write() {
     assert_eq!(error.code, "CANCELLED");
 }
 
-fn handler_body<'a>(source: &'a str, name: &str) -> &'a str {
-    let marker = format!("pub(crate) async fn {name}(");
-    let start = source
-        .find(&marker)
-        .unwrap_or_else(|| panic!("{name} is a write command"));
-    let rest = &source[start + marker.len()..];
-    let end = rest.find("\n#[tauri::command]").unwrap_or(rest.len());
-    &rest[..end]
-}
-
 #[test]
-fn every_write_command_registers_cancellation_before_its_checks() {
-    for (file, handlers) in [
-        (
-            "src/app/commands/operations.rs",
-            &["install_archive", "install_mod", "uninstall", "update"][..],
-        ),
-        ("src/app/commands/history.rs", &["undo"][..]),
-    ] {
-        let source = read(file);
-        for name in handlers {
-            let body = handler_body(&source, name);
-            let registered = body
-                .find("state.runs.start(&run_id)")
-                .unwrap_or_else(|| panic!("{name} must register its run first"));
-            for marker in ["run_blocking(", "args::", "run_write("] {
-                if let Some(index) = body.find(marker) {
-                    assert!(
-                        registered < index,
-                        "{name} must register the run before {marker}"
-                    );
-                }
-            }
-            assert!(
-                body.contains("run_write(&app, &state, run, commit)"),
-                "{name} must pass its registered run to the write"
-            );
-        }
-    }
+fn cli_write_registers_cancellation_before_dispatching_any_write() {
+    let source = read("src/app/commands/domain.rs");
+    let start = source
+        .find("pub(crate) async fn cli_write(")
+        .expect("cli_write exists");
+    let body = &source[start..];
+    let registered = body
+        .find("state.runs.start(&run_id)?")
+        .expect("cli_write must register its run once");
+    let dispatched = body
+        .find("match request")
+        .expect("cli_write dispatches request");
+    assert!(
+        registered < dispatched,
+        "cli_write must register cancellation before dispatching any write op"
+    );
 }

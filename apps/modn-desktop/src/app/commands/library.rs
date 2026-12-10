@@ -1,33 +1,17 @@
-use super::args;
-use super::{installation, run_blocking};
+use super::{args, run_blocking};
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
 use serde_json::Value;
 use std::sync::Arc;
 use tauri_plugin_dialog::DialogExt;
 
-#[tauri::command]
-pub(crate) async fn list_packages(
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
-) -> Result<Value, CommandError> {
-    let backend = state.backend()?;
-    let busy = Arc::clone(&state.busy);
-    let args = args::list_packages(&installation(game_id, path));
-    run_blocking(&busy, move || backend.call(&args)).await
-}
-
-#[tauri::command]
 pub(crate) async fn catalog(
-    state: tauri::State<'_, AppState>,
+    state: &AppState,
     game_id: String,
-    path: String,
     query: Option<String>,
 ) -> Result<Value, CommandError> {
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
-    let _ = path;
     let query = query
         .map(|value| value.trim().to_string())
         .filter(|value| !value.is_empty());
@@ -35,24 +19,10 @@ pub(crate) async fn catalog(
     run_blocking(&busy, move || backend.call(&args)).await
 }
 
-#[tauri::command]
-pub(crate) async fn plan_install(
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
-    mod_id: String,
-) -> Result<Value, CommandError> {
-    let backend = state.backend()?;
-    let busy = Arc::clone(&state.busy);
-    let args = args::plan_install(&installation(game_id, path), &mod_id);
-    run_blocking(&busy, move || backend.call(&args)).await
-}
-
 /// Download the pinned media of a cataloged mod and expose the verified
 /// files to the webview through the `modn-media` protocol.
-#[tauri::command]
 pub(crate) async fn load_media(
-    state: tauri::State<'_, AppState>,
+    state: &AppState,
     game_id: String,
     mod_id: String,
 ) -> Result<Value, CommandError> {
@@ -63,22 +33,17 @@ pub(crate) async fn load_media(
     state.media.accept(&answer)
 }
 
-#[tauri::command]
-pub(crate) async fn diagnostics(state: tauri::State<'_, AppState>) -> Result<String, CommandError> {
-    doctor_report(&state).await
+pub(crate) async fn diagnostics(state: &AppState) -> Result<String, CommandError> {
+    doctor_report(state).await
 }
 
-#[tauri::command]
-pub(crate) async fn copy_diagnostics(
-    state: tauri::State<'_, AppState>,
-) -> Result<(), CommandError> {
-    let report = doctor_report(&state).await?;
+pub(crate) async fn copy_diagnostics(state: &AppState) -> Result<(), CommandError> {
+    let report = doctor_report(state).await?;
     write_clipboard(&report, destination)
 }
 
 /// Open the manager profile folder, which holds `log.txt`.
-#[tauri::command]
-pub(crate) async fn open_log_folder(state: tauri::State<'_, AppState>) -> Result<(), CommandError> {
+pub(crate) fn open_log_folder(state: &AppState) -> Result<(), CommandError> {
     let backend = state.backend()?;
     reveal(&crate::backend::failure_log::path(&backend.state))
         .map_err(|()| CommandError::log_open_failed())
@@ -143,10 +108,9 @@ async fn doctor_report(state: &AppState) -> Result<String, CommandError> {
         .map_err(|error| CommandError::from(anyhow::Error::from(error)))
 }
 
-#[tauri::command]
-pub(crate) async fn pick_archive(app: tauri::AppHandle) -> Result<Option<String>, CommandError> {
+pub(crate) async fn pick_archive(app: &tauri::AppHandle) -> Result<Option<String>, CommandError> {
     pick_file(
-        &app,
+        app,
         "Choose a local ZIP or 7z archive",
         "Mod archives",
         &["zip", "7z"],
@@ -155,9 +119,8 @@ pub(crate) async fn pick_archive(app: tauri::AppHandle) -> Result<Option<String>
 }
 
 /// Open the native picker for a pack lockfile.
-#[tauri::command]
-pub(crate) async fn pick_pack(app: tauri::AppHandle) -> Result<Option<String>, CommandError> {
-    pick_file(&app, "Choose a pack lockfile", "Pack lockfiles", &["json"]).await
+pub(crate) async fn pick_pack(app: &tauri::AppHandle) -> Result<Option<String>, CommandError> {
+    pick_file(app, "Choose a pack lockfile", "Pack lockfiles", &["json"]).await
 }
 
 async fn pick_file(

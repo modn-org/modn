@@ -1,4 +1,4 @@
-import { installFomod } from '../api/onboarding.js';
+import { installFomod } from '../api.js';
 import { createOperationButton, isOperationActive } from '../op-button.js';
 import { element } from './dom.js';
 import { defaultChoices, problems, selectionsDocument, walk } from './fomod-rules.js';

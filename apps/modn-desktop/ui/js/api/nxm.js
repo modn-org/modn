@@ -1,11 +1,11 @@
-import { invoke } from '../api.js';
+import { invoke } from './invoke.js';
 
 /**
  * Handles of clicked `nxm://` links that arrived since the last call.
  * @returns {Promise<string[]>}
  */
 export async function takeNxmLinks() {
-  return invoke('take_nxm_links', {});
+  return invoke('nxm', { request: { op: 'take_links' } });
 }
 
 /**
@@ -16,11 +16,11 @@ export async function takeNxmLinks() {
  *   version: string, current: boolean}[]}>}
  */
 export async function resolveNxm({ handle }) {
-  return invoke('resolve_nxm', { handle });
+  return invoke('nxm', { request: { op: 'resolve', handle } });
 }
 
 export async function dismissNxm({ handle }) {
-  return invoke('dismiss_nxm', { handle });
+  return invoke('nxm', { request: { op: 'dismiss', handle } });
 }
 
 /**
@@ -28,7 +28,7 @@ export async function dismissNxm({ handle }) {
  * @returns {Promise<{handler: 'modn'|'other_program'|'unset'}>}
  */
 export async function nxmHandlerStatus() {
-  return invoke('nxm_handler_status', {});
+  return invoke('nxm', { request: { op: 'handler_status' } });
 }
 
 /**
@@ -38,5 +38,5 @@ export async function nxmHandlerStatus() {
  * @returns {Promise<{message: string, handler: 'modn'|'other_program'|'unset'}>}
  */
 export async function setNxmHandler({ register }) {
-  return invoke('set_nxm_handler', { register });
+  return invoke('nxm', { request: { op: 'set_handler', register } });
 }

@@ -3,30 +3,28 @@
 //! lockfile as one stack.
 
 use super::args;
-use super::{installation, run_blocking, run_write};
+use super::{Approvals, run_blocking, run_write};
 use crate::app::error::CommandError;
-use crate::app::state::AppState;
+use crate::app::state::{AppState, RunGuard};
+use crate::backend::Game;
 use serde_json::Value;
 use std::path::Path;
 use std::sync::Arc;
 
 /// The collection that Modn suggests for this installation, or `null`.
-#[tauri::command]
 pub(crate) async fn collection_suggestion(
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
+    state: &AppState,
+    game: Game,
 ) -> Result<Value, CommandError> {
-    let args = args::collection_suggest(&installation(game_id, path))?;
+    let args = args::collection_suggest(&game)?;
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
     run_blocking(&busy, move || backend.call(&args)).await
 }
 
 /// The collections of every bucket for the game.
-#[tauri::command]
 pub(crate) async fn list_collections(
-    state: tauri::State<'_, AppState>,
+    state: &AppState,
     game_id: String,
 ) -> Result<Value, CommandError> {
     let args = args::collection_list(&game_id)?;
@@ -37,9 +35,8 @@ pub(crate) async fn list_collections(
 
 /// The `featured` collection of `main` for the game, which orders the
 /// Featured view.
-#[tauri::command]
 pub(crate) async fn featured_collection(
-    state: tauri::State<'_, AppState>,
+    state: &AppState,
     game_id: String,
 ) -> Result<Value, CommandError> {
     let args = args::featured_collection(&game_id)?;
@@ -49,9 +46,8 @@ pub(crate) async fn featured_collection(
 }
 
 /// Remember that the user declined the suggested collection.
-#[tauri::command]
 pub(crate) async fn decline_collection(
-    state: tauri::State<'_, AppState>,
+    state: &AppState,
     game_id: String,
     bucket: String,
     collection: String,
@@ -62,60 +58,47 @@ pub(crate) async fn decline_collection(
     run_blocking(&busy, move || backend.call(&args)).await
 }
 
+/// One collection install: the target collection and the mods to skip.
+pub(crate) struct CollectionInstall {
+    pub(crate) bucket: String,
+    pub(crate) collection: String,
+    pub(crate) skip: Vec<String>,
+}
+
 /// Install the chosen mods of a collection in one transaction.
-#[tauri::command]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The webview contract names every approval and run field explicitly"
-)]
 pub(crate) async fn install_collection(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
-    bucket: String,
-    collection: String,
-    skip: Vec<String>,
-    allow_native_injector: bool,
-    allow_executables: Vec<String>,
-    run_id: String,
+    app: &tauri::AppHandle,
+    state: &AppState,
+    run: RunGuard,
+    game: Game,
+    target: CollectionInstall,
+    approvals: Approvals,
 ) -> Result<Value, CommandError> {
-    let run = state.runs.start(&run_id)?;
-    let game = installation(game_id, path);
     let commit = args::collection_install(
         &game,
-        &bucket,
-        &collection,
-        &skip,
-        allow_native_injector,
-        &allow_executables,
+        &target.bucket,
+        &target.collection,
+        &target.skip,
+        approvals.allow_native_injector,
+        &approvals.allow_executables,
     )?;
-    run_write(&app, &state, run, commit).await
+    run_write(app, state, run, commit).await
 }
 
 /// Install the packages of a pack lockfile in one transaction.
-#[tauri::command]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The webview contract names every approval and run field explicitly"
-)]
 pub(crate) async fn import_pack(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
+    app: &tauri::AppHandle,
+    state: &AppState,
+    run: RunGuard,
+    game: Game,
     pack: String,
-    allow_native_injector: bool,
-    allow_executables: Vec<String>,
-    run_id: String,
+    approvals: Approvals,
 ) -> Result<Value, CommandError> {
-    let run = state.runs.start(&run_id)?;
-    let game = installation(game_id, path);
     let commit = args::pack_import(
         &game,
         Path::new(&pack),
-        allow_native_injector,
-        &allow_executables,
+        approvals.allow_native_injector,
+        &approvals.allow_executables,
     )?;
-    run_write(&app, &state, run, commit).await
+    run_write(app, state, run, commit).await
 }

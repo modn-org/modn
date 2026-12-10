@@ -139,9 +139,9 @@ fn node_version_runs_the_tests() {
 
 #[test]
 fn the_ui_calls_the_rust_clipboard_command() {
-    let api = fs::read_to_string(Path::new(ROOT).join("ui/js/api.js")).expect("API module");
+    let api = fs::read_to_string(Path::new(ROOT).join("ui/js/api/host.js")).expect("API module");
     assert!(
-        api.contains("invoke('copy_diagnostics', {})"),
+        api.contains("invoke('host', { request: { op: 'copy_diagnostics' } })"),
         "the API must invoke the copy_diagnostics command"
     );
     let mut pending = vec![Path::new(ROOT).join("ui/js")];

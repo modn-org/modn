@@ -1,55 +1,38 @@
 use super::args;
-use super::{ensure_not_cancelled, installation, run_blocking, run_write};
+use super::{Approvals, ensure_not_cancelled, run_blocking, run_write};
 use crate::app::error::{CommandError, plan_blocked};
-use crate::app::state::{AppState, Busy};
+use crate::app::state::{AppState, Busy, RunGuard};
 use crate::backend::{Backend, Game, PlanDocument, Review};
 use serde_json::Value;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-#[tauri::command]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The webview contract names every approval and run field explicitly"
-)]
 pub(crate) async fn install_archive(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
+    app: &tauri::AppHandle,
+    state: &AppState,
+    run: RunGuard,
+    game: Game,
     archive: String,
-    allow_native_injector: bool,
-    allow_executables: Vec<String>,
-    run_id: String,
+    approvals: Approvals,
 ) -> Result<Value, CommandError> {
-    let run = state.runs.start(&run_id)?;
     let backend = state.backend()?;
-    let game = installation(game_id, path);
     let source = PathBuf::from(archive);
     let review = run_review(&state.busy, &backend, &game, &source).await?;
     ensure_not_cancelled(&run)?;
 
-    let plan = archive_plan(
-        &state.busy,
-        &backend,
-        &game,
-        &review,
-        allow_native_injector,
-        &allow_executables,
-    )
-    .await?;
+    let plan = archive_plan(&state.busy, &backend, &game, &review, &approvals).await?;
     ensure_not_cancelled(&run)?;
     if !plan.reviewable() {
-        if let Some(candidates) = executable_approval(&plan, &allow_executables) {
-            let mut vetted = allow_executables.clone();
+        if let Some(candidates) = executable_approval(&plan, &approvals.allow_executables) {
+            let mut vetted = approvals.allow_executables.clone();
             vetted.extend(candidates.iter().cloned());
             let plan = archive_dry_run(
                 &state.busy,
                 &backend,
                 &game,
                 &review.archive,
-                allow_native_injector,
+                approvals.allow_native_injector,
                 &vetted,
             )
             .await?;
@@ -64,8 +47,8 @@ pub(crate) async fn install_archive(
     let mut commit = args::install_archive_commit(
         &game,
         &review.archive,
-        allow_native_injector,
-        &allow_executables,
+        approvals.allow_native_injector,
+        &approvals.allow_executables,
     )?;
     commit.extend(["--review".into(), plan.review_identity.clone().into()]);
 
@@ -78,15 +61,15 @@ pub(crate) async fn install_archive(
             &backend,
             &game,
             &review.archive,
-            allow_native_injector,
-            &allow_executables,
+            approvals.allow_native_injector,
+            &approvals.allow_executables,
         )
         .await?;
         ensure_not_cancelled(&run)?;
         ensure_plan_unchanged(&plan, &fresh_plan)?;
     }
     ensure_not_cancelled(&run)?;
-    run_write(&app, &state, run, commit).await
+    run_write(app, state, run, commit).await
 }
 
 async fn run_review(
@@ -119,17 +102,16 @@ async fn archive_plan(
     backend: &Backend,
     game: &Game,
     review: &Review,
-    allow_native_injector: bool,
-    executables: &[String],
+    approvals: &Approvals,
 ) -> Result<PlanDocument, CommandError> {
-    if allow_native_injector || !executables.is_empty() {
+    if approvals.allow_native_injector || !approvals.allow_executables.is_empty() {
         return archive_dry_run(
             busy,
             backend,
             game,
             &review.archive,
-            allow_native_injector,
-            executables,
+            approvals.allow_native_injector,
+            &approvals.allow_executables,
         )
         .await;
     }
@@ -173,28 +155,23 @@ fn ensure_plan_unchanged(plan: &PlanDocument, fresh: &PlanDocument) -> Result<()
     Ok(())
 }
 
-#[tauri::command]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The webview contract names every approval and run field explicitly"
-)]
 pub(crate) async fn install_mod(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
+    app: &tauri::AppHandle,
+    state: &AppState,
+    run: RunGuard,
+    game: Game,
     mod_id: String,
-    allow_native_injector: bool,
-    allow_executables: Vec<String>,
+    approvals: Approvals,
     nxm: Option<String>,
-    run_id: String,
 ) -> Result<Value, CommandError> {
-    let run = state.runs.start(&run_id)?;
-    let game = installation(game_id, path);
-    let mut commit =
-        args::install_mod_commit(&game, &mod_id, allow_native_injector, &allow_executables)?;
-    commit.extend(super::nxm::install_args(&state, nxm.as_deref())?);
-    let result = run_write(&app, &state, run, commit).await;
+    let mut commit = args::install_mod_commit(
+        &game,
+        &mod_id,
+        approvals.allow_native_injector,
+        &approvals.allow_executables,
+    )?;
+    commit.extend(super::nxm::install_args(state, nxm.as_deref())?);
+    let result = run_write(app, state, run, commit).await;
     if result.is_ok()
         && let Some(handle) = nxm
     {
@@ -203,38 +180,26 @@ pub(crate) async fn install_mod(
     result
 }
 
-#[tauri::command]
 pub(crate) async fn uninstall(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
+    app: &tauri::AppHandle,
+    state: &AppState,
+    run: RunGuard,
+    game: Game,
     package_id: String,
-    run_id: String,
 ) -> Result<Value, CommandError> {
-    let run = state.runs.start(&run_id)?;
-    let commit = args::uninstall(&installation(game_id, path), &package_id);
-    run_write(&app, &state, run, commit).await
+    let commit = args::uninstall(&game, &package_id);
+    run_write(app, state, run, commit).await
 }
 
-#[tauri::command]
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The webview contract names every approval and run field explicitly"
-)]
 pub(crate) async fn update(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
-    game_id: String,
-    path: String,
+    app: &tauri::AppHandle,
+    state: &AppState,
+    run: RunGuard,
+    game: Game,
     package_id: String,
-    allow_native_injector: bool,
-    allow_executables: Vec<String>,
-    run_id: String,
+    approvals: Approvals,
 ) -> Result<Value, CommandError> {
-    let run = state.runs.start(&run_id)?;
     let backend = state.backend()?;
-    let game = installation(game_id, path);
     let list = args::list_packages(&game);
     let packages = run_blocking(&state.busy, move || backend.call(&list)).await?;
     ensure_not_cancelled(&run)?;
@@ -242,20 +207,11 @@ pub(crate) async fn update(
         &game,
         &packages,
         &package_id,
-        allow_native_injector,
-        &allow_executables,
+        approvals.allow_native_injector,
+        &approvals.allow_executables,
     )?;
     ensure_not_cancelled(&run)?;
-    run_write(&app, &state, run, commit).await
-}
-
-#[tauri::command]
-pub(crate) fn cancel_run(
-    state: tauri::State<'_, AppState>,
-    run_id: String,
-) -> Result<(), CommandError> {
-    state.runs.cancel(&run_id);
-    Ok(())
+    run_write(app, state, run, commit).await
 }
 
 #[cfg(test)]

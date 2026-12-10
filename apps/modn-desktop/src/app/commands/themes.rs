@@ -8,9 +8,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri_plugin_dialog::DialogExt;
 
-#[tauri::command]
 pub(crate) async fn list_themes(
-    state: tauri::State<'_, AppState>,
+    state: &AppState,
     game: Option<String>,
 ) -> Result<Value, CommandError> {
     let args = args::theme_list(game.as_deref())?;
@@ -19,11 +18,7 @@ pub(crate) async fn list_themes(
     run_blocking(&busy, move || backend.call(&args)).await
 }
 
-#[tauri::command]
-pub(crate) async fn resolve_theme(
-    state: tauri::State<'_, AppState>,
-    game: String,
-) -> Result<Value, CommandError> {
+pub(crate) async fn resolve_theme(state: &AppState, game: String) -> Result<Value, CommandError> {
     let Some(args) = resolve_request(state.default_theme(), &game)? else {
         let ticket = state.next_theme_ticket();
         return Ok(if state.store_theme_root_if_latest(ticket, None) {
@@ -35,16 +30,16 @@ pub(crate) async fn resolve_theme(
     let ticket = state.next_theme_ticket();
     let backend = match state.backend() {
         Ok(backend) => backend,
-        Err(error) => return resolve_failure(&state, ticket, &game, error),
+        Err(error) => return resolve_failure(state, ticket, &game, error),
     };
     let busy = Arc::clone(&state.busy);
     let value = match run_blocking(&busy, move || backend.call(&args)).await {
         Ok(value) => value,
-        Err(error) => return resolve_failure(&state, ticket, &game, error),
+        Err(error) => return resolve_failure(state, ticket, &game, error),
     };
     let resolved = match resolved_theme(ticket, value) {
         Ok(resolved) => resolved,
-        Err(error) => return resolve_failure(&state, ticket, &game, error),
+        Err(error) => return resolve_failure(state, ticket, &game, error),
     };
     Ok(if state.store_theme_root_if_latest(ticket, resolved.root) {
         resolved.answer
@@ -66,9 +61,8 @@ fn resolve_failure(
     }
 }
 
-#[tauri::command]
 pub(crate) async fn select_theme(
-    state: tauri::State<'_, AppState>,
+    state: &AppState,
     game: String,
     theme: Option<String>,
     variant: Option<String>,
@@ -95,9 +89,8 @@ pub(super) fn select_request(
     }
 }
 
-#[tauri::command]
 pub(crate) async fn reset_theme(
-    state: tauri::State<'_, AppState>,
+    state: &AppState,
     game: Option<String>,
 ) -> Result<Value, CommandError> {
     let args = args::theme_reset(game.as_deref())?;
@@ -106,12 +99,11 @@ pub(crate) async fn reset_theme(
     run_blocking(&busy, move || backend.call_with_inactivity_timeout(&args)).await
 }
 
-#[tauri::command]
 pub(crate) async fn import_theme(
-    app: tauri::AppHandle,
-    state: tauri::State<'_, AppState>,
+    app: &tauri::AppHandle,
+    state: &AppState,
 ) -> Result<Value, CommandError> {
-    let picked = pick_theme_folder(&app).await?;
+    let picked = pick_theme_folder(app).await?;
     match import_plan(picked.as_deref()) {
         ImportPlan::Cancelled => Ok(cancelled_answer()),
         ImportPlan::Register(args) => {

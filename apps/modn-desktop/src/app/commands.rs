@@ -1,6 +1,7 @@
 pub(crate) mod adoption;
 pub(crate) mod appearance;
 pub(crate) mod collections;
+pub(crate) mod domain;
 pub(crate) mod fomod;
 pub(crate) mod games;
 pub(crate) mod history;
@@ -16,71 +17,18 @@ mod tests;
 
 use crate::app::error::CommandError;
 use crate::app::state::{AppState, RunGuard};
-use crate::backend::{CancelToken, Game, ProgressEvent};
+use crate::backend::{CancelToken, ProgressEvent};
 use serde_json::Value;
 use std::ffi::OsString;
-use std::path::PathBuf;
 use tauri::Emitter;
 
 pub(super) use crate::app::blocking::run_blocking;
+pub(crate) use domain::Approvals;
 
 #[cfg(test)]
-pub(crate) const COMMANDS: &[&str] = &[
-    "list_games",
-    "list_installations",
-    "list_packages",
-    "catalog",
-    "pick_archive",
-    "pick_pack",
-    "import_pack",
-    "install_archive",
-    "uninstall",
-    "install_mod",
-    "plan_install",
-    "load_media",
-    "set_pin",
-    "recover",
-    "collection_suggestion",
-    "list_collections",
-    "featured_collection",
-    "decline_collection",
-    "install_collection",
-    "update",
-    "history",
-    "undo",
-    "detect_games",
-    "activate_game",
-    "add_game",
-    "remove_game",
-    "play",
-    "diagnostics",
-    "copy_diagnostics",
-    "open_log_folder",
-    "cancel_run",
-    "list_themes",
-    "resolve_theme",
-    "select_theme",
-    "reset_theme",
-    "import_theme",
-    "set_appearance",
-    "take_nxm_links",
-    "resolve_nxm",
-    "dismiss_nxm",
-    "fomod_installer",
-    "install_fomod",
-    "adopt_catalog",
-    "nxm_handler_status",
-    "set_nxm_handler",
-];
+pub(crate) const COMMANDS: &[&str] = &["cli_query", "cli_write", "theme", "nxm", "host"];
 
 const PROGRESS_EVENT: &str = "modn://progress";
-
-pub(super) fn installation(game_id: String, path: String) -> Game {
-    Game {
-        game_id,
-        path: PathBuf::from(path),
-    }
-}
 
 pub(super) fn ensure_not_cancelled(run: &RunGuard) -> Result<(), CommandError> {
     if run.token().is_cancelled() {

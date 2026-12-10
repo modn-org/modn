@@ -1,0 +1,154 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import * as api from '../../ui/js/api.js';
+import { installWindow } from './support/fake-dom.mjs';
+
+const ALLOWED = new Set(['cli_query', 'cli_write', 'theme', 'nxm', 'host']);
+const INSTALL = { gameId: 'balatro', path: 'C:/game' };
+
+const WRAPPER_CONTRACTS = [
+  ['listGames', () => api.listGames(), 'cli_query', 'list_games'],
+  ['listInstallations', () => api.listInstallations({ gameId: 'balatro' }), 'cli_query', 'list_installations'],
+  ['detectGames', () => api.detectGames(), 'cli_query', 'detect_games'],
+  ['activateGame', () => api.activateGame(INSTALL), 'cli_query', 'activate_game'],
+  ['addGame', () => api.addGame({ gameId: 'balatro' }), 'host', 'add_game'],
+  ['removeGame', () => api.removeGame(INSTALL), 'host', 'remove_game'],
+  ['play', () => api.play(INSTALL), 'cli_query', 'play'],
+  ['listPackages', () => api.listPackages(INSTALL), 'cli_query', 'list_packages'],
+  ['catalog', () => api.catalog({ ...INSTALL, query: 'lovely' }), 'cli_query', 'catalog'],
+  ['planInstall', () => api.planInstall({ ...INSTALL, modId: 'lovely' }), 'cli_query', 'plan_install'],
+  ['loadMedia', () => api.loadMedia({ gameId: 'balatro', modId: 'lovely' }), 'cli_query', 'load_media'],
+  ['importPack', () => api.importPack({ ...INSTALL, pack: 'C:/p.json', allowNativeInjector: false, runId: 'r1' }), 'cli_write', 'import_pack'],
+  ['installArchive', () => api.installArchive({ ...INSTALL, archive: 'C:/m.zip', allowNativeInjector: false, runId: 'r2' }), 'cli_write', 'install_archive'],
+  ['uninstall', () => api.uninstall({ ...INSTALL, packageId: 'pkg-1', runId: 'r3' }), 'cli_write', 'uninstall'],
+  ['installMod', () => api.installMod({ ...INSTALL, modId: 'lovely', allowNativeInjector: true, allowExecutables: ['tools/helper.exe'], runId: 'r4' }), 'cli_write', 'install_mod'],
+  ['setPin', () => api.setPin({ ...INSTALL, packageId: 'pkg-1', pinned: true }), 'cli_query', 'set_pin'],
+  ['recover', () => api.recover({ gameId: 'balatro' }), 'cli_query', 'recover'],
+  ['update', () => api.update({ ...INSTALL, packageId: 'pkg-1', allowNativeInjector: false, runId: 'r5' }), 'cli_write', 'update'],
+  ['history', () => api.history({ gameId: 'balatro' }), 'cli_query', 'history'],
+  ['undo', () => api.undo({ operationId: 'op-1', runId: 'r6' }), 'cli_write', 'undo'],
+  ['fomodInstaller', () => api.fomodInstaller({ archive: 'C:/m.zip' }), 'cli_query', 'fomod_installer'],
+  ['installFomod', () => api.installFomod({ ...INSTALL, archive: 'C:/m.zip', selections: { steps: {} }, runId: 'r7' }), 'cli_write', 'install_fomod'],
+  ['adoptCatalog', () => api.adoptCatalog({ ...INSTALL, modId: 'lovely', runId: 'r8' }), 'cli_write', 'adopt_catalog'],
+  ['collectionSuggestion', () => api.collectionSuggestion(INSTALL), 'cli_query', 'collection_suggestion'],
+  ['featuredCollection', () => api.featuredCollection({ gameId: 'balatro' }), 'cli_query', 'featured_collection'],
+  ['listCollections', () => api.listCollections({ gameId: 'balatro' }), 'cli_query', 'list_collections'],
+  ['declineCollection', () => api.declineCollection({ gameId: 'balatro', bucket: 'main', collection: 'starter' }), 'cli_query', 'decline_collection'],
+  ['installCollection', () => api.installCollection({ ...INSTALL, bucket: 'main', collection: 'starter', skip: [], allowNativeInjector: false, runId: 'r9' }), 'cli_write', 'install_collection'],
+  ['pickArchive', () => api.pickArchive(), 'host', 'pick_archive'],
+  ['pickPack', () => api.pickPack(), 'host', 'pick_pack'],
+  ['diagnostics', () => api.diagnostics(), 'cli_query', 'diagnostics'],
+  ['copyDiagnostics', () => api.copyDiagnostics(), 'host', 'copy_diagnostics'],
+  ['openLogFolder', () => api.openLogFolder(), 'host', 'open_log_folder'],
+  ['setAppearance', () => api.setAppearance('dark'), 'host', 'set_appearance'],
+  ['cancelRun', () => api.cancelRun({ runId: 'r1' }), 'host', 'cancel_run'],
+  ['listThemes', () => api.listThemes('balatro'), 'theme', 'list'],
+  ['resolveTheme', () => api.resolveTheme('balatro'), 'theme', 'resolve'],
+  ['selectTheme', () => api.selectTheme('balatro', 'neon', 'dark'), 'theme', 'select'],
+  ['selectNoTheme', () => api.selectNoTheme('balatro'), 'theme', 'select'],
+  ['resetTheme', () => api.resetTheme('balatro'), 'theme', 'reset'],
+  ['importTheme', () => api.importTheme(), 'theme', 'import'],
+  ['takeNxmLinks', () => api.takeNxmLinks(), 'nxm', 'take_links'],
+  ['resolveNxm', () => api.resolveNxm({ handle: 'h-1' }), 'nxm', 'resolve'],
+  ['dismissNxm', () => api.dismissNxm({ handle: 'h-1' }), 'nxm', 'dismiss'],
+  ['nxmHandlerStatus', () => api.nxmHandlerStatus(), 'nxm', 'handler_status'],
+  ['setNxmHandler', () => api.setNxmHandler({ register: true }), 'nxm', 'set_handler'],
+];
+
+test('every webview API wrapper invokes its expected domain command and op', async () => {
+  const calls = [];
+  installWindow({
+    raw: true,
+    invoke: async (command, args) => {
+      calls.push({ command, args });
+      return {};
+    },
+  });
+
+  for (const [name, invokeWrapper, expectedCommand, expectedOp] of WRAPPER_CONTRACTS) {
+    const start = calls.length;
+    await invokeWrapper();
+    assert.equal(calls.length, start + 1, `${name} must invoke once`);
+    const call = calls[start];
+    assert.ok(ALLOWED.has(call.command), `${name} used unexpected IPC command: ${call.command}`);
+    assert.equal(call.command, expectedCommand, `${name} command mismatch`);
+    assert.equal(call.args.request.op, expectedOp, `${name} op mismatch`);
+  }
+
+  const byOp = new Map(calls.map((call) => [call.args.request.op, call]));
+  assert.deepEqual(byOp.get('list_games'), {
+    command: 'cli_query',
+    args: { request: { op: 'list_games' } },
+  });
+  assert.deepEqual(byOp.get('install_mod'), {
+    command: 'cli_write',
+    args: {
+      runId: 'r4',
+      request: {
+        op: 'install_mod',
+        installation: { gameId: 'balatro', path: 'C:/game' },
+        modId: 'lovely',
+        approvals: { allowNativeInjector: true, allowExecutables: ['tools/helper.exe'] },
+        nxm: null,
+      },
+    },
+  });
+  assert.deepEqual(byOp.get('update'), {
+    command: 'cli_write',
+    args: {
+      runId: 'r5',
+      request: {
+        op: 'update',
+        installation: { gameId: 'balatro', path: 'C:/game' },
+        packageId: 'pkg-1',
+        approvals: { allowNativeInjector: false, allowExecutables: [] },
+      },
+    },
+  });
+  assert.deepEqual(byOp.get('select'), {
+    command: 'theme',
+    args: { request: { op: 'select', game: 'balatro', theme: null, variant: undefined } },
+  });
+  assert.deepEqual(byOp.get('resolve'), {
+    command: 'nxm',
+    args: { request: { op: 'resolve', handle: 'h-1' } },
+  });
+  assert.deepEqual(byOp.get('copy_diagnostics'), {
+    command: 'host',
+    args: { request: { op: 'copy_diagnostics' } },
+  });
+  assert.deepEqual(byOp.get('install_fomod'), {
+    command: 'cli_write',
+    args: {
+      runId: 'r7',
+      request: {
+        op: 'install_fomod',
+        installation: { gameId: 'balatro', path: 'C:/game' },
+        archive: 'C:/m.zip',
+        selections: { steps: {} },
+      },
+    },
+  });
+});
+
+test('fake window rejects mismatched command/op pairs and invalid runId before flattening', () => {
+  installWindow({ invoke: async () => ({}) });
+
+  assert.throws(
+    () => window.__TAURI__.core.invoke('cli_query', { request: { op: 'update' } }),
+    /Invalid domain call/,
+  );
+  assert.throws(
+    () => window.__TAURI__.core.invoke('cli_write', { request: { op: 'update' } }),
+    /requires non-empty runId/,
+  );
+  assert.throws(
+    () =>
+      window.__TAURI__.core.invoke('cli_query', {
+        runId: 'r1',
+        request: { op: 'list_games' },
+      }),
+    /must not pass runId/,
+  );
+});
