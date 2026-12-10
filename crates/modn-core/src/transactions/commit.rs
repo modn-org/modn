@@ -278,6 +278,7 @@ impl Store {
              VALUES (?1,?2,?3,?4)",
             params![id, game.as_ref(), prepared.from.name, prepared.to.name],
         )?;
+        super::created_dirs::commit(&tx, id, &prepared.game, None)?;
         let committed = tx.execute(
             "UPDATE pending_transactions SET status='committed' WHERE id=?1 AND status='pending'",
             [id],

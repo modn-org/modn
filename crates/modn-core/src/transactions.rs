@@ -31,6 +31,8 @@ mod history_tests;
 mod install;
 pub(crate) mod journal;
 #[cfg(test)]
+mod journal_state_tests;
+#[cfg(test)]
 mod lifecycle_tests;
 mod native_injector;
 mod override_recovery;

@@ -281,3 +281,32 @@ fn crash_after_journal_keeps_the_journal_evidence_until_recovery() {
     assert_eq!(package, "");
     assert_eq!(recorded, ("default".to_owned(), "target".to_owned()));
 }
+
+#[test]
+fn crash_recovery_prunes_created_directories_and_keeps_preexisting_ones() {
+    let mut fixture = Fixture::new();
+    let preexisting = fixture.game.join("preexisting");
+    fs::create_dir_all(&preexisting).expect("preexisting dir");
+    fixture.profile("target", false);
+    fixture.install("first", "default", 0, &[("addons/a.plugin", b"default-a")]);
+    fixture.package(
+        "second",
+        "target",
+        0,
+        true,
+        &[("preexisting/created_dir/deep/new.plugin", b"new-b")],
+    );
+
+    crash(&mut fixture, "target", SwitchFault::AfterMoves);
+
+    assert!(preexisting.join("created_dir/deep/new.plugin").is_file());
+
+    fixture.store.recover().expect("recover");
+
+    assert!(!preexisting.join("created_dir").exists());
+    assert!(preexisting.is_dir());
+    assert!(fixture.game.join("addons").is_dir());
+    assert_eq!(bytes(&fixture, "addons/a.plugin"), b"default-a");
+    assert_eq!(active(&fixture), "default");
+    assert_eq!(pending(&fixture), 0);
+}
