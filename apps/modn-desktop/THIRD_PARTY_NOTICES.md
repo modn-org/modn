@@ -1,6 +1,6 @@
 # Third-party notices
 
-Audited binary dependency notices for Modn Desktop (`modn-desktop` v0.8.1,
+Audited binary dependency notices for Modn Desktop (`modn-desktop` v0.9.0,
 target `x86_64-pc-windows-msvc`, generated from `Cargo.lock` by
 `.github/scripts/generate_desktop_notices.py`).
 
