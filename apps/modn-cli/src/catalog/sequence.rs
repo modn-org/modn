@@ -62,9 +62,6 @@ pub(crate) fn plan(
     flag: Option<&str>,
     expires: Option<&str>,
 ) -> Result<Option<SequencePlan>> {
-    if let Some(expires) = expires {
-        require_future(expires)?;
-    }
     let file_number = existing.map(|file| file.sequence);
     let floor = highest(file_number, statement);
     let number = match flag {
@@ -118,6 +115,11 @@ pub(crate) fn plan(
             .map(str::to_owned)
             .or_else(|| existing.and_then(|file| file.expires.clone())),
     };
+    // An inherited `existing.expires` is signed again, so it must be in the
+    // future exactly as an explicit `--expires` value must be.
+    if let Some(expires) = &written_expires {
+        require_future(expires)?;
+    }
     Ok(Some(SequencePlan {
         sequence: number,
         expires: written_expires,
@@ -244,7 +246,63 @@ pub(crate) fn require_future(expires: &str) -> Result<()> {
         .context("system clock is before the Unix epoch")?
         .as_secs();
     if at <= now {
-        bail!("--expires must be in the future: {expires} is not after the current UTC time");
+        bail!("catalog expiry must be in the future: {expires} is not after the current UTC time");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EXPIRED: &str = "2020-01-01T00:00:00Z";
+    const FUTURE: &str = "2030-01-01T00:00:00Z";
+
+    fn existing(sequence: u64, expires: Option<&str>) -> SequenceFile {
+        SequenceFile {
+            sequence,
+            expires: expires.map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn a_rewrite_inherits_and_refuses_an_expired_expiry() {
+        // The statement raises the number, so the run rewrites sequence.json
+        // and would otherwise copy the expired expiry into the new revision.
+        let error = plan(Some(&existing(4, Some(EXPIRED))), Some(5), None, None)
+            .expect_err("expired inherited expiry")
+            .to_string();
+
+        assert!(error.contains("must be in the future"), "{error}");
+    }
+
+    #[test]
+    fn a_rewrite_inherits_a_future_expiry() {
+        let planned = plan(Some(&existing(4, Some(FUTURE))), Some(5), None, None)
+            .expect("plan")
+            .expect("rewrite");
+
+        assert_eq!(planned.sequence, 5);
+        assert_eq!(planned.expires.as_deref(), Some(FUTURE));
+    }
+
+    #[test]
+    fn an_explicit_expiry_replaces_an_expired_one() {
+        let planned = plan(Some(&existing(4, Some(EXPIRED))), None, None, Some(FUTURE))
+            .expect("plan")
+            .expect("rewrite");
+
+        assert_eq!(planned.sequence, 4);
+        assert_eq!(planned.expires.as_deref(), Some(FUTURE));
+    }
+
+    #[test]
+    fn an_explicit_sequence_drops_an_expired_expiry() {
+        let planned = plan(Some(&existing(4, Some(EXPIRED))), None, Some("5"), None)
+            .expect("plan")
+            .expect("rewrite");
+
+        assert_eq!(planned.sequence, 5);
+        assert_eq!(planned.expires, None);
+    }
 }

@@ -291,7 +291,7 @@ pub(super) fn check_mirror_kinds(
 
 /// The registered primary of one catalog registration.
 pub(super) fn registration_primary(registration: &Registration) -> Option<CatalogHost> {
-    match (&registration.git, &registration.zip) {
+    match (registration.git(), registration.zip()) {
         (Some(git), None) => Some(CatalogHost::from(&git.source)),
         (None, Some(zip)) => Some(CatalogHost::from(&zip.source)),
         _ => None,
@@ -300,7 +300,7 @@ pub(super) fn registration_primary(registration: &Registration) -> Option<Catalo
 
 /// The stored mirror list of one catalog registration.
 pub(super) fn registration_mirrors(registration: &Registration) -> Vec<CatalogHost> {
-    registration.mirrors.clone().unwrap_or_default()
+    registration.mirrors().to_vec()
 }
 
 impl BucketStore {

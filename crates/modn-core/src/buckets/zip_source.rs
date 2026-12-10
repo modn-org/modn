@@ -388,7 +388,7 @@ impl BucketStore {
         }
         let registration: Registration =
             bounded_json(&self.root.join("registrations").join(format!("{name}.json")))?;
-        Ok(registration.zip.map(|stored| stored.revision()))
+        Ok(registration.zip().cloned().map(|stored| stored.revision()))
     }
 }
 

@@ -297,8 +297,8 @@ a floor: `sign` uses that number, because a revision must never be older than a
 statement inside it. The file is rewritten
 completely from the flags, so `expires` appears only with `--expires`, except
 when `sign` only raises the number to a statement's number: then it keeps the
-existing expiry. A number
-lower than the one already in the file or a published statement is refused and
+existing expiry, which must still be in the future. A number lower than the one
+already in the file or a published statement is refused and
 writes nothing; an equal number is allowed. `--expires <time>` takes a strict
 UTC timestamp such as
 `2027-12-31T00:00:00Z` in the future, and needs `--sequence`, an existing

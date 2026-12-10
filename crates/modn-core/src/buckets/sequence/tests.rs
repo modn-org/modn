@@ -195,7 +195,7 @@ fn registration_without_accepted_still_parses_and_keeps_its_bytes() {
     fs::write(&path, legacy).expect("legacy registration");
     assert_eq!(store.stored_sequence("community").expect("parse"), None);
     let registration = store.registration("community").expect("registration");
-    assert_eq!(registration.accepted, None);
+    assert_eq!(registration.accepted(), None);
     assert_eq!(store.stored_sequence("missing").expect("absent"), None);
 }
 

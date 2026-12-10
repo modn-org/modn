@@ -1,7 +1,10 @@
 //! Registration file reads and the atomic registration write.
 use super::BucketStore;
+use crate::buckets::git::StoredGitCatalogRevision;
 use crate::buckets::manifest::valid_id;
 use crate::buckets::sequence::StoredSequence;
+use crate::buckets::zip_source::StoredZipCatalogRevision;
+use crate::buckets::{CatalogHost, ModuleSourceTrust};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
@@ -26,6 +29,7 @@ impl BucketStore {
         {
             bail!("injected registration write failure");
         }
+        registration.validate()?;
         let bytes = serde_json::to_vec(registration)?;
         if bytes.len() as u64 > MAX_JSON {
             bail!("bucket registration exceeds size limit");
@@ -55,7 +59,7 @@ impl BucketStore {
         match fs::symlink_metadata(&path) {
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.into()),
-            Ok(_) => Ok(bounded_json::<Registration>(&path)?.accepted),
+            Ok(_) => Ok(bounded_json::<Registration>(&path)?.accepted().cloned()),
         }
     }
 
@@ -119,8 +123,8 @@ impl BucketStore {
         &self,
         name: &str,
         path: PathBuf,
-        git: Option<crate::buckets::git::StoredGitCatalogRevision>,
-        zip: Option<crate::buckets::zip_source::StoredZipCatalogRevision>,
+        git: Option<StoredGitCatalogRevision>,
+        zip: Option<StoredZipCatalogRevision>,
         mirrors: Vec<crate::buckets::CatalogHost>,
         trusted: bool,
         accepted: Option<StoredSequence>,
@@ -135,18 +139,9 @@ impl BucketStore {
         let module_trust = trusted
             .then_some(signer_key_id)
             .flatten()
-            .map(|signer_key_id| crate::buckets::trust::ModuleSourceTrust { signer_key_id });
-        self.write_registration(
-            name,
-            &Registration {
-                path,
-                git,
-                zip,
-                module_trust,
-                mirrors: Some(mirrors),
-                accepted,
-            },
-        )
+            .map(|signer_key_id| ModuleSourceTrust { signer_key_id });
+        let registration = Registration::catalog(path, git, zip, module_trust, mirrors, accepted)?;
+        self.write_registration(name, &registration)
     }
 
     /// Read one registration without creating registry directories.
@@ -177,22 +172,72 @@ impl BucketStore {
 
 const MAX_JSON: u64 = 32 * 1024;
 
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+/// One bucket registration file.
+///
+/// The on-disk form is the [`RawRegistration`] field list, which keeps the
+/// original JSON schema. A value is built only through [`Registration::local`],
+/// [`Registration::catalog`] or deserialization, and every path validates the
+/// same invariants: a registration names at most one catalog kind, and a local
+/// folder bucket carries no catalog-only metadata.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(try_from = "RawRegistration", into = "RawRegistration")]
 pub(in crate::buckets) struct Registration {
     pub(in crate::buckets) path: PathBuf,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(in crate::buckets) git: Option<crate::buckets::git::StoredGitCatalogRevision>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(in crate::buckets) zip: Option<crate::buckets::zip_source::StoredZipCatalogRevision>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(in crate::buckets) module_trust: Option<crate::buckets::trust::ModuleSourceTrust>,
+    git: Option<StoredGitCatalogRevision>,
+    zip: Option<StoredZipCatalogRevision>,
+    module_trust: Option<ModuleSourceTrust>,
     /// Mirrors listed by the latest verified revision.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(in crate::buckets) mirrors: Option<Vec<crate::buckets::mirrors::CatalogHost>>,
+    mirrors: Option<Vec<CatalogHost>>,
     /// Highest signed sequence number accepted for this bucket.
+    accepted: Option<StoredSequence>,
+}
+
+/// The stored JSON shape of one registration. Keeping it separate from
+/// [`Registration`] lets deserialization reject invalid field combinations.
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct RawRegistration {
+    path: PathBuf,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(in crate::buckets) accepted: Option<StoredSequence>,
+    git: Option<StoredGitCatalogRevision>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    zip: Option<StoredZipCatalogRevision>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    module_trust: Option<ModuleSourceTrust>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mirrors: Option<Vec<CatalogHost>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    accepted: Option<StoredSequence>,
+}
+
+impl TryFrom<RawRegistration> for Registration {
+    type Error = anyhow::Error;
+
+    fn try_from(raw: RawRegistration) -> Result<Self> {
+        let registration = Self {
+            path: raw.path,
+            git: raw.git,
+            zip: raw.zip,
+            module_trust: raw.module_trust,
+            mirrors: raw.mirrors,
+            accepted: raw.accepted,
+        };
+        registration.validate()?;
+        Ok(registration)
+    }
+}
+
+impl From<Registration> for RawRegistration {
+    fn from(registration: Registration) -> Self {
+        Self {
+            path: registration.path,
+            git: registration.git,
+            zip: registration.zip,
+            module_trust: registration.module_trust,
+            mirrors: registration.mirrors,
+            accepted: registration.accepted,
+        }
+    }
 }
 
 /// Profile record beside `buckets/main/` for the official bucket.
@@ -205,9 +250,79 @@ struct MainSequenceRecord {
 }
 
 impl Registration {
+    /// A local folder bucket, which names no catalog and carries no catalog
+    /// metadata.
+    pub(in crate::buckets) fn local(path: PathBuf) -> Self {
+        Self {
+            path,
+            git: None,
+            zip: None,
+            module_trust: None,
+            mirrors: None,
+            accepted: None,
+        }
+    }
+
+    /// A catalog registration naming exactly one of a Git or ZIP source.
+    pub(in crate::buckets) fn catalog(
+        path: PathBuf,
+        git: Option<StoredGitCatalogRevision>,
+        zip: Option<StoredZipCatalogRevision>,
+        module_trust: Option<ModuleSourceTrust>,
+        mirrors: Vec<CatalogHost>,
+        accepted: Option<StoredSequence>,
+    ) -> Result<Self> {
+        let registration = Self {
+            path,
+            git,
+            zip,
+            module_trust,
+            mirrors: Some(mirrors),
+            accepted,
+        };
+        registration.validate()?;
+        Ok(registration)
+    }
+
+    /// Record the module-trust acknowledgement of this catalog registration.
+    pub(in crate::buckets) fn with_module_trust(
+        mut self,
+        trust: ModuleSourceTrust,
+    ) -> Result<Self> {
+        self.module_trust = Some(trust);
+        self.validate()?;
+        Ok(self)
+    }
+
+    /// Remove the module-trust record of this catalog registration.
+    pub(in crate::buckets) fn without_module_trust(mut self) -> Self {
+        self.module_trust = None;
+        self
+    }
+
     /// True when this registration names a catalog tree that a sync created.
     pub(in crate::buckets) fn is_catalog(&self) -> bool {
         self.git.is_some() || self.zip.is_some()
+    }
+
+    pub(in crate::buckets) fn git(&self) -> Option<&StoredGitCatalogRevision> {
+        self.git.as_ref()
+    }
+
+    pub(in crate::buckets) fn zip(&self) -> Option<&StoredZipCatalogRevision> {
+        self.zip.as_ref()
+    }
+
+    pub(in crate::buckets) fn module_trust(&self) -> Option<&ModuleSourceTrust> {
+        self.module_trust.as_ref()
+    }
+
+    pub(in crate::buckets) fn mirrors(&self) -> &[CatalogHost] {
+        self.mirrors.as_deref().unwrap_or_default()
+    }
+
+    pub(in crate::buckets) fn accepted(&self) -> Option<&StoredSequence> {
+        self.accepted.as_ref()
     }
 
     pub(in crate::buckets) fn revision(
@@ -225,6 +340,29 @@ impl Registration {
             .as_ref()
             .map(|zip| &zip.signer)
             .or_else(|| self.git.as_ref().and_then(|git| git.signer.as_ref()))
+    }
+
+    /// Reject a registration that names two catalog kinds at once, or that
+    /// gives a local folder bucket catalog-only metadata.
+    fn validate(&self) -> Result<()> {
+        match (&self.git, &self.zip) {
+            (Some(_), Some(_)) => {
+                bail!("bucket registration cannot name both a Git and a ZIP catalog")
+            }
+            (None, None) => {
+                if self.module_trust.is_some() {
+                    bail!("local folder bucket registration cannot record module trust");
+                }
+                if self.mirrors.is_some() {
+                    bail!("local folder bucket registration cannot list catalog mirrors");
+                }
+                if self.accepted.is_some() {
+                    bail!("local folder bucket registration cannot accept a catalog sequence");
+                }
+            }
+            _ => {}
+        }
+        Ok(())
     }
 }
 
@@ -244,39 +382,4 @@ pub(in crate::buckets) fn bounded_json<T: serde::de::DeserializeOwned>(path: &Pa
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::manager_roots::ManagerRoots;
-
-    fn registration(path: &str) -> Registration {
-        Registration {
-            path: PathBuf::from(path),
-            git: None,
-            zip: None,
-            module_trust: None,
-            mirrors: None,
-            accepted: None,
-        }
-    }
-
-    #[test]
-    fn an_oversized_registration_leaves_the_stored_file_unchanged() {
-        let directory = tempfile::tempdir().expect("fixture");
-        let store = BucketStore::new(&ManagerRoots::new(directory.path(), None));
-        store
-            .write_registration("community", &registration("first"))
-            .expect("initial registration");
-        let path = directory
-            .path()
-            .join("buckets/registrations/community.json");
-        let before = std::fs::read(&path).expect("stored registration");
-
-        let error = store
-            .write_registration("community", &registration(&"x".repeat(40_000)))
-            .expect_err("oversized registration")
-            .to_string();
-
-        assert!(error.contains("exceeds size limit"), "{error}");
-        assert_eq!(std::fs::read(&path).expect("stored registration"), before);
-    }
-}
+mod tests;

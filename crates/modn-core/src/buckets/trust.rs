@@ -3,7 +3,7 @@
 use super::lock::{acquire_lock, LOCK_WAIT};
 use super::manifest::valid_id;
 use super::signature::{verify_catalog_directory, CatalogPublicKey};
-use super::store::{validate_module_source_games, Registration};
+use super::store::validate_module_source_games;
 use super::trust_decision::ModuleSourceRegistrationFacts;
 use super::BucketStore;
 use crate::game_modules::ImportReport;
@@ -113,7 +113,7 @@ impl BucketStore {
             LOCK_WAIT,
         )?;
         let registration = self.registration(name)?;
-        let signer = if let Some(zip) = &registration.zip {
+        let signer = if let Some(zip) = registration.zip() {
             zip.signer.clone()
         } else {
             let Some(revision) = registration.revision(name)? else {
@@ -162,12 +162,9 @@ impl BucketStore {
         })?;
         self.write_registration(
             name,
-            &Registration {
-                module_trust: Some(ModuleSourceTrust {
-                    signer_key_id: key_id.clone(),
-                }),
-                ..registration
-            },
+            &registration.with_module_trust(ModuleSourceTrust {
+                signer_key_id: key_id.clone(),
+            })?,
         )?;
         let imported = staged
             .commit()
@@ -196,19 +193,13 @@ impl BucketStore {
             LOCK_WAIT,
         )?;
         let registration = self.registration(name)?;
-        if registration.git.is_none() && registration.zip.is_none() {
+        if registration.git().is_none() && registration.zip().is_none() {
             bail!("{}", local_bucket_module_refusal(name));
         }
-        if registration.module_trust.is_none() {
+        if registration.module_trust().is_none() {
             return Ok(());
         }
-        self.write_registration(
-            name,
-            &Registration {
-                module_trust: None,
-                ..registration
-            },
-        )
+        self.write_registration(name, &registration.without_module_trust())
     }
 
     /// Report the stored trust state of a bucket as a module source.

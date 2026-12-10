@@ -306,17 +306,7 @@ impl BucketStore {
         }
         fs::create_dir_all(&dir)?;
         let mut temp = tempfile::NamedTempFile::new_in(&self.root)?;
-        serde_json::to_writer(
-            &mut temp,
-            &Registration {
-                path,
-                git: None,
-                zip: None,
-                module_trust: None,
-                mirrors: None,
-                accepted: None,
-            },
-        )?;
+        serde_json::to_writer(&mut temp, &Registration::local(path))?;
         temp.as_file().sync_all()?;
         temp.persist_noclobber(dir.join(format!("{name}.json")))
             .context("bucket name already registered")?;
@@ -330,7 +320,7 @@ impl BucketStore {
             let revision = registration.revision(&id)?;
             let trust = ModuleSourceRegistrationFacts::from_registration(&registration)
                 .bucket_trust_state();
-            let signer_key_id = match registration.zip.as_ref() {
+            let signer_key_id = match registration.zip() {
                 Some(zip) => Some(zip.signer.key_id.clone()),
                 None => revision.map(|revision| revision.signer.key_id),
             };
@@ -342,7 +332,7 @@ impl BucketStore {
             let revoked_signers = signer
                 .map(|signer| signer.revoked_signers.clone())
                 .unwrap_or_default();
-            let source_kind = match (&registration.git, &registration.zip) {
+            let source_kind = match (registration.git(), registration.zip()) {
                 (Some(_), None) => Some("git".to_owned()),
                 (None, Some(_)) => Some("zip".to_owned()),
                 _ => None,
