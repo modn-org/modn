@@ -202,3 +202,33 @@ fn profile_toggle_crash_enable_create_prunes_new_directories() {
     assert!(fixture.game.join("addons").is_dir());
     assert!(!enabled(&fixture, &package.id));
 }
+
+#[test]
+fn profile_toggle_crash_during_enable_copy_recovers_and_allows_retry() {
+    let mut fixture = Fixture::new();
+    let only = fixture.install("only", b"only-bytes");
+    fixture
+        .store
+        .profile_toggle(&fixture.game, "default", &only.id, false)
+        .expect("disable");
+    assert!(!fixture.path().exists());
+
+    let id = crash_toggle(&mut fixture, &only.id, true);
+    let restore = restore_path(&fixture.path(), &id, 0).expect("restore path");
+    fs::remove_file(fixture.path()).expect("simulate pre-link destination absence");
+    fs::remove_file(&restore).expect("unlink full witness");
+    fs::write(&restore, b"only").expect("write partial witness copy");
+
+    assert_eq!(fixture.store.recover().expect("recover partial copy"), 1);
+    assert!(fs::symlink_metadata(&restore).is_err());
+    assert!(!fixture.path().exists());
+    assert!(!enabled(&fixture, &only.id));
+    assert_eq!(fixture.pending(), 0);
+
+    fixture
+        .store
+        .profile_toggle(&fixture.game, "default", &only.id, true)
+        .expect("retry enable succeeds after recovering partial copy");
+    assert_eq!(fixture.bytes(), b"only-bytes");
+    assert!(enabled(&fixture, &only.id));
+}
