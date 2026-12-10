@@ -21,8 +21,12 @@ fn with_blockers(blockers: Value) -> PlanDocument {
     }))
 }
 
-fn blocked(message: &str) -> PlanDocument {
-    with_blockers(json!([{"code": "EXECUTABLE_PAYLOAD", "message": message}]))
+fn blocked(executable: Option<&str>) -> PlanDocument {
+    with_blockers(json!([{
+        "code": "EXECUTABLE_PAYLOAD",
+        "message": "Executable payload",
+        "executable": executable,
+    }]))
 }
 
 fn reviewed(digest: char, review: char) -> PlanDocument {
@@ -39,11 +43,11 @@ fn reviewed(digest: char, review: char) -> PlanDocument {
 #[test]
 fn a_payload_blocker_names_the_exact_path_to_approve() {
     assert_eq!(
-        executable_approval(&blocked("Executable payload: tools/helper.exe"), &[]),
+        executable_approval(&blocked(Some("tools/helper.exe")), &[]),
         Some(vec!["tools/helper.exe".to_string()])
     );
     assert_eq!(
-        executable_approval(&blocked("Executable target: mods/tools/run.exe"), &[]),
+        executable_approval(&blocked(Some("mods/tools/run.exe")), &[]),
         Some(vec!["mods/tools/run.exe".to_string()])
     );
 }
@@ -51,7 +55,7 @@ fn a_payload_blocker_names_the_exact_path_to_approve() {
 #[test]
 fn a_derived_no_installable_files_blocker_keeps_the_executable_approval() {
     let plan = with_blockers(json!([
-        {"code": "EXECUTABLE_PAYLOAD", "message": "Executable payload: tools/helper.exe"},
+        {"code": "EXECUTABLE_PAYLOAD", "message": "Executable payload", "executable": "tools/helper.exe"},
         {"code": "NO_INSTALLABLE_FILES", "message": "No files selected"},
     ]));
     assert_eq!(
@@ -76,25 +80,23 @@ fn permanent_and_unsafe_blockers_never_offer_an_approval() {
     assert_eq!(executable_approval(&conflict, &[]), None);
 
     let mixed = with_blockers(json!([
-        {"code": "EXECUTABLE_PAYLOAD", "message": "Executable payload: tools/helper.exe"},
+        {"code": "EXECUTABLE_PAYLOAD", "message": "Executable payload", "executable": "tools/helper.exe"},
         {"code": "CONFLICT", "message": "Another package owns these files"},
     ]));
     assert_eq!(executable_approval(&mixed, &[]), None);
 
-    for message in [
-        "Executable payload: helper.exe",
-        "Executable payload: tools/../helper.exe",
-        "Executable payload: C:/tools/helper.exe",
-        "Executable payload: /tools/helper.exe",
-        "Executable payload: -tools/helper.exe",
-        "Executable payload: ",
-        "Executable payload: tools/helper.txt",
-        "Something else",
+    assert_eq!(executable_approval(&blocked(None), &[]), None);
+    for path in [
+        "tools/../helper.exe",
+        "C:/tools/helper.exe",
+        "/tools/helper.exe",
+        "-tools/helper.exe",
+        "",
     ] {
         assert_eq!(
-            executable_approval(&blocked(message), &[]),
+            executable_approval(&blocked(Some(path)), &[]),
             None,
-            "{message}"
+            "{path}"
         );
     }
 }
@@ -103,7 +105,7 @@ fn permanent_and_unsafe_blockers_never_offer_an_approval() {
 fn an_already_approved_path_does_not_ask_again() {
     assert_eq!(
         executable_approval(
-            &blocked("Executable payload: tools/helper.exe"),
+            &blocked(Some("tools/helper.exe")),
             &["tools/helper.exe".to_string()]
         ),
         None

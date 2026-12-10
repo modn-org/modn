@@ -98,6 +98,7 @@ fn only_an_unblocked_metadata_plan_with_operations_is_reviewable() {
     blocked.blockers.push(PlanIssue {
         code: "x".to_owned(),
         message: "x".to_owned(),
+        executable: None,
     });
     assert!(!PlanDocument::new(blocked).expect("document").reviewable());
     let mut empty = plan();

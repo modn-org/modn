@@ -70,6 +70,7 @@ pub fn preview_update_with_claims(
         proposal.blockers.push(PlanIssue {
             code: "NOT_INSTALLABLE".into(),
             message: "Only ZIP and 7z archives can be installed".into(),
+            executable: None,
         });
     }
     Ok(proposal)
@@ -193,6 +194,7 @@ fn preview_update_optional_appdata(
         proposal.blockers.push(PlanIssue {
             code: "NOT_INSTALLABLE".into(),
             message: "Only ZIP and 7z archives can be installed".into(),
+            executable: None,
         });
     }
     Ok(proposal)

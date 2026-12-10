@@ -195,7 +195,10 @@ test('an aborted library closes a pending suggestion approval and ignores Allow'
         };
       }
       if (command === 'install_collection') {
-        throw { code: 'APPROVAL_REQUIRED', uncovered: { native_injector: true } };
+        throw {
+          code: 'APPROVAL_REQUIRED',
+          approval: { nativeInjector: true, executables: [], complete: true },
+        };
       }
       return {};
     },
@@ -281,7 +284,10 @@ test('an aborted library closes a pending collection approval and ignores Allow'
         return [];
       }
       if (command === 'install_collection') {
-        throw { code: 'APPROVAL_REQUIRED', uncovered: { native_injector: true } };
+        throw {
+          code: 'APPROVAL_REQUIRED',
+          approval: { nativeInjector: true, executables: [], complete: true },
+        };
       }
       return {};
     },

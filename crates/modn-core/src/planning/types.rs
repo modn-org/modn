@@ -30,6 +30,9 @@ pub struct PlanIssue {
     /// Stable machine-readable issue code.
     pub code: String,
     pub message: String,
+    /// Exact game-relative tool executable path that explicit approval can clear, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub executable: Option<String>,
 }
 
 /// Whether a proposal may be submitted for approved installation.

@@ -4,8 +4,6 @@ mod config;
 pub(crate) mod error;
 #[path = "backend/failure_log.rs"]
 pub(crate) mod failure_log;
-#[path = "backend/inactivity.rs"]
-mod inactivity;
 #[path = "backend/plan.rs"]
 mod plan;
 #[path = "backend/progress.rs"]
@@ -20,17 +18,18 @@ pub(crate) use progress::{CancelToken, ProgressEvent};
 
 use anyhow::{Context, Result, bail};
 use blake3::Hasher;
+use progress::{
+    CommitPolicy, DEFAULT_INACTIVITY_TIMEOUT, Deadline, EOF_GRACE, ExecPolicy, FIXED_DEADLINE,
+    ProgressSink,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::ffi::OsString;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::mpsc;
-use std::thread;
-use std::time::{Duration, Instant};
+use std::sync::atomic::AtomicU64;
+use std::time::Duration;
 
 pub(crate) const OUTPUT_LIMIT: u64 = 1024 * 1024;
 const ARCHIVE_LIMIT: u64 = 4 * 1024 * 1024 * 1024;
@@ -121,32 +120,55 @@ impl Backend {
         self
     }
 
+    fn exec(&self, args: &[OsString], policy: ExecPolicy<'_>) -> Result<Value, BackendError> {
+        progress::exec(self, args, policy).inspect_err(|error| self.log_error(args, error))
+    }
+
     pub fn call_with_progress(
         &self,
         args: &[OsString],
         cancel: &CancelToken,
         on_event: &mut dyn FnMut(ProgressEvent),
     ) -> Result<Value, BackendError> {
-        progress::call(self, args, cancel, on_event)
-            .inspect_err(|error| self.log_error(args, error))
+        let timeout = self
+            .inactivity_timeout
+            .unwrap_or(DEFAULT_INACTIVITY_TIMEOUT);
+        self.exec(
+            args,
+            ExecPolicy {
+                deadline: Deadline::Inactivity(timeout),
+                commit: CommitPolicy::ProgressCommitEvent,
+                eof_grace: EOF_GRACE,
+                progress: Some(ProgressSink { cancel, on_event }),
+            },
+        )
     }
 
     pub fn call_with_inactivity_timeout(&self, args: &[OsString]) -> Result<Value, BackendError> {
-        inactivity::call(self, args).inspect_err(|error| self.log_error(args, error))
+        let timeout = self
+            .inactivity_timeout
+            .unwrap_or(DEFAULT_INACTIVITY_TIMEOUT);
+        self.exec(
+            args,
+            ExecPolicy {
+                deadline: Deadline::Inactivity(timeout),
+                commit: CommitPolicy::StdoutStarted,
+                eof_grace: EOF_GRACE,
+                progress: None,
+            },
+        )
     }
 
-    pub fn call(&self, args: &[OsString]) -> Result<Value> {
-        self.call_unlogged(args).inspect_err(|error| {
-            let details = format!("{error:#}");
-            if !failure_log::logged_by_cli(&details) {
-                let code = if details.contains("Backend exceeded 60 seconds") {
-                    "BACKEND_TIMEOUT"
-                } else {
-                    "BACKEND_FAILED"
-                };
-                failure_log::record(&self.state, code, &operation(args), &details);
-            }
-        })
+    pub fn call(&self, args: &[OsString]) -> Result<Value, BackendError> {
+        self.exec(
+            args,
+            ExecPolicy {
+                deadline: Deadline::Fixed(FIXED_DEADLINE),
+                commit: CommitPolicy::None,
+                eof_grace: EOF_GRACE,
+                progress: None,
+            },
+        )
     }
 
     fn log_error(&self, args: &[OsString], error: &BackendError) {
@@ -156,78 +178,7 @@ impl Backend {
             (_, Some(code)) => code,
             (_, None) => "BACKEND_FAILED",
         };
-        failure_log::record(&self.state, code, &operation(args), &error.to_string());
-    }
-
-    fn call_unlogged(&self, args: &[OsString]) -> Result<Value> {
-        let mut child = progress::spawn(self, args, Stdio::null())
-            .context("Cannot start configured backend. Check its path and permissions")?;
-        let stdout = child.stdout.take().context("Missing backend stdout")?;
-        let stderr = child.stderr.take().context("Missing backend stderr")?;
-        let (tx, rx) = mpsc::channel();
-        for (is_error, pipe) in [
-            (false, Box::new(stdout) as Box<dyn Read + Send>),
-            (true, Box::new(stderr)),
-        ] {
-            let tx = tx.clone();
-            thread::spawn(move || {
-                let mut bytes = Vec::new();
-                let read = pipe.take(OUTPUT_LIMIT + 1).read_to_end(&mut bytes);
-                let _ = tx.send((is_error, bytes, read));
-            });
-        }
-        drop(tx);
-        let start = Instant::now();
-        let mut streams = [None, None];
-        let status = loop {
-            while let Ok((error, bytes, read)) = rx.try_recv() {
-                if read.is_err() || bytes.len() as u64 > OUTPUT_LIMIT {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    bail!(
-                        "Backend output exceeded its bound or could not be read. Check CLI doctor and recover before retrying writes"
-                    );
-                }
-                streams[usize::from(error)] = Some(bytes);
-            }
-            match child.try_wait() {
-                Ok(Some(status)) if streams.iter().all(Option::is_some) => break status,
-                Ok(_) => {}
-                Err(error) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(error.into());
-                }
-            }
-            if start.elapsed() > Duration::from_secs(60) {
-                let _ = child.kill();
-                let _ = child.wait();
-                bail!(
-                    "Backend exceeded 60 seconds. A write may need recovery. Run CLI doctor and recover before retrying"
-                );
-            }
-            thread::sleep(Duration::from_millis(20));
-        };
-        let stdout = String::from_utf8_lossy(streams[0].as_deref().unwrap_or_default());
-        let stderr = String::from_utf8_lossy(streams[1].as_deref().unwrap_or_default());
-        if let Some(folder) = &self.evidence {
-            fs::create_dir_all(folder).context("Backend finished, but evidence storage failed. A write may have completed; check CLI inventory and doctor")?;
-            let record = serde_json::json!({"binary": self.binary, "args": args.iter().map(|arg| arg.to_string_lossy()).collect::<Vec<_>>(), "exit": status.code(), "stdout": stdout, "stderr": stderr});
-            fs::write(
-                folder.join(format!(
-                    "backend-{:04}.json",
-                    SEQUENCE.fetch_add(1, Ordering::Relaxed)
-                )),
-                serde_json::to_vec_pretty(&record)?,
-            ).context("Backend finished, but evidence recording failed. A write may have completed; check CLI inventory and doctor")?;
-        }
-        if !status.success() {
-            bail!(
-                "Backend refused (exit {status}): {stderr}\n{stdout}\nResolve this in the CLI, then review again."
-            );
-        }
-        serde_json::from_str(&stdout)
-            .context("Backend returned invalid JSON; verify the configured CLI version")
+        failure_log::record(&self.state, code, &operation(args), error.log_details());
     }
 
     pub fn games(&self) -> Result<Vec<Game>> {
@@ -260,7 +211,7 @@ impl Backend {
             "--path".into(),
             game.path.clone().into_os_string(),
         ]);
-        self.call(&args)
+        Ok(self.call(&args)?)
     }
 
     fn preview(&self, game: &Game, archive: &Path) -> Result<PlanDocument> {
@@ -327,7 +278,7 @@ impl Backend {
             "--path".into(),
             review.game.path.clone().into_os_string(),
         ]);
-        self.call(&args)
+        Ok(self.call(&args)?)
     }
 
     #[cfg_attr(
@@ -353,7 +304,7 @@ impl Backend {
             "--path".into(),
             game.path.clone().into_os_string(),
         ]);
-        self.call(&args)
+        Ok(self.call(&args)?)
     }
 }
 

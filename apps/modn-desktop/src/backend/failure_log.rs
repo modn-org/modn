@@ -25,8 +25,6 @@ const SECRET_NAMES: [&str; 7] = [
     "secret",
     "authorization",
 ];
-/// Text every CLI error envelope holds; the CLI already logged that failure.
-const ENVELOPE_MARKER: &str = "\"error\":";
 
 #[derive(Debug, Serialize)]
 struct Entry<'a> {
@@ -40,11 +38,6 @@ struct Entry<'a> {
 /// The log path inside `profile`.
 pub(crate) fn path(profile: &Path) -> PathBuf {
     profile.join(LOG_FILE)
-}
-
-/// Whether the CLI already logged the failure that `details` describe.
-pub(crate) fn logged_by_cli(details: &str) -> bool {
-    details.contains(ENVELOPE_MARKER)
 }
 
 /// Append one desktop entry to an existing profile. A write failure is

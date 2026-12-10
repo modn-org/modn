@@ -148,6 +148,7 @@ fn independently_rejects_forged_plans_without_writes_or_journals() {
             1 => proposal.blockers.push(PlanIssue {
                 code: "BLOCK".into(),
                 message: "blocked".into(),
+                executable: None,
             }),
             2 => proposal.archive_blake3 = "stale".into(),
             3 => proposal.game_installation = dir.path().to_path_buf(),
