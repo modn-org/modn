@@ -140,18 +140,10 @@ def _apply(session):
 
 
 def _choose_variant(runner, step, session, variant):
-    combos = session.find_all(control_type="ComboBoxControl")
-    runner.check(bool(combos), f"step {step}: the Theme control has no variant selector")
-    combo = next((entry for entry in combos if "Variant" in (entry.Name or "")), combos[0])
-    try:
-        combo.GetExpandCollapsePattern().Expand()
-    except Exception as error:
-        runner.check(False, f"step {step}: could not open the variant selector: {error}")
-        return
     try:
         session.wait_for(
             lambda current: current.find_all(
-                name=variant, control_type="ListItemControl"
+                name=variant, control_type="ButtonControl"
             ),
             f"the {variant} variant option",
             timeout=30,
@@ -159,9 +151,9 @@ def _choose_variant(runner, step, session, variant):
     except uia.Failure as error:
         runner.check(False, f"step {step}: {error}")
         return
-    option = session.find_all(name=variant, control_type="ListItemControl")[0]
+    option = session.find_all(name=variant, control_type="ButtonControl")[0]
     try:
-        option.GetSelectionItemPattern().Select()
+        press(option)
     except Exception as error:
         runner.check(False, f"step {step}: could not choose the {variant} variant: {error}")
 

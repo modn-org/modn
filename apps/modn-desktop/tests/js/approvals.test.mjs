@@ -29,21 +29,27 @@ test('a missing refusal reads every capability from the plan', async () => {
 });
 
 test('a refusal that lacks planned executables keeps the plan paths', async () => {
+  let planCalls = 0;
   const approvals = await approvalsFrom(
     {
       code: 'APPROVAL_REQUIRED',
-      approval: { nativeInjector: true, executables: ['C:/game/bin/one.exe'] },
+      approval: { nativeInjector: true, executables: ['C:/game/bin/one.exe'], complete: false },
     },
     'APPROVAL_REQUIRED',
-    async () => PLAN,
+    async () => {
+      planCalls += 1;
+      return PLAN;
+    },
   );
+  assert.equal(planCalls, 1);
   assert.deepEqual(approvals, {
     native: true,
     executables: ['C:/game/bin/one.exe', 'C:/game/bin/two.exe'],
   });
 });
 
-test('a complete refusal still merges what the plan adds without duplicates', async () => {
+test('a complete refusal skips the redundant plan dry run', async () => {
+  let planCalls = 0;
   const approvals = await approvalsFrom(
     {
       code: 'APPROVAL_REQUIRED',
@@ -54,8 +60,36 @@ test('a complete refusal still merges what the plan adds without duplicates', as
       },
     },
     'APPROVAL_REQUIRED',
-    async () => PLAN,
+    async () => {
+      planCalls += 1;
+      return PLAN;
+    },
   );
+  assert.equal(planCalls, 0);
+  assert.deepEqual(approvals, {
+    native: false,
+    executables: ['C:/game/bin/one.exe'],
+  });
+});
+
+test('a native-only refusal with no executables still checks the plan for tools', async () => {
+  let planCalls = 0;
+  const approvals = await approvalsFrom(
+    {
+      code: 'NATIVE_INJECTOR_NOT_ALLOWED',
+      approval: {
+        nativeInjector: true,
+        executables: [],
+        complete: true,
+      },
+    },
+    'NATIVE_INJECTOR_NOT_ALLOWED',
+    async () => {
+      planCalls += 1;
+      return PLAN;
+    },
+  );
+  assert.equal(planCalls, 1);
   assert.deepEqual(approvals, {
     native: true,
     executables: ['C:/game/bin/one.exe', 'C:/game/bin/two.exe'],
@@ -66,7 +100,7 @@ test('a failing plan leaves the refusal data intact', async () => {
   const approvals = await approvalsFrom(
     {
       code: 'NATIVE_INJECTOR_NOT_ALLOWED',
-      approval: { nativeInjector: true, executables: [] },
+      approval: { nativeInjector: true, executables: [], complete: false },
     },
     'NATIVE_INJECTOR_NOT_ALLOWED',
     async () => {

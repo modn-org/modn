@@ -144,16 +144,22 @@ impl BucketStore {
         if !valid_id(name) || name == "main" {
             bail!("cannot remove the reserved main bucket");
         }
-        if !self.registrations()?.contains_key(name) {
+        Self::check_registry_root(&self.root)?;
+        if !self.root.exists() {
             bail!("bucket is not registered: {name}");
         }
-        fs::create_dir_all(&self.root)?;
         let _lock = acquire_lock(
             &self.root.join(".git-sync.lock"),
             "unsafe bucket lock",
             "bucket sync already running",
             LOCK_WAIT,
         )?;
+        if !self.registrations()?.contains_key(name) {
+            if self.has_followed_file(name)? {
+                return self.forget_followed_catalog_locked(name);
+            }
+            bail!("bucket is not registered: {name}");
+        }
         let registration = self.registration(name)?;
         // Remove the registration first: a failed removal keeps the followed
         // key, so the bucket never stays registered without its key. If
@@ -163,7 +169,7 @@ impl BucketStore {
         let reg_path = reg_dir.join(format!("{name}.json"));
         let saved_registration = fs::read(&reg_path)?;
         self.remove_registration_file(name)?;
-        if let Err(error) = self.forget_followed_catalog(name) {
+        if let Err(error) = self.forget_followed_catalog_locked(name) {
             if let Err(restore_error) = restore_file(&reg_dir, &reg_path, &saved_registration) {
                 return Err(error.context(format!(
                     "failed to restore registration for {name}: {restore_error}"

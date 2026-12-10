@@ -1,7 +1,9 @@
 use super::controlled_io::digest_file;
 use super::directory::{covers, quarantine, quarantine_path};
 use super::install::Fault;
-use super::journal::{lock_store, restore_path, target_path, temp_path, JournalFile, Roots};
+use super::journal::{
+    lock_store, parse_root_kind, restore_path, target_path, temp_path, JournalFile, Roots,
+};
 use super::withdrawal::{RemovalCommit, TransactionContext, WithdrawalKind};
 use crate::error::{coded, ErrorCode};
 use crate::progress::ProgressEvent;
@@ -216,20 +218,22 @@ impl Store {
             ));
         }
         let forced = kind.forced();
-        let mut files: Vec<_> = package
+        let mut files: Vec<JournalFile> = package
             .files
             .iter()
             .filter(|f| forced || !covers(&package.directories, &f.destination))
             .enumerate()
-            .map(|(ordinal, f)| JournalFile {
-                ordinal,
-                root: RootKind::from_label(&f.root).unwrap_or(RootKind::Game),
-                destination: f.destination.clone(),
-                archive_entry: String::new(),
-                blake3: f.blake3.clone(),
-                bytes: f.bytes,
+            .map(|(ordinal, f)| {
+                Ok(JournalFile {
+                    ordinal,
+                    root: parse_root_kind(&f.root)?,
+                    destination: f.destination.clone(),
+                    archive_entry: String::new(),
+                    blake3: f.blake3.clone(),
+                    bytes: f.bytes,
+                })
             })
-            .collect();
+            .collect::<Result<Vec<_>>>()?;
         let excluding = BTreeSet::from([package.id.clone()]);
         for f in &mut files {
             let target = roots.target(f.root, &f.destination)?;

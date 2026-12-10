@@ -2,33 +2,26 @@
 //!
 //! The ZIP root holds the same files as a Git catalog. Modn inspects the
 //! archive, extracts it into staging, verifies the signature and the contract
-//! v2 layout, then publishes the catalog and updates one registration.
+//! v2 layout, commits staged game modules, and then publishes the registration.
 use super::expectation::CatalogExpectation;
-use super::git::{
-    catalog_source_error, unreachable_catalog, validate_tree, verify_catalog_tree, CatalogSigner,
-};
-use super::lock::{acquire_lock, LOCK_WAIT};
 use super::manifest::valid_id;
-use super::mirrors::{
-    check_mirror_kinds, read_mirrors, read_relocation, CatalogHost, CatalogSyncTrace,
-};
-use super::rotation::{CatalogKeyChange, KeyChangeKind};
+use super::mirrors::{CatalogHost, CatalogSyncTrace};
+use super::rotation::CatalogKeyChange;
+use super::sequence::SignedSequence;
 use super::signature::CatalogKeyId;
 use super::store::{bounded_json, BucketStore, Registration};
-use super::trust::ModuleTrustState;
+use super::sync::{sync_catalog, CatalogTransport, SyncOutcome};
+use super::verify::CatalogSigner;
 use crate::bucket_digest;
-use crate::game_modules::{ignored_catalog_modules, stage_catalog_modules_at, CatalogModuleReport};
-use anyhow::{anyhow, bail, Context, Result};
+use crate::game_modules::CatalogModuleReport;
+use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-mod candidates;
 mod fetch;
-mod publish;
 
-use self::candidates::ZipCandidates;
 use self::fetch::{download_to, extract_catalog};
 
 /// Largest accepted catalog ZIP body.
@@ -39,6 +32,7 @@ pub const MAX_CATALOG_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_CATALOG_UNCOMPRESSED_BYTES: u64 = 1024 * 1024 * 1024;
 /// Largest accepted uncompressed-to-compressed ratio of one catalog entry.
 pub const MAX_CATALOG_EXPANSION_RATIO: u64 = 200;
+
 /// An explicitly selected community catalog ZIP and its location.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -47,17 +41,20 @@ pub struct ZipCatalogSource {
     /// HTTPS URL or absolute local ZIP path. Local paths support offline fixtures.
     pub url: String,
 }
+
 impl ZipCatalogSource {
     /// Construct a source. Sync validates it before any network call.
     #[must_use]
     pub fn new(url: String) -> Self {
         Self { url }
     }
+
     /// True when a `--source` value selects the ZIP kind.
     #[must_use]
     pub fn selects(text: &str) -> bool {
         text.to_ascii_lowercase().ends_with(".zip")
     }
+
     /// Validate this source before any network call.
     pub(super) fn validate(&self) -> Result<()> {
         if self.url.starts_with("http://") {
@@ -77,10 +74,12 @@ impl ZipCatalogSource {
         }
         Ok(())
     }
+
     fn label(&self) -> &str {
         &self.url
     }
 }
+
 /// Source, verified digest and signer published with one ZIP catalog.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -93,6 +92,7 @@ pub struct ZipCatalogRevision {
     /// Signer key pinned at first sync.
     pub signer: CatalogSigner,
 }
+
 /// Result of one explicit ZIP catalog sync.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
@@ -108,6 +108,9 @@ pub struct ZipCatalogSync {
     /// Published key statements that added no trust to this pin.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ignored_key_statements: Vec<String>,
+    /// Parsed `sequence.json` from this revision, when present.
+    #[serde(skip)]
+    pub sequence: Option<SignedSequence>,
     /// Non-fatal warnings, such as an expired signed catalog.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<super::sequence::CatalogWarning>,
@@ -116,6 +119,22 @@ pub struct ZipCatalogSync {
     /// The primary, the source that served the revision and any failures.
     pub trace: CatalogSyncTrace,
 }
+
+impl From<SyncOutcome<ZipCatalogRevision>> for ZipCatalogSync {
+    fn from(outcome: SyncOutcome<ZipCatalogRevision>) -> Self {
+        Self {
+            revision: outcome.revision,
+            pinned: outcome.pinned,
+            key_change: outcome.key_change,
+            ignored_key_statements: outcome.ignored_key_statements,
+            sequence: outcome.sequence,
+            warnings: outcome.warnings,
+            modules: outcome.modules,
+            trace: outcome.trace,
+        }
+    }
+}
+
 /// Stored ZIP revision. The signer is always present for ZIP catalogs.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -124,6 +143,7 @@ pub(super) struct StoredZipCatalogRevision {
     pub(super) digest: String,
     pub(super) signer: CatalogSigner,
 }
+
 impl StoredZipCatalogRevision {
     pub(super) fn revision(self) -> ZipCatalogRevision {
         ZipCatalogRevision {
@@ -133,6 +153,7 @@ impl StoredZipCatalogRevision {
         }
     }
 }
+
 impl From<ZipCatalogRevision> for StoredZipCatalogRevision {
     fn from(revision: ZipCatalogRevision) -> Self {
         Self {
@@ -142,6 +163,102 @@ impl From<ZipCatalogRevision> for StoredZipCatalogRevision {
         }
     }
 }
+
+struct ZipTransport<F> {
+    open: F,
+}
+
+impl<F> CatalogTransport for ZipTransport<F>
+where
+    F: FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
+{
+    type Source = ZipCatalogSource;
+    type Revision = ZipCatalogRevision;
+    type Fetched = PathBuf;
+
+    const KIND_NAME: &'static str = "ZIP";
+    const STAGE_PREFIX: &'static str = "zip-catalog-";
+    const LOCK_BUSY: &'static str = "catalog sync already running";
+
+    fn previous(&self, store: &BucketStore, name: &str) -> Result<Option<Self::Revision>> {
+        let previous = store.zip_revision(name)?;
+        if previous.is_none() && store.registrations()?.contains_key(name) {
+            bail!(
+                "bucket {name} is not a ZIP catalog; remove it and sync it again to change its source kind"
+            );
+        }
+        Ok(previous)
+    }
+
+    fn previous_source(revision: &Self::Revision) -> &Self::Source {
+        &revision.source
+    }
+
+    fn previous_signer(revision: &Self::Revision) -> &CatalogSigner {
+        &revision.signer
+    }
+
+    fn redirect_known(source: &Self::Source) -> Option<Self::Source> {
+        super::test_hooks::known_source_redirect(&source.url).map(ZipCatalogSource::new)
+    }
+
+    fn validate_source(source: &Self::Source) -> Result<()> {
+        source.validate()
+    }
+
+    fn host_of(source: &Self::Source) -> CatalogHost {
+        CatalogHost::from(source)
+    }
+
+    fn source_from_host(host: &CatalogHost) -> Option<Self::Source> {
+        host.zip_source()
+    }
+
+    fn fetch(&mut self, attempt: &Path, candidate: &Self::Source) -> Result<Self::Fetched> {
+        let zip_path = attempt.join("catalog.zip");
+        let catalog = attempt.join("catalog");
+        (self.open)(candidate)
+            .and_then(|reader| download_to(&zip_path, reader))
+            .and_then(|()| extract_catalog(&zip_path, &catalog))?;
+        fs::remove_file(&zip_path).ok();
+        Ok(catalog)
+    }
+
+    fn fetched_path(fetched: &Self::Fetched) -> &Path {
+        fetched.as_path()
+    }
+
+    fn verify_label(name: &str, source: &Self::Source) -> String {
+        format!("ZIP catalog {name} at {}", source.label())
+    }
+
+    fn build_revision(
+        &self,
+        published_source: Self::Source,
+        fetched: &Self::Fetched,
+        signer: CatalogSigner,
+    ) -> Result<Self::Revision> {
+        Ok(ZipCatalogRevision {
+            source: published_source,
+            digest: bucket_digest::catalog_digest(fetched)?.to_string(),
+            signer,
+        })
+    }
+
+    fn is_unchanged(previous: &Self::Revision, current: &Self::Revision) -> bool {
+        previous.digest == current.digest
+    }
+
+    fn registration_parts(
+        revision: Self::Revision,
+    ) -> (
+        Option<super::git::StoredGitCatalogRevision>,
+        Option<StoredZipCatalogRevision>,
+    ) {
+        (None, Some(revision.into()))
+    }
+}
+
 impl BucketStore {
     /// Pinned signer of one registered catalog, whatever its source kind.
     pub fn catalog_signer(&self, name: &str) -> Result<Option<super::CatalogSigner>> {
@@ -151,6 +268,7 @@ impl BucketStore {
         let registration = self.registration(name)?;
         Ok(registration.catalog_signer().cloned())
     }
+
     /// Read the published ZIP revision without fetching.
     pub fn zip_revision(&self, name: &str) -> Result<Option<ZipCatalogRevision>> {
         if !valid_id(name) || name == "main" {
@@ -158,9 +276,8 @@ impl BucketStore {
         }
         self.registered_zip(name)
     }
+
     /// Download, extract, verify and validate a community catalog ZIP before publication.
-    /// New catalogs require `source`; updates reuse the registered source when it is absent.
-    /// A failed download, verification or validation leaves the old registration and tree intact.
     pub fn sync_zip_with_signer(
         &self,
         name: &str,
@@ -172,14 +289,6 @@ impl BucketStore {
 
     /// Same as [`Self::sync_zip_with_signer`], and refuses a catalog whose
     /// `catalog.pub` key ID differs from `expected_fingerprint`.
-    ///
-    /// The check runs before signature verification and before any
-    /// registration, snapshot, cache or retired-key file is written.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`crate::error::ErrorCode::BucketFingerprintMismatch`] when the
-    /// key ID differs.
     pub fn sync_zip_with_expected_fingerprint(
         &self,
         name: &str,
@@ -200,20 +309,13 @@ impl BucketStore {
         expected: Option<&CatalogExpectation>,
         open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
     ) -> Result<ZipCatalogSync> {
-        self.sync_zip_from_sources(name, source, expected, None, open)
+        let mut transport = ZipTransport { open };
+        sync_catalog(self, &mut transport, name, source, expected, None, None)
+            .map(ZipCatalogSync::from)
     }
 
     /// Sync a registered catalog from the hosts of one signed followed-key
     /// record, without changing the registration first.
-    ///
-    /// The registration moves to the record's primary host only after the
-    /// downloaded catalog matches the record digest and verifies. A failed
-    /// sync therefore leaves the live registration untouched.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the bucket is not registered, a record host is
-    /// invalid, or the downloaded catalog fails its expectation.
     pub fn sync_zip_from_hosts(
         &self,
         name: &str,
@@ -221,232 +323,75 @@ impl BucketStore {
         expected: &CatalogExpectation,
         open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
     ) -> Result<ZipCatalogSync> {
-        self.sync_zip_from_sources(name, None, Some(expected), Some(hosts), open)
+        let mut transport = ZipTransport { open };
+        sync_catalog(
+            self,
+            &mut transport,
+            name,
+            None,
+            Some(expected),
+            Some(hosts),
+            None,
+        )
+        .map(ZipCatalogSync::from)
     }
 
-    fn sync_zip_from_sources(
+    /// Sync a ZIP catalog while persisting `followed` atomically with
+    /// publication under the sync lock.
+    pub fn sync_zip_following(
         &self,
         name: &str,
         source: Option<ZipCatalogSource>,
-        expected: Option<&CatalogExpectation>,
-        hosts: Option<&[CatalogHost]>,
-        mut open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
+        expected: &CatalogExpectation,
+        followed: &super::FollowedCatalog,
+        open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
     ) -> Result<ZipCatalogSync> {
-        Self::check_registry_root(&self.root)?;
-        if !valid_id(name) || name == "main" {
-            bail!("invalid or reserved ZIP catalog name");
-        }
-        fs::create_dir_all(&self.root)?;
-        let lock_path = self.root.join(".git-sync.lock");
-        let _lock = acquire_lock(
-            &lock_path,
-            "unsafe catalog lock",
-            "catalog sync already running",
-            LOCK_WAIT,
-        )?;
-        let previous = self.zip_revision(name)?;
-        if previous.is_none() && self.registrations()?.contains_key(name) {
-            bail!(
-                "bucket {name} is not a ZIP catalog; remove it and sync it again to change its source kind"
-            );
-        }
-        let trust = match &previous {
-            None => ModuleTrustState::Untrusted,
-            Some(_) => self.module_trust(name)?,
-        };
-        let source = match (source, previous.as_ref()) {
-            (Some(source), None) => source,
-            (None, Some(previous)) => previous.source.clone(),
-            (Some(source), Some(previous)) if source == previous.source => source,
-            _ => {
-                bail!("provide a source for registration; changing a registered source is refused")
-            }
-        };
-        let source = expected
-            .filter(|expected| expected.is_known_bucket())
-            .and_then(|_| super::test_hooks::known_source_redirect(&source.url))
-            .map_or(source.clone(), ZipCatalogSource::new);
-        let ZipCandidates {
-            primary,
-            sources,
-            failures,
-        } = self.zip_candidates(name, source, previous.is_some(), hosts)?;
-        let mut failed_sources = failures;
-        let stage = tempfile::Builder::new()
-            .prefix("zip-catalog-")
-            .tempdir_in(&self.root)?;
-        let mut served = None;
-        for (index, candidate) in sources.iter().enumerate() {
-            let attempt = stage.path().join(format!("source-{index}"));
-            fs::create_dir_all(&attempt)?;
-            let zip_path = attempt.join("catalog.zip");
-            let catalog = attempt.join("catalog");
-            let fetched = open(candidate)
-                .and_then(|reader| download_to(&zip_path, reader))
-                .and_then(|()| extract_catalog(&zip_path, &catalog));
-            match fetched {
-                Ok(()) => {
-                    fs::remove_file(&zip_path).ok();
-                    served = Some((catalog, candidate.clone()));
-                    break;
-                }
-                Err(error) => {
-                    let _ = fs::remove_dir_all(&attempt);
-                    failed_sources.push(format!(
-                        "{}: {error:#}",
-                        CatalogHost::from(candidate).label()
-                    ));
-                }
-            }
-        }
-        let Some((catalog, served_source)) = served else {
-            return Err(unreachable_catalog(name, &failed_sources));
-        };
-        let served_by = CatalogHost::from(&served_source);
-        let label = format!("ZIP catalog {name} at {}", served_source.label());
-        let stored_sequence = self.stored_sequence(name)?;
-        let verification = verify_catalog_tree(
-            &catalog,
+        let mut transport = ZipTransport { open };
+        sync_catalog(
+            self,
+            &mut transport,
             name,
-            &label,
-            previous.as_ref().map(|revision| &revision.signer),
-            expected,
-            stored_sequence.as_ref(),
-            self.clock_seconds(),
+            source,
+            Some(expected),
+            None,
+            Some(followed),
         )
-        .map_err(|error| catalog_source_error(&served_by.label(), error))?;
-        let trust = match verification.key_change.as_ref().map(|change| change.kind) {
-            Some(KeyChangeKind::Revoked) => ModuleTrustState::Untrusted,
-            _ => trust,
-        };
-        let pinned = verification.pinned;
-        validate_tree(&catalog, &catalog, trust)
-            .map_err(|error| anyhow!("catalog source {} failed: {error:#}", served_by.label()))?;
-        let mirrors = read_mirrors(&catalog)
-            .map_err(|error| anyhow!("catalog source {} failed: {error:#}", served_by.label()))?;
-        check_mirror_kinds(name, &served_by, &mirrors)
-            .map_err(|error| anyhow!("catalog source {} failed: {error:#}", served_by.label()))?;
-        let revision_sequence =
-            super::sequence::read_sequence(&catalog)?.map(|sequence| sequence.sequence());
-        let relocation = read_relocation(&catalog, &served_by, revision_sequence)
-            .map_err(|error| catalog_source_error(&served_by.label(), error))?;
-        let moved_to = relocation.filter(|primary_host| primary_host != &primary);
-        let published_source = match &moved_to {
-            Some(host) => host
-                .zip_source()
-                .context("relocation must name a ZIP source")?,
-            None => sources
-                .first()
-                .cloned()
-                .context("catalog sync has no ZIP source")?,
-        };
-        let revision = ZipCatalogRevision {
-            source: published_source,
-            digest: bucket_digest::catalog_digest(&catalog)?.to_string(),
-            signer: verification.signer,
-        };
-        let key_change = verification.key_change;
-        let accepted = verification.accepted;
-        let warnings = verification.warnings;
-        let previous_registration = match &previous {
-            Some(_) => Some(self.registration(name)?),
-            None => None,
-        };
-        let unchanged = previous
-            .as_ref()
-            .is_some_and(|previous| previous.digest == revision.digest)
-            && previous_registration.as_ref().is_some_and(|registration| {
-                super::git::same_signing_files(&registration.path, &catalog)
-            });
-        let published_path = match (&previous_registration, unchanged) {
-            (Some(registration), true) => registration.path.clone(),
-            _ => catalog.clone(),
-        };
-        let superseded = match (&previous_registration, unchanged) {
-            (Some(registration), false) => Some(registration.path.clone()),
-            _ => None,
-        };
-        let registration_before = self.stored_registration_bytes(name)?;
-        let staged = if trust == ModuleTrustState::Trusted {
-            Some(stage_catalog_modules_at(
-                &self.roots,
-                name,
-                &revision.signer.key_id,
-                &catalog,
-            )?)
-        } else {
-            None
-        };
-        let ignored = match &staged {
-            Some(staged) => staged.ignored().to_vec(),
-            None => ignored_catalog_modules(&catalog)?,
-        };
-        self.publish_zip(
-            name,
-            published_path,
-            revision.clone(),
-            mirrors.clone(),
-            trust == ModuleTrustState::Trusted,
-            accepted,
-        )?;
-        let retained = if unchanged && previous_registration.is_some() {
-            None
-        } else {
-            Some(stage.keep())
-        };
-        let imported = match staged {
-            Some(staged) => match staged.commit() {
-                Ok(imported) => imported,
-                Err(error) => {
-                    let restored = self.restore_registration(name, registration_before.as_deref());
-                    return match restored {
-                        // Only the restored registration justifies removing the
-                        // new tree: a failed restore may leave it referenced.
-                        Ok(()) => {
-                            if let Some(retained) = &retained {
-                                let _ = fs::remove_dir_all(retained);
-                            }
-                            Err(error)
-                        }
-                        Err(restore_error) => Err(error.context(format!(
-                            "the previous registration could not be restored; the new catalog tree is kept: {restore_error:#}"
-                        ))),
-                    };
-                }
-            },
-            None => Vec::new(),
-        };
-        // Publish first: a failed sync must leave the previous state in place,
-        // so only a committed registration purges an earlier sync's retired trees.
-        self.purge_retired_catalog_snapshots();
-        if let Some(superseded) = superseded {
-            self.retire_catalog_snapshot(name, &superseded);
-        }
-        Ok(ZipCatalogSync {
-            revision,
-            pinned,
-            key_change,
-            ignored_key_statements: verification.ignored_key_statements,
-            warnings,
-            modules: CatalogModuleReport { imported, ignored },
-            trace: CatalogSyncTrace {
-                primary: primary.clone(),
-                served_by,
-                failed_sources,
-                moved_from: moved_to.as_ref().map(|_| primary),
-                moved_to,
-            },
-        })
+        .map(ZipCatalogSync::from)
     }
+
+    /// Sync a registered ZIP catalog from signed record hosts while persisting
+    /// `followed` atomically with publication under the sync lock.
+    pub fn sync_zip_from_hosts_following(
+        &self,
+        name: &str,
+        hosts: &[CatalogHost],
+        expected: &CatalogExpectation,
+        followed: &super::FollowedCatalog,
+        open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
+    ) -> Result<ZipCatalogSync> {
+        let mut transport = ZipTransport { open };
+        sync_catalog(
+            self,
+            &mut transport,
+            name,
+            None,
+            Some(expected),
+            Some(hosts),
+            Some(followed),
+        )
+        .map(ZipCatalogSync::from)
+    }
+
     pub(super) fn registered_zip(&self, name: &str) -> Result<Option<super::ZipCatalogRevision>> {
         if !self.registrations()?.contains_key(name) {
             return Ok(None);
         }
         let registration: Registration =
             bounded_json(&self.root.join("registrations").join(format!("{name}.json")))?;
-        Ok(registration.zip.map(|stored| stored.revision()))
+        Ok(registration.zip().cloned().map(|stored| stored.revision()))
     }
 }
+
 #[cfg(test)]
 mod key_tests;
 #[cfg(test)]

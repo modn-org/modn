@@ -10,17 +10,15 @@
 //! it is committed.
 
 use super::journal::{digest, JournalFile};
+use super::staging::{stage_members, MemberRequest};
 use crate::acquisition::{source_cache_url, ArchiveCache, CacheKey};
-use crate::archive::{ArchiveFormat, Inspection};
 use crate::error::{coded, ErrorCode};
-use crate::planning::{InstallPlan, PlanStatus, PlannedFile};
 use crate::profile_priority;
 use crate::state::Store;
 use anyhow::Result;
 use rusqlite::params;
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, File, OpenOptions};
-use std::io::{self, Read, Write};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 /// One shadowed claim that takes over a path when its winner leaves.
@@ -214,129 +212,34 @@ pub(super) fn stage_member(
     ordinal: usize,
 ) -> Result<PathBuf> {
     let inspection = crate::archive::inspect(archive)?;
-    match inspection.format {
-        ArchiveFormat::Zip => stage_zip(archive, &inspection, candidate, staging, ordinal),
-        ArchiveFormat::SevenZ => {
-            stage_sevenz(store, archive, &inspection, candidate, staging, ordinal)
-        }
-        _ => Err(missing_entry(
+    if !inspection.format.is_installable() {
+        return Err(missing_entry(
             candidate,
             "archive format cannot be installed",
-        )),
+        ));
     }
-}
-
-fn stage_zip(
-    archive: &Path,
-    inspection: &Inspection,
-    candidate: &RestoreCandidate,
-    staging: &Path,
-    ordinal: usize,
-) -> Result<PathBuf> {
-    let original = inspection
-        .files
-        .iter()
-        .find(|file| file.entry == candidate.archive_entry)
-        .ok_or_else(|| missing_entry(candidate, "archive entry is missing"))?;
-    let name = original
-        .original_entry
-        .as_deref()
-        .unwrap_or(&original.entry);
-    let mut zip = zip::ZipArchive::new(File::open(archive)?)?;
-    let mut input = zip
-        .by_name(name)
-        .map_err(|_| missing_entry(candidate, "archive entry is unreadable"))?;
-    let staged = staging.join(format!("{ordinal}.bin"));
-    let mut output = OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&staged)?;
-    let copied = io::copy(&mut input.by_ref().take(candidate.bytes + 1), &mut output)?;
-    output.flush()?;
-    output.sync_all()?;
-    drop(output);
-    if copied != candidate.bytes {
-        return Err(missing_entry(candidate, "archive entry changed"));
-    }
-    verify_staged(&staged, candidate)?;
-    Ok(staged)
-}
-
-fn stage_sevenz(
-    store: &Store,
-    archive: &Path,
-    inspection: &Inspection,
-    candidate: &RestoreCandidate,
-    staging: &Path,
-    ordinal: usize,
-) -> Result<PathBuf> {
-    // `stage_7z` always names its single member `0.bin`, so every member gets a
-    // private scratch directory and then moves to the ordinal name that the
-    // placement step reads.
-    let scratch = staging.join(format!("7z-{ordinal}"));
-    let staged = staging.join(format!("{ordinal}.bin"));
-    fs::create_dir_all(&scratch)?;
-    let outcome =
-        stage_sevenz_member(store, archive, inspection, candidate, &scratch).and_then(|()| {
-            fs::rename(scratch.join("0.bin"), &staged)?;
-            Ok(())
-        });
-    let removed = fs::remove_dir_all(&scratch);
-    match outcome {
-        Ok(()) => {
-            removed?;
-            Ok(staged)
-        }
-        Err(error) => {
-            let _ = removed;
-            Err(error)
-        }
-    }
-}
-
-fn stage_sevenz_member(
-    store: &Store,
-    archive: &Path,
-    inspection: &Inspection,
-    candidate: &RestoreCandidate,
-    scratch: &Path,
-) -> Result<()> {
-    let plan = InstallPlan {
-        archive_blake3: inspection.blake3.clone(),
-        game_installation: PathBuf::new(),
-        status: PlanStatus::Reviewable,
-        metadata_only: true,
-        operations: vec![PlannedFile {
-            source: candidate.archive_entry.clone(),
-            destination: candidate.destination.clone(),
-            bytes: candidate.bytes,
-            kind: "file-copy".into(),
-            owned_directory: None,
-            root: "game".into(),
-        }],
-        blockers: Vec::new(),
-        skipped_generated_files: Vec::new(),
-        content_base: None,
-        content_root: None,
-        overrides: Vec::new(),
+    let request = MemberRequest {
+        ordinal,
+        source: candidate.archive_entry.as_str(),
+        bytes: candidate.bytes,
     };
-    let files = super::staging::stage_7z(archive, inspection, &plan, scratch, &store.control)?;
-    let file = files
+    let staged = stage_members(archive, &inspection, &[request], staging, &store.control).map_err(
+        |error| {
+            if crate::error::code_of(&error) == Some(ErrorCode::Cancelled) {
+                error
+            } else {
+                missing_entry(candidate, &format!("{error:#}"))
+            }
+        },
+    )?;
+    let member = staged
         .into_iter()
         .next()
         .ok_or_else(|| missing_entry(candidate, "archive entry is missing"))?;
-    if file.blake3 != candidate.blake3 || file.bytes != candidate.bytes {
+    if member.bytes != candidate.bytes || member.blake3 != candidate.blake3 {
         return Err(missing_entry(candidate, "archive entry changed"));
     }
-    Ok(())
-}
-
-fn verify_staged(path: &Path, candidate: &RestoreCandidate) -> Result<()> {
-    let metadata = fs::metadata(path)?;
-    if metadata.len() != candidate.bytes || digest(path)? != candidate.blake3 {
-        return Err(missing_entry(candidate, "archive entry changed"));
-    }
-    Ok(())
+    Ok(member.path)
 }
 
 pub(super) fn missing_archive(candidate: &RestoreCandidate, destination: &str) -> anyhow::Error {

@@ -145,14 +145,14 @@ fn sequence_parser_refuses_unknown_fields_and_bad_values() {
 #[test]
 fn sequence_expiry_parser_accepts_the_utc_form_and_leap_days() {
     assert_eq!(
-        parse_expiry("2020-01-01T00:00:00Z").expect("epoch case"),
+        parse_sequence_expiry("2020-01-01T00:00:00Z").expect("epoch case"),
         1_577_836_800
     );
     assert_eq!(
-        parse_expiry("2024-02-29T12:34:56Z").expect("leap day"),
+        parse_sequence_expiry("2024-02-29T12:34:56Z").expect("leap day"),
         1_709_210_096
     );
-    assert!(parse_expiry("2023-02-29T00:00:00Z").is_err());
+    assert!(parse_sequence_expiry("2023-02-29T00:00:00Z").is_err());
 }
 
 #[test]
@@ -195,7 +195,7 @@ fn registration_without_accepted_still_parses_and_keeps_its_bytes() {
     fs::write(&path, legacy).expect("legacy registration");
     assert_eq!(store.stored_sequence("community").expect("parse"), None);
     let registration = store.registration("community").expect("registration");
-    assert_eq!(registration.accepted, None);
+    assert_eq!(registration.accepted(), None);
     assert_eq!(store.stored_sequence("missing").expect("absent"), None);
 }
 

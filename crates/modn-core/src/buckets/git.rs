@@ -1,32 +1,25 @@
 use super::expectation::CatalogExpectation;
-use super::lock::{acquire_lock, LOCK_WAIT};
 use super::manifest::valid_id;
-use super::mirrors::{
-    check_mirror_kinds, read_mirrors, read_relocation, CatalogHost, CatalogSyncTrace,
-};
-use super::rotation::{CatalogKeyChange, KeyChangeKind};
+use super::mirrors::{CatalogHost, CatalogSyncTrace};
+use super::rotation::CatalogKeyChange;
+use super::sequence::SignedSequence;
 use super::signature::CatalogKeyId;
 use super::store::{BucketStore, MODULE_MANIFEST, MODULE_SCRIPT};
+#[cfg(test)]
+pub(super) use super::sync::catalog_source_error;
+use super::sync::{sync_catalog, CatalogTransport, SyncOutcome};
 use super::trust::ModuleTrustState;
-use crate::error::ErrorCode;
-use crate::game_modules::{ignored_catalog_modules, stage_catalog_modules_at, CatalogModuleReport};
-use anyhow::{anyhow, bail, Context, Result};
+pub use super::verify::CatalogSigner;
+use crate::game_modules::CatalogModuleReport;
+use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-mod candidates;
 mod fetch;
-mod sequence_glue;
-mod verify;
 
-use self::candidates::GitCandidates;
 use self::fetch::clone_catalog;
-use self::sequence_glue::verify_revision;
-pub(super) use self::sequence_glue::{catalog_source_error, unreachable_catalog};
-pub(super) use verify::verify_catalog_tree;
-pub use verify::CatalogSigner;
 
 /// An explicitly selected community catalog remote and branch, tag or commit.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,6 +60,9 @@ pub struct GitCatalogSync {
     /// Published key statements that added no trust to this pin.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ignored_key_statements: Vec<String>,
+    /// Parsed `sequence.json` from this revision, when present.
+    #[serde(skip)]
+    pub sequence: Option<SignedSequence>,
     /// Non-fatal warnings, such as an expired signed catalog.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<super::sequence::CatalogWarning>,
@@ -74,6 +70,21 @@ pub struct GitCatalogSync {
     pub modules: CatalogModuleReport,
     /// The primary, the source that served the revision and any failures.
     pub trace: CatalogSyncTrace,
+}
+
+impl From<SyncOutcome<GitCatalogRevision>> for GitCatalogSync {
+    fn from(outcome: SyncOutcome<GitCatalogRevision>) -> Self {
+        Self {
+            revision: outcome.revision,
+            pinned: outcome.pinned,
+            key_change: outcome.key_change,
+            ignored_key_statements: outcome.ignored_key_statements,
+            sequence: outcome.sequence,
+            warnings: outcome.warnings,
+            modules: outcome.modules,
+            trace: outcome.trace,
+        }
+    }
 }
 
 /// Stored form that can still read a registration written before signing.
@@ -143,7 +154,6 @@ pub(super) fn validate_tree(root: &Path, directory: &Path, trust: ModuleTrustSta
             .collect();
         if parts.first() == Some(&OsStr::new("games")) {
             if !matches!(trust, ModuleTrustState::Main | ModuleTrustState::Trusted) {
-                // Untrusted buckets ignore `games/` without reading it.
                 continue;
             }
             let valid = match parts.as_slice() {
@@ -198,8 +208,93 @@ impl GitCatalogSource {
     }
 }
 
+struct GitTransport;
+
+impl CatalogTransport for GitTransport {
+    type Source = GitCatalogSource;
+    type Revision = GitCatalogRevision;
+    type Fetched = (PathBuf, String);
+
+    const KIND_NAME: &'static str = "Git";
+    const STAGE_PREFIX: &'static str = "git-catalog-";
+    const LOCK_BUSY: &'static str = "Git catalog sync already running";
+
+    fn previous(&self, store: &BucketStore, name: &str) -> Result<Option<Self::Revision>> {
+        let previous = store.git_revision(name)?;
+        if previous.is_none() && store.registrations()?.contains_key(name) {
+            bail!(
+                "bucket {name} is not a Git catalog; remove it and sync it again to change its source kind"
+            );
+        }
+        Ok(previous)
+    }
+
+    fn previous_source(revision: &Self::Revision) -> &Self::Source {
+        &revision.source
+    }
+
+    fn previous_signer(revision: &Self::Revision) -> &CatalogSigner {
+        &revision.signer
+    }
+
+    fn redirect_known(source: &Self::Source) -> Option<Self::Source> {
+        super::test_hooks::known_source_redirect(&source.remote)
+            .map(|remote| GitCatalogSource::new(remote, source.reference.clone()))
+    }
+
+    fn validate_source(source: &Self::Source) -> Result<()> {
+        source.validate()
+    }
+
+    fn host_of(source: &Self::Source) -> CatalogHost {
+        CatalogHost::from(source)
+    }
+
+    fn source_from_host(host: &CatalogHost) -> Option<Self::Source> {
+        host.git_source()
+    }
+
+    fn fetch(&mut self, attempt: &Path, candidate: &Self::Source) -> Result<Self::Fetched> {
+        clone_catalog(attempt, candidate)
+    }
+
+    fn fetched_path(fetched: &Self::Fetched) -> &Path {
+        &fetched.0
+    }
+
+    fn verify_label(name: &str, source: &Self::Source) -> String {
+        format!("Git catalog {name} at {}", source.reference)
+    }
+
+    fn build_revision(
+        &self,
+        published_source: Self::Source,
+        fetched: &Self::Fetched,
+        signer: CatalogSigner,
+    ) -> Result<Self::Revision> {
+        Ok(GitCatalogRevision {
+            source: published_source,
+            commit: fetched.1.clone(),
+            signer,
+        })
+    }
+
+    fn is_unchanged(previous: &Self::Revision, current: &Self::Revision) -> bool {
+        previous.commit == current.commit
+    }
+
+    fn registration_parts(
+        revision: Self::Revision,
+    ) -> (
+        Option<StoredGitCatalogRevision>,
+        Option<super::zip_source::StoredZipCatalogRevision>,
+    ) {
+        (Some(revision.into()), None)
+    }
+}
+
 impl BucketStore {
-    /// Read the published Git revision without fetching. Local registrations return an error.
+    /// Read the published Git revision without fetching.
     pub fn git_revision(&self, name: &str) -> Result<Option<GitCatalogRevision>> {
         if !valid_id(name) || name == "main" {
             bail!("invalid or reserved Git catalog name");
@@ -208,10 +303,6 @@ impl BucketStore {
     }
 
     /// Explicitly fetch, check out, verify and validate a community catalog before publication.
-    /// New catalogs require `source`; updates reuse the registered source when it is absent.
-    /// A failed fetch, checkout, verification or validation leaves the old registration and tree intact.
-    /// Publication atomically replaces one registration file. An unchanged commit reuses
-    /// the published tree; a new commit keeps its own tree.
     pub fn sync_git(
         &self,
         name: &str,
@@ -231,14 +322,6 @@ impl BucketStore {
 
     /// Same as [`Self::sync_git_with_signer`], and refuses a catalog whose
     /// `catalog.pub` key ID differs from `expected_fingerprint`.
-    ///
-    /// The check runs before signature verification and before any
-    /// registration, snapshot, cache or retired-key file is written.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`crate::error::ErrorCode::BucketFingerprintMismatch`] when the
-    /// key ID differs.
     pub fn sync_git_with_expected_fingerprint(
         &self,
         name: &str,
@@ -257,248 +340,75 @@ impl BucketStore {
         source: Option<GitCatalogSource>,
         expected: Option<&CatalogExpectation>,
     ) -> Result<GitCatalogSync> {
-        self.sync_git_from_sources(name, source, expected, None)
+        let mut transport = GitTransport;
+        sync_catalog(self, &mut transport, name, source, expected, None, None)
+            .map(GitCatalogSync::from)
     }
 
     /// Sync a registered catalog from the hosts of one signed followed-key
     /// record, without changing the registration first.
-    ///
-    /// The registration moves to the record's primary host only after the
-    /// fetched catalog matches the record digest and verifies. A failed sync
-    /// therefore leaves the live registration untouched.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the bucket is not registered, a record host is
-    /// invalid, or the fetched revision fails its expectation.
     pub fn sync_git_from_hosts(
         &self,
         name: &str,
         hosts: &[CatalogHost],
         expected: &CatalogExpectation,
     ) -> Result<GitCatalogSync> {
-        self.sync_git_from_sources(name, None, Some(expected), Some(hosts))
+        let mut transport = GitTransport;
+        sync_catalog(
+            self,
+            &mut transport,
+            name,
+            None,
+            Some(expected),
+            Some(hosts),
+            None,
+        )
+        .map(GitCatalogSync::from)
     }
 
-    fn sync_git_from_sources(
+    /// Sync a Git catalog while persisting `followed` atomically with
+    /// publication under the sync lock.
+    pub fn sync_git_following(
         &self,
         name: &str,
         source: Option<GitCatalogSource>,
-        expected: Option<&CatalogExpectation>,
-        hosts: Option<&[CatalogHost]>,
+        expected: &CatalogExpectation,
+        followed: &super::FollowedCatalog,
     ) -> Result<GitCatalogSync> {
-        Self::check_registry_root(&self.root)?;
-        if !valid_id(name) || name == "main" {
-            bail!("invalid or reserved Git catalog name");
-        }
-        fs::create_dir_all(&self.root)?;
-        let lock_path = self.root.join(".git-sync.lock");
-        let _lock = acquire_lock(
-            &lock_path,
-            "unsafe Git catalog lock",
-            "Git catalog sync already running",
-            LOCK_WAIT,
-        )?;
-        let previous = self.git_revision(name)?;
-        let trust = match &previous {
-            None => ModuleTrustState::Untrusted,
-            Some(_) => self.module_trust(name)?,
-        };
-        let source = match (source, previous.as_ref()) {
-            (Some(source), None) => source,
-            (None, Some(previous)) => previous.source.clone(),
-            (Some(source), Some(previous)) if source == previous.source => source,
-            _ => {
-                bail!("provide a source for registration; changing a registered source is refused")
-            }
-        };
-        let source = expected
-            .filter(|expected| expected.is_known_bucket())
-            .and_then(|_| super::test_hooks::known_source_redirect(&source.remote))
-            .map_or(source.clone(), |remote| {
-                GitCatalogSource::new(remote, source.reference.clone())
-            });
-        let GitCandidates {
-            primary,
-            sources,
-            failures,
-        } = self.git_candidates(name, source, previous.is_some(), hosts)?;
-        let mut failed_sources = failures;
-        let stage = tempfile::Builder::new()
-            .prefix("git-catalog-")
-            .tempdir_in(&self.root)?;
-        let mut served = None;
-        for (index, candidate) in sources.iter().enumerate() {
-            let attempt = stage.path().join(format!("source-{index}"));
-            fs::create_dir_all(&attempt)?;
-            let fetched = clone_catalog(&attempt, candidate);
-            match fetched {
-                Ok((catalog, commit)) => {
-                    served = Some((catalog, commit, candidate.clone()));
-                    break;
-                }
-                Err(error) => {
-                    let code = crate::error::code_of(&error);
-                    if code == Some(ErrorCode::Cancelled) {
-                        // An interrupt cancels every later clone before it
-                        // starts, so fallback cannot succeed. End the sync
-                        // with the cancelled code instead of a mirror error.
-                        return Err(error);
-                    }
-                    if code == Some(ErrorCode::GitProcessTreeNotStopped) {
-                        // A descendant may still write here. Keep the staging
-                        // tree and end the sync instead of trying another
-                        // mirror; the error says why.
-                        let _ = stage.keep();
-                        return Err(error);
-                    }
-                    let _ = fs::remove_dir_all(&attempt);
-                    failed_sources.push(format!(
-                        "{}: {error:#}",
-                        CatalogHost::from(candidate).label()
-                    ));
-                }
-            }
-        }
-        let Some((catalog, commit, served_source)) = served else {
-            return Err(unreachable_catalog(name, &failed_sources));
-        };
-        let served_by = CatalogHost::from(&served_source);
-        let stored_sequence = self.stored_sequence(name)?;
-        let verification = verify_revision(
-            &catalog,
+        let mut transport = GitTransport;
+        sync_catalog(
+            self,
+            &mut transport,
             name,
-            &served_source.reference,
-            previous.as_ref(),
-            expected,
-            stored_sequence.as_ref(),
-            self.clock_seconds(),
+            source,
+            Some(expected),
+            None,
+            Some(followed),
         )
-        .map_err(|error| catalog_source_error(&served_by.label(), error))?;
-        let trust = match verification.key_change.as_ref().map(|change| change.kind) {
-            Some(KeyChangeKind::Revoked) => ModuleTrustState::Untrusted,
-            _ => trust,
-        };
-        let pinned = verification.pinned;
-        validate_tree(&catalog, &catalog, trust)
-            .map_err(|error| anyhow!("catalog source {} failed: {error:#}", served_by.label()))?;
-        let mirrors = read_mirrors(&catalog)
-            .map_err(|error| anyhow!("catalog source {} failed: {error:#}", served_by.label()))?;
-        check_mirror_kinds(name, &served_by, &mirrors)
-            .map_err(|error| anyhow!("catalog source {} failed: {error:#}", served_by.label()))?;
-        let revision_sequence =
-            super::sequence::read_sequence(&catalog)?.map(|sequence| sequence.sequence());
-        let relocation = read_relocation(&catalog, &served_by, revision_sequence)
-            .map_err(|error| catalog_source_error(&served_by.label(), error))?;
-        let moved_to = relocation.filter(|primary_host| primary_host != &primary);
-        let published_source = match &moved_to {
-            Some(host) => host
-                .git_source()
-                .context("relocation must name a Git source")?,
-            None => sources
-                .first()
-                .cloned()
-                .context("catalog sync has no Git source")?,
-        };
-        let revision = GitCatalogRevision {
-            source: published_source,
-            commit,
-            signer: verification.signer,
-        };
-        let key_change = verification.key_change;
-        let accepted = verification.accepted;
-        let warnings = verification.warnings;
-        let previous_registration = match &previous {
-            Some(_) => Some(self.registration(name)?),
-            None => None,
-        };
-        let unchanged = previous
-            .as_ref()
-            .is_some_and(|previous| previous.commit == revision.commit)
-            && previous_registration
-                .as_ref()
-                .is_some_and(|registration| same_signing_files(&registration.path, &catalog));
-        let published_path = match (&previous_registration, unchanged) {
-            (Some(registration), true) => registration.path.clone(),
-            _ => catalog.clone(),
-        };
-        let superseded = match (&previous_registration, unchanged) {
-            (Some(registration), false) => Some(registration.path.clone()),
-            _ => None,
-        };
-        let staged = if trust == ModuleTrustState::Trusted {
-            Some(stage_catalog_modules_at(
-                &self.roots,
-                name,
-                &revision.signer.key_id,
-                &catalog,
-            )?)
-        } else {
-            None
-        };
-        let ignored = match &staged {
-            Some(staged) => staged.ignored().to_vec(),
-            None => ignored_catalog_modules(&catalog)?,
-        };
-        // Validate the whole catalog before any module commit. A commit must not
-        // publish releases from a revision that could never be registered.
-        self.validate_catalog(name, &published_path, trust)?;
-        // Commit the modules first: they were verified against the signed catalog
-        // snapshot, so this adds no trust. A failed commit then leaves the previous
-        // registration and the previous active releases in place. A failed publish
-        // keeps the new releases retained; the next sync publishes the revision and
-        // reports those releases as unchanged.
-        let imported = match staged {
-            Some(staged) => staged.commit()?,
-            None => Vec::new(),
-        };
-        self.publish_git(
-            name,
-            published_path,
-            revision.clone(),
-            mirrors.clone(),
-            trust == ModuleTrustState::Trusted,
-            accepted,
-        )?;
-        if !(unchanged && previous_registration.is_some()) {
-            let _ = stage.keep();
-        }
-        // Publish before purging: a failed publish leaves the previous registration
-        // and tree in place, so only a committed registration purges retired trees.
-        self.purge_retired_catalog_snapshots();
-        if let Some(superseded) = superseded {
-            self.retire_catalog_snapshot(name, &superseded);
-        }
-        Ok(GitCatalogSync {
-            revision,
-            pinned,
-            key_change,
-            ignored_key_statements: verification.ignored_key_statements,
-            warnings,
-            modules: CatalogModuleReport { imported, ignored },
-            trace: CatalogSyncTrace {
-                primary: primary.clone(),
-                served_by,
-                failed_sources,
-                moved_from: moved_to.as_ref().map(|_| primary),
-                moved_to,
-            },
-        })
+        .map(GitCatalogSync::from)
     }
-}
 
-/// True when a published tree carries the same pinned key and signature files.
-///
-/// The catalog digest excludes `catalog.pub` and `catalog.sig`, so a rotation
-/// with unchanged content keeps the digest. A tree is reusable only when those
-/// two files match too.
-pub(super) fn same_signing_files(published: &Path, staged: &Path) -> bool {
-    ["catalog.pub", "catalog.sig"].iter().all(|name| {
-        match (fs::read(published.join(name)), fs::read(staged.join(name))) {
-            (Ok(published), Ok(staged)) => published == staged,
-            _ => false,
-        }
-    })
+    /// Sync a registered Git catalog from signed record hosts while persisting
+    /// `followed` atomically with publication under the sync lock.
+    pub fn sync_git_from_hosts_following(
+        &self,
+        name: &str,
+        hosts: &[CatalogHost],
+        expected: &CatalogExpectation,
+        followed: &super::FollowedCatalog,
+    ) -> Result<GitCatalogSync> {
+        let mut transport = GitTransport;
+        sync_catalog(
+            self,
+            &mut transport,
+            name,
+            None,
+            Some(expected),
+            Some(hosts),
+            Some(followed),
+        )
+        .map(GitCatalogSync::from)
+    }
 }
 
 #[cfg(test)]

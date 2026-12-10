@@ -27,6 +27,8 @@ pub(crate) struct PlannedFile {
 pub(crate) struct PlanIssue {
     pub code: String,
     pub message: String,
+    #[serde(default)]
+    pub executable: Option<String>,
 }
 
 /// A read-only installation plan document from `modn install --dry-run --json`.

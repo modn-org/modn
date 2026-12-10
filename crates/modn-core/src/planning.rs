@@ -14,8 +14,8 @@ pub use preview::{
 mod resolve;
 use resolve::issue;
 pub(crate) use resolve::{
-    approved_tool_executable, insert_destination, is_replaced, prohibited_payload,
-    resolve_with_permissions, RequestedFile, RequestedPlan,
+    approved_tool_executable, insert_destination, is_replaced, prohibited_archive_entry,
+    prohibited_payload, resolve_with_permissions, RequestedFile, RequestedPlan,
 };
 pub use resolve::{resolve, resolve_with_claims};
 mod types;

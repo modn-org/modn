@@ -93,15 +93,35 @@ impl GitSource {
         Self { repository, commit }
     }
 
+    fn repo_name(&self) -> Result<&str> {
+        let parts: Vec<&str> = self.repository.split('/').collect();
+        if parts.len() != 2 || !parts.iter().all(|part| segment(part)) {
+            bail!("invalid Git repository; expected owner/project");
+        }
+        Ok(parts[1])
+    }
+
+    fn archive_wrapper(&self) -> Result<String> {
+        let repo = self.repo_name()?;
+        if crate::archive::validated_name(repo).is_ok() {
+            return Ok(repo.to_owned());
+        }
+        let trimmed = repo.trim_end_matches('.');
+        let safe = if trimmed.is_empty() {
+            "repo".to_owned()
+        } else {
+            format!("repo-{trimmed}")
+        };
+        debug_assert!(crate::archive::validated_name(&safe).is_ok());
+        Ok(safe)
+    }
+
     /// Validate the source and return the remote URL.
     ///
     /// Test builds may map the GitHub base to a local `file` URL. Release
     /// builds never read that override and always return GitHub HTTPS.
     pub fn remote_url(&self) -> Result<String> {
-        let parts: Vec<&str> = self.repository.split('/').collect();
-        if parts.len() != 2 || !parts.iter().all(|part| segment(part)) {
-            bail!("invalid Git repository; expected owner/project");
-        }
+        let _ = self.repo_name()?;
         if !valid_commit(&self.commit) {
             bail!("Git source commit must be exactly 40 lowercase hex characters");
         }
@@ -128,8 +148,10 @@ impl GitSource {
         staging: &Path,
         control: &OperationControl,
     ) -> Result<pack::PackedArchive> {
+        let wrapper = self.archive_wrapper()?;
         pack_commit(
             url,
+            &wrapper,
             &self.commit,
             staging,
             self.test_transport(url),
@@ -228,7 +250,7 @@ impl GitSource {
 impl ArchiveCache {
     fn git_name(&self, key: &GitCacheKey<'_>, blake3: &str) -> String {
         format!(
-            "{}#{}#{}#git-{}-blake3-{blake3}.zip",
+            "{}#{}#{}#git-v2-{}-blake3-{blake3}.zip",
             super::entry_name::component(key.game_id),
             super::entry_name::component(key.mod_id),
             super::entry_name::component(key.version),
@@ -248,7 +270,7 @@ impl ArchiveCache {
     pub fn git_cached(&self, key: &GitCacheKey<'_>) -> Result<Option<(PathBuf, String)>> {
         let directory = self.entries(None)?;
         let prefix = format!(
-            "{}#{}#{}#git-{}-",
+            "{}#{}#{}#git-v2-{}-",
             super::entry_name::component(key.game_id),
             super::entry_name::component(key.mod_id),
             super::entry_name::component(key.version),

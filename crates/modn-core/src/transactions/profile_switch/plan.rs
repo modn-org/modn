@@ -5,10 +5,11 @@
 //! claimants of the target profile in `file_claims`. A path whose digest is
 //! equal needs no write, whatever package owns the row.
 
+use super::super::journal::parse_root_kind;
 use super::super::restore::{self, RestoreCandidate};
 use super::refuse::{self, ProfileRef};
 use super::{PathAction, PlannedPath, ProfileSwitchPlan, UnchangedPath};
-use crate::archive::{ArchiveFile, ArchiveFormat, Inspection};
+use crate::archive::{ArchiveFormat, Inspection};
 use crate::error::{coded, ErrorCode};
 use crate::profile_priority;
 use crate::state::{RootKind, Store};
@@ -38,6 +39,7 @@ struct TargetRow {
 pub(crate) struct PreparedSwitch {
     pub(crate) plan: ProfileSwitchPlan,
     pub(crate) game: PathBuf,
+    pub(crate) roots: super::super::journal::Roots,
     pub(crate) from: ProfileRef,
     pub(crate) to: ProfileRef,
     /// Writes in execution order; ordinals are `0..writes.len()`.
@@ -102,14 +104,14 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
     let mut rows = Vec::new();
     let keys: BTreeSet<(String, String)> = current.keys().chain(winners.keys()).cloned().collect();
     for key in keys {
-        let root = RootKind::from_label(&key.0).unwrap_or(RootKind::Game);
+        let root = parse_root_kind(&key.0)?;
         match (winners.get(&key), current.get(&key)) {
             (Some(winner), Some(row)) if row.blake3 == winner.blake3 => {
                 unchanged.push(UnchangedPath {
                     root: key.0.clone(),
                     path: row.relative_path.clone(),
                 });
-                rows.push(winner_row(&key.0, &key.1, winner));
+                rows.push(winner_row(&key.0, &key.1, winner)?);
             }
             (Some(winner), row) => {
                 let target = context.roots.target(root, &winner.relative_path)?;
@@ -126,7 +128,7 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
                     replaces_bytes: row.map(|row| row.bytes),
                     target,
                 });
-                rows.push(winner_row(&key.0, &key.1, winner));
+                rows.push(winner_row(&key.0, &key.1, winner)?);
             }
             (None, Some(row)) => {
                 let target = context.roots.target(root, &row.relative_path)?;
@@ -166,6 +168,7 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
     Ok(PreparedSwitch {
         plan,
         game: context.game,
+        roots: context.roots,
         from: context.from,
         to: context.to,
         writes,
@@ -174,16 +177,16 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
     })
 }
 
-fn winner_row(root: &str, path_key: &str, row: &TargetRow) -> Winner {
-    Winner {
-        root: RootKind::from_label(root).unwrap_or(RootKind::Game),
+fn winner_row(root: &str, path_key: &str, row: &TargetRow) -> Result<Winner> {
+    Ok(Winner {
+        root: parse_root_kind(root)?,
         path_key: path_key.to_owned(),
         relative_path: row.relative_path.clone(),
         package_id: row.package_id.clone(),
         archive_entry: row.archive_entry.clone(),
         blake3: row.blake3.clone(),
         bytes: row.bytes,
-    }
+    })
 }
 
 fn planned_remove(remove: &Remove) -> PlannedPath {
@@ -358,18 +361,14 @@ fn entry_matches(archive: &Path, inspection: &Inspection, write: &Write) -> Resu
     if inspection.format != ArchiveFormat::Zip {
         return Ok(true);
     }
-    zip_member_matches(archive, entry, &write.blake3)
-}
-
-fn zip_member_matches(archive: &Path, entry: &ArchiveFile, expected: &str) -> Result<bool> {
-    let name = entry.original_entry.as_deref().unwrap_or(&entry.entry);
-    let mut zip = zip::ZipArchive::new(fs::File::open(archive)?)?;
-    let Ok(mut input) = zip.by_name(name) else {
-        return Ok(false);
-    };
-    let mut hasher = blake3::Hasher::new();
-    let copied = io::copy(&mut input, &mut hasher)?;
-    Ok(copied == entry.bytes && hasher.finalize().to_hex().as_str() == expected)
+    Ok(super::super::staging::hash_zip_member(
+        archive,
+        inspection,
+        &write.archive_entry,
+        entry.bytes,
+        &crate::progress::OperationControl::default(),
+    )
+    .is_ok_and(|digest| digest == write.blake3))
 }
 
 /// Refuse to overwrite a file that no managed row owns.

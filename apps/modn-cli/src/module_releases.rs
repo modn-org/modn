@@ -83,9 +83,16 @@ fn update(
         );
     }
     let pinned = registry.pin_status(game)?.is_some();
-    let synced = store.sync_git_with_signer(&bucket, None)?;
-    let report = synced
-        .modules
+    let modules = if store.zip_revision(&bucket)?.is_some() {
+        crate::buckets::sync_zip_catalog(&store, &bucket, None, None, None, json_output)?.modules
+    } else if store.git_revision(&bucket)?.is_some() {
+        crate::buckets::sync_catalog(&store, &bucket, None, None, None, json_output)?.modules
+    } else {
+        bail!(
+            "bucket {bucket} is neither a Git nor a ZIP catalog; cannot update game module {game}"
+        );
+    };
+    let report = modules
         .imported
         .iter()
         .find(|report| report.game_id == game);

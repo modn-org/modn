@@ -154,7 +154,10 @@ test('destroy closes an open approval prompt and ignores a late Allow', async ()
     invoke: async (command) => {
       if (command === 'install_collection') {
         runs += 1;
-        throw { code: 'APPROVAL_REQUIRED', uncovered: { native_injector: true } };
+        throw {
+          code: 'APPROVAL_REQUIRED',
+          approval: { nativeInjector: true, executables: [], complete: true },
+        };
       }
       return {};
     },

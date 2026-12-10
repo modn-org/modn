@@ -1,10 +1,10 @@
 //! Planning the file changes of one profile enable or disable.
 
-use super::journal::{digest, JournalFile};
+use super::journal::{digest, parse_root_kind, JournalFile};
 use super::profile_toggle::{PreparedToggle, ToggleAction, ToggleChange, ToggleEntry};
 use super::restore::{self, RestoreCandidate};
 use crate::error::{coded, ErrorCode};
-use crate::state::{RootKind, Store};
+use crate::state::Store;
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
 use std::collections::BTreeSet;
@@ -38,7 +38,7 @@ impl Store {
         let cache = restore::cache(self);
         let mut entries = Vec::new();
         for (root, destination, archive_entry, blake3, bytes) in rows {
-            let root = RootKind::from_label(&root).unwrap_or(RootKind::Game);
+            let root = parse_root_kind(&root)?;
             let ordinal = entries.len();
             let file = JournalFile {
                 ordinal,
@@ -110,7 +110,7 @@ impl Store {
         let cache = restore::cache(self);
         let mut entries = Vec::new();
         for (root, destination, archive_entry, blake3, bytes) in claims {
-            let root = RootKind::from_label(&root).unwrap_or(RootKind::Game);
+            let root = parse_root_kind(&root)?;
             let path_key = super::ownership_key(&destination);
             let winner: Option<(String, String, u64)> = self
                 .connection

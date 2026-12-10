@@ -3,8 +3,8 @@ use super::journal::Roots;
 use crate::archive::{validated_name, Inspection};
 use crate::error::{coded, ErrorCode};
 use crate::planning::{
-    approved_tool_executable, existing_destination_issue, insert_destination, prohibited_payload,
-    InstallPlan,
+    approved_tool_executable, existing_destination_issue, insert_destination,
+    prohibited_archive_entry, prohibited_payload, InstallPlan,
 };
 use crate::state::{is_recorded, resolve_root, RootKind, Store};
 use anyhow::{bail, Context, Result};
@@ -97,7 +97,9 @@ pub(super) fn validate_plan(
         .collect();
     let mut sources = HashMap::new();
     for entry in &inspection.files {
-        if prohibited_payload(&entry.entry) && !approved_sources.contains(entry.entry.as_str()) {
+        if prohibited_archive_entry(&entry.entry)
+            && !approved_sources.contains(entry.entry.as_str())
+        {
             bail!("executable payload is not supported: {}", entry.entry);
         }
         sources.insert(entry.entry.as_str(), entry.bytes);
@@ -137,7 +139,8 @@ pub(super) fn validate_plan(
         if operation.destination.len() > 1_024
             || !validated_name(&operation.destination)
                 .is_ok_and(|name| name == operation.destination)
-            || (prohibited_payload(&operation.destination)
+            || ((prohibited_payload(&operation.source)
+                || prohibited_payload(&operation.destination))
                 && !approved_tool_executable(&operation.source, &operation.destination, approved))
         {
             bail!("invalid destination: {}", operation.destination);

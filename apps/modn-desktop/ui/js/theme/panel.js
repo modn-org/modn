@@ -49,6 +49,7 @@ export function createThemePanel(host, deps = {}) {
   const selectNone = deps.selectNoneAndApply || selectNoneAndApply;
   const importTheme = deps.importAndRefresh || importAndRefresh;
   const state = initialState();
+  let focusVariant = null;
   const root = element('div', 'modn-theme-control');
   const trigger = element('button', 'modn-button modn-button--quiet modn-theme-button', 'Theme');
   trigger.type = 'button';
@@ -161,30 +162,69 @@ export function createThemePanel(host, deps = {}) {
     if (!theme) {
       return;
     }
-    const field = element('label', 'modn-theme-variant');
+    const field = element('div', 'modn-theme-variant');
     field.append(element('span', 'modn-theme-source', 'Variant'));
     const choices = Array.isArray(theme.variants) ? theme.variants : [];
-    const selectElement = element('select', 'modn-select modn-theme-select');
-    selectElement.dataset.testid = 'theme-variant';
-    const none = document.createElement('option');
-    none.value = '';
-    none.textContent = 'No variant';
-    selectElement.append(none);
-    for (const name of choices) {
-      const option = document.createElement('option');
-      option.value = name;
-      option.textContent = name;
-      option.selected = name === state.variant;
-      selectElement.append(option);
+    const active = choices.includes(state.variant) ? state.variant : '';
+    const group = element('div', 'modn-theme-select');
+    group.dataset.testid = 'theme-variant';
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'Variant');
+    group.setAttribute('aria-disabled', String(locked()));
+    const options = [['', 'No variant'], ...choices.map((name) => [name, name])];
+    const buttons = [];
+    for (const [value, label] of options) {
+      const picked = active === value;
+      const button = element(
+        'button',
+        `modn-button modn-theme-action${picked ? '' : ' modn-button--quiet'}`,
+        label,
+      );
+      button.type = 'button';
+      button.value = value;
+      button.setAttribute('aria-pressed', String(picked));
+      button.disabled = locked();
+      button.setAttribute('aria-disabled', String(locked()));
+      button.addEventListener('click', () => {
+        focusVariant = value;
+        state.variant = value;
+        render();
+      });
+      buttons.push(button);
+      group.append(button);
     }
-    selectElement.value = choices.includes(state.variant) ? state.variant : '';
-    selectElement.disabled = locked();
-    selectElement.setAttribute('aria-disabled', String(locked()));
-    selectElement.addEventListener('change', () => {
-      state.variant = selectElement.value;
+    group.addEventListener('keydown', (event) => {
+      if (locked() || buttons.length === 0) {
+        return;
+      }
+      const index = buttons.indexOf(event.target);
+      if (index === -1) {
+        return;
+      }
+      let next = null;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
+        next = (index + 1) % buttons.length;
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
+        next = (index - 1 + buttons.length) % buttons.length;
+      } else if (event.key === 'Home') {
+        next = 0;
+      } else if (event.key === 'End') {
+        next = buttons.length - 1;
+      }
+      if (next !== null) {
+        event.preventDefault();
+        buttons[next].focus();
+      }
     });
-    field.append(selectElement);
+    field.append(group);
     panel.append(field);
+    if (focusVariant !== null) {
+      const target = buttons.find((button) => button.value === focusVariant);
+      focusVariant = null;
+      if (target) {
+        target.focus();
+      }
+    }
   }
   function startMutation(operation) {
     if (state.mutation) {
@@ -383,6 +423,7 @@ export function createThemePanel(host, deps = {}) {
     }
   }
   function setOpen(next) {
+    focusVariant = null;
     state.open = next;
     panel.hidden = !state.open;
     state.message = null;
@@ -415,6 +456,7 @@ export function createThemePanel(host, deps = {}) {
         return;
       }
       state.game = next || null;
+      focusVariant = null;
       state.generation += 1;
       state.themes = [];
       state.listDiagnostics = [];

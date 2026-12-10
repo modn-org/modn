@@ -19,6 +19,15 @@ fn main() -> anyhow::Result<()> {
             .expect("fixture game state argument");
         return fixture_game(Path::new(&state));
     }
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--fixture-hold-pipes")
+    {
+        let state = std::env::args_os()
+            .nth(2)
+            .expect("fixture pipe holder state argument");
+        return hold_pipes(Path::new(&state));
+    }
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     anyhow::ensure!(
         args.first().is_some_and(|arg| arg == "--json"),
@@ -48,6 +57,9 @@ fn main() -> anyhow::Result<()> {
         )?,
     )?;
     fs::write(state.join("child-pid"), std::process::id().to_string())?;
+    if mode == "pipe-holder" {
+        spawn_short_pipe_holder(&state)?;
+    }
     if args.iter().any(|arg| arg == "--record-env") {
         let names = [
             "SystemRoot",
@@ -216,6 +228,14 @@ fn progress(args: &[OsString], state: &Path) -> anyhow::Result<()> {
         emit(json!({"error":"FIXTURE_TIMEOUT","message":"the stalled cancel was never killed"}));
         std::process::exit(2);
     }
+    if scenario == "exit-after-timeout-cancel" {
+        wait_for_cancel(&cancel, Duration::from_secs(30));
+        println!(
+            "{}",
+            json!({"id":"owned-package", "operation_id":"fixture-operation"})
+        );
+        return Ok(());
+    }
     sleep_if_slow(scenario);
     if scenario == "slow" && cancel.load(Ordering::SeqCst) {
         exit_cancelled();
@@ -248,6 +268,9 @@ fn progress(args: &[OsString], state: &Path) -> anyhow::Result<()> {
         io::stdout().flush()?;
         return Ok(());
     }
+    if scenario == "descendant-holds-pipes" {
+        spawn_short_pipe_holder(state)?;
+    }
     println!(
         "{}",
         json!({"id":"owned-package", "operation_id":"fixture-operation"})
@@ -263,6 +286,7 @@ fn fixture_scenario(args: &[OsString]) -> Option<&'static str> {
         "committed-stall" => Some("committed-stall"),
         "game-launch" => Some("game-launch"),
         "refuse" => Some("refuse"),
+        "approval-both" => Some("approval-both"),
         "overflow-failure" => Some("overflow-failure"),
         "overflow-stall-failure" => Some("overflow-stall-failure"),
         _ => None,
@@ -279,6 +303,49 @@ fn fixture_game(state: &Path) -> anyhow::Result<()> {
     }
     fs::write(state.join("game-exited"), b"yes")?;
     Ok(())
+}
+
+/// Spawn a descendant that inherits the current stdout and stderr handles and
+/// holds them open until the test writes `holder-release`.
+fn spawn_short_pipe_holder(state: &Path) -> anyhow::Result<()> {
+    std::process::Command::new(std::env::current_exe()?)
+        .arg("--fixture-hold-pipes")
+        .arg(state)
+        .spawn()?;
+    Ok(())
+}
+
+fn hold_pipes(state: &Path) -> anyhow::Result<()> {
+    fs::write(state.join("holder-started"), b"yes")?;
+    for _ in 0..1000 {
+        if state.join("holder-release").is_file() {
+            break;
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+    fs::write(state.join("holder-exited"), b"yes")?;
+    Ok(())
+}
+
+/// Spawn a descendant that inherits the current stdout and stderr handles. It
+/// holds them open until the test writes `game-release`.
+fn spawn_pipe_holder(state: &Path) -> anyhow::Result<()> {
+    std::process::Command::new(std::env::current_exe()?)
+        .arg("--fixture-grandchild")
+        .arg(state)
+        .spawn()?;
+    Ok(())
+}
+
+fn wait_for_cancel(cancel: &AtomicBool, limit: Duration) {
+    let deadline = std::time::Instant::now() + limit;
+    while !cancel.load(Ordering::SeqCst) {
+        if std::time::Instant::now() >= deadline {
+            emit(json!({"error":"FIXTURE_TIMEOUT","message":"no cancel received"}));
+            std::process::exit(2);
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
 }
 
 fn registration_scenario(scenario: &str, state: &Path) -> anyhow::Result<()> {
@@ -299,16 +366,26 @@ fn registration_scenario(scenario: &str, state: &Path) -> anyhow::Result<()> {
             return Ok(());
         }
         "game-launch" => {
-            let executable = std::env::current_exe()?;
-            std::process::Command::new(executable)
-                .arg("--fixture-grandchild")
-                .arg(state)
-                .spawn()?;
+            spawn_pipe_holder(state)?;
         }
         "refuse" => {
             eprintln!(
                 "{}",
                 json!({"error":"PLAN_BLOCKED","message":"fixture secret refusal text"})
+            );
+            std::process::exit(1);
+        }
+        "approval-both" => {
+            eprintln!(
+                "{}",
+                json!({
+                    "error":"NATIVE_INJECTOR_NOT_ALLOWED",
+                    "package":"main/fixture/mod",
+                    "uncovered":{
+                        "native_injector":true,
+                        "executables":["tools/native-helper.exe","engine/tools/inject.exe"]
+                    }
+                })
             );
             std::process::exit(1);
         }
@@ -379,6 +456,8 @@ fn scenario(args: &[OsString]) -> &'static str {
         "approval-both",
         "refuse",
         "slow",
+        "exit-after-timeout-cancel",
+        "descendant-holds-pipes",
     ] {
         if tail.iter().any(|arg| arg.to_string_lossy().contains(name)) {
             return name;

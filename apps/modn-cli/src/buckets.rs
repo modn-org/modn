@@ -3,13 +3,13 @@ use crate::state_access::validate_write_targets;
 use anyhow::{anyhow, bail, Context, Result};
 use modn_core::buckets::{
     local_bucket_module_refusal, BucketStore, CatalogExpectation, CatalogHost, CatalogKeyId,
-    GitCatalogSource, KnownBucket, KnownSourceKind, ModuleTrustAck, ModuleTrustState,
-    ZipCatalogSource,
+    FollowedCatalog, GitCatalogSource, KnownBucket, KnownSourceKind, ModuleTrustAck,
+    ModuleTrustState, SignedSequence, ZipCatalogSource,
 };
 use modn_core::manager_roots::ManagerRoots;
 use serde_json::Value;
 
-pub(crate) use self::report::{catalog as catalog_report, CatalogReport};
+pub(crate) use self::report::{from_sequence as catalog_report, CatalogReport};
 pub(super) use self::sync::{
     emit_report, print_git_sync, print_zip_sync, sync_catalog, sync_catalog_from_hosts,
     sync_zip_catalog, sync_zip_catalog_from_hosts,
@@ -105,46 +105,55 @@ fn classify_source(
 /// fetched catalog matches the record digest and verifies.
 fn sync_value(
     store: &BucketStore,
-    roots: &ManagerRoots,
     name: &str,
     kind: CatalogKind,
     expected: Option<&CatalogExpectation>,
     hosts: Option<&[CatalogHost]>,
+    followed: Option<&FollowedCatalog>,
     json_output: bool,
 ) -> Result<Value> {
-    let (mut value, warnings) = match kind {
+    let (mut value, sequence) = match kind {
         CatalogKind::Git(source) => {
             let synced = match (hosts, expected) {
                 (Some(hosts), Some(expected)) => {
-                    sync_catalog_from_hosts(store, roots, name, hosts, expected, json_output)?
+                    sync_catalog_from_hosts(store, name, hosts, expected, followed, json_output)?
                 }
                 (Some(_), None) => {
                     bail!("a followed catalog sync needs a signer key expectation")
                 }
-                (None, _) => sync_catalog(store, roots, name, source, expected, json_output)?,
+                (None, _) => sync_catalog(store, name, source, expected, followed, json_output)?,
             };
             if !json_output {
                 print_git_sync(name, &synced);
             }
-            (serde_json::to_value(&synced)?, synced.warnings)
+            let sequence = synced.sequence.as_ref().map(SignedSequence::sequence);
+            (serde_json::to_value(&synced)?, sequence)
         }
         CatalogKind::Zip(source) => {
             let synced = match (hosts, expected) {
-                (Some(hosts), Some(expected)) => {
-                    sync_zip_catalog_from_hosts(store, roots, name, hosts, expected, json_output)?
-                }
+                (Some(hosts), Some(expected)) => sync_zip_catalog_from_hosts(
+                    store,
+                    name,
+                    hosts,
+                    expected,
+                    followed,
+                    json_output,
+                )?,
                 (Some(_), None) => {
                     bail!("a followed catalog sync needs a signer key expectation")
                 }
-                (None, _) => sync_zip_catalog(store, roots, name, source, expected, json_output)?,
+                (None, _) => {
+                    sync_zip_catalog(store, name, source, expected, followed, json_output)?
+                }
             };
             if !json_output {
                 print_zip_sync(name, &synced);
             }
-            (serde_json::to_value(&synced)?, synced.warnings)
+            let sequence = synced.sequence.as_ref().map(SignedSequence::sequence);
+            (serde_json::to_value(&synced)?, sequence)
         }
     };
-    if let Some(sequence) = catalog_report(roots, name, &warnings).sequence {
+    if let Some(sequence) = sequence {
         value["sequence"] = serde_json::json!(sequence);
     }
     Ok(value)
@@ -287,7 +296,6 @@ pub(super) fn run(
             if key.is_some() || store.followed_catalog(&name)?.is_some() {
                 follow::sync(
                     &store,
-                    roots,
                     &follow::Request {
                         name: &name,
                         source: source.as_deref(),
@@ -308,10 +316,10 @@ pub(super) fn run(
                     .map(CatalogExpectation::KnownFingerprint);
                 let value = sync_value(
                     &store,
-                    roots,
                     &name,
                     request.kind,
                     expected.as_ref(),
+                    None,
                     None,
                     json_output,
                 )?;

@@ -1,17 +1,12 @@
 //! Recovery of an uninstall that restores the next claimant's bytes.
 //!
-//! The removed winner's bytes in `.tmp` define the rollback while the journal
-//! is pending. The restored claimant's bytes in `.restore` and on disk define
-//! the committed state. A destination that matches neither is preserved.
+//! Delegates the witnessed `.tmp` / `.restore` state machine to `witness.rs`.
 
-use super::journal::{digest, restore_path, temp_path, JournalFile};
+use super::journal::JournalFile;
 use super::restore::PendingRestore;
-use super::witness::{file_matches, remove_witness};
-use crate::error::{coded, ErrorCode};
-use anyhow::{bail, Context, Result};
+use super::witness::{recover_replace, WitnessSlots};
+use anyhow::{bail, Result};
 use rusqlite::{params, OptionalExtension, Transaction};
-use std::fs;
-use std::io;
 use std::path::Path;
 
 /// Recover one restored file of an interrupted uninstall.
@@ -22,84 +17,16 @@ pub(super) fn recover_restore(
     restore: &PendingRestore,
     dest: &Path,
 ) -> Result<()> {
-    let temp = temp_path(dest, id, file.ordinal)?;
-    let staged = restore_path(dest, id, file.ordinal)?;
-    if status == "committed" {
-        remove_witness(&temp)?;
-        remove_witness(&staged)?;
-        return Ok(());
-    }
-    if status != "pending" {
-        bail!("unknown transaction state for {id}");
-    }
-    if !temp.is_file() {
-        if file_matches(dest, &file.blake3)? {
-            remove_witness(&staged)?;
-            return Ok(());
-        }
-        return Err(coded(
-            ErrorCode::Conflict,
-            format!(
-                "CONFLICT: transaction {id} has no uninstall witness for {}; preserve it and repair manually",
-                dest.display()
-            ),
-        ));
-    }
-    if digest(&temp)? != file.blake3 {
-        return Err(coded(
-            ErrorCode::Conflict,
-            format!(
-                "CONFLICT: transaction {id} has a changed uninstall witness {}; preserve it and repair manually",
-                temp.display()
-            ),
-        ));
-    }
-    match fs::symlink_metadata(dest) {
-        Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => {
-            let current = digest(dest)?;
-            if current == file.blake3 {
-                remove_witness(&staged)?;
-                remove_witness(&temp)?;
-                return Ok(());
-            }
-            if current != restore.blake3 {
-                return Err(coded(
-                    ErrorCode::Conflict,
-                    format!(
-                        "CONFLICT: transaction {id} destination changed after the interrupted uninstall; preserve {} and repair manually",
-                        dest.display()
-                    ),
-                ));
-            }
-            fs::remove_file(dest)?;
-        }
-        Ok(_) => {
-            return Err(coded(
-                ErrorCode::Conflict,
-                format!(
-                    "CONFLICT: transaction {id} destination is not a regular file; preserve {} and repair manually",
-                    dest.display()
-                ),
-            ));
-        }
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error.into()),
-    }
-    remove_witness(&staged)?;
-    fs::hard_link(&temp, dest).with_context(|| {
-        format!(
-            "cannot restore {} from its uninstall witness",
-            dest.display()
-        )
-    })?;
-    if digest(dest)? != file.blake3 {
-        bail!(
-            "transaction {id} restored a changed file; run 'modn doctor': {}",
-            dest.display()
-        );
-    }
-    remove_witness(&temp)?;
-    Ok(())
+    recover_replace(
+        id,
+        status,
+        WitnessSlots::Restore,
+        "uninstall",
+        dest,
+        file.ordinal,
+        &file.blake3,
+        Some(&restore.blake3),
+    )
 }
 
 /// Move each restored path's winner row to its claimant at commit.

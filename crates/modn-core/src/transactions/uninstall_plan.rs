@@ -209,8 +209,7 @@ impl Store {
             for file in &package.files {
                 let journal_file = super::journal::JournalFile {
                     ordinal: restores.len(),
-                    root: crate::state::RootKind::from_label(&file.root)
-                        .unwrap_or(crate::state::RootKind::Game),
+                    root: super::journal::parse_root_kind(&file.root)?,
                     destination: file.destination.clone(),
                     archive_entry: String::new(),
                     blake3: file.blake3.clone(),
