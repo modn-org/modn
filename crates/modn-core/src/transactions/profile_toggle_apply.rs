@@ -277,7 +277,7 @@ pub(super) fn commit_apply(
     Ok(())
 }
 
-fn apply_winners(
+pub(super) fn apply_winners(
     tx: &rusqlite::Transaction<'_>,
     files: &[super::profile_toggle::CommitFile],
     restores: &BTreeMap<usize, super::restore::PendingRestore>,
@@ -286,21 +286,7 @@ fn apply_winners(
 ) -> Result<()> {
     for file in files {
         if let Some(restore) = restores.get(&file.ordinal) {
-            let updated = tx.execute(
-                "UPDATE managed_files
-                 SET package_id=?1, blake3=?2, bytes=?3, archive_entry=?4
-                 WHERE game_path=?5 AND root=?6 AND path_key=?7 AND package_id<>?1",
-                params![
-                    restore.package_id,
-                    restore.blake3,
-                    restore.bytes as i64,
-                    restore.archive_entry,
-                    file.game_path,
-                    file.root,
-                    file.path_key
-                ],
-            )?;
-            if updated == 0 {
+            if file.blake3.is_empty() {
                 tx.execute(
                     "INSERT INTO managed_files
                      (game_path,root,path_key,relative_path,package_id,blake3,bytes,profile_id,archive_entry)
@@ -316,7 +302,35 @@ fn apply_winners(
                         active,
                         restore.archive_entry
                     ],
+                )
+                .with_context(|| {
+                    format!(
+                        "profile change created file {} already has a winner row",
+                        file.relative_path
+                    )
+                })?;
+            } else {
+                let updated = tx.execute(
+                    "UPDATE managed_files
+                     SET package_id=?1, blake3=?2, bytes=?3, archive_entry=?4
+                     WHERE game_path=?5 AND root=?6 AND path_key=?7 AND blake3=?8 AND package_id<>?1",
+                    params![
+                        restore.package_id,
+                        restore.blake3,
+                        restore.bytes as i64,
+                        restore.archive_entry,
+                        file.game_path,
+                        file.root,
+                        file.path_key,
+                        file.blake3
+                    ],
                 )?;
+                if updated != 1 {
+                    bail!(
+                        "profile change winner row changed for {}; run 'modn doctor'",
+                        file.relative_path
+                    );
+                }
             }
         } else {
             let deleted = match removing {
@@ -378,6 +392,9 @@ fn store_game(store: &Store, id: &str) -> Result<std::path::PathBuf> {
 
 /// Recover one interrupted profile toggle or profile apply.
 pub(super) fn recover_toggle(store: &Store, journal: &Journal, roots: &Roots) -> Result<()> {
+    if !matches!(journal.status.as_str(), "pending" | "committed") {
+        bail!("unknown transaction state for {}", journal.id);
+    }
     let restores = restore::pending_restores(store, &journal.id)?;
     for file in journal.files.iter().rev() {
         let dest = roots.target(file.root, &file.destination)?;

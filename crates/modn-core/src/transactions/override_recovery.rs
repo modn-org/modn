@@ -2,7 +2,7 @@
 //!
 //! Delegates the witnessed `.old` / `.tmp` state machine to `witness.rs`.
 
-use super::journal::JournalFile;
+use super::journal::{parse_root_kind, JournalFile};
 use super::witness::{recover_replace, WitnessSlots};
 use crate::state::Store;
 use anyhow::{bail, Result};
@@ -47,7 +47,7 @@ pub(super) fn recover_override(
     old: &OverrideWitness,
     dest: &Path,
 ) -> Result<()> {
-    if old.root != file.root.label() || old.destination != file.destination {
+    if parse_root_kind(&old.root)? != file.root || old.destination != file.destination {
         bail!(
             "transaction {id} override witness does not match its file: {}",
             dest.display()

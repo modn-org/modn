@@ -4,7 +4,7 @@
 //! fabricating dummy `JournalFile` rows, and prunes created parent directories
 //! on pending rollback.
 
-use super::super::journal::{Journal, JournalFile, Roots};
+use super::super::journal::{parse_root_kind, Journal, JournalFile, Roots};
 use super::super::override_recovery::OverrideWitness;
 use super::super::witness::{recover_create, recover_replace, WitnessSlots};
 use crate::state::{recorded_root, RootKind, Store};
@@ -17,7 +17,7 @@ pub(crate) fn recover_switch(store: &Store, journal: &Journal, roots: &Roots) ->
     let roots = resolve_roots(store, journal, roots, &overrides)?;
     if journal.status == "committed" {
         for (ordinal, old) in &overrides {
-            let root = RootKind::from_label(&old.root).unwrap_or(RootKind::Game);
+            let root = parse_root_kind(&old.root)?;
             let dest = roots.target(root, &old.destination)?;
             recover_replace(
                 &journal.id,
@@ -81,7 +81,7 @@ pub(crate) fn recover_switch(store: &Store, journal: &Journal, roots: &Roots) ->
         if file_at(journal, *ordinal).is_some() {
             continue;
         }
-        let root = RootKind::from_label(&old.root).unwrap_or(RootKind::Game);
+        let root = parse_root_kind(&old.root)?;
         let dest = roots.target(root, &old.destination)?;
         recover_replace(
             &journal.id,
@@ -105,13 +105,15 @@ fn resolve_roots(
     roots: &Roots,
     overrides: &BTreeMap<usize, OverrideWitness>,
 ) -> Result<Roots> {
-    let needs_content = journal
+    let mut needs_content = journal
         .files
         .iter()
-        .any(|file| file.root == RootKind::Content)
-        || overrides
-            .values()
-            .any(|old| RootKind::from_label(&old.root) == Some(RootKind::Content));
+        .any(|file| file.root == RootKind::Content);
+    for old in overrides.values() {
+        if parse_root_kind(&old.root)? == RootKind::Content {
+            needs_content = true;
+        }
+    }
     let content = if needs_content && roots.content.is_none() {
         recorded_root(&store.connection, &journal.game, RootKind::Content)?
     } else {

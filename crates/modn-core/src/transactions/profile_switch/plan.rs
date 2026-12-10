@@ -5,6 +5,7 @@
 //! claimants of the target profile in `file_claims`. A path whose digest is
 //! equal needs no write, whatever package owns the row.
 
+use super::super::journal::parse_root_kind;
 use super::super::restore::{self, RestoreCandidate};
 use super::refuse::{self, ProfileRef};
 use super::{PathAction, PlannedPath, ProfileSwitchPlan, UnchangedPath};
@@ -103,14 +104,14 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
     let mut rows = Vec::new();
     let keys: BTreeSet<(String, String)> = current.keys().chain(winners.keys()).cloned().collect();
     for key in keys {
-        let root = RootKind::from_label(&key.0).unwrap_or(RootKind::Game);
+        let root = parse_root_kind(&key.0)?;
         match (winners.get(&key), current.get(&key)) {
             (Some(winner), Some(row)) if row.blake3 == winner.blake3 => {
                 unchanged.push(UnchangedPath {
                     root: key.0.clone(),
                     path: row.relative_path.clone(),
                 });
-                rows.push(winner_row(&key.0, &key.1, winner));
+                rows.push(winner_row(&key.0, &key.1, winner)?);
             }
             (Some(winner), row) => {
                 let target = context.roots.target(root, &winner.relative_path)?;
@@ -127,7 +128,7 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
                     replaces_bytes: row.map(|row| row.bytes),
                     target,
                 });
-                rows.push(winner_row(&key.0, &key.1, winner));
+                rows.push(winner_row(&key.0, &key.1, winner)?);
             }
             (None, Some(row)) => {
                 let target = context.roots.target(root, &row.relative_path)?;
@@ -176,16 +177,16 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
     })
 }
 
-fn winner_row(root: &str, path_key: &str, row: &TargetRow) -> Winner {
-    Winner {
-        root: RootKind::from_label(root).unwrap_or(RootKind::Game),
+fn winner_row(root: &str, path_key: &str, row: &TargetRow) -> Result<Winner> {
+    Ok(Winner {
+        root: parse_root_kind(root)?,
         path_key: path_key.to_owned(),
         relative_path: row.relative_path.clone(),
         package_id: row.package_id.clone(),
         archive_entry: row.archive_entry.clone(),
         blake3: row.blake3.clone(),
         bytes: row.bytes,
-    }
+    })
 }
 
 fn planned_remove(remove: &Remove) -> PlannedPath {

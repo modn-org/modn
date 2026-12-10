@@ -97,6 +97,112 @@ pub(crate) struct Journal {
     pub(super) directories: Vec<JournalDirectory>,
 }
 
+/// Typed action of a pending transaction journal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum JournalAction {
+    Install,
+    Uninstall,
+    Cleanup,
+    ProfileToggle,
+    ProfileApply,
+    ProfileSwitch,
+    Deploy,
+    DeployRestore,
+}
+
+impl JournalAction {
+    fn parse(label: &str) -> Option<Self> {
+        match label {
+            "install" => Some(Self::Install),
+            "uninstall" => Some(Self::Uninstall),
+            "cleanup" => Some(Self::Cleanup),
+            "profile_toggle" => Some(Self::ProfileToggle),
+            "profile_apply" => Some(Self::ProfileApply),
+            "profile-switch" => Some(Self::ProfileSwitch),
+            "deploy" => Some(Self::Deploy),
+            "deploy_restore" => Some(Self::DeployRestore),
+            _ => None,
+        }
+    }
+
+    /// Whether the writers of this action can record `status`.
+    fn allows(self, status: JournalStatus) -> bool {
+        match self {
+            Self::Deploy | Self::DeployRestore => status == JournalStatus::Pending,
+            Self::Install => true,
+            Self::Uninstall
+            | Self::Cleanup
+            | Self::ProfileToggle
+            | Self::ProfileApply
+            | Self::ProfileSwitch => {
+                matches!(status, JournalStatus::Pending | JournalStatus::Committed)
+            }
+        }
+    }
+}
+
+/// Typed status of a pending transaction journal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum JournalStatus {
+    Staging,
+    Pending,
+    Committed,
+}
+
+impl JournalStatus {
+    fn parse(label: &str) -> Option<Self> {
+        match label {
+            "staging" => Some(Self::Staging),
+            "pending" => Some(Self::Pending),
+            "committed" => Some(Self::Committed),
+            _ => None,
+        }
+    }
+
+    pub(super) const fn label(self) -> &'static str {
+        match self {
+            Self::Staging => "staging",
+            Self::Pending => "pending",
+            Self::Committed => "committed",
+        }
+    }
+}
+
+/// Parse a stored `(action, status)` pair, failing closed on any value that no
+/// writer can record.
+pub(super) fn parse_state(action: &str, status: &str) -> Result<(JournalAction, JournalStatus)> {
+    let action = JournalAction::parse(action)
+        .with_context(|| format!("unknown journal action {action:?}"))?;
+    let status = JournalStatus::parse(status)
+        .with_context(|| format!("unknown journal status {status:?}"))?;
+    if !action.allows(status) {
+        bail!(
+            "unknown transaction state: {} {}",
+            action_label(action),
+            status.label()
+        );
+    }
+    Ok((action, status))
+}
+
+const fn action_label(action: JournalAction) -> &'static str {
+    match action {
+        JournalAction::Install => "install",
+        JournalAction::Uninstall => "uninstall",
+        JournalAction::Cleanup => "cleanup",
+        JournalAction::ProfileToggle => "profile_toggle",
+        JournalAction::ProfileApply => "profile_apply",
+        JournalAction::ProfileSwitch => "profile-switch",
+        JournalAction::Deploy => "deploy",
+        JournalAction::DeployRestore => "deploy_restore",
+    }
+}
+
+/// Parse a stored root label, failing closed instead of assuming the game root.
+pub(super) fn parse_root_kind(label: &str) -> Result<RootKind> {
+    RootKind::from_label(label).with_context(|| format!("unknown journal root {label:?}"))
+}
+
 pub(super) fn digest(path: &Path) -> Result<String> {
     let mut reader = File::open(path)?;
     let mut hasher = blake3::Hasher::new();

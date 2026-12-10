@@ -1,6 +1,6 @@
 //! The refusals that a switch checks before it plans any file change.
 
-use super::super::journal::Roots;
+use super::super::journal::{parse_root_kind, Roots};
 use super::super::profile_toggle_plan::require_current;
 use crate::error::{code_of, coded, ErrorCode};
 use crate::state::{recorded_root, RootKind, Store};
@@ -122,7 +122,7 @@ fn require_no_drift(store: &Store, game_path: &str, profile_id: &str, roots: &Ro
         rows
     };
     for (root, relative_path, blake3) in rows {
-        let root = RootKind::from_label(&root).unwrap_or(RootKind::Game);
+        let root = parse_root_kind(&root)?;
         let target = roots.target(root, &relative_path)?;
         require_current(&target, &blake3)?;
     }

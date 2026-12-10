@@ -4,7 +4,7 @@
 //! claimant. A path whose stored winner or digest differs is checked against
 //! the current bytes and the verified archive cache before it becomes an entry.
 
-use super::journal::JournalFile;
+use super::journal::{parse_root_kind, JournalFile};
 use super::profile_apply::ProfileApply;
 use super::profile_toggle::{
     PreparedToggle, ProfileToggle, ToggleAction, ToggleChange, ToggleEntry,
@@ -153,7 +153,7 @@ impl Store {
                     Some(self.replace_entry(&cache, entries.len(), claim, None)?)
                 }
                 (None, Some(winner)) => {
-                    let kind = RootKind::from_label(&root).unwrap_or(RootKind::Game);
+                    let kind = parse_root_kind(&root)?;
                     let destination = self.target(&result.prepared, kind, &winner.relative_path)?;
                     require_current(&destination, &winner.blake3)?;
                     Some(remove_entry(entries.len(), kind, winner))
@@ -233,7 +233,7 @@ impl Store {
         )?;
         let mut groups: BTreeMap<(String, String), Vec<Claim>> = BTreeMap::new();
         for path in paths {
-            let root = RootKind::from_label(&path.root).unwrap_or(RootKind::Game);
+            let root = parse_root_kind(&path.root)?;
             let claims = path.claims.into_iter().map(|claim| Claim {
                 root,
                 relative_path: claim.relative_path,

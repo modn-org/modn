@@ -1,5 +1,6 @@
 use super::journal::{
-    digest, lock_store, temp_path, Journal, JournalDirectory, JournalFile, Roots,
+    digest, lock_store, parse_root_kind, parse_state, temp_path, Journal, JournalAction,
+    JournalDirectory, JournalFile, JournalStatus, Roots,
 };
 use crate::state::Store;
 use crate::state::{recorded_root, resolve_root, RootKind};
@@ -24,39 +25,67 @@ impl Store {
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        entries
-            .into_iter()
-            .map(|(id, action, status, game)| {
-                let mut q = self.connection.prepare(
-                    "SELECT ord, root, relative_path, blake3, bytes FROM pending_files
+        let mut journals = Vec::with_capacity(entries.len());
+        for (id, action, status, game) in entries {
+            let mut statement = self.connection.prepare(
+                "SELECT ord, root, relative_path, blake3, bytes FROM pending_files
                  WHERE transaction_id=?1 ORDER BY ord",
-                )?;
-                let files = q
-                    .query_map([&id], |row| {
-                        Ok(JournalFile {
-                            ordinal: row.get::<_, i64>(0)? as usize,
-                            root: RootKind::from_label(&row.get::<_, String>(1)?)
-                                .unwrap_or(RootKind::Game),
-                            destination: row.get(2)?,
-                            archive_entry: String::new(),
-                            blake3: row.get(3)?,
-                            bytes: row.get::<_, i64>(4)? as u64,
-                        })
-                    })?
-                    .collect::<rusqlite::Result<Vec<_>>>()?;
-                let mut q = self.connection.prepare(
-                     "SELECT root,relative_path,identity FROM pending_directories WHERE transaction_id=?1 ORDER BY ord")?;
-                let directories = q.query_map([&id], |row| {
-                    Ok(JournalDirectory {
-                        root: RootKind::from_label(&row.get::<_, String>(0)?)
-                            .unwrap_or(RootKind::Game),
-                        path: row.get(1)?,
-                        identity: row.get(2)?,
-                    })
-                })?.collect::<rusqlite::Result<Vec<_>>>()?;
-                Ok(Journal { id, action, status, game: PathBuf::from(game), files, directories })
-            })
-            .collect()
+            )?;
+            let rows = statement
+                .query_map([&id], |row| {
+                    Ok((
+                        row.get::<_, i64>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, String>(3)?,
+                        row.get::<_, i64>(4)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            drop(statement);
+            let mut files = Vec::with_capacity(rows.len());
+            for (ordinal, root, destination, blake3, bytes) in rows {
+                files.push(JournalFile {
+                    ordinal: ordinal as usize,
+                    root: parse_root_kind(&root)?,
+                    destination,
+                    archive_entry: String::new(),
+                    blake3,
+                    bytes: bytes as u64,
+                });
+            }
+            let mut statement = self.connection.prepare(
+                "SELECT root,relative_path,identity FROM pending_directories
+                 WHERE transaction_id=?1 ORDER BY ord",
+            )?;
+            let rows = statement
+                .query_map([&id], |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, String>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                    ))
+                })?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            drop(statement);
+            let mut directories = Vec::with_capacity(rows.len());
+            for (root, path, identity) in rows {
+                directories.push(JournalDirectory {
+                    root: parse_root_kind(&root)?,
+                    path,
+                    identity,
+                });
+            }
+            journals.push(Journal {
+                id,
+                action,
+                status,
+                game: PathBuf::from(game),
+                files,
+                directories,
+            });
+        }
+        Ok(journals)
     }
 
     /// Returns true only when the journal records link attempts and has no
@@ -112,7 +141,8 @@ impl Store {
     }
 
     fn recover_one(&mut self, journal: &Journal) -> Result<()> {
-        if matches!(journal.action.as_str(), "deploy" | "deploy_restore") {
+        let (action, status) = parse_state(&journal.action, &journal.status)?;
+        if matches!(action, JournalAction::Deploy | JournalAction::DeployRestore) {
             crate::deploy::recover_pending(self, journal)?;
             return self.finish_journal(&journal.id);
         }
@@ -131,22 +161,25 @@ impl Store {
             None
         };
         let roots = Roots { game, content };
-        if matches!(journal.action.as_str(), "profile_toggle" | "profile_apply") {
+        if matches!(
+            action,
+            JournalAction::ProfileToggle | JournalAction::ProfileApply
+        ) {
             super::profile_toggle_apply::recover_toggle(self, journal, &roots)?;
             return self.finish_journal(&journal.id);
         }
-        if journal.action == "profile-switch" {
+        if action == JournalAction::ProfileSwitch {
             super::profile_switch::recover_switch(self, journal, &roots)?;
             return self.finish_journal(&journal.id);
         }
-        if journal.action == "install" && journal.status == "staging" {
+        if action == JournalAction::Install && status == JournalStatus::Staging {
             if !journal.files.is_empty() {
                 bail!("staging journal contains unexpected files");
             }
             self.remove_journal_directories(&roots, &journal.id)?;
             return self.finish_journal(&journal.id);
         }
-        if journal.action == "cleanup" {
+        if action == JournalAction::Cleanup {
             for claim in &journal.directories {
                 super::directory::verify_directory(
                     &roots.target(claim.root, &claim.path)?,
@@ -157,12 +190,12 @@ impl Store {
                 )?;
             }
         }
-        let overrides = if journal.action == "install" {
+        let overrides = if action == JournalAction::Install {
             self.pending_overrides(&journal.id)?
         } else {
             std::collections::BTreeMap::new()
         };
-        let restores = if matches!(journal.action.as_str(), "uninstall" | "cleanup") {
+        let restores = if matches!(action, JournalAction::Uninstall | JournalAction::Cleanup) {
             super::restore::pending_restores(self, &journal.id)?
         } else {
             std::collections::BTreeMap::new()
@@ -172,7 +205,7 @@ impl Store {
             if let Some(restore) = restores.get(&f.ordinal) {
                 super::restore_recovery::recover_restore(
                     &journal.id,
-                    &journal.status,
+                    status.label(),
                     f,
                     restore,
                     &dest,
@@ -182,7 +215,7 @@ impl Store {
             if let Some(old) = overrides.get(&f.ordinal) {
                 super::override_recovery::recover_override(
                     &journal.id,
-                    &journal.status,
+                    status.label(),
                     f,
                     old,
                     &dest,
@@ -193,8 +226,8 @@ impl Store {
             let present = fs::symlink_metadata(&dest).is_ok();
             let witness = match fs::symlink_metadata(&temp) {
                 Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => {
-                    let never_linked = journal.action == "install"
-                        && journal.status == "pending"
+                    let never_linked = action == JournalAction::Install
+                        && status == JournalStatus::Pending
                         && self.never_linked(&journal.id, f.ordinal)?;
                     if never_linked {
                         fs::remove_file(&temp)?;
@@ -210,8 +243,8 @@ impl Store {
                 Err(e) if e.kind() == io::ErrorKind::NotFound => false,
                 Err(e) => return Err(e.into()),
             };
-            match (journal.action.as_str(), journal.status.as_str()) {
-                ("install", "pending") => {
+            match (action, status) {
+                (JournalAction::Install, JournalStatus::Pending) => {
                     if witness && present {
                         if !same_file::is_same_file(&temp, &dest)? || digest(&dest)? != f.blake3 {
                             bail!(
@@ -226,7 +259,7 @@ impl Store {
                         fs::remove_file(&temp)?;
                     }
                 }
-                ("uninstall" | "cleanup", "pending") => {
+                (JournalAction::Uninstall | JournalAction::Cleanup, JournalStatus::Pending) => {
                     if witness {
                         if present {
                             if !same_file::is_same_file(&temp, &dest)? || digest(&dest)? != f.blake3
@@ -255,7 +288,7 @@ impl Store {
                         );
                     }
                 }
-                (_, "committed") => {
+                (_, JournalStatus::Committed) => {
                     if witness {
                         fs::remove_file(&temp)?;
                     }
@@ -263,7 +296,7 @@ impl Store {
                 _ => bail!("unknown transaction state for {}", journal.id),
             }
         }
-        if journal.action == "uninstall" {
+        if action == JournalAction::Uninstall {
             for (ordinal, claim) in journal.directories.iter().enumerate() {
                 super::directory::recover_directory(
                     roots.path(claim.root)?,
@@ -274,10 +307,10 @@ impl Store {
                         .identity
                         .as_deref()
                         .context("missing uninstall directory identity")?,
-                    journal.status == "committed",
+                    status == JournalStatus::Committed,
                 )?;
             }
-        } else if journal.action == "install" && journal.status == "pending" {
+        } else if action == JournalAction::Install && status == JournalStatus::Pending {
             for (ordinal, claim) in journal.directories.iter().enumerate().rev() {
                 super::directory::recover_install(
                     roots.path(claim.root)?,
