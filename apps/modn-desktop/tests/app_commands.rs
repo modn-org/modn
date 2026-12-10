@@ -246,7 +246,7 @@ mod game_command_errors {
 
 #[test]
 fn the_webview_undo_wrapper_sends_approvals_and_documents_the_error() {
-    let source = read("ui/js/api.js");
+    let source = read("ui/js/api/library.js");
     let start = source
         .find("export async function undo(")
         .expect("undo wrapper");
@@ -258,7 +258,7 @@ fn the_webview_undo_wrapper_sends_approvals_and_documents_the_error() {
     assert!(wrapper.contains("allowNativeInjector"));
     assert!(wrapper.contains("allowExecutables"));
     assert!(
-        source.contains("@property {ApprovalRequest} [approval]"),
+        read("ui/js/api.js").contains("@property {ApprovalRequest} [approval]"),
         "the error's approval field must be documented"
     );
 }

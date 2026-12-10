@@ -23,7 +23,7 @@ use std::ffi::OsString;
 use tauri::Emitter;
 
 pub(super) use crate::app::blocking::run_blocking;
-pub(crate) use domain::{Approvals, cli_query, cli_write, host, nxm as nxm_command, theme};
+pub(crate) use domain::Approvals;
 
 #[cfg(test)]
 pub(crate) const COMMANDS: &[&str] = &["cli_query", "cli_write", "theme", "nxm", "host"];

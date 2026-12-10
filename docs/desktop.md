@@ -27,8 +27,12 @@ The webview runs under a strict content security policy. It allows only
 frame and form sources are `'none'`.
 
 The main window capability grants `core:default` and the app's own 5 domain commands (`cli_query`, `cli_write`, `theme`, `nxm`, `host`), each backed by a closed `#[serde(deny_unknown_fields)]` operation enum.
-`build.rs`, `capabilities/default.json` and `ui/js/api.js` list the same names,
-and the command tests compare those lists. The app loads one plugin,
+`build.rs`, `capabilities/default.json` and the webview API, which `ui/js/api.js`
+re-exports from its domain modules under `ui/js/api/`, list the same names, and
+the command tests compare those lists. An operation that takes no arguments
+uses an empty struct variant, because serde applies `deny_unknown_fields` to
+struct variants only; the tests reject an extra field on both kinds. The app
+loads one plugin,
 `tauri-plugin-dialog`, for native pickers and messages. No filesystem, shell or
 HTTP plugin is present. The webview can call no file, process or network API of
 its own.

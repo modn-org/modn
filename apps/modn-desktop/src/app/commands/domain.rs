@@ -4,6 +4,10 @@
 //! `cli_query`, `cli_write`, `theme`, `nxm`, and `host`. Every write operation
 //! enters through `cli_write`, which registers cancellation via
 //! `state.runs.start(&run_id)` once before any preflight or backend call.
+//!
+//! Serde applies `deny_unknown_fields` to struct variants only, so an operation
+//! that takes no arguments uses an empty struct variant (`ListGames {}`) and not
+//! a unit variant, which would silently accept extra fields.
 
 use super::{
     adoption, appearance, args, collections, fomod, games, history, library, nxm, operations,
@@ -47,7 +51,7 @@ pub(crate) struct Approvals {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum CliQuery {
-    ListGames,
+    ListGames {},
     #[serde(rename_all = "camelCase")]
     ListInstallations {
         game_id: String,
@@ -103,7 +107,7 @@ pub(crate) enum CliQuery {
     History {
         game_id: String,
     },
-    DetectGames,
+    DetectGames {},
     #[serde(rename_all = "camelCase")]
     ActivateGame {
         installation: Installation,
@@ -116,7 +120,7 @@ pub(crate) enum CliQuery {
     FomodInstaller {
         archive: String,
     },
-    Diagnostics,
+    Diagnostics {},
 }
 
 /// Closed set of cancellable CLI write operations.
@@ -204,17 +208,17 @@ pub(crate) enum ThemeOp {
     Reset {
         game: Option<String>,
     },
-    Import,
+    Import {},
 }
 
 /// Closed set of `nxm://` link and handler operations.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum NxmOp {
-    TakeLinks,
+    TakeLinks {},
     Resolve { handle: String },
     Dismiss { handle: String },
-    HandlerStatus,
+    HandlerStatus {},
     SetHandler { register: bool },
 }
 
@@ -222,8 +226,8 @@ pub(crate) enum NxmOp {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum HostOp {
-    PickArchive,
-    PickPack,
+    PickArchive {},
+    PickPack {},
     #[serde(rename_all = "camelCase")]
     AddGame {
         game_id: String,
@@ -232,8 +236,8 @@ pub(crate) enum HostOp {
     RemoveGame {
         installation: Installation,
     },
-    CopyDiagnostics,
-    OpenLogFolder,
+    CopyDiagnostics {},
+    OpenLogFolder {},
     SetAppearance {
         mode: String,
     },
@@ -249,7 +253,7 @@ pub(crate) async fn cli_query(
     request: CliQuery,
 ) -> Result<Value, CommandError> {
     match request {
-        CliQuery::ListGames => games::list_games(&state).await,
+        CliQuery::ListGames {} => games::list_games(&state).await,
         CliQuery::ListInstallations { game_id } => games::list_installations(&state, game_id).await,
         CliQuery::ListPackages { installation } => {
             let cli_args = args::list_packages(&installation.into_game());
@@ -292,13 +296,13 @@ pub(crate) async fn cli_query(
             collection,
         } => collections::decline_collection(&state, game_id, bucket, collection).await,
         CliQuery::History { game_id } => history::history(&state, game_id).await,
-        CliQuery::DetectGames => games::detect_games(&state).await,
+        CliQuery::DetectGames {} => games::detect_games(&state).await,
         CliQuery::ActivateGame { installation } => {
             games::activate_game(&state, installation.into_game()).await
         }
         CliQuery::Play { installation } => games::play(&state, installation.into_game()).await,
         CliQuery::FomodInstaller { archive } => fomod::fomod_installer(&state, archive).await,
-        CliQuery::Diagnostics => Ok(Value::String(library::diagnostics(&state).await?)),
+        CliQuery::Diagnostics {} => Ok(Value::String(library::diagnostics(&state).await?)),
     }
 }
 
@@ -318,8 +322,15 @@ pub(crate) async fn cli_write(
             archive,
             approvals,
         } => {
-            operations::install_archive(&app, &state, run, installation.into_game(), archive, approvals)
-                .await
+            operations::install_archive(
+                &app,
+                &state,
+                run,
+                installation.into_game(),
+                archive,
+                approvals,
+            )
+            .await
         }
         CliWrite::InstallMod {
             installation,
@@ -347,8 +358,15 @@ pub(crate) async fn cli_write(
             package_id,
             approvals,
         } => {
-            operations::update(&app, &state, run, installation.into_game(), package_id, approvals)
-                .await
+            operations::update(
+                &app,
+                &state,
+                run,
+                installation.into_game(),
+                package_id,
+                approvals,
+            )
+            .await
         }
         CliWrite::Undo {
             operation_id,
@@ -361,14 +379,17 @@ pub(crate) async fn cli_write(
             skip,
             approvals,
         } => {
+            let target = collections::CollectionInstall {
+                bucket,
+                collection,
+                skip,
+            };
             collections::install_collection(
                 &app,
                 &state,
                 run,
                 installation.into_game(),
-                bucket,
-                collection,
-                skip,
+                target,
                 approvals,
             )
             .await
@@ -386,8 +407,15 @@ pub(crate) async fn cli_write(
             archive,
             selections,
         } => {
-            fomod::install_fomod(&app, &state, run, installation.into_game(), archive, selections)
-                .await
+            fomod::install_fomod(
+                &app,
+                &state,
+                run,
+                installation.into_game(),
+                archive,
+                selections,
+            )
+            .await
         }
         CliWrite::AdoptCatalog {
             installation,
@@ -411,7 +439,7 @@ pub(crate) async fn theme(
             variant,
         } => themes::select_theme(&state, game, theme, variant).await,
         ThemeOp::Reset { game } => themes::reset_theme(&state, game).await,
-        ThemeOp::Import => themes::import_theme(&app, &state).await,
+        ThemeOp::Import {} => themes::import_theme(&app, &state).await,
     }
 }
 
@@ -421,13 +449,13 @@ pub(crate) async fn nxm(
     request: NxmOp,
 ) -> Result<Value, CommandError> {
     match request {
-        NxmOp::TakeLinks => Ok(json!(nxm::take_nxm_links(&state))),
+        NxmOp::TakeLinks {} => Ok(json!(nxm::take_nxm_links(&state))),
         NxmOp::Resolve { handle } => nxm::resolve_nxm(&state, handle).await,
         NxmOp::Dismiss { handle } => {
             nxm::dismiss_nxm(&state, handle);
             Ok(Value::Null)
         }
-        NxmOp::HandlerStatus => nxm::nxm_handler_status(),
+        NxmOp::HandlerStatus {} => nxm::nxm_handler_status(),
         NxmOp::SetHandler { register } => nxm::set_nxm_handler(&state, register),
     }
 }
@@ -439,17 +467,17 @@ pub(crate) async fn host(
     request: HostOp,
 ) -> Result<Value, CommandError> {
     match request {
-        HostOp::PickArchive => Ok(json!(library::pick_archive(&app).await?)),
-        HostOp::PickPack => Ok(json!(library::pick_pack(&app).await?)),
+        HostOp::PickArchive {} => Ok(json!(library::pick_archive(&app).await?)),
+        HostOp::PickPack {} => Ok(json!(library::pick_pack(&app).await?)),
         HostOp::AddGame { game_id } => Ok(json!(games::add_game(&app, &state, game_id).await?)),
         HostOp::RemoveGame { installation } => Ok(json!(
             games::remove_game(&app, &state, installation.into_game()).await?
         )),
-        HostOp::CopyDiagnostics => {
+        HostOp::CopyDiagnostics {} => {
             library::copy_diagnostics(&state).await?;
             Ok(Value::Null)
         }
-        HostOp::OpenLogFolder => {
+        HostOp::OpenLogFolder {} => {
             library::open_log_folder(&state)?;
             Ok(Value::Null)
         }

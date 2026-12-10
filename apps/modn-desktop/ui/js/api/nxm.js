@@ -1,4 +1,4 @@
-import { invoke } from '../api.js';
+import { invoke } from './invoke.js';
 
 /**
  * Handles of clicked `nxm://` links that arrived since the last call.

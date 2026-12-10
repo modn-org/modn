@@ -4,12 +4,29 @@ use crate::app::state::Runs;
 use crate::backend::ProgressEvent;
 use serde_json::{Value, json};
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+fn read_path(path: &Path) -> String {
+    fs::read_to_string(path).unwrap_or_else(|error| panic!("cannot read {path:?}: {error}"))
+}
+
 fn read(relative: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
-    fs::read_to_string(&path).unwrap_or_else(|error| panic!("cannot read {path:?}: {error}"))
+    read_path(&Path::new(env!("CARGO_MANIFEST_DIR")).join(relative))
+}
+
+/// `ui/js/api.js` plus every domain module under `ui/js/api/`, in path order.
+fn api_sources() -> String {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/js");
+    let mut paths = vec![root.join("api.js")];
+    let mut domains: Vec<PathBuf> = fs::read_dir(root.join("api"))
+        .expect("the API domain module directory")
+        .map(|entry| entry.expect("an API domain module entry").path())
+        .filter(|path| path.extension().is_some_and(|extension| extension == "js"))
+        .collect();
+    domains.sort();
+    paths.extend(domains);
+    paths.iter().map(|path| read_path(path)).collect()
 }
 
 fn sorted(mut names: Vec<String>) -> Vec<String> {
@@ -103,10 +120,7 @@ fn build_manifest_lists_exactly_the_command_contract() {
 
 #[test]
 fn webview_api_invokes_exactly_the_registered_commands() {
-    let mut source = read("ui/js/api.js");
-    for module in ["ui/js/api/nxm.js", "ui/js/api/onboarding.js"] {
-        source.push_str(&read(module));
-    }
+    let source = api_sources();
     let mut invoked = Vec::new();
     let mut rest = source.as_str();
     while let Some(index) = rest.find("invoke('") {
@@ -126,6 +140,14 @@ fn domain_enums_reject_unknown_ops_and_unknown_fields() {
     assert!(serde_json::from_value::<CliQuery>(json!({"op": "unknown_op"})).is_err());
     assert!(
         serde_json::from_value::<CliQuery>(json!({"op": "list_games", "extra": true})).is_err()
+    );
+    assert!(
+        serde_json::from_value::<CliQuery>(json!({
+            "op": "list_installations",
+            "gameId": "balatro",
+            "extra": true
+        }))
+        .is_err()
     );
 
     serde_json::from_value::<CliWrite>(json!({

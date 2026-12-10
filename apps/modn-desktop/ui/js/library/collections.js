@@ -1,5 +1,4 @@
-import { installCollection } from '../api.js';
-import { listCollections } from '../api/onboarding.js';
+import { installCollection, listCollections } from '../api.js';
 import { createOperationButton } from '../op-button.js';
 import { element } from './dom.js';
 

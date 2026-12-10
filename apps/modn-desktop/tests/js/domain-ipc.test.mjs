@@ -2,8 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import * as api from '../../ui/js/api.js';
-import * as nxm from '../../ui/js/api/nxm.js';
-import * as onboarding from '../../ui/js/api/onboarding.js';
 import { installWindow } from './support/fake-dom.mjs';
 
 const ALLOWED = new Set(['cli_query', 'cli_write', 'theme', 'nxm', 'host']);
@@ -28,9 +26,9 @@ test('every webview API wrapper invokes one of the five domain commands', async 
     runId: 'run-1',
   });
   await api.selectTheme('balatro', 'neon', 'dark');
-  await nxm.resolveNxm({ handle: 'h-1' });
+  await api.resolveNxm({ handle: 'h-1' });
   await api.copyDiagnostics();
-  await onboarding.installFomod({
+  await api.installFomod({
     gameId: 'balatro',
     path: 'C:/game',
     archive: 'C:/mod.zip',

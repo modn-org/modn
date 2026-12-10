@@ -1,4 +1,4 @@
-import { adoptCatalog } from '../api/onboarding.js';
+import { adoptCatalog } from '../api.js';
 import { createOperationButton } from '../op-button.js';
 import { undoHooks } from './history.js';
 

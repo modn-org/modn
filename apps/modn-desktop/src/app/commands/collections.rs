@@ -58,26 +58,27 @@ pub(crate) async fn decline_collection(
     run_blocking(&busy, move || backend.call(&args)).await
 }
 
+/// One collection install: the target collection and the mods to skip.
+pub(crate) struct CollectionInstall {
+    pub(crate) bucket: String,
+    pub(crate) collection: String,
+    pub(crate) skip: Vec<String>,
+}
+
 /// Install the chosen mods of a collection in one transaction.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "internal helper forwards the collection target, skips, and approvals"
-)]
 pub(crate) async fn install_collection(
     app: &tauri::AppHandle,
     state: &AppState,
     run: RunGuard,
     game: Game,
-    bucket: String,
-    collection: String,
-    skip: Vec<String>,
+    target: CollectionInstall,
     approvals: Approvals,
 ) -> Result<Value, CommandError> {
     let commit = args::collection_install(
         &game,
-        &bucket,
-        &collection,
-        &skip,
+        &target.bucket,
+        &target.collection,
+        &target.skip,
         approvals.allow_native_injector,
         &approvals.allow_executables,
     )?;
