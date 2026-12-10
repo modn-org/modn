@@ -1,6 +1,6 @@
 use super::super::{
-    issue, prohibited_payload, resolve_with_claims, resolve_with_permissions, InstallPlan,
-    PlanStatus,
+    issue, prohibited_archive_entry, prohibited_payload, resolve_with_claims,
+    resolve_with_permissions, InstallPlan, PlanStatus,
 };
 use crate::error::{coded, ErrorCode};
 use crate::fomod::{self, Choice, Selections};
@@ -76,15 +76,31 @@ pub fn preview_fomod_install(
     for entry in &mut plan.overrides {
         entry.archive_entry = real(&entry.archive_entry)?;
     }
-    for file in &inspection.files {
-        let message = format!("Executable payload: {}", file.entry);
-        if prohibited_payload(&file.entry)
-            && !plan
-                .blockers
-                .iter()
-                .any(|blocker| blocker.message == message)
+    let mut push_executable_blocker = |message: String| {
+        if !plan
+            .blockers
+            .iter()
+            .any(|blocker| blocker.message == message)
         {
             issue(&mut plan.blockers, "EXECUTABLE_PAYLOAD", message);
+        }
+    };
+    for operation in &plan.operations {
+        if prohibited_payload(&operation.source) {
+            push_executable_blocker(format!("Executable payload: {}", operation.source));
+        }
+        if prohibited_payload(&operation.destination) {
+            push_executable_blocker(format!("Executable target: {}", operation.destination));
+        }
+    }
+    for skipped in &plan.skipped_generated_files {
+        if prohibited_payload(skipped) {
+            push_executable_blocker(format!("Executable payload: {skipped}"));
+        }
+    }
+    for file in &inspection.files {
+        if prohibited_archive_entry(&file.entry) {
+            push_executable_blocker(format!("Executable payload: {}", file.entry));
         }
     }
     if !inspection.format.is_installable() {
