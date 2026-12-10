@@ -144,7 +144,7 @@ fn read_bounded(path: &Path) -> Result<Option<Vec<u8>>> {
 ///
 /// Unknown fields, an unknown schema version, a zero number and an expiry that
 /// is not `<YYYY-MM-DDTHH:MM:SSZ>` are refused.
-pub(in crate::buckets) fn read_sequence(root: &Path) -> Result<Option<SignedSequence>> {
+pub fn read_sequence(root: &Path) -> Result<Option<SignedSequence>> {
     let Some(bytes) = read_bounded(&root.join(SEQUENCE_FILE))? else {
         return Ok(None);
     };
@@ -162,7 +162,7 @@ pub(in crate::buckets) fn read_sequence(root: &Path) -> Result<Option<SignedSequ
     let expires_unix = file
         .expires
         .as_deref()
-        .map(parse_expiry)
+        .map(parse_sequence_expiry)
         .transpose()
         .with_context(|| format!("invalid expires in {SEQUENCE_FILE}"))?;
     Ok(Some(SignedSequence {
@@ -239,7 +239,10 @@ pub(in crate::buckets) fn accept_sequence(
 ///
 /// Only the UTC `Z` form is accepted. The parser validates the calendar date,
 /// so month and day values cannot address a wrong instant.
-fn parse_expiry(text: &str) -> Result<u64> {
+///
+/// # Errors
+/// Returns an error when `text` is not a valid UTC timestamp.
+pub fn parse_sequence_expiry(text: &str) -> Result<u64> {
     let bytes = text.as_bytes();
     let shape = bytes.len() == 20
         && bytes[4] == b'-'

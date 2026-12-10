@@ -231,17 +231,17 @@ fn followed(store: &BucketStore, name: &str) -> Result<Option<CatalogExpectation
         }))
 }
 
-fn git_refresh(store: &BucketStore, roots: &ManagerRoots, name: &str, json: bool) -> Refresh {
+fn git_refresh(store: &BucketStore, name: &str, json: bool) -> Refresh {
     let previous = store
         .git_revision(name)
         .ok()
         .flatten()
         .map(|revision| revision.commit);
     match followed(store, name).and_then(|expected| {
-        buckets::sync_catalog(store, roots, name, None, expected.as_ref(), json)
+        buckets::sync_catalog(store, name, None, expected.as_ref(), None, json)
     }) {
         Ok(synced) => {
-            let report = buckets::catalog_report(roots, name, &synced.warnings);
+            let report = buckets::catalog_report(name, synced.sequence.as_ref(), &synced.warnings);
             let commit = synced.revision.commit.clone();
             let mut refresh = Refresh::new(
                 name,
@@ -264,17 +264,17 @@ fn git_refresh(store: &BucketStore, roots: &ManagerRoots, name: &str, json: bool
     }
 }
 
-fn zip_refresh(store: &BucketStore, roots: &ManagerRoots, name: &str, json: bool) -> Refresh {
+fn zip_refresh(store: &BucketStore, name: &str, json: bool) -> Refresh {
     let previous = store
         .zip_revision(name)
         .ok()
         .flatten()
         .map(|revision| revision.digest);
     match followed(store, name).and_then(|expected| {
-        buckets::sync_zip_catalog(store, roots, name, None, expected.as_ref(), json)
+        buckets::sync_zip_catalog(store, name, None, expected.as_ref(), None, json)
     }) {
         Ok(synced) => {
-            let report = buckets::catalog_report(roots, name, &synced.warnings);
+            let report = buckets::catalog_report(name, synced.sequence.as_ref(), &synced.warnings);
             let digest = synced.revision.digest.clone();
             let mut refresh = Refresh::new(
                 name,
@@ -319,8 +319,8 @@ fn catalog_refreshes(roots: &ManagerRoots, json: bool) -> Vec<Refresh> {
     };
     for info in listed.into_iter().filter(|info| info.name != "main") {
         match info.source_kind.as_deref() {
-            Some("zip") => refreshes.push(zip_refresh(&store, roots, &info.name, json)),
-            Some("git") => refreshes.push(git_refresh(&store, roots, &info.name, json)),
+            Some("zip") => refreshes.push(zip_refresh(&store, &info.name, json)),
+            Some("git") => refreshes.push(git_refresh(&store, &info.name, json)),
             _ => refreshes.push(Refresh::new(&info.name, "local", Ok(Detail::Local))),
         }
     }

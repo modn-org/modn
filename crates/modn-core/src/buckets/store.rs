@@ -118,9 +118,6 @@ pub struct BucketStore {
     /// Test seam: the next registration write fails before any file changes.
     #[cfg(test)]
     pub(super) fail_next_registration_write: std::sync::atomic::AtomicBool,
-    /// Test seam: the next registration restore fails before any file changes.
-    #[cfg(test)]
-    pub(super) fail_next_registration_restore: std::sync::atomic::AtomicBool,
     /// Test seam: the next registration removal fails before any file changes.
     #[cfg(test)]
     pub(super) fail_next_registration_remove: std::sync::atomic::AtomicBool,
@@ -138,8 +135,6 @@ impl BucketStore {
             roots: roots.clone(),
             #[cfg(test)]
             fail_next_registration_write: std::sync::atomic::AtomicBool::new(false),
-            #[cfg(test)]
-            fail_next_registration_restore: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
             fail_next_registration_remove: std::sync::atomic::AtomicBool::new(false),
             #[cfg(test)]
@@ -311,62 +306,11 @@ impl BucketStore {
         }
         fs::create_dir_all(&dir)?;
         let mut temp = tempfile::NamedTempFile::new_in(&self.root)?;
-        serde_json::to_writer(
-            &mut temp,
-            &Registration {
-                path,
-                git: None,
-                zip: None,
-                module_trust: None,
-                mirrors: None,
-                accepted: None,
-            },
-        )?;
+        serde_json::to_writer(&mut temp, &Registration::local(path))?;
         temp.as_file().sync_all()?;
         temp.persist_noclobber(dir.join(format!("{name}.json")))
             .context("bucket name already registered")?;
         Ok(info)
-    }
-
-    pub(super) fn publish_git(
-        &self,
-        name: &str,
-        path: PathBuf,
-        git: super::GitCatalogRevision,
-        mirrors: Vec<super::CatalogHost>,
-        trusted: bool,
-        accepted: Option<super::sequence::StoredSequence>,
-    ) -> Result<()> {
-        let signer_key_id = git.signer.key_id.clone();
-        let module_trust = trusted.then_some(super::ModuleSourceTrust { signer_key_id });
-        let trust = if module_trust.is_some() {
-            ModuleTrustState::Trusted
-        } else {
-            ModuleTrustState::Untrusted
-        };
-        self.load(name, &path, trust)?;
-        self.write_registration(
-            name,
-            &Registration {
-                path,
-                git: Some(git.into()),
-                zip: None,
-                module_trust,
-                mirrors: Some(mirrors),
-                accepted,
-            },
-        )
-    }
-
-    /// Read one registration without creating registry directories.
-    pub(super) fn registration(&self, name: &str) -> Result<Registration> {
-        if !valid_id(name) || name == "main" {
-            bail!("invalid or reserved bucket name");
-        }
-        if !self.registrations()?.contains_key(name) {
-            bail!("bucket is not registered: {name}");
-        }
-        bounded_json(&self.root.join("registrations").join(format!("{name}.json")))
     }
 
     /// List the local main bucket and registered local buckets.
@@ -376,7 +320,7 @@ impl BucketStore {
             let revision = registration.revision(&id)?;
             let trust = ModuleSourceRegistrationFacts::from_registration(&registration)
                 .bucket_trust_state();
-            let signer_key_id = match registration.zip.as_ref() {
+            let signer_key_id = match registration.zip() {
                 Some(zip) => Some(zip.signer.key_id.clone()),
                 None => revision.map(|revision| revision.signer.key_id),
             };
@@ -388,7 +332,7 @@ impl BucketStore {
             let revoked_signers = signer
                 .map(|signer| signer.revoked_signers.clone())
                 .unwrap_or_default();
-            let source_kind = match (&registration.git, &registration.zip) {
+            let source_kind = match (registration.git(), registration.zip()) {
                 (Some(_), None) => Some("git".to_owned()),
                 (None, Some(_)) => Some("zip".to_owned()),
                 _ => None,

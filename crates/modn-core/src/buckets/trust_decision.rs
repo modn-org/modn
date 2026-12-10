@@ -51,8 +51,7 @@ impl ModuleSourceRegistrationFacts {
         Self {
             kind,
             trust_record_signer: registration
-                .module_trust
-                .as_ref()
+                .module_trust()
                 .map(|trust| trust.signer_key_id.clone()),
             pinned_signer: signer.map(|signer| signer.key_id.clone()),
             previous_signers: signer

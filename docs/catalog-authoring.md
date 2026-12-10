@@ -409,8 +409,9 @@ file's number or a published statement's number.
 from `--sequence`, an existing `sequence.json` or a numbered key statement. The
 file is rewritten completely from the flags, so `expires` appears only when you
 pass it, except when `sign` only raises the number to a statement's number: then
-it keeps the existing expiry. A number lower than the one already
-in the file or a published statement is refused and writes nothing. Once a
+it keeps the existing expiry, which must still be in the future. A number lower
+than the one already in the file or a published statement is refused and writes
+nothing. Once a
 release is numbered, every
 later release needs a higher number; an unnumbered or lower release is refused
 as a rollback. Without these flags the catalog is signed as before, and the

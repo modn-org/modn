@@ -373,7 +373,7 @@ fn a_failed_module_commit_restores_the_previous_registration() {
     );
 }
 #[test]
-fn a_failed_registration_restore_keeps_the_published_snapshot() {
+fn a_failed_publish_after_the_module_commit_converges_on_the_next_sync() {
     let state = tempfile::tempdir().expect("state");
     let catalog = tempfile::tempdir().expect("catalog");
     let key = signing_key();
@@ -381,39 +381,36 @@ fn a_failed_registration_restore_keeps_the_published_snapshot() {
     let _bytes = first_sync(state.path(), catalog.path(), &key);
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     trust_modules(state.path(), &store);
-    let before = published_snapshot(state.path()).0;
+    let before = published_snapshot(state.path());
 
     write_module(catalog.path(), "2");
     fs::write(catalog.path().join("extra.txt"), b"new revision").expect("extra file");
     sign_catalog(catalog.path(), &key);
     let changed = pack_catalog(catalog.path());
-    crate::game_modules::FAIL_NEXT_CATALOG_COMMIT
-        .lock()
-        .expect("seam")
-        .insert(state.path().join("game-modules"));
     store
-        .fail_next_registration_restore
+        .fail_next_registration_write
         .store(true, Ordering::SeqCst);
-    let error = sync(&store, changed).expect_err("the module commit and the restore fail");
-    let error = format!("{error:#}");
+    let error = sync(&store, changed.clone()).expect_err("the registration publish fails");
     assert!(
-        error.contains("injected catalog module commit failure"),
+        format!("{error:#}").contains("injected registration write failure"),
         "{error}"
     );
-    let registration = store.registration("community").expect("registration");
-    assert_ne!(
-        registration.path, before,
-        "the registration points at the new tree"
+    assert_eq!(published_snapshot(state.path()), before);
+    let committed =
+        crate::game_modules::ModuleRegistry::new(&ManagerRoots::new(state.path(), None))
+            .active("test-game")
+            .expect("read active module")
+            .expect("committed module release");
+    assert_eq!(committed.module.version, "2");
+
+    let retried = sync(&store, changed).expect("the next sync publishes the revision");
+    assert_ne!(published_snapshot(state.path()), before);
+    assert_eq!(retried.modules.imported.len(), 1);
+    assert_eq!(retried.modules.imported[0].version, "2");
+    assert_eq!(
+        retried.modules.imported[0].outcome,
+        crate::game_modules::ReleaseOutcome::Unchanged
     );
-    store
-        .validate_catalog(
-            "community",
-            &registration.path,
-            crate::buckets::ModuleTrustState::Untrusted,
-        )
-        .expect("the registration still resolves");
-    assert!(error.contains("could not be restored"), "{error}");
-    assert!(error.contains("the new catalog tree is kept"), "{error}");
 }
 #[test]
 fn a_signer_rotation_with_unchanged_content_publishes_a_new_snapshot() {
