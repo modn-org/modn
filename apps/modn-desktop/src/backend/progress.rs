@@ -291,7 +291,7 @@ pub(super) fn exec(
                     kill_if_running(&mut child, &mut phase, KillReason::Stream);
                 }
             }
-            Err(_) if !phase.may_kill() => match child.wait() {
+            Err(_) if phase.is_committed() => match child.wait() {
                 Ok(status) => break status,
                 Err(_) => return Err(BackendError::output_after_commit()),
             },

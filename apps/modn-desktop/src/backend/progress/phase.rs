@@ -47,11 +47,12 @@ impl ExecPhase {
     }
 
     pub(super) fn mark_committed(&mut self) {
-        if let Self::Committed { cancel_sent } = *self {
-            *self = Self::Committed { cancel_sent };
-        } else {
-            *self = Self::Committed { cancel_sent: false };
-        }
+        let cancel_sent = match *self {
+            Self::Committed { cancel_sent } => cancel_sent,
+            Self::UserCancelling { .. } | Self::TimeoutCancelling { .. } | Self::Killed(_) => true,
+            Self::Running => false,
+        };
+        *self = Self::Committed { cancel_sent };
     }
 
     /// Record a user cancel request. Returns true when the cancel line must be
@@ -294,5 +295,18 @@ mod tests {
         assert!(phase.is_timeout_cancelling());
         assert!(!phase.request_user_cancel());
         assert!(phase.is_timeout_cancelling());
+    }
+
+    #[test]
+    fn commit_after_cancel_does_not_resend_cancel() {
+        let mut user_phase = ExecPhase::new();
+        assert!(user_phase.request_user_cancel());
+        user_phase.mark_committed();
+        assert!(!user_phase.request_user_cancel());
+
+        let mut timeout_phase = ExecPhase::new();
+        assert!(timeout_phase.arm_timeout(deadline()));
+        timeout_phase.mark_committed();
+        assert!(!timeout_phase.request_user_cancel());
     }
 }
