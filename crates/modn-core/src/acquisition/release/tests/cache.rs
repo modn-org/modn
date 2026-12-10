@@ -131,3 +131,25 @@ fn a_cached_git_archive_serves_without_the_git_resolver() {
     ));
     assert!(transport.calls().is_empty());
 }
+
+#[test]
+fn cached_release_ignores_old_flat_git_cache_entries() {
+    let temporary = tempfile::tempdir().expect("fixture");
+    let cache = ArchiveCache::new(temporary.path().join("cache"));
+    let release = release(
+        json!([{"kind": "git", "repository": GIT_PROJECT, "commit": GIT_COMMIT}]),
+        None,
+    );
+    let bytes = b"legacy flat Git release";
+    let digest = pin(bytes);
+    fs::create_dir_all(cache.root()).expect("cache directory");
+    let legacy_path = cache.root().join(format!(
+        "test-game#example#1.0#git-{GIT_COMMIT}-blake3-{digest}.zip"
+    ));
+    fs::write(&legacy_path, bytes).expect("legacy cache entry");
+
+    assert!(cache
+        .cached_release(&release)
+        .expect("cache lookup")
+        .is_none());
+}

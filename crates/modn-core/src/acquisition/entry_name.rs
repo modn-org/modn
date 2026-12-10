@@ -55,7 +55,7 @@ fn entry_parts(name: &str) -> Option<[&str; 4]> {
 
 pub(super) fn parse_entry_name(name: &str) -> Option<[&str; 3]> {
     let [game_id, mod_id, version, rest] = entry_parts(name)?;
-    let valid_rest = if let Some(git) = rest.strip_prefix("git-") {
+    let valid_rest = if let Some(git) = rest.strip_prefix("git-v2-") {
         git.split_once('-').is_some_and(|(commit, archive)| {
             hex(commit, 40)
                 && archive.strip_prefix("blake3-").is_some_and(|archive| {
@@ -77,6 +77,8 @@ pub(super) fn parse_retired_entry_name(name: &str) -> Option<[&str; 3]> {
         git.split_once('-').is_some_and(|(commit, archive)| {
             hex(commit, 40)
                 && archive
+                    .strip_prefix("blake3-")
+                    .unwrap_or(archive)
                     .strip_suffix(".zip")
                     .is_some_and(|digest| hex(digest, 64))
         })
