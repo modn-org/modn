@@ -180,7 +180,7 @@ fn seed_previous_archive(fixture: &Fixture, commit: &str) -> String {
     fs::create_dir_all(&root).expect("cache");
     fs::write(
         root.join(format!(
-            "test-game#git-package#1.0#git-{commit}-blake3-{digest}.zip"
+            "test-game#git-package#1.0#git-v2-{commit}-blake3-{digest}.zip"
         )),
         &bytes,
     )

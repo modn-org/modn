@@ -137,13 +137,18 @@ test('marks the selected theme once', async () => {
   assert.equal(marks[0].textContent, 'Selected');
 });
 
-test('offers no variant plus every variant of the chosen theme', async () => {
+test('offers no variant plus every variant of the chosen theme as in-DOM buttons', async () => {
   const { control, trigger, panel } = setup();
   control.setGame('fixture');
   await open(control, trigger);
-  const select = findByTestId(panel, 'theme-variant');
-  const values = select.children.map((option) => option.value);
+  const picker = findByTestId(panel, 'theme-variant');
+  assert.equal(picker.tagName, 'DIV');
+  assert.equal(picker.getAttribute('role'), 'group');
+  assert.equal(picker.getAttribute('aria-label'), 'Variant');
+  const values = picker.children.map((option) => option.value);
   assert.deepEqual(values, ['', 'neon', 'noir']);
+  assert.equal(picker.children[0].getAttribute('aria-pressed'), 'true');
+  assert.equal(picker.children[1].getAttribute('aria-pressed'), 'false');
 });
 
 test('switching the chosen theme switches its variants', async () => {
@@ -151,9 +156,9 @@ test('switching the chosen theme switches its variants', async () => {
   control.setGame('fixture');
   await open(control, trigger);
   findAllByClass(panel, 'modn-theme-pick')[1].click();
-  const select = findByTestId(panel, 'theme-variant');
+  const picker = findByTestId(panel, 'theme-variant');
   assert.deepEqual(
-    select.children.map((option) => option.value),
+    picker.children.map((option) => option.value),
     ['', 'bright'],
   );
 });
@@ -163,13 +168,45 @@ test('Use theme sends the chosen theme and variant', async () => {
   control.setGame('fixture');
   await open(control, trigger);
   findAllByClass(panel, 'modn-theme-pick')[1].click();
-  const select = findByTestId(panel, 'theme-variant');
-  select.value = 'bright';
-  select.listeners.get('change')[0]();
+  const picker = findByTestId(panel, 'theme-variant');
+  picker.children[1].click();
+  const updated = findByTestId(panel, 'theme-variant');
+  assert.equal(updated.children[1].getAttribute('aria-pressed'), 'true');
   findByTestId(panel, 'theme-use').click();
   await flush();
   assert.ok(calls.some((call) => call.join('|') === 'select|fixture|daylight|bright'));
   assert.equal(calls.filter((call) => call[0] === 'list').length, 2);
+});
+
+test('arrow keys move focus across variant buttons', async () => {
+  const { control, trigger, panel } = setup();
+  control.setGame('fixture');
+  await open(control, trigger);
+  const picker = findByTestId(panel, 'theme-variant');
+  picker.children[0].focus();
+  let prevented = false;
+  const event = {
+    key: 'ArrowRight',
+    target: picker.children[0],
+    preventDefault: () => { prevented = true; },
+  };
+  for (const listener of picker.listeners.get('keydown')) {
+    listener(event);
+  }
+  assert.equal(prevented, true);
+  assert.equal(document.activeElement, picker.children[1]);
+});
+
+test('activating a variant button preserves focus on the matching newly rendered button', async () => {
+  const { control, trigger, panel } = setup();
+  control.setGame('fixture');
+  await open(control, trigger);
+  const picker = findByTestId(panel, 'theme-variant');
+  picker.children[1].focus();
+  picker.children[1].click();
+  const updated = findByTestId(panel, 'theme-variant');
+  assert.equal(updated.children[1].getAttribute('aria-pressed'), 'true');
+  assert.equal(document.activeElement, updated.children[1]);
 });
 
 test('Use default theme selects the explicit default and reloads the list', async () => {
@@ -222,8 +259,12 @@ test('a pending selection disables every choice until it succeeds', async () => 
     assert.equal(findByTestId(panel, id).disabled, true, `${id} must be disabled`);
     assert.equal(findByTestId(panel, id).getAttribute('aria-disabled'), 'true');
   }
-  assert.equal(findByTestId(panel, 'theme-variant').disabled, true);
-  assert.equal(findByTestId(panel, 'theme-variant').getAttribute('aria-disabled'), 'true');
+  const lockedPicker = findByTestId(panel, 'theme-variant');
+  assert.equal(lockedPicker.getAttribute('aria-disabled'), 'true');
+  for (const option of lockedPicker.children) {
+    assert.equal(option.disabled, true, 'a variant choice must be disabled');
+    assert.equal(option.getAttribute('aria-disabled'), 'true');
+  }
   for (const pick of findAllByClass(panel, 'modn-theme-pick')) {
     assert.equal(pick.disabled, true, 'a theme choice must be disabled');
     assert.equal(pick.getAttribute('aria-disabled'), 'true');
@@ -236,7 +277,11 @@ test('a pending selection disables every choice until it succeeds', async () => 
     assert.equal(findByTestId(panel, id).disabled, false, `${id} must be enabled`);
     assert.equal(findByTestId(panel, id).getAttribute('aria-disabled'), 'false');
   }
-  assert.equal(findByTestId(panel, 'theme-variant').disabled, false);
+  const unlockedPicker = findByTestId(panel, 'theme-variant');
+  assert.equal(unlockedPicker.getAttribute('aria-disabled'), 'false');
+  for (const option of unlockedPicker.children) {
+    assert.equal(option.disabled, false);
+  }
   for (const pick of findAllByClass(panel, 'modn-theme-pick')) {
     assert.equal(pick.disabled, false);
   }

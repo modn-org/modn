@@ -20,6 +20,9 @@ pub(crate) fn is_approvable_tool_executable(source: &str, destination: &str) -> 
         && destination.split('/').any(|part| part == "tools")
         && (source == destination || source.ends_with(&format!("/{destination}")))
 }
+pub(crate) fn prohibited_archive_entry(path: &str) -> bool {
+    prohibited_payload(path) && !path.to_ascii_lowercase().ends_with(".ps1")
+}
 pub(crate) fn approved_tool_executable(
     source: &str,
     destination: &str,
@@ -218,7 +221,9 @@ fn resolve_inner(
                 format!("Unsafe archive entry: {}", entry.entry),
             );
         }
-        if prohibited_payload(&entry.entry) && !approved_sources.contains(entry.entry.as_str()) {
+        if prohibited_archive_entry(&entry.entry)
+            && !approved_sources.contains(entry.entry.as_str())
+        {
             executable_issue(
                 &mut blockers,
                 format!("Executable payload: {}", entry.entry),
@@ -249,6 +254,12 @@ fn resolve_inner(
                 &mut blockers,
                 "INVALID_SKIPPED_SOURCE",
                 "Invalid generated output omission",
+            );
+        } else if prohibited_payload(&source) {
+            issue(
+                &mut blockers,
+                "EXECUTABLE_PAYLOAD",
+                format!("Executable payload: {source}"),
             );
         } else {
             skipped_generated_files.push(source);
@@ -305,7 +316,7 @@ fn resolve_inner(
             );
             continue;
         }
-        if prohibited_payload(&request.destination)
+        if (prohibited_payload(&request.source) || prohibited_payload(&request.destination))
             && !approved_tool_executable(&request.source, &request.destination, approved)
         {
             let executable = (is_approvable_tool_executable(&request.source, &request.destination)
