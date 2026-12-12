@@ -29,7 +29,7 @@ and active PRs, and do not present planned behavior as implemented. Use glossary
 code, documentation, CLI and reviews.
 
 Project memory lives in `memory/events/`, one immutable record file per
-durable decision, finding, failure or preference. Use the `project-wiki` skill
+durable decision, finding, failure or preference. Use the `project-memory` skill
 to look up records at the start of substantive work, to add records, and to
 supersede them. Commit each record with the change it describes. Push a
 memory-only record directly to `main`; do not open a pull request for it. When memory
