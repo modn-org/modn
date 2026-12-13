@@ -31,7 +31,8 @@ pub(crate) use git::tree::ForcedUnconfirmed;
 pub use git::{GitAcquired, GitCacheKey, GitSource};
 use index::{ArchiveIndex, ArchivePin};
 pub use nexus::{
-    NexusApiKey, NexusDownloadGrant, NexusDownloadUrl, NexusFile, NexusGameDomain, NexusRequest,
+    NexusApiKey, NexusDownloadGrant, NexusDownloadUrl, NexusFile, NexusFileMetadata, NexusFileRef,
+    NexusGameDomain, NexusRequest, UncatalogedNexus,
 };
 pub use plan::{plan_sources, source_cache_url, PlannedAction, PlannedSource};
 pub use provider::GithubReleaseAsset;
@@ -168,13 +169,17 @@ impl ArchiveCache {
     /// Entry path for `key`: `<game>#<mod>#<version>#<url hash><extension>`.
     #[must_use]
     pub fn path(&self, key: &CacheKey<'_>) -> PathBuf {
-        let url_hash = &blake3::hash(key.url.as_bytes()).to_hex()[..7];
+        self.entry_path(key.game_id, key.mod_id, key.version, key.url)
+    }
+
+    fn entry_path(&self, game_id: &str, mod_id: &str, version: &str, url: &str) -> PathBuf {
+        let url_hash = &blake3::hash(url.as_bytes()).to_hex()[..7];
         self.root.join(format!(
             "{}#{}#{}#{url_hash}{}",
-            component(key.game_id),
-            component(key.mod_id),
-            component(key.version),
-            extension(key.url)
+            component(game_id),
+            component(mod_id),
+            component(version),
+            extension(url)
         ))
     }
 

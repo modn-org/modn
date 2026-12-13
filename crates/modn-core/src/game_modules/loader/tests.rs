@@ -45,8 +45,7 @@ fn deploy_requires_api_version_3() {
         Some(crate::error::ErrorCode::DeployModuleInvalid)
     );
     assert!(
-        format!("{error:#}")
-            .starts_with("DEPLOY_MODULE_INVALID: deploy requires api_version 3"),
+        format!("{error:#}").starts_with("DEPLOY_MODULE_INVALID: deploy requires api_version 3"),
         "{error:#}"
     );
 }

@@ -3,6 +3,10 @@ use serde::Deserialize;
 use std::fmt::{self, Write as _};
 use std::io::Read;
 
+mod uncataloged;
+
+pub use uncataloged::{NexusFileMetadata, NexusFileRef, UncatalogedNexus};
+
 /// A Nexus Mods game domain, such as `cyberpunk2077`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
@@ -87,14 +91,7 @@ impl NexusFile {
         }
         NexusRequest {
             url,
-            headers: vec![
-                ("apikey".to_owned(), api_key.expose_secret().to_owned()),
-                ("Application-Name".to_owned(), "Modn".to_owned()),
-                (
-                    "Application-Version".to_owned(),
-                    env!("CARGO_PKG_VERSION").to_owned(),
-                ),
-            ],
+            headers: api_headers(api_key),
         }
     }
 
@@ -188,7 +185,9 @@ impl NexusApiKey {
 }
 
 /// The `key` and `expires` values from an nxm link, needed by free accounts.
-#[derive(Clone, Debug)]
+///
+/// `Debug` prints `<redacted>` for both values.
+#[derive(Clone)]
 #[non_exhaustive]
 pub struct NexusDownloadGrant {
     key: Secret,
@@ -209,6 +208,27 @@ impl NexusDownloadGrant {
     pub fn expose_secret(&self) -> &str {
         self.key.expose()
     }
+
+    pub(crate) fn expires(&self) -> u64 {
+        self.expires
+    }
+}
+
+impl fmt::Debug for NexusDownloadGrant {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("NexusDownloadGrant { key: <redacted>, expires: <redacted> }")
+    }
+}
+
+fn api_headers(api_key: &NexusApiKey) -> Vec<(String, String)> {
+    vec![
+        ("apikey".to_owned(), api_key.expose_secret().to_owned()),
+        ("Application-Name".to_owned(), "Modn".to_owned()),
+        (
+            "Application-Version".to_owned(),
+            env!("CARGO_PKG_VERSION").to_owned(),
+        ),
+    ]
 }
 
 /// One Nexus Mods download-link API request.

@@ -321,6 +321,26 @@ to `launch` is a module release, so increment `version`. Modn 0.5.0 and earlier
 refuse the field as an unknown manifest field; Modn 0.6.0 reads it. The matching
 `main` bucket release ships only after Modn 0.6.0 is published.
 
+## Nexus domains
+
+A module can declare its Nexus Mods game domain as data in `module.json`.
+Rust reads the declaration to resolve Nexus links for the game. Lua never
+receives it and gains no network access from it.
+
+```json
+{"game_id":"cyberpunk-2077","version":"0.4.0","api_version":3,"entrypoint":"module.lua",
+ "nexus_domain":"cyberpunk2077"}
+```
+
+`nexus_domain` is optional. When present, it must be a valid Nexus Mods
+game domain: 1 to 64 lowercase letters, digits and inner hyphens. This is
+the same rule a Nexus package source accepts for `game_domain`. A malformed
+value makes the module invalid. The error starts with
+`MODULE_NEXUS_DOMAIN_INVALID`. Any supported host API version can declare
+`nexus_domain`. A change to `nexus_domain` is a module release, so increment
+`version`. Modn 0.9.0 and earlier refuse the field as an unknown manifest
+field; the next release reads it.
+
 ## Deploy tools
 
 A module can declare how to run its game's own deployment tool as data in
