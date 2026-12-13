@@ -52,7 +52,8 @@ fn registered_skyrim_policy_runs_managed_lifecycle_and_preserves_unrelated_files
                 ("Data/meshes/example/test.nif", b"mesh"),
             ],
         );
-        let preview = planning::preview_install_zip(roots, GAME, &game, &zip).unwrap();
+        let preview =
+            planning::preview(&planning::PlanRequest::new(roots, GAME, &game, &zip)).unwrap();
         assert!(preview.blockers.is_empty(), "{:?}", preview.blockers);
         assert_eq!(preview.operations.len(), 3);
         assert!(!game.join("Data/Example.esp").exists());
@@ -107,7 +108,13 @@ fn explicit_source_rejects_missing_markers_and_unsupported_payloads() {
         "Example.esp",
     ] {
         archive(&zip, &[(entry, b"unsupported")]);
-        let preview = planning::preview_install_zip(&roots, GAME, fixture.path(), &zip).unwrap();
+        let preview = planning::preview(&planning::PlanRequest::new(
+            &roots,
+            GAME,
+            fixture.path(),
+            &zip,
+        ))
+        .unwrap();
         assert!(!preview.blockers.is_empty(), "accepted {entry}");
     }
 }

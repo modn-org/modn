@@ -315,8 +315,13 @@ fn claim_second_plan_replaces_the_managed_file() {
         let first = fixture.game.join("first.zip");
         zip_fixture(&first, SHARED, b"first");
         let inspection = crate::archive::inspect(&first).expect("inspect first");
-        let plan = crate::planning::resolve(roots, "cyberpunk-2077", &inspection, &fixture.game)
-            .expect("first plan");
+        let plan = crate::planning::resolve(&crate::planning::ResolveRequest::new(
+            roots,
+            "cyberpunk-2077",
+            &inspection,
+            &fixture.game,
+        ))
+        .expect("first plan");
         let installed = fixture
             .store
             .install_operations_zip(&fixture.game, &first, &plan)
@@ -324,16 +329,14 @@ fn claim_second_plan_replaces_the_managed_file() {
         let second = fixture.game.join("second.zip");
         zip_fixture(&second, SHARED, b"second");
         let inspection = crate::archive::inspect(&second).expect("inspect second");
-        let plan = crate::planning::resolve_with_claims(
-            &fixture.store,
-            roots,
-            "cyberpunk-2077",
-            &inspection,
-            &fixture.game,
-            &[],
-            &[],
-            None,
-            None,
+        let plan = crate::planning::resolve(
+            &crate::planning::ResolveRequest::new(
+                roots,
+                "cyberpunk-2077",
+                &inspection,
+                &fixture.game,
+            )
+            .with_store(Some(&fixture.store)),
         )
         .expect("second plan");
         assert_eq!(plan.status, PlanStatus::Reviewable, "{:?}", plan.blockers);

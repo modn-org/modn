@@ -3,7 +3,7 @@ use super::journal::{lock_store, ManagedPackage, Roots};
 use super::validation::{validate_ownership, validate_plan, ExistingTargets};
 use crate::archive::inspect;
 use crate::error::coded;
-use crate::planning::preview_adoption_with_appdata;
+use crate::planning::{preview, PlanRequest, PreviewMode};
 use crate::state::Store;
 use anyhow::{bail, Context, Result};
 use std::fs;
@@ -103,10 +103,11 @@ impl Store {
         if inspection.blake3 != reviewed_blake3 {
             bail!("archive changed since adoption preview");
         }
-        let proposal = match appdata {
-            Some(base) => preview_adoption_with_appdata(roots, game_id, &game, archive, base)?,
-            None => crate::planning::preview_adoption(roots, game_id, &game, archive)?,
-        };
+        let proposal = preview(
+            &PlanRequest::new(roots, game_id, &game, archive)
+                .with_mode(PreviewMode::Adoption)
+                .with_appdata(appdata),
+        )?;
         let content = match (&proposal.content_base, &proposal.content_root) {
             (Some(base), Some(root)) => Some(crate::content_root::validate(&game, base, root)?),
             _ => None,

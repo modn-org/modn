@@ -12,11 +12,7 @@ use super::plan::{CatalogPlan, PlanKind};
 use crate::content_root::appdata_directory;
 use crate::game_modules::{content_root_spec, ModuleSelection};
 use crate::manager_roots::ManagerRoots;
-use crate::planning::{
-    preview_install_zip_with_appdata_permissions, preview_install_zip_with_claims,
-    preview_install_zip_with_permissions, preview_update_with_appdata, preview_update_with_claims,
-    preview_update_with_permissions, InstallPlan,
-};
+use crate::planning::{preview, InstallPlan, PlanRequest, PreviewMode};
 use crate::state::Store;
 use crate::transactions::CatalogReference;
 use anyhow::{bail, Result};
@@ -112,30 +108,12 @@ pub(crate) fn preview_release(
         Some(_) => Some(appdata_directory()?),
         None => None,
     };
-    if let Some(store) = store {
-        return preview_install_zip_with_claims(
-            store,
-            roots,
-            game_id,
-            installation,
-            archive,
-            approved,
-            appdata.as_deref(),
-        );
-    }
-    match &appdata {
-        Some(appdata) => preview_install_zip_with_appdata_permissions(
-            roots,
-            game_id,
-            installation,
-            archive,
-            approved,
-            appdata,
-        ),
-        None => {
-            preview_install_zip_with_permissions(roots, game_id, installation, archive, approved)
-        }
-    }
+    preview(
+        &PlanRequest::new(roots, game_id, installation, archive)
+            .with_store(store)
+            .with_appdata(appdata.as_deref())
+            .with_approved(approved),
+    )
 }
 
 /// Preview one update's archive with the paths of the installed release removed.
@@ -195,38 +173,16 @@ pub(crate) fn preview_update(
         Some(_) => Some(appdata_directory()?),
         None => None,
     };
-    if let Some(store) = store {
-        return preview_update_with_claims(
-            store,
-            roots,
-            game_id,
-            installation,
-            archive,
-            approved,
-            replaced,
-            replaced_package,
-            appdata.as_deref(),
-        );
-    }
-    match &appdata {
-        Some(appdata) => preview_update_with_appdata(
-            roots,
-            game_id,
-            installation,
-            archive,
-            approved,
-            replaced,
-            appdata,
-        ),
-        None => preview_update_with_permissions(
-            roots,
-            game_id,
-            installation,
-            archive,
-            approved,
-            replaced,
-        ),
-    }
+    preview(
+        &PlanRequest::new(roots, game_id, installation, archive)
+            .with_mode(PreviewMode::Update {
+                replaced,
+                replaced_package,
+            })
+            .with_store(store)
+            .with_appdata(appdata.as_deref())
+            .with_approved(approved),
+    )
 }
 
 /// The executable paths that `approvals` grant for one release.

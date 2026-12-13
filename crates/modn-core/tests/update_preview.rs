@@ -1,8 +1,6 @@
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
-use modn_core::planning::{
-    preview_install_zip_with_permissions, preview_update_with_permissions, PlanStatus,
-};
+use modn_core::planning::{preview, PlanRequest, PlanStatus, PreviewMode};
 use modn_core::state::Store;
 use modn_core::transactions::{CatalogReference, CatalogRelease, NativeInjectorPolicy};
 use std::fs::{self, File};
@@ -37,16 +35,14 @@ fn update_preview_plans_as_if_the_installed_release_were_removed() {
             CatalogReference::new("main".into(), GAME.into(), "foo".into()),
             Vec::new(),
         );
-        let first =
-            preview_install_zip_with_permissions(roots, GAME, &game, &old, &[]).expect("preview");
+        let first = preview(&PlanRequest::new(roots, GAME, &game, &old)).expect("preview");
         let installed = store
             .install_catalog_release(&game, &old, &first, &release, NativeInjectorPolicy::Refuse)
             .expect("install");
         assert_eq!(installed.directories, ["red4ext/plugins/Foo"]);
         fs::write(game.join("red4ext/plugins/Foo/runtime.log"), b"log").expect("log");
 
-        let naive =
-            preview_install_zip_with_permissions(roots, GAME, &game, &new, &[]).expect("naive");
+        let naive = preview(&PlanRequest::new(roots, GAME, &game, &new)).expect("naive");
         assert_eq!(naive.status, PlanStatus::Blocked);
         assert_eq!(naive.operations[0].owned_directory, None);
 
@@ -56,8 +52,13 @@ fn update_preview_plans_as_if_the_installed_release_were_removed() {
             .map(|file| file.destination.clone())
             .collect();
         replaced.extend(installed.directories.iter().cloned());
-        let plan = preview_update_with_permissions(roots, GAME, &game, &new, &[], &replaced)
-            .expect("update plan");
+        let plan = preview(&PlanRequest::new(roots, GAME, &game, &new).with_mode(
+            PreviewMode::Update {
+                replaced: &replaced,
+                replaced_package: None,
+            },
+        ))
+        .expect("update plan");
         assert_eq!(plan.status, PlanStatus::Reviewable, "{:?}", plan.blockers);
         assert_eq!(
             plan.operations[0].owned_directory.as_deref(),

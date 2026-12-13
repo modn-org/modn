@@ -4,8 +4,8 @@ mod main_bucket;
 mod redmod;
 use modn_core::archive::inspect;
 use modn_core::archive::ArchiveFormat;
-use modn_core::planning::resolve;
 use modn_core::planning::PlanStatus;
+use modn_core::planning::{resolve, ResolveRequest};
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
@@ -40,7 +40,13 @@ fn plan(
     inspection: &modn_core::archive::Inspection,
     game: &Path,
 ) -> modn_core::planning::InstallPlan {
-    resolve(roots, "cyberpunk-2077", inspection, game).unwrap()
+    resolve(&ResolveRequest::new(
+        roots,
+        "cyberpunk-2077",
+        inspection,
+        game,
+    ))
+    .unwrap()
 }
 
 #[test]
@@ -449,7 +455,13 @@ fn stale_archive_inspection_cannot_make_module_preview_reviewable() {
         zip_fixture(&archive, &[("archive/pc/mod/example.archive", b"before")]);
         let stale = inspect(&archive).unwrap();
         zip_fixture(&archive, &[("archive/pc/mod/example.archive", b"after")]);
-        let result = modn_core::planning::resolve(roots, "cyberpunk-2077", &stale, &game).unwrap();
+        let result = modn_core::planning::resolve(&modn_core::planning::ResolveRequest::new(
+            roots,
+            "cyberpunk-2077",
+            &stale,
+            &game,
+        ))
+        .unwrap();
         assert_eq!(result.status, PlanStatus::Blocked);
         assert!(
             result

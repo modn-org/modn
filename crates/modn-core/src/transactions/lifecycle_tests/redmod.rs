@@ -1,5 +1,5 @@
 use super::Fixture;
-use crate::planning::{preview_install_zip, PlanStatus};
+use crate::planning::{preview, PlanRequest, PlanStatus};
 use crate::transactions::AdoptionApproval;
 use std::fs;
 
@@ -76,8 +76,13 @@ fn redmod_invalid_mixed_ambiguous_and_occupied_layouts_refuse_without_writes() {
         ];
         for entries in cases {
             let archive = fixture.archive("invalid.zip", &entries);
-            let plan =
-                preview_install_zip(roots, "cyberpunk-2077", &fixture.game, &archive).unwrap();
+            let plan = preview(&PlanRequest::new(
+                roots,
+                "cyberpunk-2077",
+                &fixture.game,
+                &archive,
+            ))
+            .unwrap();
             assert_eq!(plan.status, PlanStatus::Blocked, "{entries:?}");
             assert!(fixture
                 .store
@@ -88,7 +93,13 @@ fn redmod_invalid_mixed_ambiguous_and_occupied_layouts_refuse_without_writes() {
         }
         fixture.write("mods/Example/unmanaged.bin", b"keep");
         let archive = fixture.archive("occupied.zip", &[("mods/Example/info.json", b"{}")]);
-        let plan = preview_install_zip(roots, "cyberpunk-2077", &fixture.game, &archive).unwrap();
+        let plan = preview(&PlanRequest::new(
+            roots,
+            "cyberpunk-2077",
+            &fixture.game,
+            &archive,
+        ))
+        .unwrap();
         assert_eq!(plan.status, PlanStatus::Blocked);
         assert!(fixture
             .store
@@ -108,8 +119,13 @@ fn redmod_invalid_json_never_reaches_the_game_or_ownership() {
         for bytes in [b"not JSON".as_slice(), b"[]", b"null", b"{\"broken\":}"] {
             let mut fixture = Fixture::new(roots);
             let archive = fixture.archive("invalid-json.zip", &[("mods/Example/info.json", bytes)]);
-            let plan =
-                preview_install_zip(roots, "cyberpunk-2077", &fixture.game, &archive).unwrap();
+            let plan = preview(&PlanRequest::new(
+                roots,
+                "cyberpunk-2077",
+                &fixture.game,
+                &archive,
+            ))
+            .unwrap();
             assert_eq!(plan.status, PlanStatus::Reviewable);
             assert!(fixture
                 .store

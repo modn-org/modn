@@ -319,7 +319,7 @@ fn profile_apply_plan_reports_changes_without_writing() {
 #[test]
 fn profile_apply_updates_content_root_claims_when_priority_changes() {
     use crate::manager_roots::ManagerRoots;
-    use crate::planning::preview_install_zip_with_claims;
+    use crate::planning::{preview, PlanRequest};
     use crate::state::Store;
     use std::fs::File;
     use std::io::Write;
@@ -371,14 +371,10 @@ fn profile_apply_updates_content_root_claims_when_priority_changes() {
             .expect("entry");
         zip.write_all(bytes).expect("bytes");
         zip.finish().expect("finish");
-        let proposal = preview_install_zip_with_claims(
-            store,
-            &roots,
-            "content-game",
-            &game,
-            &archive,
-            &[],
-            Some(&appdata),
+        let proposal = preview(
+            &PlanRequest::new(&roots, "content-game", &game, &archive)
+                .with_store(Some(store))
+                .with_appdata(Some(&appdata)),
         )
         .expect("preview");
         let pkg = store

@@ -1,10 +1,9 @@
 //! Resolution of untrusted module mappings into a read-only preview.
 use super::destination::existing_destination_issue;
 use super::types::{InstallPlan, PlanIssue, PlanStatus, PlannedFile};
-use crate::archive::Inspection;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 pub(crate) fn prohibited_payload(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
@@ -100,83 +99,35 @@ fn executable_issue(
 }
 /// Resolve untrusted module mappings into a read-only preview. Tool
 /// executable permissions must come from a trusted caller, never from Lua.
-pub fn resolve(
-    roots: &crate::manager_roots::ManagerRoots,
-    game_id: &str,
-    inspection: &Inspection,
-    game: &Path,
-) -> anyhow::Result<InstallPlan> {
-    resolve_with_permissions(roots, game_id, inspection, game, &[], &[], None)
-}
-
-pub(crate) fn resolve_with_permissions(
-    roots: &crate::manager_roots::ManagerRoots,
-    game_id: &str,
-    inspection: &Inspection,
-    game: &Path,
-    approved: &[String],
-    replaced: &[String],
-    appdata: Option<&Path>,
-) -> anyhow::Result<InstallPlan> {
-    resolve_inner(
-        roots, game_id, inspection, game, approved, replaced, appdata, None,
-    )
-}
-
-/// Resolve a plan against the files the active profile's packages own on disk.
 ///
-/// A destination that another member of the active profile owns is a planned
-/// override, not an unmanaged file. The returned plan names the replaced
-/// package and digest for every shared file. `replaced_package` names the
-/// package an update withdraws, so its own claims are not overrides.
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the store-aware resolver names the same planning inputs plus the store"
-)]
-pub fn resolve_with_claims(
-    store: &crate::state::Store,
-    roots: &crate::manager_roots::ManagerRoots,
-    game_id: &str,
-    inspection: &Inspection,
-    game: &Path,
-    approved: &[String],
-    replaced: &[String],
-    replaced_package: Option<&str>,
-    appdata: Option<&Path>,
-) -> anyhow::Result<InstallPlan> {
-    if !fs::symlink_metadata(game)?.file_type().is_dir() {
-        anyhow::bail!("installation root must be a real directory, not a link");
+/// # Errors
+///
+/// Returns the error of the game module or a filesystem failure.
+pub fn resolve(request: &super::ResolveRequest<'_>) -> anyhow::Result<InstallPlan> {
+    if let Some(store) = request.store {
+        if !fs::symlink_metadata(request.game)?.file_type().is_dir() {
+            anyhow::bail!("installation root must be a real directory, not a link");
+        }
+        let game = request.game.canonicalize()?;
+        let managed = store.managed_claim_keys(&game, request.replaced_package)?;
+        let mut plan = resolve_inner(request, Some(&managed))?;
+        plan.overrides = store.claim_overrides(&game, &plan, request.replaced_package)?;
+        return Ok(plan);
     }
-    let game = game.canonicalize()?;
-    let managed = store.managed_claim_keys(&game, replaced_package)?;
-    let mut plan = resolve_inner(
-        roots,
-        game_id,
-        inspection,
-        &game,
-        approved,
-        replaced,
-        appdata,
-        Some(&managed),
-    )?;
-    plan.overrides = store.claim_overrides(&game, &plan, replaced_package)?;
-    Ok(plan)
+    resolve_inner(request, None)
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the resolver keeps each planning input explicit"
-)]
 fn resolve_inner(
-    roots: &crate::manager_roots::ManagerRoots,
-    game_id: &str,
-    inspection: &Inspection,
-    game: &Path,
-    approved: &[String],
-    replaced: &[String],
-    appdata: Option<&Path>,
+    request: &super::ResolveRequest<'_>,
     managed: Option<&BTreeSet<String>>,
 ) -> anyhow::Result<InstallPlan> {
+    let roots = request.roots;
+    let game_id = request.game_id;
+    let inspection = request.inspection;
+    let game = request.game;
+    let approved = request.approved;
+    let replaced = request.replaced;
+    let appdata = request.appdata;
     use anyhow::bail;
     if !fs::symlink_metadata(game)?.file_type().is_dir() {
         bail!("installation root must be a real directory, not a link");

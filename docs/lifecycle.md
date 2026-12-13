@@ -20,7 +20,7 @@ The payload must contain a JSON object and use at most 65,536 bytes.
 This check does not validate the complete REDmod vendor schema.
 Other games can use the same content kind without a Rust game adapter.
 
-Use `planning::preview_install_zip` and `Store::install_operations_zip` through the normal install path.
+Use `planning::preview` with a `PlanRequest` and `Store::install_operations_zip` through the normal install path.
 Use `inventory::scan_with_ownership_for` and `inventory::doctor_with_ownership_for` for managed inventory and diagnostics.
 The Lua scanner retains directory-only REDmod detection. Rust reports individual claims in `owned_files` with package IDs and integrity status.
 The directory detection remains unmanaged because individual file claims do not confer directory ownership.
@@ -32,7 +32,7 @@ Tool presence remains a diagnostic hint. Content installation does not require t
 
 ## Explicit manual adoption
 
-Call `planning::preview_adoption(game_id, game, archive)` for a metadata preview.
+Call `planning::preview` with `PreviewMode::Adoption` for a metadata preview.
 Show the selected files and the archive BLAKE3 pin before requesting acknowledgement.
 The preview permits existing targets. It grants no write authority and does not verify target contents.
 
@@ -92,7 +92,7 @@ modn uninstall <package-id> --path <game> --force --yes
 ```
 
 Resolve one installation through the existing selection API before either action.
-Adoption dry runs call `preview_adoption`. Execution passes the reviewed archive digest to `adopt_archive`.
+Adoption dry runs call `preview` with `PreviewMode::Adoption`. Execution passes the reviewed archive digest to `adopt_archive`.
 The CLI must require both explicit acknowledgement and mutation approval for adoption.
 `modn adopt --catalog <mod>` acquires the catalog release like `--match-catalog`, then adopts that verified cache entry. It replaces the archive argument and keeps the same approvals.
 Force cleanup requires `--force` and mutation approval, then calls `cleanup_owned`.
