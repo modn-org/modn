@@ -1146,15 +1146,15 @@ Differences from fixture results
 
 ### Record the result and file bugs
 
-Add each record with the `project-wiki` skill, then commit it:
+Add each record with the `project-memory` skill, then commit it:
 
 ```powershell
-uv run --no-project python "$env:USERPROFILE\.agents\skills\project-wiki\scripts\wiki.py" add `
-  --kind finding --title "<run> passed on <date>" `
+uv run --no-project python "$env:USERPROFILE\.agents\skills\project-memory\scripts\memory.py" add `
+  --kind finding --title "<run> passed on <date>" --written-by agent `
   --source "https://github.com/modn-org/modn/releases/tag/$tag" `
   --source "https://github.com/modn-org/modn/issues/<88|89>" `
   --body-file "$live\record.md"
-uv run --no-project python "$env:USERPROFILE\.agents\skills\project-wiki\scripts\wiki.py" lint
+uv run --no-project python "$env:USERPROFILE\.agents\skills\project-memory\scripts\memory.py" lint
 ```
 
 Keep raw evidence outside the repository and cite its local path in the body.
