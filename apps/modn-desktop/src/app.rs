@@ -48,11 +48,11 @@ pub(crate) fn run() {
     .plugin(tauri_plugin_dialog::init())
     .manage(state)
     .invoke_handler(tauri::generate_handler![
-        commands::domain::cli_query,
-        commands::domain::cli_write,
-        commands::domain::theme,
-        commands::domain::nxm,
-        commands::domain::host,
+        commands::dispatch::cli_query,
+        commands::dispatch::cli_write,
+        commands::dispatch::theme,
+        commands::dispatch::nxm,
+        commands::dispatch::host,
     ])
     .setup(move |app| {
         let appearance = app.state::<AppState>().appearance();

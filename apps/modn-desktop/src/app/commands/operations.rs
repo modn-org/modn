@@ -180,17 +180,6 @@ pub(crate) async fn install_mod(
     result
 }
 
-pub(crate) async fn uninstall(
-    app: &tauri::AppHandle,
-    state: &AppState,
-    run: RunGuard,
-    game: Game,
-    package_id: String,
-) -> Result<Value, CommandError> {
-    let commit = args::uninstall(&game, &package_id);
-    run_write(app, state, run, commit).await
-}
-
 pub(crate) async fn update(
     app: &tauri::AppHandle,
     state: &AppState,

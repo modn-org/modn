@@ -1,14 +1,12 @@
 pub(crate) mod adoption;
 pub(crate) mod appearance;
-pub(crate) mod collections;
+pub(crate) mod dispatch;
 pub(crate) mod domain;
 pub(crate) mod fomod;
 pub(crate) mod games;
-pub(crate) mod history;
 pub(crate) mod library;
 pub(crate) mod nxm;
 pub(crate) mod operations;
-pub(crate) mod packages;
 pub(crate) mod themes;
 
 mod args;
@@ -35,6 +33,20 @@ pub(super) fn ensure_not_cancelled(run: &RunGuard) -> Result<(), CommandError> {
         return Err(CommandError::cancelled());
     }
     Ok(())
+}
+
+pub(super) async fn call_cli(state: &AppState, args: Vec<OsString>) -> Result<Value, CommandError> {
+    let backend = state.backend()?;
+    run_blocking(&state.busy, move || backend.call(&args)).await
+}
+
+pub(super) async fn write_cli(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    run: RunGuard,
+    args: Vec<OsString>,
+) -> Result<Value, CommandError> {
+    run_write(app, state, run, args).await
 }
 
 pub(super) async fn run_write(

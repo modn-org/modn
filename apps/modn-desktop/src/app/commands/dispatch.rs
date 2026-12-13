@@ -1,0 +1,290 @@
+use super::domain::{CliQuery, CliWrite, HostOp, NxmOp, ThemeOp};
+use super::{
+    adoption, appearance, args, call_cli, fomod, games, library, nxm, operations, themes, write_cli,
+};
+use crate::app::error::CommandError;
+use crate::app::state::AppState;
+use serde_json::{Value, json};
+use std::path::Path;
+
+#[tauri::command]
+pub(crate) async fn cli_query(
+    state: tauri::State<'_, AppState>,
+    request: CliQuery,
+) -> Result<Value, CommandError> {
+    match request {
+        CliQuery::ListGames {} => games::list_games(&state).await,
+        CliQuery::ListInstallations { game_id } => games::list_installations(&state, game_id).await,
+        CliQuery::ListPackages { installation } => {
+            call_cli(&state, args::list_packages(&installation.into_game())).await
+        }
+        CliQuery::Catalog {
+            installation,
+            query,
+        } => library::catalog(&state, installation.game_id, query).await,
+        CliQuery::PlanInstall {
+            installation,
+            mod_id,
+        } => {
+            call_cli(
+                &state,
+                args::plan_install(&installation.into_game(), &mod_id),
+            )
+            .await
+        }
+        CliQuery::LoadMedia { game_id, mod_id } => {
+            library::load_media(&state, game_id, mod_id).await
+        }
+        CliQuery::SetPin {
+            installation,
+            package_id,
+            pinned,
+        } => {
+            call_cli(
+                &state,
+                args::pin(&installation.into_game(), &package_id, pinned)?,
+            )
+            .await
+        }
+        CliQuery::Recover { game_id } => call_cli(&state, args::recover(&game_id)?).await,
+        CliQuery::CollectionSuggestion { installation } => {
+            call_cli(&state, args::collection_suggest(&installation.into_game())?).await
+        }
+        CliQuery::ListCollections { game_id } => {
+            call_cli(&state, args::collection_list(&game_id)?).await
+        }
+        CliQuery::FeaturedCollection { game_id } => {
+            call_cli(&state, args::featured_collection(&game_id)?).await
+        }
+        CliQuery::DeclineCollection {
+            game_id,
+            bucket,
+            collection,
+        } => {
+            call_cli(
+                &state,
+                args::collection_decline(&game_id, &bucket, &collection)?,
+            )
+            .await
+        }
+        CliQuery::History { game_id } => call_cli(&state, args::history(&game_id)).await,
+        CliQuery::DetectGames {} => games::detect_games(&state).await,
+        CliQuery::ActivateGame { installation } => {
+            games::activate_game(&state, installation.into_game()).await
+        }
+        CliQuery::Play { installation } => games::play(&state, installation.into_game()).await,
+        CliQuery::FomodInstaller { archive } => fomod::fomod_installer(&state, archive).await,
+        CliQuery::Diagnostics {} => Ok(Value::String(library::diagnostics(&state).await?)),
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn cli_write(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    run_id: String,
+    request: CliWrite,
+) -> Result<Value, CommandError> {
+    let run = state.runs.start(&run_id)?;
+    match request {
+        CliWrite::InstallArchive {
+            installation,
+            archive,
+            approvals,
+        } => {
+            operations::install_archive(
+                &app,
+                &state,
+                run,
+                installation.into_game(),
+                archive,
+                approvals,
+            )
+            .await
+        }
+        CliWrite::InstallMod {
+            installation,
+            mod_id,
+            approvals,
+            nxm: nxm_handle,
+        } => {
+            operations::install_mod(
+                &app,
+                &state,
+                run,
+                installation.into_game(),
+                mod_id,
+                approvals,
+                nxm_handle,
+            )
+            .await
+        }
+        CliWrite::Uninstall {
+            installation,
+            package_id,
+        } => {
+            write_cli(
+                &app,
+                &state,
+                run,
+                args::uninstall(&installation.into_game(), &package_id),
+            )
+            .await
+        }
+        CliWrite::Update {
+            installation,
+            package_id,
+            approvals,
+        } => {
+            operations::update(
+                &app,
+                &state,
+                run,
+                installation.into_game(),
+                package_id,
+                approvals,
+            )
+            .await
+        }
+        CliWrite::Undo {
+            operation_id,
+            approvals,
+        } => {
+            write_cli(
+                &app,
+                &state,
+                run,
+                args::undo(
+                    &operation_id,
+                    approvals.allow_native_injector,
+                    &approvals.allow_executables,
+                )?,
+            )
+            .await
+        }
+        CliWrite::InstallCollection {
+            installation,
+            bucket,
+            collection,
+            skip,
+            approvals,
+        } => {
+            write_cli(
+                &app,
+                &state,
+                run,
+                args::collection_install(
+                    &installation.into_game(),
+                    &bucket,
+                    &collection,
+                    &skip,
+                    approvals.allow_native_injector,
+                    &approvals.allow_executables,
+                )?,
+            )
+            .await
+        }
+        CliWrite::ImportPack {
+            installation,
+            pack,
+            approvals,
+        } => {
+            write_cli(
+                &app,
+                &state,
+                run,
+                args::pack_import(
+                    &installation.into_game(),
+                    Path::new(&pack),
+                    approvals.allow_native_injector,
+                    &approvals.allow_executables,
+                )?,
+            )
+            .await
+        }
+        CliWrite::InstallFomod {
+            installation,
+            archive,
+            selections,
+        } => {
+            fomod::install_fomod(
+                &app,
+                &state,
+                run,
+                installation.into_game(),
+                archive,
+                selections,
+            )
+            .await
+        }
+        CliWrite::AdoptCatalog {
+            installation,
+            mod_id,
+        } => adoption::adopt_catalog(&app, &state, run, installation.into_game(), mod_id).await,
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn theme(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    request: ThemeOp,
+) -> Result<Value, CommandError> {
+    match request {
+        ThemeOp::List { game } => themes::list_themes(&state, game).await,
+        ThemeOp::Resolve { game } => themes::resolve_theme(&state, game).await,
+        ThemeOp::Select {
+            game,
+            theme,
+            variant,
+        } => themes::select_theme(&state, game, theme, variant).await,
+        ThemeOp::Reset { game } => themes::reset_theme(&state, game).await,
+        ThemeOp::Import {} => themes::import_theme(&app, &state).await,
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn nxm(
+    state: tauri::State<'_, AppState>,
+    request: NxmOp,
+) -> Result<Value, CommandError> {
+    match request {
+        NxmOp::TakeLinks {} => Ok(json!(nxm::take_nxm_links(&state))),
+        NxmOp::Resolve { handle } => nxm::resolve_nxm(&state, handle).await,
+        NxmOp::Dismiss { handle } => {
+            nxm::dismiss_nxm(&state, handle);
+            Ok(Value::Null)
+        }
+        NxmOp::HandlerStatus {} => nxm::nxm_handler_status(),
+        NxmOp::SetHandler { register } => nxm::set_nxm_handler(&state, register),
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn host(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    request: HostOp,
+) -> Result<Value, CommandError> {
+    match request {
+        HostOp::PickArchive {} => Ok(json!(library::pick_archive(&app).await?)),
+        HostOp::PickPack {} => Ok(json!(library::pick_pack(&app).await?)),
+        HostOp::AddGame { game_id } => Ok(json!(games::add_game(&app, &state, game_id).await?)),
+        HostOp::RemoveGame { installation } => Ok(json!(
+            games::remove_game(&app, &state, installation.into_game()).await?
+        )),
+        HostOp::CopyDiagnostics {} => {
+            library::copy_diagnostics(&state).await?;
+            Ok(Value::Null)
+        }
+        HostOp::OpenLogFolder {} => {
+            library::open_log_folder(&state)?;
+            Ok(Value::Null)
+        }
+        HostOp::SetAppearance { mode } => appearance::set_appearance(&app, &state, mode),
+        HostOp::CancelRun { run_id } => {
+            state.runs.cancel(&run_id);
+            Ok(Value::Null)
+        }
+    }
+}
