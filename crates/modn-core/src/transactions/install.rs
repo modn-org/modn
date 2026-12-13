@@ -1,6 +1,7 @@
 use super::catalog::{CatalogInstall, CatalogRelease};
 use super::journal::{lock_store, ManagedPackage};
 use super::native_injector::NativeInjectorPolicy;
+use super::nexus::NexusProvenance;
 use super::withdrawal::TransactionContext;
 use crate::planning::InstallPlan;
 use crate::state::Store;
@@ -57,6 +58,37 @@ impl Store {
             None,
             approved,
             None,
+            None,
+            NativeInjectorPolicy::Refuse,
+        )
+    }
+
+    /// Install a standalone archive downloaded directly from Nexus Mods
+    /// through an `nxm://` link, recording its Nexus provenance in the same
+    /// transaction that commits ownership.
+    ///
+    /// The provenance carries no API key, nxm grant value or download URL.
+    /// Uninstall, rollback and undo remove it with the package.
+    ///
+    /// `approved` names the tool executable destinations the user approved
+    /// for this archive, as in
+    /// [`Store::install_operations_zip_with_permissions`].
+    pub fn install_operations_zip_with_nexus(
+        &mut self,
+        game: &Path,
+        archive: &Path,
+        proposal: &InstallPlan,
+        nexus: &NexusProvenance,
+        approved: &[String],
+    ) -> Result<ManagedPackage> {
+        self.install_inner_with_permissions(
+            game,
+            archive,
+            proposal,
+            None,
+            approved,
+            None,
+            Some(nexus),
             NativeInjectorPolicy::Refuse,
         )
     }
@@ -98,6 +130,7 @@ impl Store {
             None,
             approved,
             Some(release),
+            None,
             policy,
         )
     }
@@ -117,6 +150,7 @@ impl Store {
             fault,
             &[],
             None,
+            None,
             NativeInjectorPolicy::Refuse,
         )
     }
@@ -133,12 +167,13 @@ impl Store {
         fault: Option<Fault>,
         approved: &[String],
         release: Option<&CatalogRelease>,
+        nexus: Option<&NexusProvenance>,
         policy: NativeInjectorPolicy,
     ) -> Result<ManagedPackage> {
         let context = TransactionContext::begin(self);
-        context
-            .store
-            .install_scoped(game, archive, proposal, fault, approved, release, policy)
+        context.store.install_scoped(
+            game, archive, proposal, fault, approved, release, nexus, policy,
+        )
     }
 
     #[expect(
@@ -153,6 +188,7 @@ impl Store {
         fault: Option<Fault>,
         approved: &[String],
         release: Option<&CatalogRelease>,
+        nexus: Option<&NexusProvenance>,
         policy: NativeInjectorPolicy,
     ) -> Result<ManagedPackage> {
         if let Some(release) = release {
@@ -165,7 +201,7 @@ impl Store {
             replacing: None,
         });
         self.install_locked(
-            game, archive, proposal, fault, approved, catalog, policy, None,
+            game, archive, proposal, fault, approved, catalog, nexus, policy, None,
         )
     }
 }

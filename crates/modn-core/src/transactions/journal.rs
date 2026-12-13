@@ -22,6 +22,9 @@ pub struct ManagedPackage {
     pub directories: Vec<String>,
     /// Catalog identity, when the package was installed from a bucket.
     pub catalog: Option<super::CatalogReference>,
+    /// Nexus Mods origin, when the package was installed directly from an `nxm://` link.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nexus: Option<super::NexusProvenance>,
     /// Catalog mod ID, or the standalone archive stem.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mod_id: Option<String>,

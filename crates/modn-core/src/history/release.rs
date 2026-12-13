@@ -1,5 +1,5 @@
 use super::{HistoryContext, ReleaseMetadata};
-use crate::transactions::{CatalogRelease, ReleaseDeclarations};
+use crate::transactions::{CatalogRelease, NexusProvenance, ReleaseDeclarations};
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
@@ -8,6 +8,7 @@ pub(crate) fn metadata_for(
     package_id: &str,
     release: Option<&CatalogRelease>,
     archive_blake3: Option<&str>,
+    nexus: Option<&NexusProvenance>,
 ) -> ReleaseMetadata {
     let standalone = if release.is_none() {
         context.standalone.as_ref()
@@ -35,6 +36,7 @@ pub(crate) fn metadata_for(
             },
             ReleaseDeclarations::of,
         )),
+        nexus: nexus.cloned(),
     }
 }
 
@@ -105,9 +107,11 @@ pub(crate) fn package_metadata(
             ))
         })
         .optional()?;
+    let nexus = crate::transactions::nexus::of_connection(connection, package_id)?;
     row.map(
         |(mod_id, version, source, archive_blake3, catalog, declarations)| {
             Ok(ReleaseMetadata {
+                nexus: nexus.clone(),
                 mod_id,
                 version,
                 source: source

@@ -77,6 +77,15 @@ CREATE TABLE IF NOT EXISTS catalog_provenance (
     game_id TEXT NOT NULL,
     mod_id TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS nexus_provenance (
+    package_id TEXT PRIMARY KEY REFERENCES managed_packages(id),
+    game_domain TEXT NOT NULL,
+    mod_id INTEGER NOT NULL,
+    file_id INTEGER NOT NULL,
+    file_name TEXT NOT NULL,
+    upstream_name TEXT,
+    upstream_version TEXT
+);
 CREATE TABLE IF NOT EXISTS package_dependencies (
     package_id TEXT NOT NULL REFERENCES managed_packages(id),
     dependency_id TEXT NOT NULL REFERENCES managed_packages(id),

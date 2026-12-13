@@ -17,6 +17,7 @@ pub(crate) fn package_snapshot(
         |row| row.get(0),
     )?;
     let metadata = package_metadata(connection, package_id)?;
+    let recorded_nexus = crate::transactions::nexus::of_connection(connection, package_id)?;
     let mut statement = connection.prepare(
         "SELECT root, relative_path, blake3 FROM managed_files
          WHERE package_id=?1 ORDER BY root, path_key",
@@ -31,8 +32,8 @@ pub(crate) fn package_snapshot(
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let (mod_id, version, source, catalog, declarations) = metadata.map_or_else(
-        || (package_id.to_owned(), None, None, None, None),
+    let (mod_id, version, source, catalog, declarations, nexus) = metadata.map_or_else(
+        || (package_id.to_owned(), None, None, None, None, None),
         |metadata| {
             (
                 metadata.mod_id,
@@ -40,9 +41,11 @@ pub(crate) fn package_snapshot(
                 metadata.source,
                 metadata.catalog,
                 metadata.declarations,
+                metadata.nexus,
             )
         },
     );
+    let nexus = nexus.or(recorded_nexus);
     Ok(HistoryPackage {
         mod_id,
         package_id_before: Some(package_id.to_owned()),
@@ -51,6 +54,7 @@ pub(crate) fn package_snapshot(
             version,
             catalog,
             declarations,
+            nexus,
             source,
             archive_blake3: Some(archive_blake3),
         }),
@@ -107,6 +111,7 @@ pub(crate) fn install_operation(
                 version: metadata.version,
                 catalog: metadata.catalog,
                 declarations: metadata.declarations,
+                nexus: metadata.nexus,
                 source: metadata.source,
                 archive_blake3: Some(archive_blake3.to_owned()),
             }),
@@ -168,6 +173,7 @@ pub(crate) fn stack_operation(
                     version: package.version.clone(),
                     catalog: package.catalog.clone(),
                     declarations: package.declarations.clone(),
+                    nexus: package.nexus.clone(),
                     source: package.source.clone(),
                     archive_blake3: Some(package.archive_blake3.clone()),
                 }),

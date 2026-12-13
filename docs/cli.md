@@ -637,6 +637,11 @@ accepts the managed-package ID shown by `modn list`, or the catalog name the
 package was installed under: `mod`, `game/mod` or `bucket/game/mod`. `modn list`
 shows that name beside each ID. A name that matches several packages is refused.
 Packages from a standalone archive have no catalog name, only an ID.
+A package installed directly from an `nxm://` link carries a `nexus` object in
+`list --json` with its game domain, mod and file IDs, file name, and upstream
+name and version when known.
+Plain and catalog packages have no `nexus` field.
+The record stores no API key, nxm grant value or download URL.
 
 A package's `directories` are its exclusive folders, which it owns entirely.
 Modn also records each folder it creates for owned files, such as

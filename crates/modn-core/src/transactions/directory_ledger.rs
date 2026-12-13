@@ -32,6 +32,7 @@ impl Store {
                 .query_map([&id], |row| row.get(0))?
                 .collect::<rusqlite::Result<Vec<String>>>()?;
             let catalog = super::catalog::reference_of(self, &id)?;
+            let nexus = super::nexus::of_connection(&self.connection, &id)?;
             let metadata = crate::history::package_metadata(&self.connection, &id)?;
             let version: i64 = self.connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
             let pinned = if version >= 2 {
@@ -45,6 +46,7 @@ impl Store {
                 files,
                 directories,
                 catalog,
+                nexus,
                 mod_id: metadata.as_ref().map(|metadata| metadata.mod_id.clone()),
                 version: metadata.as_ref().and_then(|metadata| metadata.version.clone()),
                 source: metadata.as_ref().and_then(|metadata| metadata.source.clone()),

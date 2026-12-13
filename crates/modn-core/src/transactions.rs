@@ -35,6 +35,9 @@ mod journal_state_tests;
 #[cfg(test)]
 mod lifecycle_tests;
 mod native_injector;
+pub(crate) mod nexus;
+#[cfg(test)]
+mod nexus_tests;
 mod override_recovery;
 #[cfg(test)]
 mod override_recovery_tests;
@@ -98,6 +101,7 @@ pub use native_injector::{
     NativeInjectorNotAllowed, NativeInjectorPolicy, NATIVE_INJECTOR_FLAG,
     NATIVE_INJECTOR_NOT_ALLOWED,
 };
+pub use nexus::NexusProvenance;
 pub use profile_apply::{PriorityReport, ProfileApply};
 pub use profile_switch::{
     plan_profile_switch, profile_switch, PathAction, PlannedPath, ProfileSwitchOptions,

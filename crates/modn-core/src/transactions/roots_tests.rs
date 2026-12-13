@@ -46,6 +46,7 @@ impl Lab {
                 Some(Fault::CrashAfter(1)),
                 &[],
                 None,
+                None,
                 NativeInjectorPolicy::Refuse,
                 None,
             )
@@ -86,7 +87,7 @@ fn schema_version(store: &Store) -> i64 {
 #[test]
 fn interrupted_install_under_v3_recovers() {
     let mut lab = Lab::new();
-    assert_eq!(schema_version(&lab.store), 9);
+    assert_eq!(schema_version(&lab.store), 10);
     let archive = lab.archive("crash");
     lab.crash_install(&archive);
     assert!(lab.game.join("data/mods/crash-1.bin").exists());

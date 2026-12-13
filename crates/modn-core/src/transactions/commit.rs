@@ -21,9 +21,13 @@ impl Store {
         directories: &[JournalDirectory],
         content: Option<&Path>,
         catalog: Option<&super::catalog::CatalogRecord>,
+        nexus: Option<&super::nexus::NexusProvenance>,
         archive_blake3: Option<&str>,
         stack_id: Option<&str>,
     ) -> Result<()> {
+        if catalog.is_some() && nexus.is_some() {
+            bail!("a package cannot record both catalog and Nexus provenance");
+        }
         let _critical = crate::progress::enter_critical_section();
         let context = self.history.clone();
         self.committed_operation = None;
@@ -40,6 +44,7 @@ impl Store {
                 id,
                 catalog.map(|catalog| catalog.release),
                 archive_blake3,
+                nexus,
             )
         });
         let record = match (context.as_ref(), metadata.as_ref()) {
@@ -142,6 +147,9 @@ impl Store {
         }
         if let Some(catalog) = catalog {
             super::catalog::record(&tx, id, catalog)?;
+        }
+        if let Some(nexus) = nexus {
+            super::nexus::record(&tx, id, nexus)?;
         }
         if let Some(stack_id) = stack_id {
             tx.execute(

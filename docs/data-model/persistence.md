@@ -14,6 +14,7 @@ fixture exercises game-agnostic support.
 | Managed package | `state.sqlite / managed_packages(id, game_path, archive_blake3, created_at, pinned)` |
 | Mod approval | `state.sqlite / mod_approvals(game_path, bucket, mod_id, native_injector, executables)` |
 | Catalog provenance | `state.sqlite / catalog_provenance(package_id, bucket, game_id, mod_id)` |
+| Nexus provenance | `state.sqlite / nexus_provenance(package_id, game_domain, mod_id, file_id, file_name, upstream_name, upstream_version)` |
 | Dependency links | `state.sqlite / package_dependencies(package_id, dependency_id)` |
 | Installation root | `state.sqlite / installation_roots(game_path, root, path, path_key)` |
 | Profile | `state.sqlite / profiles(id, game_path, name, active, created_at)` |
@@ -41,6 +42,15 @@ The manager schema stores each pin as `pinned INTEGER NOT NULL DEFAULT 0`.
 A fresh package starts unpinned.
 A pin belongs to one managed package and disappears when that package is uninstalled.
 Pin changes hold the manager transaction lock and change no ownership or game files.
+
+A Nexus provenance row belongs to one managed package that came from an
+`nxm://` link.
+It records the game domain, mod ID, file ID and file name.
+It also records the upstream name and version when the caller knows them.
+It never records an API key, an nxm grant value or a download URL.
+The row commits in the same transaction as the package.
+Uninstall and rollback remove it with the package.
+Undoing an uninstall restores it with the package.
 
 ## Installation roots
 
@@ -74,10 +84,11 @@ A writable open creates the current schema in one transaction.
 An existing state database from an earlier schema version is refused at read-write and read-only open, and Modn does not change its contents.
 There are no legacy views and no migration path.
 
-The current manager schema is version 9. It adds the `generated_files` and
-`pending_deploys` tables to the version 8 schema, which added the profile
+The current manager schema is version 10. It adds the `nexus_provenance`
+table to the version 9 schema, which added the `generated_files` and
+`pending_deploys` tables to version 8. Version 8 added the profile
 tables, the `managed_files` columns and `history_profile_switches`. Operation
-history, the package release metadata and the profile tables are in version 9.
+history and the package release metadata are in version 9.
 A package without recorded release metadata has no version or source in its
 uninstall history; the history names only the archive BLAKE3 pin. See
 [history.md](../history.md).
@@ -88,7 +99,7 @@ did not read or change the database. If a transaction is pending in that
 database, run `modn recover` with the earlier build first. Then move the file
 aside to start a new state; the files Modn installed stay on disk but are no
 longer tracked. See
-[transactions.md](../transactions.md#state-schema-9).
+[transactions.md](../transactions.md#state-schema-10).
 
 ## Approvals
 

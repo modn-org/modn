@@ -10,7 +10,7 @@
 
 use crate::buckets::PackageSource;
 use crate::state::Store;
-use crate::transactions::{CatalogReference, ReleaseDeclarations};
+use crate::transactions::{CatalogReference, NexusProvenance, ReleaseDeclarations};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -161,6 +161,9 @@ pub struct HistoryRelease {
     /// `None` in a record written before this data was stored.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declarations: Option<ReleaseDeclarations>,
+    /// Nexus Mods origin, when the release came from an `nxm://` link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nexus: Option<NexusProvenance>,
     /// Descriptor that can download the archive again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<PackageSource>,
@@ -236,6 +239,7 @@ pub(crate) struct ReleaseMetadata {
     pub archive_blake3: Option<String>,
     pub catalog: Option<CatalogReference>,
     pub declarations: Option<ReleaseDeclarations>,
+    pub nexus: Option<NexusProvenance>,
 }
 
 pub(crate) struct FileSpec {
