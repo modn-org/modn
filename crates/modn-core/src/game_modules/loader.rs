@@ -3,6 +3,8 @@ use super::deploy_data::{invalid as deploy_invalid, DeploySpec};
 use super::launch_data::LaunchTargets;
 use super::runtime;
 use super::store_data::StoreIdentities;
+use crate::acquisition::NexusGameDomain;
+use crate::error::{coded, ErrorCode};
 use anyhow::{bail, Context, Result};
 use mlua::Table;
 use semver::Version;
@@ -90,6 +92,8 @@ pub(super) struct ModuleManifest {
     pub(super) launch: Option<LaunchTargets>,
     #[serde(default)]
     pub(super) deploy: Option<DeploySpec>,
+    #[serde(default)]
+    pub(super) nexus_domain: Option<String>,
 }
 
 pub(super) fn bounded_file(path: &Path, root: &Path, limit: u64) -> Result<Vec<u8>> {
@@ -183,6 +187,14 @@ pub(super) fn validate_manifest(manifest: &ModuleManifest) -> Result<()> {
     if let Some(stores) = &manifest.stores {
         stores.validate()?;
     }
+    if let Some(domain) = &manifest.nexus_domain {
+        NexusGameDomain::new(domain).map_err(|_| {
+            coded(
+                ErrorCode::ModuleNexusDomainInvalid,
+                format!("MODULE_NEXUS_DOMAIN_INVALID: nexus_domain {domain:?} is not a valid Nexus Mods game domain"),
+            )
+        })?;
+    }
     if let Some(launch) = &manifest.launch {
         launch.validate(
             manifest
@@ -263,6 +275,7 @@ pub fn check_module_with_roots(
         stores: None,
         launch: None,
         deploy: None,
+        nexus_domain: None,
     };
     execute_module(script.as_bytes(), &manifest, roots)
         .with_context(|| format!("module {} failed validation", manifest.game_id))?;
@@ -280,6 +293,7 @@ pub struct VerifiedModule {
     pub(super) stores: StoreIdentities,
     pub(super) launch: LaunchTargets,
     pub(super) deploy: Option<DeploySpec>,
+    pub(super) nexus_domain: Option<NexusGameDomain>,
     pub(super) digest: String,
 }
 
@@ -331,6 +345,15 @@ impl VerifiedModule {
     pub fn deploy(&self) -> Option<&DeploySpec> {
         self.deploy.as_ref()
     }
+
+    /// The Nexus Mods game domain declared by the module, when it names one.
+    ///
+    /// Rust reads this declaration to resolve Nexus links. Lua never
+    /// receives it and gains no network access from it.
+    #[must_use]
+    pub fn nexus_domain(&self) -> Option<&NexusGameDomain> {
+        self.nexus_domain.as_ref()
+    }
 }
 
 impl From<VerifiedModule> for GameModuleInfo {
@@ -372,6 +395,11 @@ fn verified(
     if source.contains('\0') {
         bail!("Lua entrypoint cannot contain NUL bytes or binary chunks");
     }
+    let nexus_domain = manifest
+        .nexus_domain
+        .as_deref()
+        .map(NexusGameDomain::new)
+        .transpose()?;
     Ok((
         VerifiedModule {
             game_id: manifest.game_id,
@@ -382,6 +410,7 @@ fn verified(
             stores: manifest.stores.unwrap_or_default(),
             launch: manifest.launch.unwrap_or_default(),
             deploy: manifest.deploy,
+            nexus_domain,
             digest: module_digest(manifest_bytes, script),
         },
         source.to_owned(),
@@ -397,67 +426,4 @@ pub(super) fn module_digest(manifest: &[u8], script: &[u8]) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn deploy_object() -> &'static str {
-        r#","deploy":{"tool":"tools/redmod/bin/redMod.exe","args":["deploy"],"outputs":["r6/cache/modded"]}"#
-    }
-
-    fn module(api_version: u32, deploy: &str) -> Result<VerifiedModule> {
-        let temp = tempfile::tempdir().expect("temp");
-        fs::write(
-            temp.path().join("module.json"),
-            format!(
-                r#"{{"game_id":"deploy-game","version":"0.1.0","api_version":{api_version},"entrypoint":"main.lua"{deploy}}}"#
-            ),
-        )
-        .expect("manifest");
-        fs::write(
-            temp.path().join("main.lua"),
-            r#"return { game_id = "deploy-game", api_version = mods_host.api_version }"#,
-        )
-        .expect("script");
-        read_verified_module(temp.path()).map(|(module, _)| module)
-    }
-
-    #[test]
-    fn reads_a_declared_deploy_object() {
-        let module = module(3, deploy_object()).expect("valid deploy");
-        let deploy = module.deploy().expect("declared deploy");
-        assert_eq!(deploy.tool(), "tools/redmod/bin/redMod.exe");
-        assert_eq!(deploy.args(), ["deploy".to_owned()]);
-        assert_eq!(deploy.outputs(), ["r6/cache/modded".to_owned()]);
-    }
-
-    #[test]
-    fn a_module_without_deploy_returns_none() {
-        let module = module(3, "").expect("module without deploy");
-        assert!(module.deploy().is_none());
-    }
-
-    #[test]
-    fn deploy_requires_api_version_3() {
-        let error = module(2, deploy_object()).expect_err("api_version 2 deploy");
-        assert_eq!(
-            crate::error::code_of(&error),
-            Some(crate::error::ErrorCode::DeployModuleInvalid)
-        );
-        assert!(
-            format!("{error:#}")
-                .starts_with("DEPLOY_MODULE_INVALID: deploy requires api_version 3"),
-            "{error:#}"
-        );
-    }
-
-    #[test]
-    fn an_invalid_deploy_object_is_refused() {
-        let error =
-            module(3, r#","deploy":{"tool":"Game.exe","outputs":[]}"#).expect_err("empty outputs");
-        assert_eq!(
-            crate::error::code_of(&error),
-            Some(crate::error::ErrorCode::DeployModuleInvalid)
-        );
-        assert!(format!("{error:#}").contains("deploy.outputs"), "{error:#}");
-    }
-}
+mod tests;

@@ -74,6 +74,15 @@ fn launch_and_detect_codes_serialize_as_their_names() {
 }
 
 #[test]
+fn module_nexus_domain_invalid_is_documented_and_serializes_as_its_name() {
+    assert!(ErrorCode::ALL.contains(&ErrorCode::ModuleNexusDomainInvalid));
+    assert_eq!(
+        serde_json::to_value(ErrorCode::ModuleNexusDomainInvalid).expect("code JSON"),
+        "MODULE_NEXUS_DOMAIN_INVALID"
+    );
+}
+
+#[test]
 fn module_store_id_invalid_is_documented_and_serializes_as_its_name() {
     assert!(ErrorCode::ALL.contains(&ErrorCode::ModuleStoreIdInvalid));
     assert_eq!(

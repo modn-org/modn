@@ -296,6 +296,40 @@ Errors name the action:
 Ordinary previews make no Nexus request.
 `--dry-run --download` may acquire the archive without game writes.
 
+### Uncataloged files
+
+`modn-core` can fetch one Nexus file that no package manifest pins. Call
+`NexusFileRef::new(game_domain, mod_id, file_id)` with the identity an
+`nxm://` link carries. Then call `acquire` on an `ArchiveCache` with the
+stored `NexusApiKey`. A free account also passes the link grant as a
+`NexusDownloadGrant`.
+
+Acquisition first asks the Nexus API for the file metadata:
+`GET /v1/games/{domain}/mods/{mod_id}/files/{file_id}.json`. The response
+must name the requested mod and file. Its `file_name` must be a `.zip` or
+`.7z` archive. A `.rar` archive is refused before any download request.
+Acquisition then resolves the download link as a pinned Nexus source does.
+It downloads from the validated Nexus CDN host without the API key header.
+The download is limited to 4 GiB. Modn hashes the bytes as they stream and
+stores the archive in the verified cache under the credential-free
+`nexus://<game_domain>/mods/<mod_id>/files/<file_id>/<file_name>` identity.
+The result carries the file metadata, the cache path and the computed
+BLAKE3 digest.
+
+A grant whose `expires` value is not after the current time is refused
+before any request. With `CacheUse::Reuse`, Modn returns the entry already
+stored for the file when its bytes still match the digest recorded for it.
+That path makes no download-link or CDN request.
+A failed acquisition leaves no cache entry.
+
+Secrets stay out of results, errors and cache paths. The API key goes only
+to `api.nexusmods.com`. The grant values go only to the download-link
+query. The signed CDN query string stays in the download request. No CLI
+subcommand or desktop surface exposes this yet. A caller maps a link's
+domain to a game through the module's `nexus_domain` declaration; see
+[game-modules](game-modules.md#nexus-domains). Pinned Nexus package sources
+are unchanged.
+
 ## Git source
 
 A package manifest can name one Git commit as its artifact source:

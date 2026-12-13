@@ -103,6 +103,8 @@ pub enum ErrorCode {
     ModNotFound,
     /// A module declares an invalid launch target.
     ModuleLaunchTargetInvalid,
+    /// A module declares a Nexus Mods game domain that is not valid.
+    ModuleNexusDomainInvalid,
     /// A module declares a store identity that is not valid.
     ModuleStoreIdInvalid,
     /// A native-injector package needs `--allow-native-injector`.
@@ -253,6 +255,7 @@ impl ErrorCode {
         Self::MediaInvalid,
         Self::ModNotFound,
         Self::ModuleLaunchTargetInvalid,
+        Self::ModuleNexusDomainInvalid,
         Self::ModuleStoreIdInvalid,
         Self::NativeInjectorNotAllowed,
         Self::NexusSsoRejected,
@@ -355,6 +358,7 @@ impl ErrorCode {
             Self::MediaInvalid => "MEDIA_INVALID",
             Self::ModNotFound => "MOD_NOT_FOUND",
             Self::ModuleLaunchTargetInvalid => "MODULE_LAUNCH_TARGET_INVALID",
+            Self::ModuleNexusDomainInvalid => "MODULE_NEXUS_DOMAIN_INVALID",
             Self::ModuleStoreIdInvalid => "MODULE_STORE_ID_INVALID",
             Self::NativeInjectorNotAllowed => "NATIVE_INJECTOR_NOT_ALLOWED",
             Self::NexusSsoRejected => "NEXUS_SSO_REJECTED",
