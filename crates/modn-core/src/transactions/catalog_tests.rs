@@ -453,6 +453,7 @@ fn interrupted_stack_blocks_writes_until_recovery_rolls_it_back() {
                 release: &release,
                 replacing: None,
             }),
+            None,
             NativeInjectorPolicy::Refuse,
             Some(&stack_id),
         )

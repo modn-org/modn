@@ -62,7 +62,10 @@ pub(super) fn validate_package_schema(connection: &Connection, path: &Path) -> R
     if profile_column != Some(1) || archive_entry_column != Some(1) {
         return Err(layout_refusal(path, version));
     }
-    for (table, columns) in generated::REQUIRED_COLUMNS {
+    for (table, columns) in [NEXUS_COLUMNS]
+        .into_iter()
+        .chain(generated::REQUIRED_COLUMNS)
+    {
         let present: bool = connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
             [table],
@@ -84,6 +87,19 @@ pub(super) fn validate_package_schema(connection: &Connection, path: &Path) -> R
     }
     Ok(())
 }
+
+const NEXUS_COLUMNS: (&str, &[&str]) = (
+    "nexus_provenance",
+    &[
+        "package_id",
+        "game_domain",
+        "mod_id",
+        "file_id",
+        "file_name",
+        "upstream_name",
+        "upstream_version",
+    ],
+);
 
 fn layout_refusal(path: &Path, version: i64) -> anyhow::Error {
     schema_refusal(

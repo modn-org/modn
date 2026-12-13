@@ -177,6 +177,7 @@ impl Store {
             None,
             None,
             None,
+            None,
         )?;
         self.installed(&game)?
             .into_iter()

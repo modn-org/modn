@@ -252,9 +252,10 @@ pub(super) fn restores(
                 progress.control(),
             )?;
         }
-        restores.push(UndoRestore::new(
-            archive, plan, expected, rebuilt, approved, policy,
-        ));
+        restores.push(
+            UndoRestore::new(archive, plan, expected, rebuilt, approved, policy)
+                .with_nexus(release.nexus.clone()),
+        );
     }
     Ok(restores)
 }

@@ -51,6 +51,30 @@ impl NexusFile {
         })
     }
 
+    /// The game domain this file belongs to.
+    #[must_use]
+    pub fn game_domain(&self) -> &NexusGameDomain {
+        &self.game_domain
+    }
+
+    /// The numeric Nexus mod ID of this file.
+    #[must_use]
+    pub const fn mod_id(&self) -> u64 {
+        self.mod_id
+    }
+
+    /// The numeric Nexus file ID of this file.
+    #[must_use]
+    pub const fn file_id(&self) -> u64 {
+        self.file_id
+    }
+
+    /// The archive file name of this file.
+    #[must_use]
+    pub fn file_name(&self) -> &str {
+        &self.file_name
+    }
+
     /// The credential-free cache key URL for this file.
     #[must_use]
     pub fn cache_url(&self) -> String {

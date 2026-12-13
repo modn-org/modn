@@ -60,6 +60,7 @@ impl Lab {
                 Some(Fault::CrashAfter(1)),
                 &[],
                 None,
+                None,
                 NativeInjectorPolicy::Refuse,
                 None,
             )

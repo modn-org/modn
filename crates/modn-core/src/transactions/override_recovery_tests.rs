@@ -115,6 +115,7 @@ impl Fixture {
                     Some(Fault::CrashAfter(1)),
                     &[],
                     None,
+                    None,
                     NativeInjectorPolicy::Refuse,
                     None,
                 )
@@ -141,6 +142,7 @@ impl Fixture {
                 "archive",
                 &journal.files,
                 &[],
+                None,
                 None,
                 None,
                 None,

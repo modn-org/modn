@@ -3,6 +3,7 @@
 use super::super::catalog::{CatalogInstall, CatalogRelease};
 use super::super::journal::{lock_store, ManagedPackage};
 use super::super::native_injector::NativeInjectorPolicy;
+use super::super::nexus::NexusProvenance;
 use crate::archive::inspect;
 use crate::planning::InstallPlan;
 use crate::state::Store;
@@ -61,7 +62,52 @@ impl Store {
                 release,
                 replacing: None,
             }),
+            None,
             policy,
+            None,
+        )
+    }
+
+    /// Install an archive downloaded directly from Nexus Mods after
+    /// re-planning its operations under the transaction lock.
+    ///
+    /// The archive is inspected before `plan` runs, and the plan it returns
+    /// is installed with the checks
+    /// [`Store::install_operations_zip_with_nexus`] performs. The Nexus
+    /// provenance commits in the same SQLite transaction as ownership.
+    pub fn install_operations_zip_with_nexus_planned(
+        &mut self,
+        game: &Path,
+        archive: &Path,
+        nexus: &NexusProvenance,
+        plan: impl FnOnce(&Store, &Path) -> Result<InstallPlan>,
+    ) -> Result<ManagedPackage> {
+        let context = super::super::withdrawal::TransactionContext::begin(self);
+        context
+            .store
+            .install_nexus_planned_scoped(game, archive, nexus, plan)
+    }
+
+    fn install_nexus_planned_scoped(
+        &mut self,
+        game: &Path,
+        archive: &Path,
+        nexus: &NexusProvenance,
+        plan: impl FnOnce(&Store, &Path) -> Result<InstallPlan>,
+    ) -> Result<ManagedPackage> {
+        let _guard = lock_store(self)?;
+        self.ensure_idle()?;
+        let _ = inspect(archive)?;
+        let proposal = plan(&*self, archive)?;
+        self.install_locked(
+            game,
+            archive,
+            &proposal,
+            None,
+            &[],
+            None,
+            Some(nexus),
+            NativeInjectorPolicy::Refuse,
             None,
         )
     }

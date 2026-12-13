@@ -77,6 +77,7 @@ fn content_root_rollback_and_recovery_remove_only_created_state() {
             Some(Fault::CrashAfter(1)),
             &[],
             None,
+            None,
             NativeInjectorPolicy::Refuse,
             None,
         )

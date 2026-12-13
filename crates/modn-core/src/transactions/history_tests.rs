@@ -237,6 +237,7 @@ fn crash_before_the_commit_point_writes_no_history_after_recovery() {
             Some(Fault::CrashAfter(1)),
             &[],
             Some(result),
+            None,
             NativeInjectorPolicy::Refuse,
             None,
         )

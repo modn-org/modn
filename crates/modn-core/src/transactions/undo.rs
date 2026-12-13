@@ -7,8 +7,8 @@
 //! by restoring its recorded before-state; [`crate::deploy::undo_deploy`] owns
 //! that restore and keeps the deploy policy out of this module.
 
-use super::catalog::{CatalogInstall, CatalogRelease};
-use super::{lock_store, ManagedPackage, NativeInjectorPolicy};
+use super::catalog::CatalogInstall;
+use super::{lock_store, ManagedPackage};
 use crate::error::{coded, ErrorCode};
 use crate::history::{HistoryFile, HistoryKind, HistoryOperation, ReleaseMetadata};
 use crate::planning::InstallPlan;
@@ -16,7 +16,10 @@ use crate::progress::{enter_critical_section, OperationControl, ProgressEvent};
 use crate::state::Store;
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+mod restore;
+pub use restore::UndoRestore;
 
 /// What undoing an operation of `kind` does.
 ///
@@ -124,45 +127,6 @@ pub fn conflict(
         }
     }
     None
-}
-
-/// One release that an undo installs again.
-#[expect(missing_docs, reason = "Field names state their meaning")]
-#[derive(Debug)]
-#[non_exhaustive]
-pub struct UndoRestore {
-    pub archive: PathBuf,
-    pub plan: InstallPlan,
-    /// Recorded files that the restored release must reproduce.
-    pub expected: Vec<HistoryFile>,
-    /// Catalog release rebuilt from the history record, when it has one.
-    pub release: Option<CatalogRelease>,
-    /// Tool executable destinations the user approved for this restore.
-    pub approved_executables: Vec<String>,
-    /// Whether a recorded native injector may be restored.
-    pub policy: NativeInjectorPolicy,
-}
-
-impl UndoRestore {
-    /// Restore `archive` with `plan`, reproducing `expected` files.
-    #[must_use]
-    pub fn new(
-        archive: PathBuf,
-        plan: InstallPlan,
-        expected: Vec<HistoryFile>,
-        release: Option<CatalogRelease>,
-        approved_executables: Vec<String>,
-        policy: NativeInjectorPolicy,
-    ) -> Self {
-        Self {
-            archive,
-            plan,
-            expected,
-            release,
-            approved_executables,
-            policy,
-        }
-    }
 }
 
 impl Store {
@@ -299,6 +263,7 @@ impl Store {
                         None,
                         &restore.approved_executables,
                         catalog,
+                        restore.nexus.as_ref(),
                         restore.policy,
                         Some(&stack_id),
                     )
@@ -423,6 +388,7 @@ impl Store {
                 archive_blake3: release.archive_blake3.clone(),
                 catalog: release.catalog.clone(),
                 declarations: release.declarations.clone(),
+                nexus: release.nexus.clone(),
             };
             crate::history::record_metadata(&tx, &package.id, &metadata)?;
             let mut files: Vec<HistoryFile> = package

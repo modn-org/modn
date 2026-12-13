@@ -176,7 +176,7 @@ fn a_current_version_database_with_the_retired_per_file_column_is_refused() {
 }
 
 #[test]
-fn a_schema_eight_database_is_refused_with_the_schema_nine_message() {
+fn a_schema_eight_database_is_refused_with_the_schema_ten_message() {
     let temp = tempdir().unwrap();
     let db = temp.path().join("state.sqlite");
     let store = Store::open(&db).unwrap();
@@ -205,8 +205,8 @@ fn a_schema_eight_database_is_refused_with_the_schema_nine_message() {
 }
 
 #[test]
-fn a_schema_nine_database_missing_a_deploy_table_is_refused() {
-    for table in ["generated_files", "pending_deploys"] {
+fn a_schema_ten_database_missing_a_newer_table_is_refused() {
+    for table in ["generated_files", "pending_deploys", "nexus_provenance"] {
         let temp = tempdir().unwrap();
         let db = temp.path().join("state.sqlite");
         let store = Store::open(&db).unwrap();
@@ -227,17 +227,24 @@ fn a_schema_nine_database_missing_a_deploy_table_is_refused() {
                 message.contains("does not use the table layout this build writes"),
                 "{table}: {message}"
             );
-            assert!(message.contains("schema version 9"), "{table}: {message}");
+            assert!(
+                message.contains(&format!(
+                    "schema version {}",
+                    crate::state::roots::SCHEMA_VERSION
+                )),
+                "{table}: {message}"
+            );
         }
         assert_eq!(fs::read(&db).unwrap(), before, "{table}");
     }
 }
 
 #[test]
-fn a_schema_nine_database_missing_a_deploy_column_is_refused() {
+fn a_schema_ten_database_missing_a_newer_column_is_refused() {
     for (table, column) in [
         ("generated_files", "deploy_id"),
         ("pending_deploys", "tool"),
+        ("nexus_provenance", "upstream_version"),
     ] {
         let temp = tempdir().unwrap();
         let db = temp.path().join("state.sqlite");
@@ -260,7 +267,10 @@ fn a_schema_nine_database_missing_a_deploy_column_is_refused() {
                 "{table}.{column}: {message}"
             );
             assert!(
-                message.contains("schema version 9"),
+                message.contains(&format!(
+                    "schema version {}",
+                    crate::state::roots::SCHEMA_VERSION
+                )),
                 "{table}.{column}: {message}"
             );
         }
