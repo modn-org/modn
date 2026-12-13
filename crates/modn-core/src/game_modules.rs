@@ -58,3 +58,12 @@ pub fn deploy_spec(selection: &ModuleSelection) -> anyhow::Result<Option<DeployS
     selection.verify()?;
     Ok(selection.module().deploy().cloned())
 }
+
+/// Read the selected module's declared Nexus Mods game domain without
+/// executing it.
+pub fn nexus_domain(
+    selection: &ModuleSelection,
+) -> anyhow::Result<Option<crate::acquisition::NexusGameDomain>> {
+    selection.verify()?;
+    Ok(selection.module().nexus_domain().cloned())
+}

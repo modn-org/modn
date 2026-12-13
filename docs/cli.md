@@ -1213,6 +1213,7 @@ otherwise the command's default code is used. No command reports a generic
 | `MEDIA_INVALID` | A media file has the wrong size or is not a PNG, JPEG, WebP or GIF image. |
 | `MOD_NOT_FOUND` | No catalog mod matches the target. |
 | `MODULE_LAUNCH_TARGET_INVALID` | A module declares an invalid launch target. |
+| `MODULE_NEXUS_DOMAIN_INVALID` | A module declares a Nexus Mods game domain that is not valid. |
 | `MODULE_STORE_ID_INVALID` | A module declares a store identity that is not valid. |
 | `NATIVE_INJECTOR_NOT_ALLOWED` | A native-injector package needs `--allow-native-injector`, or its stored approval does not cover native code. |
 | `NEXUS_SSO_REJECTED` | Nexus Mods refused the SSO sign-in or reported an error. |
