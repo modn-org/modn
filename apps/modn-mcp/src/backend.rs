@@ -3,11 +3,9 @@ mod state;
 use crate::config::Config;
 use crate::progress::{EventKind, Reporter};
 use anyhow::{anyhow, Context, Result};
+pub(crate) use modn_cli_protocol::ExecPhase as RunPhase;
+use modn_cli_protocol::CANCEL_LINE;
 use serde_json::Value;
-#[cfg(test)]
-pub(crate) use state::RunPhase;
-#[cfg(not(test))]
-use state::RunPhase;
 use state::{build_completion, LineReader, StderrLine, StderrState, StdoutState};
 use std::ffi::OsString;
 use std::process::{ExitStatus, Stdio};
@@ -319,7 +317,7 @@ async fn supervised(
     let mut stderr_tracker = StderrTracker::new(token, channels.notifications);
     let mut cancellation = channels.cancellation;
     let kill_flag = Arc::clone(&child_guard.kill_on_drop);
-    let mut phase = RunPhase::Running;
+    let mut phase = RunPhase::new();
     let mut stdout_state = StdoutState::Reading(Vec::new());
     let mut stdin_open = true;
     let mut exited = false;
@@ -338,9 +336,8 @@ async fn supervised(
             biased;
             signal = cancellation.recv(), if stdin_open => {
                 stdin_open = false;
-                if signal.is_some() {
-                    phase.mark_cancelling();
-                    let _ = stdin.write_all(b"cancel\n").await;
+                if signal.is_some() && phase.request_user_cancel() {
+                    let _ = stdin.write_all(CANCEL_LINE).await;
                     let _ = stdin.flush().await;
                 }
             },

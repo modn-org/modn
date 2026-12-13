@@ -1,12 +1,21 @@
+//! Classification of a committed execution's result.
+
+/// How a committed execution ended, for the host to report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CommittedOutcome {
+pub enum CommittedOutcome {
+    /// The CLI refused; its exit status decides.
     Refused,
+    /// The exit succeeded but the result output was lost.
     OutputLost,
+    /// The exit succeeded but the progress stream was lost.
     StreamLost,
+    /// The exit succeeded and the result is readable.
     Readable,
 }
 
-pub(crate) fn committed_outcome(
+/// Classifies a committed execution from its exit and stream health.
+#[must_use]
+pub const fn committed_outcome(
     exit_ok: bool,
     stdout_lost: bool,
     stderr_lost: bool,

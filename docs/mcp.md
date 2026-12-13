@@ -172,6 +172,9 @@ The server drains every queued progress notification before it writes the
 matching `tools/call` response, so the final `result` notification always
 precedes that response.
 The client must read progress notifications before the matching response.
+The companion shares the CLI wire format with Desktop through
+`crates/modn-cli-protocol`. It keeps only its `tokio::process` transport and
+its `notifications/progress` adaptation.
 
 The CLI keeps its normal deadline, byte limits and serial execution.
 Cancellation is cooperative; a backend that does not report events is only

@@ -179,13 +179,8 @@ fn domain_enums_reject_unknown_ops_and_unknown_fields() {
 
 #[test]
 fn progress_payload_uses_the_contract_shape() {
-    let event = ProgressEvent {
-        phase: "commit".into(),
+    let event = ProgressEvent::Commit {
         package: Some("main/example/mod".into()),
-        bytes: None,
-        total: None,
-        outcome: None,
-        error: None,
     };
     let payload = progress_payload("run-1", &event);
     assert_eq!(payload["runId"], "run-1");

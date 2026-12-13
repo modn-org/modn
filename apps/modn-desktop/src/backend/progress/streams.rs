@@ -1,6 +1,7 @@
 use super::super::OUTPUT_LIMIT;
-use super::super::error::ErrorEnvelope;
-use super::ProgressEvent;
+use modn_cli_protocol::{
+    DecodedLine, ErrorEnvelope, LineSplitter, ProgressEvent, SplitLine, decode_line,
+};
 use std::io::{BufReader, Read};
 use std::process::{ChildStderr, ChildStdout};
 use std::sync::Arc;
@@ -31,15 +32,14 @@ pub(super) fn read_stderr(
     capture_raw_limit: usize,
 ) {
     let mut reader = BufReader::new(stderr);
-    let mut pending = Vec::new();
+    let mut splitter = LineSplitter::new(OUTPUT_LIMIT as usize);
     let mut raw = Vec::new();
     let mut chunk = [0_u8; CHUNK];
-    let mut discarding = false;
     loop {
         match reader.read(&mut chunk) {
             Ok(0) => {
-                if !discarding && !pending.is_empty() {
-                    emit_line(&pending, &tx);
+                if let Some(line) = splitter.finish() {
+                    emit_line(&line, &tx);
                 }
                 let _ = tx.send(StderrItem::Done { raw, failed: false });
                 return;
@@ -50,18 +50,13 @@ pub(super) fn read_stderr(
                     let remaining = capture_raw_limit - raw.len();
                     raw.extend_from_slice(&chunk[..count.min(remaining)]);
                 }
-                if discarding {
-                    continue;
-                }
-                pending.extend_from_slice(&chunk[..count]);
-                while let Some(index) = pending.iter().position(|byte| *byte == b'\n') {
-                    let line: Vec<u8> = pending.drain(..=index).collect();
-                    emit_line(&line, &tx);
-                }
-                if pending.len() as u64 > OUTPUT_LIMIT {
-                    pending.clear();
-                    discarding = true;
-                    let _ = tx.send(StderrItem::Oversized);
+                for split in splitter.feed(&chunk[..count]) {
+                    match split {
+                        SplitLine::Line(line) => emit_line(&line, &tx),
+                        SplitLine::Oversized => {
+                            let _ = tx.send(StderrItem::Oversized);
+                        }
+                    }
                 }
             }
             Err(_) => {
@@ -114,17 +109,13 @@ fn touch(activity: &AtomicU64, start: Instant) {
 }
 
 fn emit_line(line: &[u8], tx: &Sender<StderrItem>) {
-    let text = String::from_utf8_lossy(line);
-    let text = text.trim();
-    if text.is_empty() {
-        return;
-    }
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
-        return;
-    };
-    if let Some(event) = ProgressEvent::parse(&value) {
-        let _ = tx.send(StderrItem::Event(event));
-    } else if let Some(envelope) = ErrorEnvelope::parse(&value) {
-        let _ = tx.send(StderrItem::Envelope(envelope));
+    match decode_line(line) {
+        Some(DecodedLine::Progress(event)) => {
+            let _ = tx.send(StderrItem::Event(event));
+        }
+        Some(DecodedLine::Error(envelope)) => {
+            let _ = tx.send(StderrItem::Envelope(envelope));
+        }
+        None => {}
     }
 }

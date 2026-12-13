@@ -1,40 +1,5 @@
-use serde::Deserialize;
+use modn_cli_protocol::{parse_progress_line, Outcome, ProgressEvent};
 use serde_json::{json, Value};
-
-#[derive(Deserialize)]
-#[serde(tag = "phase", rename_all = "snake_case")]
-enum Event {
-    Resolve,
-    Download {
-        #[serde(default)]
-        package: Option<String>,
-        bytes: u64,
-        total: Option<u64>,
-    },
-    Extract {
-        #[serde(default)]
-        package: Option<String>,
-    },
-    Stage {
-        #[serde(default)]
-        package: Option<String>,
-    },
-    Commit {
-        #[serde(default)]
-        package: Option<String>,
-    },
-    Result {
-        outcome: Outcome,
-    },
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum Outcome {
-    Succeeded,
-    Failed,
-    Cancelled,
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EventKind {
@@ -78,13 +43,13 @@ impl Reporter {
     }
 
     pub fn observe(&mut self, line: &str) -> Option<Observation> {
-        let event: Event = serde_json::from_str(line).ok()?;
+        let event: ProgressEvent = parse_progress_line(line)?;
         let kind = match &event {
-            Event::Commit { .. } if !self.committed => {
+            ProgressEvent::Commit { .. } if !self.committed => {
                 self.committed = true;
                 EventKind::Commit
             }
-            Event::Result { outcome } if !self.finished => {
+            ProgressEvent::Result { outcome, .. } if !self.finished => {
                 self.finished = true;
                 if matches!(outcome, Outcome::Cancelled) {
                     self.cancelled = true;
@@ -119,9 +84,9 @@ impl Reporter {
             .and_then(|observation| observation.notification)
     }
 
-    fn advance(&mut self, event: &Event) -> (u64, Option<u64>) {
+    fn advance(&mut self, event: &ProgressEvent) -> (u64, Option<u64>) {
         match event {
-            Event::Download { bytes, total, .. } => {
+            ProgressEvent::Download { bytes, total, .. } => {
                 let progress = (self.base + bytes).max(self.last + 1);
                 let total = total
                     .and_then(|value| self.base.checked_add(value))
@@ -138,18 +103,18 @@ impl Reporter {
     }
 }
 
-fn message(event: &Event) -> String {
+fn message(event: &ProgressEvent) -> String {
     let named = |verb: &str, package: &Option<String>| match package {
         Some(package) => format!("{verb} {package}"),
         None => verb.to_owned(),
     };
     match event {
-        Event::Resolve => "resolving".to_owned(),
-        Event::Download { package, .. } => named("downloading", package),
-        Event::Extract { package } => named("extracting", package),
-        Event::Stage { package } => named("staging", package),
-        Event::Commit { package } => named("committing", package),
-        Event::Result { outcome } => match outcome {
+        ProgressEvent::Resolve => "resolving".to_owned(),
+        ProgressEvent::Download { package, .. } => named("downloading", package),
+        ProgressEvent::Extract { package } => named("extracting", package),
+        ProgressEvent::Stage { package } => named("staging", package),
+        ProgressEvent::Commit { package } => named("committing", package),
+        ProgressEvent::Result { outcome, .. } => match outcome {
             Outcome::Succeeded => "succeeded".to_owned(),
             Outcome::Failed => "failed".to_owned(),
             Outcome::Cancelled => "cancelled".to_owned(),

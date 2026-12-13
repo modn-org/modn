@@ -59,6 +59,11 @@ The helper never invokes a shell, never searches `PATH` for `modn.exe` and start
 without a console window. A command handler passes it only values that the
 handler has checked.
 
+Desktop and the MCP companion share the CLI wire format through
+`crates/modn-cli-protocol`: progress events, error envelopes, line splitting,
+and the commit-point phase. Desktop keeps only its `std::process` transport
+and its Tauri adaptation. It links no `modn-core`.
+
 A command returns the CLI JSON value, or an error object with a stable `code`
 and a short `message`. CLI output never reaches the webview.
 
@@ -365,6 +370,8 @@ run shows `Cancelled. Nothing changed.`
 
 After the CLI reports the `commit` event, the button becomes **Finishing...**
 and cannot be cancelled. The app then waits for the CLI to finish or roll back.
+A stderr line that is not a well-formed progress event or error envelope is
+ignored.
 
 Every write call uses the inactivity timeout, including game registration and
 play. The default is 120 seconds and any output resets the timer. For a call

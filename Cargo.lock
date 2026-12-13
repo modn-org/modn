@@ -3774,6 +3774,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "modn-cli-protocol"
+version = "0.9.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "modn-core"
 version = "0.9.0"
 dependencies = [
@@ -3812,6 +3820,7 @@ dependencies = [
  "anyhow",
  "blake3",
  "clipboard-win",
+ "modn-cli-protocol",
  "serde",
  "serde_json",
  "tauri",
@@ -3827,6 +3836,7 @@ version = "0.9.0"
 dependencies = [
  "anyhow",
  "clap",
+ "modn-cli-protocol",
  "serde",
  "serde_json",
  "tempfile",

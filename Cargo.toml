@@ -1,5 +1,11 @@
 [workspace]
-members = ["crates/modn-core", "apps/modn-cli", "apps/modn-mcp", "apps/modn-desktop"]
+members = [
+    "crates/modn-core",
+    "crates/modn-cli-protocol",
+    "apps/modn-cli",
+    "apps/modn-mcp",
+    "apps/modn-desktop",
+]
 resolver = "2"
 
 [workspace.package]
