@@ -69,19 +69,24 @@ impl Store {
     ///
     /// The provenance carries no API key, nxm grant value or download URL.
     /// Uninstall, rollback and undo remove it with the package.
+    ///
+    /// `approved` names the tool executable destinations the user approved
+    /// for this archive, as in
+    /// [`Store::install_operations_zip_with_permissions`].
     pub fn install_operations_zip_with_nexus(
         &mut self,
         game: &Path,
         archive: &Path,
         proposal: &InstallPlan,
         nexus: &NexusProvenance,
+        approved: &[String],
     ) -> Result<ManagedPackage> {
         self.install_inner_with_permissions(
             game,
             archive,
             proposal,
             None,
-            &[],
+            approved,
             None,
             Some(nexus),
             NativeInjectorPolicy::Refuse,

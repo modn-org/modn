@@ -75,17 +75,20 @@ impl Store {
     /// is installed with the checks
     /// [`Store::install_operations_zip_with_nexus`] performs. The Nexus
     /// provenance commits in the same SQLite transaction as ownership.
+    /// `approved` names the tool executable destinations the user approved,
+    /// as in [`Store::install_catalog_release_planned`].
     pub fn install_operations_zip_with_nexus_planned(
         &mut self,
         game: &Path,
         archive: &Path,
         nexus: &NexusProvenance,
+        approved: &[String],
         plan: impl FnOnce(&Store, &Path) -> Result<InstallPlan>,
     ) -> Result<ManagedPackage> {
         let context = super::super::withdrawal::TransactionContext::begin(self);
         context
             .store
-            .install_nexus_planned_scoped(game, archive, nexus, plan)
+            .install_nexus_planned_scoped(game, archive, nexus, approved, plan)
     }
 
     fn install_nexus_planned_scoped(
@@ -93,6 +96,7 @@ impl Store {
         game: &Path,
         archive: &Path,
         nexus: &NexusProvenance,
+        approved: &[String],
         plan: impl FnOnce(&Store, &Path) -> Result<InstallPlan>,
     ) -> Result<ManagedPackage> {
         let _guard = lock_store(self)?;
@@ -104,7 +108,7 @@ impl Store {
             archive,
             &proposal,
             None,
-            &[],
+            approved,
             None,
             Some(nexus),
             NativeInjectorPolicy::Refuse,

@@ -3,9 +3,15 @@ use super::catalog_tests::{plan, Fixture};
 use super::install::Fault;
 use super::{CatalogRelease, NativeInjectorPolicy, NexusProvenance};
 use crate::acquisition::NexusFile;
+use crate::archive::inspect;
 use crate::buckets::PackageSource;
 use crate::history::{HistoryContext, StandalonePackage};
+use crate::planning::{InstallPlan, PlannedFile};
 use crate::transactions::undo::UndoRestore;
+use std::fs::File;
+use std::io::Write;
+use std::path::PathBuf;
+use zip::write::SimpleFileOptions;
 
 fn provenance() -> NexusProvenance {
     NexusProvenance::new(
@@ -42,9 +48,13 @@ fn nexus_install_commits_provenance_with_ownership_and_listed_package() {
     let planned_game = game.clone();
     let package = fixture
         .store
-        .install_operations_zip_with_nexus_planned(&game, &archive, &expected, |_store, path| {
-            Ok(plan(&planned_game, path))
-        })
+        .install_operations_zip_with_nexus_planned(
+            &game,
+            &archive,
+            &expected,
+            &[],
+            |_store, path| Ok(plan(&planned_game, path)),
+        )
         .expect("nexus install");
     assert_eq!(package.nexus, Some(expected.clone()));
     assert_eq!(package.catalog, None);
@@ -167,7 +177,7 @@ fn a_failed_provenance_insert_rolls_back_the_whole_install() {
     let game = fixture.game.clone();
     let error = fixture
         .store
-        .install_operations_zip_with_nexus(&game, &archive, &proposal, &provenance())
+        .install_operations_zip_with_nexus(&game, &archive, &proposal, &provenance(), &[])
         .expect_err("provenance failure must refuse the install");
     assert!(
         error.to_string().contains("injected provenance failure"),
@@ -216,7 +226,7 @@ fn undo_of_a_nexus_install_removes_its_provenance() {
     let game = fixture.game.clone();
     let package = fixture
         .store
-        .install_operations_zip_with_nexus(&game, &archive, &proposal, &expected)
+        .install_operations_zip_with_nexus(&game, &archive, &proposal, &expected, &[])
         .expect("nexus install");
     let operations = fixture.store.history(None).expect("history");
     assert_eq!(operations.len(), 1);
@@ -266,7 +276,7 @@ fn undo_of_a_nexus_uninstall_restores_its_provenance() {
     let game = fixture.game.clone();
     let package = fixture
         .store
-        .install_operations_zip_with_nexus(&game, &archive, &proposal, &expected)
+        .install_operations_zip_with_nexus(&game, &archive, &proposal, &expected, &[])
         .expect("nexus install");
     fixture.store.set_history_context(standalone(&fixture));
     fixture.uninstall(&package.id).expect("uninstall");
@@ -332,7 +342,7 @@ fn uninstall_snapshot_carries_nexus_without_install_history() {
     let game = fixture.game.clone();
     let package = fixture
         .store
-        .install_operations_zip_with_nexus(&game, &archive, &proposal, &expected)
+        .install_operations_zip_with_nexus(&game, &archive, &proposal, &expected, &[])
         .expect("nexus install without history");
     fixture.store.set_history_context(standalone(&fixture));
     fixture.uninstall(&package.id).expect("uninstall");
@@ -398,4 +408,66 @@ fn invalid_nexus_provenance_and_catalog_overlap_are_refused() {
     assert_eq!(fixture.count("nexus_provenance"), 0);
     assert_eq!(fixture.count("managed_packages"), 0);
     assert_eq!(fixture.count("catalog_provenance"), 0);
+}
+
+#[test]
+fn nexus_install_accepts_an_approved_tool_executable() {
+    let mut fixture = Fixture::new();
+    let archive = tool_archive(&fixture);
+    let game = fixture.game.clone();
+    let expected = provenance();
+    let proposal = tool_plan(&game, &archive);
+
+    assert!(fixture
+        .store
+        .install_operations_zip_with_nexus(&game, &archive, &proposal, &expected, &[])
+        .is_err());
+    assert_eq!(fixture.count("nexus_provenance"), 0);
+    assert!(!fixture.game.join("tools/helper.exe").exists());
+
+    let approved = vec!["tools/helper.exe".to_owned()];
+    let package = fixture
+        .store
+        .install_operations_zip_with_nexus(&game, &archive, &proposal, &expected, &approved)
+        .expect("approved tool install");
+    assert_eq!(package.nexus, Some(expected));
+    assert!(fixture.game.join("tools/helper.exe").is_file());
+    assert_eq!(fixture.count("nexus_provenance"), 1);
+}
+
+fn tool_archive(fixture: &Fixture) -> PathBuf {
+    let path = fixture
+        .game
+        .parent()
+        .expect("fixture parent")
+        .join("tool.zip");
+    let mut zip = zip::ZipWriter::new(File::create(&path).expect("archive"));
+    zip.start_file("tools/helper.exe", SimpleFileOptions::default())
+        .expect("entry");
+    zip.write_all(b"synthetic tool").expect("payload");
+    zip.finish().expect("finish");
+    path
+}
+
+fn tool_plan(game: &std::path::Path, archive: &std::path::Path) -> InstallPlan {
+    let checked = inspect(archive).expect("inspect");
+    InstallPlan {
+        archive_blake3: checked.blake3,
+        game_installation: game.to_path_buf(),
+        status: crate::planning::PlanStatus::Reviewable,
+        metadata_only: true,
+        operations: vec![PlannedFile {
+            root: "game".to_owned(),
+            destination: "tools/helper.exe".to_owned(),
+            source: "tools/helper.exe".to_owned(),
+            bytes: checked.files[0].bytes,
+            kind: "file-copy".to_owned(),
+            owned_directory: None,
+        }],
+        blockers: Vec::new(),
+        skipped_generated_files: Vec::new(),
+        content_base: None,
+        content_root: None,
+        overrides: Vec::new(),
+    }
 }
