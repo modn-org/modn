@@ -1,6 +1,5 @@
 use super::error::BackendError;
 use super::{Backend, OUTPUT_LIMIT, SEQUENCE};
-use serde::Serialize;
 use serde_json::Value;
 use std::ffi::OsString;
 use std::fs;
@@ -12,17 +11,14 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-#[path = "progress/outcome.rs"]
-mod outcome;
-#[path = "progress/phase.rs"]
-mod phase;
 #[path = "progress/spawn.rs"]
 mod spawn;
 #[path = "progress/streams.rs"]
 mod streams;
 
-pub(super) use outcome::{CommittedOutcome, committed_outcome};
-use phase::{ExecPhase, KillReason};
+use modn_cli_protocol::{
+    CANCEL_LINE, CommittedOutcome, ExecPhase, KillReason, ProgressEvent, committed_outcome,
+};
 use spawn::spawn;
 use streams::{StderrItem, StdoutItem, read_stderr, read_stdout};
 
@@ -77,44 +73,6 @@ impl CancelToken {
     #[must_use]
     pub(crate) fn is_cancelled(&self) -> bool {
         self.0.load(Ordering::SeqCst)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct ProgressEvent {
-    pub phase: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub package: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub bytes: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub total: Option<u64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub outcome: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
-}
-
-impl ProgressEvent {
-    fn parse(value: &Value) -> Option<Self> {
-        let phase = value.get("phase")?.as_str()?.to_owned();
-        Some(Self {
-            phase,
-            package: value
-                .get("package")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            bytes: value.get("bytes").and_then(Value::as_u64),
-            total: value.get("total").and_then(Value::as_u64),
-            outcome: value
-                .get("outcome")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            error: value
-                .get("error")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-        })
     }
 }
 
@@ -186,12 +144,14 @@ pub(super) fn exec(
         while let Ok(item) = stderr_rx.try_recv() {
             match item {
                 StderrItem::Event(event) => {
-                    if policy.commit == CommitPolicy::ProgressCommitEvent && event.phase == "commit"
+                    if policy.commit == CommitPolicy::ProgressCommitEvent
+                        && matches!(event, ProgressEvent::Commit { .. })
                     {
                         phase.mark_committed();
                     }
-                    if event.phase == "result"
-                        && let Some(code) = &event.error
+                    if let ProgressEvent::Result {
+                        error: Some(code), ..
+                    } = &event
                     {
                         error_code = Some(code.clone());
                     }
@@ -437,6 +397,6 @@ fn record_evidence(
 }
 
 fn send_cancel(stdin: &mut ChildStdin) {
-    let _ = stdin.write_all(b"cancel\n");
+    let _ = stdin.write_all(CANCEL_LINE);
     let _ = stdin.flush();
 }

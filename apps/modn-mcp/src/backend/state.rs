@@ -1,60 +1,11 @@
 use super::OUTPUT_LIMIT;
 use crate::progress::Reporter;
 use anyhow::{anyhow, Context, Result};
+use modn_cli_protocol::{ExecPhase, LineSplitter, SplitLine};
 use serde_json::Value;
+use std::collections::VecDeque;
 use std::process::ExitStatus;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum RunPhase {
-    Running,
-    Cancelling,
-    Committed,
-    Exited { status: ExitStatus, committed: bool },
-}
-
-impl RunPhase {
-    pub(crate) fn mark_cancelling(&mut self) {
-        if matches!(self, Self::Running) {
-            *self = Self::Cancelling;
-        }
-    }
-
-    pub(crate) fn mark_committed(&mut self) {
-        match self {
-            Self::Running | Self::Cancelling => *self = Self::Committed,
-            Self::Committed => {}
-            Self::Exited { committed, .. } => *committed = true,
-        }
-    }
-
-    pub(crate) fn mark_exited(&mut self, status: ExitStatus) {
-        let committed = self.is_committed();
-        *self = Self::Exited { status, committed };
-    }
-
-    pub(crate) fn is_committed(self) -> bool {
-        matches!(
-            self,
-            Self::Committed
-                | Self::Exited {
-                    committed: true,
-                    ..
-                }
-        )
-    }
-
-    pub(crate) fn may_kill(self) -> bool {
-        matches!(self, Self::Running | Self::Cancelling)
-    }
-
-    pub(crate) fn exit_status(self) -> Option<ExitStatus> {
-        match self {
-            Self::Exited { status, .. } => Some(status),
-            _ => None,
-        }
-    }
-}
 
 pub(super) enum StdoutState {
     Reading(Vec<u8>),
@@ -91,8 +42,8 @@ pub(super) enum StderrLine {
 
 pub(super) struct LineReader<R> {
     reader: R,
-    buffer: Vec<u8>,
-    discarding: bool,
+    splitter: LineSplitter,
+    queued: VecDeque<SplitLine>,
     eof: bool,
 }
 
@@ -100,69 +51,51 @@ impl<R: AsyncBufRead + Unpin> LineReader<R> {
     pub(super) fn new(reader: R) -> Self {
         Self {
             reader,
-            buffer: Vec::new(),
-            discarding: false,
+            splitter: LineSplitter::new(OUTPUT_LIMIT),
+            queued: VecDeque::new(),
             eof: false,
         }
     }
 
     pub(super) async fn next_line(&mut self) -> Result<Option<StderrLine>> {
-        if self.eof {
-            return Ok(None);
-        }
         loop {
-            let available = self.reader.fill_buf().await?;
-            if available.is_empty() {
-                self.eof = true;
-                if self.discarding {
-                    self.discarding = false;
-                    return Ok(None);
-                }
-                if self.buffer.is_empty() {
-                    return Ok(None);
-                }
-                return Ok(Some(StderrLine::Text(self.take_line())));
+            if let Some(line) = self.queued.pop_front() {
+                return Ok(Some(match line {
+                    SplitLine::Line(bytes) => {
+                        StderrLine::Text(String::from_utf8_lossy(&bytes).into_owned())
+                    }
+                    SplitLine::Oversized => StderrLine::Oversized,
+                }));
             }
-            if let Some(index) = available.iter().position(|byte| *byte == b'\n') {
-                if self.discarding {
-                    self.reader.consume(index + 1);
-                    self.discarding = false;
-                    continue;
-                }
-                if self.buffer.len() + index > OUTPUT_LIMIT {
-                    self.buffer.clear();
-                    self.reader.consume(index + 1);
-                    return Ok(Some(StderrLine::Oversized));
-                }
-                self.buffer.extend_from_slice(&available[..index]);
-                self.reader.consume(index + 1);
-                return Ok(Some(StderrLine::Text(self.take_line())));
+            if self.eof {
+                return Ok(None);
             }
-            let length = available.len();
-            if !self.discarding {
-                if self.buffer.len() + length > OUTPUT_LIMIT {
-                    self.buffer.clear();
-                    self.discarding = true;
-                    self.reader.consume(length);
-                    return Ok(Some(StderrLine::Oversized));
+            let fetched = {
+                let available = self.reader.fill_buf().await?;
+                if available.is_empty() {
+                    None
+                } else {
+                    Some((self.splitter.feed(available), available.len()))
                 }
-                self.buffer.extend_from_slice(available);
+            };
+            match fetched {
+                None => {
+                    self.eof = true;
+                    return Ok(self.splitter.finish().map(|bytes| {
+                        StderrLine::Text(String::from_utf8_lossy(&bytes).into_owned())
+                    }));
+                }
+                Some((events, consumed)) => {
+                    self.reader.consume(consumed);
+                    self.queued.extend(events);
+                }
             }
-            self.reader.consume(length);
         }
-    }
-
-    fn take_line(&mut self) -> String {
-        let mut bytes = std::mem::take(&mut self.buffer);
-        if bytes.last() == Some(&b'\r') {
-            bytes.pop();
-        }
-        String::from_utf8_lossy(&bytes).into_owned()
     }
 }
 
 pub(super) fn build_completion(
-    phase: RunPhase,
+    phase: ExecPhase,
     reporter: &Reporter,
     stdout_state: StdoutState,
     stderr_state: StderrState,

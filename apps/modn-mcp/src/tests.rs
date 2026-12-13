@@ -478,11 +478,11 @@ fn run_phase_transitions_disarm_kill_once_committed() {
         .status()
         .expect("exit status");
 
-    let mut phase = crate::backend::RunPhase::Running;
+    let mut phase = crate::backend::RunPhase::new();
     assert!(phase.may_kill());
     assert!(!phase.is_committed());
 
-    phase.mark_cancelling();
+    assert!(phase.request_user_cancel());
     assert!(phase.may_kill());
     assert!(!phase.is_committed());
 
@@ -495,7 +495,7 @@ fn run_phase_transitions_disarm_kill_once_committed() {
     assert!(phase.is_committed());
     assert_eq!(phase.exit_status(), Some(status));
 
-    let mut late = crate::backend::RunPhase::Running;
+    let mut late = crate::backend::RunPhase::new();
     late.mark_exited(status);
     assert!(!late.is_committed());
     late.mark_committed();
@@ -587,7 +587,7 @@ async fn drain_ready_stderr_observes_buffered_commit_before_kill() {
 
     let (notifications, mut rx) =
         tokio::sync::mpsc::channel(crate::backend::PROGRESS_CHANNEL_CAPACITY);
-    let mut phase = crate::backend::RunPhase::Running;
+    let mut phase = crate::backend::RunPhase::new();
     let kill_flag = AtomicBool::new(true);
 
     let committed = crate::backend::drain_stderr_for_test(
@@ -624,7 +624,7 @@ async fn drain_ready_stderr_stops_at_max_lines_without_starving_kill() {
 
     let (notifications, _rx) =
         tokio::sync::mpsc::channel(crate::backend::PROGRESS_CHANNEL_CAPACITY);
-    let mut phase = crate::backend::RunPhase::Running;
+    let mut phase = crate::backend::RunPhase::new();
     let kill_flag = AtomicBool::new(true);
 
     let committed = crate::backend::drain_stderr_for_test(
@@ -647,7 +647,7 @@ async fn drain_ready_stderr_stops_on_idle_pipe_without_commit() {
     let (_writer, reader) = tokio::io::duplex(64);
     let (notifications, _rx) =
         tokio::sync::mpsc::channel(crate::backend::PROGRESS_CHANNEL_CAPACITY);
-    let mut phase = crate::backend::RunPhase::Running;
+    let mut phase = crate::backend::RunPhase::new();
     let kill_flag = AtomicBool::new(true);
     let started = std::time::Instant::now();
 
@@ -673,7 +673,7 @@ async fn drain_ready_stderr_reaches_commit_after_oversized_line() {
 
     let (notifications, mut rx) =
         tokio::sync::mpsc::channel(crate::backend::PROGRESS_CHANNEL_CAPACITY);
-    let mut phase = crate::backend::RunPhase::Running;
+    let mut phase = crate::backend::RunPhase::new();
     let kill_flag = AtomicBool::new(true);
 
     let committed = crate::backend::drain_stderr_for_test(

@@ -10,7 +10,7 @@ mod support;
 use std::fs;
 use std::time::{Duration, Instant};
 use support::Fixture;
-use support::backend::{BackendErrorKind, CancelToken};
+use support::backend::{BackendErrorKind, CancelToken, ProgressEvent};
 
 #[test]
 fn review_is_read_only_and_install_passes_a_literal_source_argument() {
@@ -102,19 +102,22 @@ fn progress_events_arrive_in_order_and_return_the_result() {
         .call_with_progress(&args, &cancel, &mut |event| events.push(event))
         .expect("progress install");
     assert_eq!(result["id"], "owned-package");
-    let phases: Vec<&str> = events.iter().map(|event| event.phase.as_str()).collect();
+    let phases: Vec<&str> = events.iter().map(|event| event.phase().as_str()).collect();
     assert_eq!(
         phases,
         [
             "resolve", "download", "extract", "stage", "commit", "result"
         ]
     );
-    assert_eq!(events[1].bytes, Some(512));
-    assert_eq!(events[1].total, Some(1024));
-    assert_eq!(
-        events.last().expect("result event").outcome.as_deref(),
-        Some("succeeded")
-    );
+    let ProgressEvent::Download { bytes, total, .. } = &events[1] else {
+        panic!("the second event must be the download: {:?}", events[1]);
+    };
+    assert_eq!(*bytes, 512);
+    assert_eq!(*total, Some(1024));
+    let ProgressEvent::Result { outcome, .. } = events.last().expect("result event") else {
+        panic!("the last event must be the result: {:?}", events.last());
+    };
+    assert_eq!(outcome.as_str(), "succeeded");
     assert!(f.backend.state.join("write.json").is_file());
     let recorded: Vec<String> = serde_json::from_slice(
         &fs::read(f.backend.state.join("last-args.json")).expect("recorded args"),
@@ -135,7 +138,7 @@ fn cancel_before_commit_returns_cancelled_and_writes_nothing() {
     let error = f
         .backend
         .call_with_progress(&args, &cancel, &mut |event| {
-            if event.phase == "stage" {
+            if event.phase().as_str() == "stage" {
                 cancel.cancel();
             }
         })
@@ -157,7 +160,7 @@ fn a_stalled_cancel_keeps_the_pre_commit_inactivity_deadline() {
     let start = Instant::now();
     let error = backend
         .call_with_progress(&args, &cancel, &mut |event| {
-            if event.phase == "stage" {
+            if event.phase().as_str() == "stage" {
                 cancel.cancel();
             }
         })
@@ -249,7 +252,7 @@ fn cancel_after_commit_lets_the_operation_finish() {
     let result = f
         .backend
         .call_with_progress(&args, &cancel, &mut |event| {
-            if event.phase == "commit" {
+            if event.phase().as_str() == "commit" {
                 cancel.cancel();
             }
         })

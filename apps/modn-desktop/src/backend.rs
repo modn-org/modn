@@ -13,8 +13,9 @@ mod progress;
 pub(crate) use config::{DEFAULT_THEME_FLAG, SILENT_FLAG};
 pub(crate) use config::{NXM_HANDLER_FLAGS, has_default_theme_flag, has_silent_flag};
 pub(crate) use error::{BackendError, BackendErrorKind};
+pub(crate) use modn_cli_protocol::ProgressEvent;
 pub(crate) use plan::PlanDocument;
-pub(crate) use progress::{CancelToken, ProgressEvent};
+pub(crate) use progress::CancelToken;
 
 use anyhow::{Context, Result, bail};
 use blake3::Hasher;

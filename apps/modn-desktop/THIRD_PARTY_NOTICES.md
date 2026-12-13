@@ -4,7 +4,7 @@ Audited binary dependency notices for Modn Desktop (`modn-desktop` v0.9.0,
 target `x86_64-pc-windows-msvc`, generated from `Cargo.lock` by
 `.github/scripts/generate_desktop_notices.py`).
 
-- **Audited Windows non-dev crate count:** 257
+- **Audited Windows non-dev crate count:** 258
 - **Scope:** Every direct, transitive, and build-time Rust crate linked or
   executed when building `modn-desktop.exe` for Windows (`x86_64-pc-windows-msvc`).
 - **Note on WebView2:** `modn-desktop.exe` links `webview2-com` / `webview2-com-sys`
@@ -26,7 +26,7 @@ target `x86_64-pc-windows-msvc`, generated from `Cargo.lock` by
 | `BSL-1.0` | 2 |
 | `CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception` | 1 |
 | `CC0-1.0 OR MIT-0 OR Apache-2.0` | 2 |
-| `MIT` | 47 |
+| `MIT` | 48 |
 | `MIT OR Apache-2.0` | 122 |
 | `MIT OR Apache-2.0 OR Zlib` | 2 |
 | `MIT OR Zlib OR Apache-2.0` | 2 |
@@ -52,7 +52,7 @@ following unmodified MPL-2.0 crates from their upstream repositories:
 | `option-ext` | `0.2.0` | https://github.com/soc/option-ext.git |
 | `selectors` | `0.38.0` | https://github.com/servo/stylo |
 
-## All audited Windows dependencies (257 crates)
+## All audited Windows dependencies (258 crates)
 
 | Crate | Version | License | Source |
 | --- | --- | --- | --- |
@@ -164,6 +164,7 @@ following unmodified MPL-2.0 crates from their upstream repositories:
 | `miniz_oxide` | `0.8.9` | `MIT OR Zlib OR Apache-2.0` | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide |
 | `miniz_oxide` | `0.9.1` | `MIT OR Zlib OR Apache-2.0` | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide |
 | `mio` | `1.2.4` | `MIT` | https://github.com/tokio-rs/mio |
+| `modn-cli-protocol` | `0.9.0` | `MIT` | crates.io |
 | `muda` | `0.20.0` | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/muda |
 | `new_debug_unreachable` | `1.0.6` | `MIT` | https://github.com/mbrubeck/rust-debug-unreachable |
 | `num-conv` | `0.2.2` | `MIT OR Apache-2.0` | https://github.com/jhpratt/num-conv |
