@@ -232,7 +232,7 @@ fn a_cancel_that_arrives_during_the_checks_refuses_the_write() {
 
 #[test]
 fn cli_write_registers_cancellation_before_dispatching_any_write() {
-    let source = read("src/app/commands/domain.rs");
+    let source = read("src/app/commands/dispatch.rs");
     let start = source
         .find("pub(crate) async fn cli_write(")
         .expect("cli_write exists");

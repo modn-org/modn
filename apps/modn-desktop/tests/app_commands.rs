@@ -94,11 +94,19 @@ fn install_archive_offers_an_executable_approval() {
 
 #[test]
 fn undo_passes_the_approvals_to_the_cli() {
-    let source = read("src/app/commands/history.rs");
-    let body = handler_body(&source, "undo");
+    let source = read("src/app/commands/dispatch.rs");
+    let start = source
+        .find("CliWrite::Undo")
+        .expect("undo is dispatched from cli_write");
+    let end = source[start..]
+        .find("CliWrite::InstallCollection")
+        .map(|offset| start + offset)
+        .expect("the next write arm");
+    let arm = &source[start..end];
     assert!(
-        body.contains("approvals.allow_native_injector")
-            && body.contains("&approvals.allow_executables"),
+        arm.contains("args::undo(")
+            && arm.contains("approvals.allow_native_injector")
+            && arm.contains("&approvals.allow_executables"),
         "undo must validate the approvals through args::undo"
     );
 }
