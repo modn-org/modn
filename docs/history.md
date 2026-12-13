@@ -201,14 +201,15 @@ History lives in `state.sqlite`:
 | `generated_files` | One row per file that a deploy wrote, with its game root, path, the deploy operation ID, BLAKE3 digest and size. It is reported, never claimed. |
 | `pending_deploys` | The snapshot, tool, arguments and outputs of a pending deploy or deploy undo, keyed by the pending transaction ID. |
 
-`history_profile_switches` belongs to state schema 8, and `generated_files` and
-`pending_deploys` belong to state schema 9. The earlier history tables are
+`history_profile_switches` belongs to state schema 8, `generated_files` and
+`pending_deploys` belong to state schema 9, and `nexus_provenance` belongs to
+state schema 10. The earlier history tables are
 additive: a writable open creates them when they are missing, and it also
-creates the approvals table. This build writes manager schema version 9. A
+creates the approvals table. This build writes manager schema version 10. A
 state database with any other schema version is refused at read-write and
 read-only open with one message; Modn does not read or change it.
 Move the file aside to start a new state; the files Modn installed stay on
-disk but are no longer tracked. A pending transaction in a version 8 database
+disk but are no longer tracked. A pending transaction in a version 9 database
 needs `modn recover` from the earlier build before you move the file aside. See
 [the data model](data-model/persistence.md#state-schema). The `catalog` and `declarations` columns were added
 to `managed_package_releases` in a later release; a writable open adds them
@@ -216,6 +217,9 @@ only when they are absent, and a read-only open writes nothing. Rows written
 before that change have no values there, like packages installed before the
 table existed: their removal records the archive BLAKE3 pin without version,
 source or declarations.
+A release descriptor also carries Nexus provenance for a package installed
+from an `nxm://` link.
+Undoing its uninstall restores that provenance with the package.
 
 The record is inserted in the same SQLite transaction that changes ownership:
 

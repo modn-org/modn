@@ -20,6 +20,13 @@ Transactions are **recoverable** rather than one single filesystem-wide atomic v
 
 `Store` installs catalog releases through two entry points. `Store::install_catalog_release_with_permissions` installs the plan that the caller reviewed. `Store::install_catalog_release_planned` takes a re-planning closure instead. Under the transaction lock, after the idle check and after the archive inspection, it passes the archive path to the closure and installs the `InstallPlan` that the closure returns. A closure error propagates unchanged and writes no game file, ownership row or journal entry. Both entry points share the same install path (`install_locked`), so the archive, ownership, conflict and dependency checks and the journal treatment are identical. The closure runs while the lock is held, so a caller can compare a fresh plan with the plan the user saw before any write.
 
+Standalone Nexus installs use `Store::install_operations_zip_with_nexus` for a
+reviewed plan and `Store::install_operations_zip_with_nexus_planned` for a plan
+rebuilt under the transaction lock. The provenance commits in the same SQLite
+transaction as ownership. Rollback, uninstall and undo remove or restore it
+with the package. The record stores no API key, nxm grant value or download
+URL.
+
 `catalog_pipeline::commit_plan` is the one routine above those entry points. It takes a `CatalogPlan`, a separate `Consent`, the acquisition seams and an already-open writable `Store`. A plan alone never commits. The routine refuses a blocking plan, acquires each missing release through `ArchiveCache::acquire_release` before any lock, and calls the transaction layer once: one release through `install_catalog_release_planned`, several through `install_catalog_stack`. Each closure runs the game module preview under the lock and compares a fresh `PlanDigest` with the consent. A mismatch is a `StalePlan` error with code `PLAN_STALE` and no write. The routine stages each release's needed approval before the call. The SQLite transaction that commits the release's ownership change stores that approval, limited to the executables the release places. A stack stores its approvals in the transaction that finishes the stack. If the approval write fails, the ownership change rolls back with it. The routine opens no second write path.
 
 A stack commit re-previews every member before its first member is written. A stale digest therefore refuses with no member written. A later failure keeps the stack rollback described above.
@@ -132,15 +139,16 @@ Generated files never enter `managed_files`, so uninstall, conflicts and profile
 switching ignore them. `modn scan` marks them `generated` and `modn doctor`
 reports drift in them; see [inventory.md](inventory.md).
 
-## State schema 9
+## State schema 10
 
-The current manager schema is version 9. It adds the `generated_files` and
-`pending_deploys` tables to the version 8 schema. A writable open creates the
+The current manager schema is version 10. It adds the `nexus_provenance`
+table to the version 9 schema, which added the `generated_files` and
+`pending_deploys` tables. A writable open creates the
 current schema in one transaction. An earlier or later version is refused at
 read-write and read-only open, and Modn does not read or change the database.
 There is no migration path.
 
-A state database written by an earlier build, including version 8, must be
+A state database written by an earlier build, including version 9, must be
 resolved before this build reads it: run `modn recover` with the earlier build
 first if a transaction is pending, then move `state.sqlite` aside to start a new
 state. The files Modn installed stay on disk but are no longer tracked. See

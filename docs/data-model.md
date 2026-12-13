@@ -256,8 +256,8 @@ metadata.
 Deleting an inactive profile removes its memberships and every package that no
 other profile contains. The active profile and the only profile are refused.
 There is no migration: state schema 8 added these tables and the `managed_files`
-columns, and state schema 9 adds the deploy tables; an earlier schema is refused
-before it is read.
+columns, state schema 9 adds the deploy tables, and state schema 10 adds
+`nexus_provenance`; an earlier schema is refused before it is read.
 
 ### Mod approval
 
