@@ -55,7 +55,24 @@ fn entry_parts(name: &str) -> Option<[&str; 4]> {
 
 pub(super) fn parse_entry_name(name: &str) -> Option<[&str; 3]> {
     let [game_id, mod_id, version, rest] = entry_parts(name)?;
-    let valid_rest = if let Some(git) = rest.strip_prefix("git-v2-") {
+    let valid_rest = if let Some(nexus) = rest.strip_prefix("nexus-v2-") {
+        nexus.split_once("-blake3-").is_some_and(|(ids, archive)| {
+            let mut parts = ids.split('-');
+            let valid_id = |part: Option<&str>| {
+                part.is_some_and(|part| {
+                    !part.is_empty()
+                        && part.len() <= 10
+                        && part.bytes().all(|byte| byte.is_ascii_digit())
+                })
+            };
+            valid_id(parts.next())
+                && valid_id(parts.next())
+                && parts.next().is_none()
+                && archive
+                    .split_at_checked(64)
+                    .is_some_and(|(digest, ext)| hex(digest, 64) && length_and_extension(ext))
+        })
+    } else if let Some(git) = rest.strip_prefix("git-v2-") {
         git.split_once('-').is_some_and(|(commit, archive)| {
             hex(commit, 40)
                 && archive.strip_prefix("blake3-").is_some_and(|archive| {

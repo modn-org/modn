@@ -2,7 +2,7 @@ use super::{NexusFileMetadata, NexusFileRef, UncatalogedNexus};
 use crate::acquisition::{
     ArchiveCache, CacheUse, NexusApiKey, NexusDownloadGrant, NexusGameDomain, NexusRequest, Origin,
 };
-use anyhow::{bail, Result};
+use anyhow::{anyhow, bail, Result};
 use serde_json::json;
 use std::cell::RefCell;
 use std::io::Cursor;
@@ -32,9 +32,13 @@ fn pin(bytes: &[u8]) -> String {
 }
 
 fn metadata_body(file_name: &str) -> Vec<u8> {
+    metadata_body_for(123, 456, file_name)
+}
+
+fn metadata_body_for(mod_id: u64, file_id: u64, file_name: &str) -> Vec<u8> {
     json!({
-        "file_id": 456,
-        "mod_id": 123,
+        "file_id": file_id,
+        "mod_id": mod_id,
         "file_name": file_name,
         "name": "Main File",
         "version": "1.0"
@@ -439,6 +443,209 @@ fn file_reference_validation_rejects_bad_identities() {
     assert!(NexusFileRef::new(DOMAIN, 0, 1).is_err());
     assert!(NexusFileRef::new(DOMAIN, 1, 0).is_err());
     assert!(NexusFileRef::new_with_domain(NexusGameDomain::new(DOMAIN).unwrap(), 1, 2).is_ok());
+}
+
+struct FailingBody(String);
+
+impl std::io::Read for FailingBody {
+    fn read(&mut self, _buffer: &mut [u8]) -> std::io::Result<usize> {
+        Err(std::io::Error::other(self.0.clone()))
+    }
+}
+
+#[test]
+fn identical_archives_keep_separate_cache_hits() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = ArchiveCache::new(dir.path().join("cache"));
+    let body = b"same bytes".to_vec();
+
+    let mock = MockApi::new(metadata_body("Mod.zip"), link_body(CDN_URL));
+    let opened = Rc::new(RefCell::new(Vec::new()));
+    let mut fetch = |request: &NexusRequest| mock.fetch(request);
+    let first = reference()
+        .acquire(
+            &cache,
+            &api_key(),
+            None,
+            CacheUse::Reuse,
+            NOW,
+            &mut fetch,
+            open_recording(&opened, &body),
+        )
+        .unwrap();
+    assert_eq!(first.origin, Origin::Download);
+
+    let other = NexusFileRef::new(DOMAIN, 123, 457).unwrap();
+    let mock = MockApi::new(metadata_body_for(123, 457, "Other.zip"), link_body(CDN_URL));
+    let mut fetch = |request: &NexusRequest| mock.fetch(request);
+    let second = other
+        .acquire(
+            &cache,
+            &api_key(),
+            None,
+            CacheUse::Reuse,
+            NOW,
+            &mut fetch,
+            open_recording(&opened, &body),
+        )
+        .unwrap();
+    assert_eq!(second.origin, Origin::Download);
+    assert_ne!(first.path, second.path);
+    assert_eq!(cache.entries(None).unwrap().len(), 2);
+
+    for (reference, file_name, stored_path) in [
+        (reference(), "Mod.zip", &first.path),
+        (other.clone(), "Other.zip", &second.path),
+    ] {
+        let file_id = reference.file_id();
+        let mock = MockApi::new(
+            metadata_body_for(123, file_id, file_name),
+            link_body(CDN_URL),
+        );
+        let mut fetch = |request: &NexusRequest| mock.fetch(request);
+        let reused = reference
+            .acquire(
+                &cache,
+                &api_key(),
+                None,
+                CacheUse::Reuse,
+                NOW,
+                &mut fetch,
+                |_url: &crate::acquisition::NexusDownloadUrl| -> Result<Cursor<Vec<u8>>> {
+                    bail!("the CDN must not open on a reuse hit")
+                },
+            )
+            .unwrap();
+        assert_eq!(reused.origin, Origin::Cache, "file {file_id}");
+        assert_eq!(&reused.path, stored_path, "file {file_id}");
+        assert_eq!(reused.blake3, pin(&body), "file {file_id}");
+    }
+}
+
+#[test]
+fn cdn_open_error_with_signed_url_is_scrubbed() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = ArchiveCache::new(dir.path().join("cache"));
+    let mock = MockApi::new(metadata_body("Mod.zip"), link_body(CDN_URL));
+    let mut fetch = |request: &NexusRequest| mock.fetch(request);
+
+    let error = reference()
+        .acquire(
+            &cache,
+            &api_key(),
+            None,
+            CacheUse::Reuse,
+            NOW,
+            &mut fetch,
+            |_url: &crate::acquisition::NexusDownloadUrl| -> Result<Cursor<Vec<u8>>> {
+                Err(anyhow!("GET {CDN_URL} failed with apikey {API_KEY}"))
+            },
+        )
+        .unwrap_err();
+
+    let message = format!("{error:#}");
+    assert!(message.contains("<redacted>"), "{message}");
+    assert_secret_free(&message);
+    assert_eq!(
+        crate::error::code_of(&error),
+        Some(crate::error::ErrorCode::DownloadFailed)
+    );
+    assert_cache_empty(&cache);
+}
+
+#[test]
+fn cdn_body_error_with_signed_url_is_scrubbed() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = ArchiveCache::new(dir.path().join("cache"));
+    let mock = MockApi::new(metadata_body("Mod.zip"), link_body(CDN_URL));
+    let mut fetch = |request: &NexusRequest| mock.fetch(request);
+
+    let error = reference()
+        .acquire(
+            &cache,
+            &api_key(),
+            None,
+            CacheUse::Reuse,
+            NOW,
+            &mut fetch,
+            |_url: &crate::acquisition::NexusDownloadUrl| -> Result<FailingBody> {
+                Ok(FailingBody(format!("read failed: {CDN_URL}")))
+            },
+        )
+        .unwrap_err();
+
+    let message = format!("{error:#}");
+    assert_secret_free(&message);
+    assert_eq!(
+        crate::error::code_of(&error),
+        Some(crate::error::ErrorCode::DownloadFailed)
+    );
+    assert_cache_empty(&cache);
+}
+
+#[test]
+fn api_error_with_grant_credentials_is_scrubbed() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = ArchiveCache::new(dir.path().join("cache"));
+    let special = NexusDownloadGrant::new("grant key/with+special", EXPIRES).unwrap();
+    let mut calls = 0;
+    let mut fetch = |request: &NexusRequest| -> Result<(u16, Cursor<Vec<u8>>)> {
+        calls += 1;
+        if calls == 1 {
+            Ok((200, Cursor::new(metadata_body("Mod.zip"))))
+        } else {
+            Err(anyhow!(
+                "request failed: {} apikey={API_KEY}",
+                request.url_for_transport()
+            ))
+        }
+    };
+
+    let error = reference()
+        .acquire(
+            &cache,
+            &api_key(),
+            Some(&special),
+            CacheUse::Reuse,
+            NOW,
+            &mut fetch,
+            |_url: &crate::acquisition::NexusDownloadUrl| -> Result<Cursor<Vec<u8>>> {
+                bail!("the CDN must not open after an API failure")
+            },
+        )
+        .unwrap_err();
+
+    let message = format!("{error:#}");
+    assert!(!message.contains(API_KEY), "{message}");
+    assert!(!message.contains("grant key/with+special"), "{message}");
+    assert!(
+        !message.contains("grant%20key%2Fwith%2Bspecial"),
+        "{message}"
+    );
+    assert!(!message.contains(&EXPIRES.to_string()), "{message}");
+    assert_cache_empty(&cache);
+}
+
+#[test]
+fn metadata_error_with_api_key_is_scrubbed() {
+    let error = reference()
+        .fetch_metadata(
+            &api_key(),
+            |request: &NexusRequest| -> Result<(u16, Cursor<Vec<u8>>)> {
+                Err(anyhow!(
+                    "failed {} with key {API_KEY}",
+                    request.url_for_transport()
+                ))
+            },
+        )
+        .unwrap_err();
+
+    let message = format!("{error:#}");
+    assert_secret_free(&message);
+    assert_eq!(
+        crate::error::code_of(&error),
+        Some(crate::error::ErrorCode::DownloadFailed)
+    );
 }
 
 #[test]

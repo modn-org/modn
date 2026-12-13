@@ -1,16 +1,17 @@
 use super::{
-    api_headers, validate_file_name, validate_id, NexusApiKey, NexusDownloadGrant,
+    api_headers, percent_encode, validate_file_name, validate_id, NexusApiKey, NexusDownloadGrant,
     NexusDownloadUrl, NexusFile, NexusGameDomain, NexusRequest,
 };
 use crate::acquisition::digest::{copy_blake3, file_blake3};
+use crate::acquisition::entry_name::{component, extension};
 use crate::acquisition::index::{ArchiveIndex, ArchivePin};
 use crate::acquisition::{ArchiveCache, CacheUse, Origin, MAX_DOWNLOAD_BYTES};
-use crate::error::{coded, ErrorCode, ResultExt};
+use crate::error::{code_of, coded, ErrorCode};
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::fs;
 use std::io::Read;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 const MAX_METADATA_BYTES: u64 = 1024 * 1024;
 
@@ -93,7 +94,8 @@ impl NexusFileRef {
         fetch: impl FnOnce(&NexusRequest) -> Result<(u16, R)>,
     ) -> Result<NexusFileMetadata> {
         let request = self.file_metadata_request(api_key);
-        let (status, body) = fetch(&request)?;
+        let secrets = [api_key.expose_secret().to_owned()];
+        let (status, body) = fetch(&request).map_err(|error| scrub_secrets(error, &secrets))?;
         match status {
             200 => {}
             401 => bail!("Nexus rejected the API key; check it and try again"),
@@ -102,7 +104,9 @@ impl NexusFileRef {
             status => bail!("Nexus file metadata request failed with HTTP status {status}"),
         }
         let mut bytes = Vec::new();
-        body.take(MAX_METADATA_BYTES + 1).read_to_end(&mut bytes)?;
+        body.take(MAX_METADATA_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|error| scrub_secrets(anyhow::Error::new(error), &secrets))?;
         if bytes.len() as u64 > MAX_METADATA_BYTES {
             bail!("Nexus file metadata response exceeds the 1 MiB size limit");
         }
@@ -205,14 +209,17 @@ impl NexusFileRef {
             .version()
             .filter(|version| !version.is_empty())
             .map_or_else(|| format!("file-{}", self.file_id), str::to_owned);
-        let path = cache.entry_path(
-            self.game_domain.as_str(),
-            &mod_id,
-            &version,
-            &file.cache_url(),
+        let ext = extension(&file.cache_url());
+        let prefix = format!(
+            "{}#{}#{}#nexus-v2-{}-{}-blake3-",
+            component(self.game_domain.as_str()),
+            component(&mod_id),
+            component(&version),
+            self.mod_id,
+            self.file_id
         );
         if cache_use == CacheUse::Reuse {
-            if let Some(blake3) = cached_uncataloged(cache, &path)? {
+            if let Some((path, blake3)) = cached_uncataloged(cache, &prefix, &ext, limit)? {
                 return Ok(UncatalogedNexus {
                     metadata,
                     path,
@@ -221,20 +228,24 @@ impl NexusFileRef {
                 });
             }
         }
-        let link = file.resolve(api_key, grant, |request| fetch_api(request))?;
+        let secrets = api_secrets(api_key, grant);
+        let link = file
+            .resolve(api_key, grant, |request| fetch_api(request))
+            .map_err(|error| scrub_secrets(error, &secrets))?;
         fs::create_dir_all(cache.root())
             .with_context(|| format!("cannot create cache directory {}", cache.root().display()))?;
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
         let mut partial = tempfile::Builder::new()
-            .prefix(&format!("{name}."))
+            .prefix(&prefix)
             .suffix(".download")
             .tempfile_in(cache.root())?;
-        let body = open_cdn(&link)
-            .context("Nexus CDN download failed")
-            .code(ErrorCode::DownloadFailed)?;
+        let mut cdn_secrets = secrets.clone();
+        cdn_secrets.push(link.as_str().to_owned());
+        if let Some((_, query)) = link.as_str().split_once('?') {
+            cdn_secrets.push(query.to_owned());
+        }
+        let body = open_cdn(&link).map_err(|error| scrub_secrets(error, &cdn_secrets))?;
         let (bytes, actual) = copy_blake3(body, partial.as_file_mut(), limit)
-            .context("Nexus CDN download failed")
-            .code(ErrorCode::DownloadFailed)?;
+            .map_err(|error| scrub_secrets(error, &cdn_secrets))?;
         if bytes > limit {
             return Err(coded(
                 ErrorCode::DownloadFailed,
@@ -242,6 +253,7 @@ impl NexusFileRef {
             ));
         }
         partial.as_file().sync_all()?;
+        let path = cache.root().join(format!("{prefix}{actual}{ext}"));
         partial
             .persist(&path)
             .with_context(|| format!("cannot store cache entry {}", path.display()))?;
@@ -360,22 +372,61 @@ fn validate_archive_extension(file_name: &str) -> Result<()> {
     Ok(())
 }
 
-fn cached_uncataloged(cache: &ArchiveCache, path: &Path) -> Result<Option<String>> {
-    if !path.is_file() {
-        return Ok(None);
+fn cached_uncataloged(
+    cache: &ArchiveCache,
+    prefix: &str,
+    ext: &str,
+    limit: u64,
+) -> Result<Option<(PathBuf, String)>> {
+    for entry in cache.entries(None)? {
+        if entry.bytes > limit {
+            continue;
+        }
+        let name = entry.path.file_name().unwrap_or_default().to_string_lossy();
+        let Some(digest) = name
+            .strip_prefix(prefix)
+            .and_then(|rest| rest.strip_suffix(ext))
+        else {
+            continue;
+        };
+        if digest.len() != 64
+            || !digest
+                .bytes()
+                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        {
+            continue;
+        }
+        let digest = digest.to_owned();
+        if file_blake3(&entry.path)? == digest {
+            return Ok(Some((entry.path, digest)));
+        }
     }
-    let digest = file_blake3(path)?;
-    let Some(pin) = ArchivePin::blake3(&digest) else {
-        return Ok(None);
+    Ok(None)
+}
+
+fn api_secrets(api_key: &NexusApiKey, grant: Option<&NexusDownloadGrant>) -> Vec<String> {
+    let mut secrets = vec![api_key.expose_secret().to_owned()];
+    if let Some(grant) = grant {
+        secrets.push(grant.expose_secret().to_owned());
+        secrets.push(percent_encode(grant.expose_secret()));
+        secrets.push(grant.expires().to_string());
+    }
+    secrets
+}
+
+fn scrub_secrets(error: anyhow::Error, secrets: &[String]) -> anyhow::Error {
+    let code = if code_of(&error) == Some(ErrorCode::Cancelled) {
+        ErrorCode::Cancelled
+    } else {
+        ErrorCode::DownloadFailed
     };
-    let Some(index) = ArchiveIndex::read(cache.root()) else {
-        return Ok(None);
-    };
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    Ok(index
-        .file_name(&pin)
-        .is_some_and(|recorded| recorded == name)
-        .then_some(digest))
+    let mut text = format!("{error:#}");
+    for secret in secrets {
+        if !secret.is_empty() {
+            text = text.replace(secret, "<redacted>");
+        }
+    }
+    coded(code, text)
 }
 
 #[cfg(test)]
