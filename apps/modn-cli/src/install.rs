@@ -10,10 +10,7 @@ use modn_core::fomod::{Choice, Selections};
 use modn_core::history::{HistoryContext, StandalonePackage};
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::plan_document::{PlanDocument, ReviewIdentity};
-use modn_core::planning::{
-    preview_fomod_install, preview_install_zip_with_appdata_permissions,
-    preview_install_zip_with_claims, preview_install_zip_with_permissions, InstallPlan,
-};
+use modn_core::planning::{preview, preview_fomod_install, InstallPlan, PlanRequest};
 use std::path::{Path, PathBuf};
 
 fn is_standalone_archive(args: &InstallArgs) -> bool {
@@ -94,34 +91,13 @@ fn install_archive(
         )?;
         choices = Some(preview.choices);
         preview.plan
-    } else if let Some(store) = store.as_ref() {
-        preview_install_zip_with_claims(
-            store,
-            roots,
-            &game_id,
-            &game,
-            &archive,
-            &args.allow_executable,
-            appdata.as_deref(),
-        )?
     } else {
-        match appdata {
-            Some(appdata) => preview_install_zip_with_appdata_permissions(
-                roots,
-                &game_id,
-                &game,
-                &archive,
-                &args.allow_executable,
-                &appdata,
-            )?,
-            None => preview_install_zip_with_permissions(
-                roots,
-                &game_id,
-                &game,
-                &archive,
-                &args.allow_executable,
-            )?,
-        }
+        preview(
+            &PlanRequest::new(roots, &game_id, &game, &archive)
+                .with_store(store.as_ref())
+                .with_appdata(appdata.as_deref())
+                .with_approved(&args.allow_executable),
+        )?
     };
     if args.dry_run {
         let document = PlanDocument::new(report)?;

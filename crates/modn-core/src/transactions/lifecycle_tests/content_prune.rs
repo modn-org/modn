@@ -76,12 +76,9 @@ impl Lab {
         let module = self.module.clone();
         let roots = crate::manager_roots::ManagerRoots::new(self.temp.path(), None)
             .with_development_modules(Some(module));
-        let plan = crate::planning::preview_install_zip_with_appdata(
-            &roots,
-            "content-game",
-            game,
-            &archive,
-            &self.appdata,
+        let plan = crate::planning::preview(
+            &crate::planning::PlanRequest::new(&roots, "content-game", game, &archive)
+                .with_appdata(Some(&self.appdata)),
         )?;
         self.store.install_operations_zip(game, &archive, &plan)
     }

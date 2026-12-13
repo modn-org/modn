@@ -1,6 +1,6 @@
 use super::install::Fault;
 use super::{AdoptionApproval, CleanupApproval};
-use crate::planning::{preview_adoption, preview_install_zip, PlanStatus};
+use crate::planning::{preview, PlanRequest, PlanStatus, PreviewMode};
 use crate::state::Store;
 use std::fs::{self, File};
 use std::io::Write;
@@ -54,7 +54,13 @@ impl Fixture {
     }
 
     fn install(&mut self, archive: &Path) -> super::ManagedPackage {
-        let plan = preview_install_zip(&self.roots, "cyberpunk-2077", &self.game, archive).unwrap();
+        let plan = preview(&PlanRequest::new(
+            &self.roots,
+            "cyberpunk-2077",
+            &self.game,
+            archive,
+        ))
+        .unwrap();
         assert_eq!(plan.status, PlanStatus::Reviewable, "{:?}", plan.blockers);
         self.store
             .install_operations_zip(&self.game, archive, &plan)
@@ -66,7 +72,10 @@ impl Fixture {
         archive: &Path,
         approval: AdoptionApproval,
     ) -> anyhow::Result<super::ManagedPackage> {
-        let plan = preview_adoption(&self.roots, "cyberpunk-2077", &self.game, archive)?;
+        let plan = preview(
+            &PlanRequest::new(&self.roots, "cyberpunk-2077", &self.game, archive)
+                .with_mode(PreviewMode::Adoption),
+        )?;
         self.store.adopt_archive(
             &self.roots,
             "cyberpunk-2077",
@@ -166,7 +175,11 @@ fn adoption_refuses_a_changed_reviewed_archive() {
         let path = "archive/pc/mod/manual.archive";
         let archive = fixture.archive("manual.zip", &[(path, b"one")]);
         fixture.write(path, b"one");
-        let preview = preview_adoption(roots, "cyberpunk-2077", &fixture.game, &archive).unwrap();
+        let preview = preview(
+            &PlanRequest::new(roots, "cyberpunk-2077", &fixture.game, &archive)
+                .with_mode(PreviewMode::Adoption),
+        )
+        .unwrap();
         fixture.archive("manual.zip", &[(path, b"two")]);
         assert!(fixture
             .store

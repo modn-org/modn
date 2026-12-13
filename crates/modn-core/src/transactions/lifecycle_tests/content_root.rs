@@ -51,12 +51,9 @@ fn content_root_rollback_and_recovery_remove_only_created_state() {
     let mut store = Store::open(&temp.path().join("state/state.sqlite")).unwrap();
     let roots = crate::manager_roots::ManagerRoots::new(temp.path(), None)
         .with_development_modules(Some(module));
-    let plan = crate::planning::preview_install_zip_with_appdata(
-        &roots,
-        "content-game",
-        &game,
-        &archive_path,
-        &appdata,
+    let plan = crate::planning::preview(
+        &crate::planning::PlanRequest::new(&roots, "content-game", &game, &archive_path)
+            .with_appdata(Some(&appdata)),
     )
     .unwrap();
     let error = store

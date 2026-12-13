@@ -1,7 +1,10 @@
 //! Plan values shared by the resolvers, previews and callers.
+use crate::archive::Inspection;
+use crate::manager_roots::ManagerRoots;
+use crate::state::Store;
 use serde::{Deserialize, Serialize};
 use std::fmt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Proposed metadata-only file operation.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -77,4 +80,161 @@ pub struct InstallPlan {
     pub content_root: Option<PathBuf>,
     /// Managed destinations this plan replaces, one per shared file.
     pub overrides: Vec<crate::transactions::claim::PlanOverride>,
+}
+
+/// Whether a preview installs a new release, replaces an installed one, or
+/// previews manual files for adoption.
+#[non_exhaustive]
+pub enum PreviewMode<'a> {
+    /// Preview a new installation.
+    Install,
+    /// Preview individual manual files selected by the current game module.
+    /// Existing targets are allowed only for adoption. Contents remain
+    /// unverified. No directory or unknown descendant becomes an ownership claim.
+    Adoption,
+    /// Preview an update that replaces `replaced`.
+    Update {
+        /// Game-relative files and exclusive folders of the installed release.
+        replaced: &'a [String],
+        /// Package `replaced` belongs to, so its own claims stay owned by it.
+        replaced_package: Option<&'a str>,
+    },
+}
+
+/// Typed inputs for one archive preview. The defaults preview a new
+/// installation without a store, an appdata base, or approved executables.
+#[non_exhaustive]
+pub struct PlanRequest<'a> {
+    pub(crate) roots: &'a ManagerRoots,
+    pub(crate) game_id: &'a str,
+    pub(crate) game: &'a Path,
+    pub(crate) archive: &'a Path,
+    pub(crate) mode: PreviewMode<'a>,
+    pub(crate) store: Option<&'a Store>,
+    pub(crate) appdata: Option<&'a Path>,
+    pub(crate) approved: &'a [String],
+}
+
+impl<'a> PlanRequest<'a> {
+    /// Start a preview of `archive` as a new installation.
+    #[must_use]
+    pub fn new(
+        roots: &'a ManagerRoots,
+        game_id: &'a str,
+        game: &'a Path,
+        archive: &'a Path,
+    ) -> Self {
+        Self {
+            roots,
+            game_id,
+            game,
+            archive,
+            mode: PreviewMode::Install,
+            store: None,
+            appdata: None,
+            approved: &[],
+        }
+    }
+
+    /// Set whether the preview installs, updates, or adopts.
+    #[must_use]
+    pub fn with_mode(mut self, mode: PreviewMode<'a>) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    /// Name the active profile's store, so the plan lists the managed
+    /// destinations it would take from a lower-priority package in
+    /// `overrides`. Reading claims never writes.
+    #[must_use]
+    pub fn with_store(mut self, store: Option<&'a Store>) -> Self {
+        self.store = store;
+        self
+    }
+
+    /// Name an explicit appdata base for content roots.
+    #[must_use]
+    pub fn with_appdata(mut self, appdata: Option<&'a Path>) -> Self {
+        self.appdata = appdata;
+        self
+    }
+
+    /// Name the trusted per-destination tool-executable permissions.
+    #[must_use]
+    pub fn with_approved(mut self, approved: &'a [String]) -> Self {
+        self.approved = approved;
+        self
+    }
+}
+
+/// Typed inputs for resolving one inspected archive into a plan.
+#[non_exhaustive]
+pub struct ResolveRequest<'a> {
+    pub(crate) roots: &'a ManagerRoots,
+    pub(crate) game_id: &'a str,
+    pub(crate) inspection: &'a Inspection,
+    pub(crate) game: &'a Path,
+    pub(crate) store: Option<&'a Store>,
+    pub(crate) appdata: Option<&'a Path>,
+    pub(crate) approved: &'a [String],
+    pub(crate) replaced: &'a [String],
+    pub(crate) replaced_package: Option<&'a str>,
+}
+
+impl<'a> ResolveRequest<'a> {
+    /// Start resolving `inspection` with no store, appdata base, approved
+    /// executables, or replaced paths.
+    #[must_use]
+    pub fn new(
+        roots: &'a ManagerRoots,
+        game_id: &'a str,
+        inspection: &'a Inspection,
+        game: &'a Path,
+    ) -> Self {
+        Self {
+            roots,
+            game_id,
+            inspection,
+            game,
+            store: None,
+            appdata: None,
+            approved: &[],
+            replaced: &[],
+            replaced_package: None,
+        }
+    }
+
+    /// Name the store whose managed claims this plan is checked against.
+    #[must_use]
+    pub fn with_store(mut self, store: Option<&'a Store>) -> Self {
+        self.store = store;
+        self
+    }
+
+    /// Name an explicit appdata base for content roots.
+    #[must_use]
+    pub fn with_appdata(mut self, appdata: Option<&'a Path>) -> Self {
+        self.appdata = appdata;
+        self
+    }
+
+    /// Name the trusted per-destination tool-executable permissions.
+    #[must_use]
+    pub fn with_approved(mut self, approved: &'a [String]) -> Self {
+        self.approved = approved;
+        self
+    }
+
+    /// Name the game-relative paths of the installed release being replaced
+    /// and the package they belong to.
+    #[must_use]
+    pub fn with_replaced(
+        mut self,
+        replaced: &'a [String],
+        replaced_package: Option<&'a str>,
+    ) -> Self {
+        self.replaced = replaced;
+        self.replaced_package = replaced_package;
+        self
+    }
 }

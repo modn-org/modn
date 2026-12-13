@@ -1,9 +1,8 @@
 //! Read-only matching of unmanaged game files against candidate archives (#250).
 
-use super::preview_adoption_optional_appdata;
 use crate::archive::{inspect, ArchiveFormat};
 use crate::manager_roots::ManagerRoots;
-use crate::planning::{PlanIssue, PlanStatus};
+use crate::planning::{preview, PlanIssue, PlanRequest, PlanStatus, PreviewMode};
 use crate::state::Store;
 use anyhow::{Context, Result};
 use serde::Serialize;
@@ -149,7 +148,11 @@ fn candidate(
     appdata: Option<&Path>,
 ) -> Result<AdoptionCandidate> {
     let format = inspect(&source.archive)?.format;
-    let plan = preview_adoption_optional_appdata(roots, game_id, game, &source.archive, appdata)?;
+    let plan = preview(
+        &PlanRequest::new(roots, game_id, game, &source.archive)
+            .with_mode(PreviewMode::Adoption)
+            .with_appdata(appdata),
+    )?;
     let mut result = AdoptionCandidate {
         archive: source.archive.clone(),
         archive_blake3: plan.archive_blake3.clone(),

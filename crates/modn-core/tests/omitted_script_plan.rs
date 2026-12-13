@@ -1,7 +1,7 @@
 use modn_core::archive::inspect;
 use modn_core::fomod::Selections;
 use modn_core::manager_roots::ManagerRoots;
-use modn_core::planning::{preview_fomod_install, resolve, PlanStatus};
+use modn_core::planning::{preview_fomod_install, resolve, PlanStatus, ResolveRequest};
 use modn_core::state::Store;
 use std::fs::{self, File};
 use std::io::Write;
@@ -186,7 +186,13 @@ fn omitted_ps1_script_allows_review_and_install_without_writing_script() {
     );
 
     let inspection = inspect(&archive).expect("inspect");
-    let plan = resolve(&roots, "script-game", &inspection, &game).expect("resolve");
+    let plan = resolve(&ResolveRequest::new(
+        &roots,
+        "script-game",
+        &inspection,
+        &game,
+    ))
+    .expect("resolve");
     assert_eq!(plan.status, PlanStatus::Reviewable, "{:?}", plan.blockers);
     assert_eq!(plan.operations.len(), 1);
     assert_eq!(plan.operations[0].destination, "mods/main.lua");
@@ -215,7 +221,13 @@ fn selected_ps1_script_still_blocks_with_executable_payload() {
     );
 
     let inspection = inspect(&archive).expect("inspect");
-    let plan = resolve(&roots, "script-game", &inspection, &game).expect("resolve");
+    let plan = resolve(&ResolveRequest::new(
+        &roots,
+        "script-game",
+        &inspection,
+        &game,
+    ))
+    .expect("resolve");
     assert_eq!(plan.status, PlanStatus::Blocked);
     assert!(
         plan.blockers
@@ -240,7 +252,13 @@ fn renamed_ps1_source_still_blocks_with_executable_payload() {
     );
 
     let inspection = inspect(&archive).expect("inspect");
-    let plan = resolve(&roots, "script-game", &inspection, &game).expect("resolve");
+    let plan = resolve(&ResolveRequest::new(
+        &roots,
+        "script-game",
+        &inspection,
+        &game,
+    ))
+    .expect("resolve");
     assert_eq!(plan.status, PlanStatus::Blocked);
     assert!(
         plan.blockers
@@ -265,7 +283,13 @@ fn skipped_generated_ps1_script_still_blocks_with_executable_payload() {
     );
 
     let inspection = inspect(&archive).expect("inspect");
-    let plan = resolve(&roots, "script-game", &inspection, &game).expect("resolve");
+    let plan = resolve(&ResolveRequest::new(
+        &roots,
+        "script-game",
+        &inspection,
+        &game,
+    ))
+    .expect("resolve");
     assert_eq!(plan.status, PlanStatus::Blocked);
     assert!(
         plan.blockers

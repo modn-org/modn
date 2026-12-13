@@ -1,7 +1,5 @@
 use modn_core::game_modules::check_module;
-use modn_core::planning::{
-    preview_adoption_with_appdata, preview_install_zip_with_appdata, preview_update_with_appdata,
-};
+use modn_core::planning::{preview, PlanRequest, PreviewMode};
 use modn_core::state::Store;
 use std::fs::{self, File};
 use std::io::Write;
@@ -134,8 +132,8 @@ fn content_root_lifecycle_keeps_ownership_on_the_content_root() {
 
     let roots = modn_core::manager_roots::ManagerRoots::new(temp.path(), None)
         .with_development_modules(Some(module.clone()));
-    let plan =
-        preview_install_zip_with_appdata(&roots, GAME, &game, &first, &appdata).expect("plan");
+    let plan = preview(&PlanRequest::new(&roots, GAME, &game, &first).with_appdata(Some(&appdata)))
+        .expect("plan");
     assert!(plan.blockers.is_empty(), "{:?}", plan.blockers);
     assert_eq!(plan.operations[0].root, "content");
     assert_eq!(
@@ -169,14 +167,13 @@ fn content_root_lifecycle_keeps_ownership_on_the_content_root() {
 
     let second = temp.path().join("second.zip");
     archive(&second, &[("core.lua", b"version two")]);
-    let update = preview_update_with_appdata(
-        &roots,
-        GAME,
-        &game,
-        &second,
-        &[],
-        &["core.lua".into()],
-        &appdata,
+    let update = preview(
+        &PlanRequest::new(&roots, GAME, &game, &second)
+            .with_mode(PreviewMode::Update {
+                replaced: &["core.lua".into()],
+                replaced_package: None,
+            })
+            .with_appdata(Some(&appdata)),
     )
     .expect("update preview");
     assert!(update.blockers.is_empty(), "{:?}", update.blockers);
@@ -198,8 +195,12 @@ fn adoption_of_existing_content_files_is_root_qualified() {
 
     let roots = modn_core::manager_roots::ManagerRoots::new(temp.path(), None)
         .with_development_modules(Some(module.clone()));
-    let preview = preview_adoption_with_appdata(&roots, GAME, &game, &archive_path, &appdata)
-        .expect("preview");
+    let preview = preview(
+        &PlanRequest::new(&roots, GAME, &game, &archive_path)
+            .with_mode(PreviewMode::Adoption)
+            .with_appdata(Some(&appdata)),
+    )
+    .expect("preview");
     assert!(preview.blockers.is_empty(), "{:?}", preview.blockers);
     let adopted = store
         .adopt_archive_with_appdata(
@@ -240,7 +241,8 @@ fn linked_content_roots_are_rejected() {
     );
     let roots = modn_core::manager_roots::ManagerRoots::new(temp.path(), None)
         .with_development_modules(Some(directory.clone()));
-    assert!(
-        preview_install_zip_with_appdata(&roots, GAME, &game, &archive_path, &appdata).is_err()
-    );
+    assert!(preview(
+        &PlanRequest::new(&roots, GAME, &game, &archive_path).with_appdata(Some(&appdata)),
+    )
+    .is_err());
 }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::planning::preview_install_zip;
+use crate::planning::{preview, PlanRequest};
 use crate::transactions::AdoptionApproval;
 use std::io::Write;
 use tempfile::TempDir;
@@ -123,8 +123,13 @@ fn matching_never_writes_and_skips_managed_files() {
     crate::test_support::seeded_roots(|roots| {
         let mut fixture = Fixture::new(roots);
         let installed = fixture.archive("installed.zip", &[(C, b"charlie")]);
-        let plan =
-            preview_install_zip(&fixture.roots, GAME, &fixture.game, &installed).expect("plan");
+        let plan = preview(&PlanRequest::new(
+            &fixture.roots,
+            GAME,
+            &fixture.game,
+            &installed,
+        ))
+        .expect("plan");
         fixture
             .store
             .install_operations_zip(&fixture.game, &installed, &plan)

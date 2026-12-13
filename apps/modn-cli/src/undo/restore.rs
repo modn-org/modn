@@ -9,10 +9,7 @@ use modn_core::buckets::PackageSource;
 use modn_core::error::{coded, ErrorCode};
 use modn_core::history::{HistoryKind, HistoryOperation, HistoryPackage, HistoryRelease};
 use modn_core::manager_roots::ManagerRoots;
-use modn_core::planning::{
-    preview_install_zip_with_permissions, preview_update_with_appdata,
-    preview_update_with_permissions,
-};
+use modn_core::planning::{preview, PlanRequest, PreviewMode};
 use modn_core::transactions::{
     CatalogReference, CatalogRelease, ManagedPackage, NativeInjectorPolicy, ReleaseDeclarations,
 };
@@ -185,44 +182,24 @@ pub(super) fn restores(
                     .collect();
                 replaced.extend(current.directories.iter().cloned());
                 let appdata = content_root_appdata(roots, &target.game_id)?;
-                match &appdata {
-                    Some(appdata) => preview_update_with_appdata(
-                        roots,
-                        &target.game_id,
-                        &target.installation,
-                        &archive,
-                        &approved,
-                        &replaced,
-                        appdata,
-                    )?,
-                    None => preview_update_with_permissions(
-                        roots,
-                        &target.game_id,
-                        &target.installation,
-                        &archive,
-                        &approved,
-                        &replaced,
-                    )?,
-                }
+                preview(
+                    &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)
+                        .with_mode(PreviewMode::Update {
+                            replaced: &replaced,
+                            replaced_package: None,
+                        })
+                        .with_appdata(appdata.as_deref())
+                        .with_approved(&approved),
+                )?
             }
-            HistoryKind::Uninstall => match content_root_appdata(roots, &target.game_id)? {
-                Some(appdata) => preview_update_with_appdata(
-                    roots,
-                    &target.game_id,
-                    &target.installation,
-                    &archive,
-                    &approved,
-                    &[],
-                    &appdata,
-                )?,
-                None => preview_install_zip_with_permissions(
-                    roots,
-                    &target.game_id,
-                    &target.installation,
-                    &archive,
-                    &approved,
-                )?,
-            },
+            HistoryKind::Uninstall => {
+                let appdata = content_root_appdata(roots, &target.game_id)?;
+                preview(
+                    &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)
+                        .with_appdata(appdata.as_deref())
+                        .with_approved(&approved),
+                )?
+            }
             HistoryKind::Install => bail!("an install is undone by removing its packages"),
             _ => bail!("unknown history kind"),
         };

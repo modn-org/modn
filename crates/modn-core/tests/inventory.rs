@@ -51,8 +51,13 @@ fn install_zip(
     game: &Path,
     archive: &Path,
 ) -> modn_core::transactions::ManagedPackage {
-    let proposal =
-        modn_core::planning::preview_install_zip(roots, "cyberpunk-2077", game, archive).unwrap();
+    let proposal = modn_core::planning::preview(&modn_core::planning::PlanRequest::new(
+        roots,
+        "cyberpunk-2077",
+        game,
+        archive,
+    ))
+    .unwrap();
     store
         .install_operations_zip(game, archive, &proposal)
         .unwrap()

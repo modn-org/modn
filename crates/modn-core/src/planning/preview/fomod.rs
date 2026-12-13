@@ -1,6 +1,6 @@
 use super::super::{
-    issue, prohibited_archive_entry, prohibited_payload, resolve_with_claims,
-    resolve_with_permissions, InstallPlan, PlanStatus,
+    issue, prohibited_archive_entry, prohibited_payload, resolve, InstallPlan, PlanStatus,
+    ResolveRequest,
 };
 use crate::error::{coded, ErrorCode};
 use crate::fomod::{self, Choice, Selections};
@@ -46,20 +46,11 @@ pub fn preview_fomod_install(
     let config = fomod::read_config(archive, &inspection, entry)?;
     let resolution = fomod::resolve(&inspection, entry, &config, selections)?;
     let output = resolution.virtual_inspection(&inspection);
-    let mut plan = match store {
-        Some(store) => resolve_with_claims(
-            store,
-            roots,
-            game_id,
-            &output,
-            game,
-            &[],
-            &[],
-            None,
-            appdata,
-        )?,
-        None => resolve_with_permissions(roots, game_id, &output, game, &[], &[], appdata)?,
-    };
+    let mut plan = resolve(
+        &ResolveRequest::new(roots, game_id, &output, game)
+            .with_store(store)
+            .with_appdata(appdata),
+    )?;
     let sources = resolution.sources();
     let real = |entry: &str| -> Result<String> {
         sources
@@ -103,13 +94,7 @@ pub fn preview_fomod_install(
             push_executable_blocker(format!("Executable payload: {}", file.entry));
         }
     }
-    if !inspection.format.is_installable() {
-        issue(
-            &mut plan.blockers,
-            "NOT_INSTALLABLE",
-            "Only ZIP and 7z archives can be installed",
-        );
-    }
+    super::block_uninstallable(&mut plan, inspection.format.is_installable());
     if !plan.blockers.is_empty() {
         plan.status = PlanStatus::Blocked;
     }

@@ -3,7 +3,7 @@ use crate::modules::content_root_appdata;
 use crate::state_access::{InstallationAccess, ManagerState, ProtectedTarget};
 use anyhow::{bail, Result};
 use modn_core::manager_roots::ManagerRoots;
-use modn_core::planning::{self, PlanStatus};
+use modn_core::planning::{preview, PlanRequest, PlanStatus, PreviewMode};
 use modn_core::transactions::AdoptionApproval;
 
 pub(super) fn run(
@@ -26,16 +26,11 @@ pub(super) fn run(
         (None, None) => bail!("name an archive or --catalog <mod>"),
     };
     let appdata = content_root_appdata(roots, &selected.game_id)?;
-    let plan = match &appdata {
-        Some(appdata) => planning::preview_adoption_with_appdata(
-            roots,
-            &selected.game_id,
-            &selected.root,
-            &archive,
-            appdata,
-        )?,
-        None => planning::preview_adoption(roots, &selected.game_id, &selected.root, &archive)?,
-    };
+    let plan = preview(
+        &PlanRequest::new(roots, &selected.game_id, &selected.root, &archive)
+            .with_mode(PreviewMode::Adoption)
+            .with_appdata(appdata.as_deref()),
+    )?;
     if args.dry_run {
         let status = if plan.status == PlanStatus::Blocked {
             "blocked"
