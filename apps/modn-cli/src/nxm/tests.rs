@@ -1,4 +1,4 @@
-use super::{parse, parse_all};
+use super::{parse, parse_all, parse_direct};
 
 const KEY: &str = "NXM_KEY_ABC123";
 const EXPIRES: u64 = 1_700_000_100;
@@ -86,6 +86,33 @@ fn names_the_argument_position_without_contents() {
     let text = format!("{error:#}");
     assert!(text.contains("invalid --nxm link 2"), "{text}");
     assert!(!text.contains(KEY), "{text}");
+}
+
+#[test]
+fn parses_a_direct_link_with_or_without_a_grant() {
+    let premium =
+        parse_direct("nxm://cyberpunk2077/mods/107/files/123", NOW).expect("premium direct link");
+    assert_eq!(premium.file.0.as_str(), "cyberpunk2077");
+    assert_eq!((premium.file.1, premium.file.2), (107, 123));
+    assert!(premium.grant.is_none());
+
+    let free = parse_direct(&valid_link(), NOW).expect("free direct link");
+    let debug = format!("{free:?}");
+    assert!(!debug.contains(KEY), "{debug}");
+    assert!(!debug.contains(&EXPIRES.to_string()), "{debug}");
+    assert_eq!(free.grant.expect("grant").expose_secret(), KEY);
+}
+
+#[test]
+fn rejects_a_partial_direct_grant_without_disclosing_values() {
+    for link in [
+        format!("nxm://cyberpunk2077/mods/107/files/123?key={KEY}"),
+        format!("nxm://cyberpunk2077/mods/107/files/123?expires={EXPIRES}"),
+        format!("nxm://cyberpunk2077/mods/107/files/123?key={KEY}&expires=1"),
+    ] {
+        let error = parse_direct(&link, NOW).expect_err("partial grant must fail");
+        assert_hidden(&error);
+    }
 }
 
 #[test]
