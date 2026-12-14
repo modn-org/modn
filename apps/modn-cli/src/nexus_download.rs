@@ -116,8 +116,30 @@ impl<R: Read> Read for CheckingReader<R> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         self.control
             .checkpoint()
-            .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, "cancelled"))?;
+            .map_err(|_| io::Error::other("cancelled"))?;
         self.inner.read(buffer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CheckingReader;
+    use modn_core::progress::{CancellationToken, OperationControl};
+    use std::io::{Cursor, Read};
+
+    #[test]
+    fn a_cancelled_reader_fails_read_to_end_instead_of_retrying() {
+        let token = CancellationToken::new();
+        token.cancel();
+        let mut reader = CheckingReader {
+            inner: Cursor::new(vec![1_u8, 2, 3]),
+            control: OperationControl::new(token, |_| {}),
+        };
+        let mut body = Vec::new();
+        let error = reader
+            .read_to_end(&mut body)
+            .expect_err("cancelled read must fail");
+        assert_ne!(error.kind(), std::io::ErrorKind::Interrupted);
     }
 }
 
