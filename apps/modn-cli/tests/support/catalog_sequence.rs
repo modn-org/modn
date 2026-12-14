@@ -1,10 +1,10 @@
 #![allow(
     dead_code,
-    reason = "shared fixture exposes helpers for different test crates"
+    reason = "shared fixture exposes helpers for different test modules"
 )]
-use crate::catalog_authoring::{json, path_text, prepare_catalog, run, stderr};
-use crate::zip_catalog::snapshot;
-use crate::zip_catalog_fixture::Fixture;
+use super::catalog_authoring::{json, path_text, prepare_catalog, run, stderr};
+use super::zip_catalog::snapshot;
+use super::zip_catalog_fixture::Fixture;
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -71,7 +71,7 @@ pub fn numbered_zip(fixture: &Fixture, keys: &Path, name: &str, sequence: &str) 
         None,
         &[],
     );
-    crate::catalog_mirrors::pack_catalog(&catalog, &fixture.temp.path().join("community.zip"))
+    super::catalog_mirrors::pack_catalog(&catalog, &fixture.temp.path().join("community.zip"))
 }
 
 /// Write a raw `sequence.json`, usually to build an expired or malformed case.

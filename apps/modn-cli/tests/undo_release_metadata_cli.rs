@@ -6,12 +6,12 @@ mod support;
 #[path = "common/release_metadata.rs"]
 mod release_metadata;
 
-use crate::support::{error, Fixture};
 use release_metadata::{
     archive, cache, declare_conflicts, error_code, history, https, id_of, install, json_of, run,
     tool_module, write_manifest,
 };
 use serde_json::json;
+use support::{error, Fixture};
 
 #[test]
 fn undo_of_an_update_restores_the_recorded_dependency_link() {

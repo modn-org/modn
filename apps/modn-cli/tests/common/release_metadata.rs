@@ -3,8 +3,8 @@
     reason = "each split test file uses a different subset of these helpers"
 )]
 
-use crate::main_bucket;
-use crate::support::{error, Fixture};
+use super::main_bucket;
+use super::support::{error, Fixture};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::Write;

@@ -1,10 +1,10 @@
 #![allow(
     dead_code,
-    reason = "shared fixture exposes helpers for different test crates"
+    reason = "shared fixture exposes helpers for different test modules"
 )]
-use crate::catalog_authoring::{copy_tree, init_repo, path_text, snapshot, stderr};
-use crate::main_bucket;
-use crate::zip_catalog_fixture::Fixture;
+use super::catalog_authoring::{copy_tree, init_repo, path_text, snapshot, stderr};
+use super::main_bucket;
+use super::zip_catalog_fixture::Fixture;
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};

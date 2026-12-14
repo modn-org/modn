@@ -1,8 +1,3 @@
-#![allow(
-    clippy::too_many_lines,
-    reason = "behavior tests read as one scenario each"
-)]
-
 #[path = "support/catalog_authoring.rs"]
 mod catalog_authoring;
 #[path = "support/catalog_mirrors.rs"]

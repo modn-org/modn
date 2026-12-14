@@ -2,9 +2,9 @@
     dead_code,
     reason = "each integration-test crate uses a different subset of these helpers"
 )]
-use crate::git_fixture::file_url;
-use crate::main_bucket;
-use crate::support::{error, Fixture};
+use super::git_fixture::file_url;
+use super::main_bucket;
+use super::support::{error, Fixture};
 use serde_json::json;
 use std::fs;
 use std::path::{Path, PathBuf};

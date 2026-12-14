@@ -4,7 +4,7 @@ mod main_bucket;
 mod support;
 #[allow(
     dead_code,
-    reason = "shared fixture exposes helpers for different test crates"
+    reason = "shared fixture exposes helpers for different test modules"
 )]
 #[path = "support/tree.rs"]
 mod tree;

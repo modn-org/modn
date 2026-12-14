@@ -31,7 +31,7 @@ pub fn snapshot(root: &Path) -> BTreeMap<String, String> {
 #[allow(dead_code, reason = "only the crates that check refusal state use it")]
 pub fn state_snapshot(root: &Path) -> BTreeMap<String, String> {
     let mut files = snapshot(root);
-    files.retain(|relative, _| !crate::main_bucket::is_diagnostics_log(root, Path::new(relative)));
+    files.retain(|relative, _| !super::main_bucket::is_diagnostics_log(root, Path::new(relative)));
     files
 }
 

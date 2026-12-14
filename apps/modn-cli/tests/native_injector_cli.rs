@@ -5,7 +5,7 @@ mod support;
 mod main_bucket;
 
 #[path = "support/tree.rs"]
-#[allow(dead_code, reason = "this test crate uses only the snapshot helper")]
+#[allow(dead_code, reason = "this test module uses only the snapshot helper")]
 mod tree;
 use serde_json::{json, Value};
 use std::fs;

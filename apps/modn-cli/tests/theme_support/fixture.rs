@@ -3,7 +3,7 @@
     reason = "each theme test module uses a different subset of this fixture"
 )]
 
-use crate::main_bucket;
+use super::main_bucket;
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};

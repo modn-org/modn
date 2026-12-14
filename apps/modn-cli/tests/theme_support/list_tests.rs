@@ -1,4 +1,4 @@
-use crate::fixture::{Fixture, GAME};
+use super::fixture::{Fixture, GAME};
 
 #[test]
 fn list_shows_official_local_and_bucket_themes_and_broken_diagnostics() {

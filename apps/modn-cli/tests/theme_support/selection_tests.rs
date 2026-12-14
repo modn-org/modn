@@ -1,4 +1,4 @@
-use crate::fixture::{Fixture, GAME};
+use super::fixture::{Fixture, GAME};
 
 #[test]
 fn select_accepts_a_catalog_theme_and_variant() {

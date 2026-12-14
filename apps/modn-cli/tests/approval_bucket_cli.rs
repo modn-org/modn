@@ -6,13 +6,13 @@ mod support;
 #[path = "common/release_metadata.rs"]
 mod release_metadata;
 
-use crate::support::{error, Fixture};
 use release_metadata::{
     archive, cache, error_code, history, https, id_of, install, run, state_database, tool_module,
     write_manifest,
 };
 use serde_json::{json, Value};
 use std::process::Output;
+use support::{error, Fixture};
 
 const NATIVE_GAME: &str = "native-injector-game";
 const TOOL_GAME: &str = "test-game";

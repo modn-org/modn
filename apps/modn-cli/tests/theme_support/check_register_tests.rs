@@ -1,4 +1,4 @@
-use crate::fixture::{Fixture, GAME};
+use super::fixture::{Fixture, GAME};
 use serde_json::Value;
 use std::fs;
 use std::path::Path;

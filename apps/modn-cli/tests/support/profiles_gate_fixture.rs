@@ -4,7 +4,7 @@
 //! the manager state live in a temporary folder, and each archive is copied
 //! into the fixture cache so priority, switch and recovery can restore bytes.
 
-use crate::profile_fixture::ProfileFixture;
+use super::profile_fixture::ProfileFixture;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs::{self, File};
