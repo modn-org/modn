@@ -32,6 +32,7 @@ pub(crate) fn is_link(value: &str) -> bool {
 struct Inner {
     sequence: u64,
     links: BTreeMap<u64, String>,
+    reviewed: BTreeMap<u64, String>,
     unseen: Vec<u64>,
 }
 
@@ -55,6 +56,7 @@ impl NxmLinks {
         while inner.links.len() > MAX_LINKS {
             let oldest = *inner.links.keys().next()?;
             inner.links.remove(&oldest);
+            inner.reviewed.remove(&oldest);
             inner.unseen.retain(|unseen| *unseen != oldest);
         }
         Some(handle(id))
@@ -83,10 +85,26 @@ impl NxmLinks {
         file_parts(&self.link(handle)?)
     }
 
+    /// Remember `identity` as the plan the review showed for `handle`.
+    pub(crate) fn note_review(&self, handle: &str, identity: &str) {
+        if let (Some(id), Ok(mut inner)) = (parse(handle), self.inner.lock())
+            && inner.links.contains_key(&id)
+        {
+            inner.reviewed.insert(id, identity.to_owned());
+        }
+    }
+
+    /// The review identity remembered for `handle`, if a plan was shown.
+    pub(crate) fn reviewed_identity(&self, handle: &str) -> Option<String> {
+        let id = parse(handle)?;
+        self.inner.lock().ok()?.reviewed.get(&id).cloned()
+    }
+
     /// Forget the link behind `handle`.
     pub(crate) fn remove(&self, handle: &str) {
         if let (Some(id), Ok(mut inner)) = (parse(handle), self.inner.lock()) {
             inner.links.remove(&id);
+            inner.reviewed.remove(&id);
             inner.unseen.retain(|unseen| *unseen != id);
         }
     }
@@ -186,6 +204,28 @@ mod tests {
             let handle = links.receive(bad).expect("handle");
             assert_eq!(links.file(&handle), None, "{bad}");
         }
+    }
+
+    #[test]
+    fn a_reviewed_identity_is_remembered_until_the_link_is_forgotten() {
+        let links = NxmLinks::default();
+        let handle = links.receive(LINK).expect("handle");
+        assert_eq!(links.reviewed_identity(&handle), None);
+        links.note_review(&handle, "identity-1");
+        assert_eq!(
+            links.reviewed_identity(&handle).as_deref(),
+            Some("identity-1")
+        );
+        links.note_review("nxm-404", "identity-2");
+        assert_eq!(links.reviewed_identity("nxm-404"), None);
+        links.remove(&handle);
+        assert_eq!(links.reviewed_identity(&handle), None);
+        links.note_review(&handle, "identity-3");
+        assert_eq!(
+            links.reviewed_identity(&handle),
+            None,
+            "a forgotten link remembers no review"
+        );
     }
 
     #[test]

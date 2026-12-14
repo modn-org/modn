@@ -1,4 +1,4 @@
-import { planInstall } from '../api.js';
+import { cancelRun, newRunId, planInstall } from '../api.js';
 import { approvalsFrom } from '../library/approvals.js';
 import { renderAsk } from '../library/ask.js';
 import { messageFor } from '../messages.js';
@@ -132,13 +132,18 @@ function approvalNeedsOf(plan) {
  * The protected review of one direct Nexus install: the plan's files and
  * blockers, with Install and Cancel. Install commits the reviewed plan in
  * Rust; an approval refusal opens the protected approval ask and resends
- * with the granted approvals. Closing without installing dismisses the
- * handle, so Rust forgets the link.
- * @param {{plan: Object, onInstall: (approvals: {native: boolean, executables: string[]}) => Promise<*>,
- *   onDismiss: () => void, onDone: () => void|Promise<void>}} options
+ * with the granted approvals. Declining keeps the previous approvals.
+ * Closing without installing dismisses the handle, so Rust forgets the
+ * link. A stale plan (`PLAN_STALE`) hands back through `onStale` so the
+ * caller can plan and review again.
+ * @param {{plan: Object, target?: string,
+ *   onInstall: (approvals: {native: boolean, executables: string[]},
+ *     run: {runId: string, progress: (text: string) => void}) => Promise<*>,
+ *   onDismiss: () => void, onDone: (result: *) => void|Promise<void>,
+ *   onStale?: () => void|Promise<void>}} options
  * @returns {{element: HTMLElement, close: () => void}}
  */
-export function openDirectReview({ plan, onInstall, onDismiss, onDone }) {
+export function openDirectReview({ plan, target, onInstall, onDismiss, onDone, onStale }) {
   const section = element('section', 'modn-review');
   section.setAttribute('data-modn-protected', 'install-review');
   const summary = element('h2', 'modn-review__summary', 'Install from Nexus Mods');
@@ -152,6 +157,9 @@ export function openDirectReview({ plan, onInstall, onDismiss, onDone }) {
   note.dataset.testid = 'nxm-direct-approval';
   const blockers = plan && Array.isArray(plan.blockers) ? plan.blockers : [];
   renderPlan(plan, blockers, approvalNeedsOf(plan), status, list, note);
+  if (target) {
+    body.append(element('p', 'modn-review__muted', target));
+  }
   body.append(status, list, note);
 
   const install = element('button', 'modn-review__close', 'Install');
@@ -165,26 +173,38 @@ export function openDirectReview({ plan, onInstall, onDismiss, onDone }) {
   let approvals = { native: false, executables: [] };
   let busy = false;
   let skipDismiss = false;
+  let currentRunId = null;
+  let closeCurrent = null;
+  let closeAskCurrent = null;
 
   function setBusy(flag) {
     busy = flag;
     install.disabled = flag;
-    cancel.disabled = flag;
   }
 
   function show() {
-    openPrompt(section, {
+    closeCurrent = openPrompt(section, {
       label: 'Install from Nexus Mods',
       onDismiss: () => {
-        if (!skipDismiss) {
-          onDismiss();
+        if (skipDismiss) {
+          return;
         }
+        if (busy) {
+          show();
+          status.textContent = 'Installing…';
+          return;
+        }
+        onDismiss();
       },
     });
   }
 
   cancel.addEventListener('click', () => {
     if (busy) {
+      if (currentRunId) {
+        status.textContent = 'Cancelling…';
+        void cancelRun({ runId: currentRunId }).catch(() => {});
+      }
       return;
     }
     closePrompt();
@@ -195,14 +215,33 @@ export function openDirectReview({ plan, onInstall, onDismiss, onDone }) {
     if (busy) {
       return;
     }
+    const runId = newRunId();
+    currentRunId = runId;
     setBusy(true);
     status.classList.remove('modn-review__status--error');
     status.textContent = 'Installing…';
+    const progress = (text) => {
+      if (busy && currentRunId === runId) {
+        status.textContent = text;
+      }
+    };
+    let result;
     try {
-      await onInstall(approvals);
+      result = await onInstall(approvals, { runId, progress });
     } catch (error) {
       setBusy(false);
+      currentRunId = null;
       const code = errorCode(error);
+      if (code === 'CANCELLED') {
+        status.textContent = 'Cancelled. Nothing changed.';
+        status.classList.add('modn-review__status--error');
+        return;
+      }
+      if (code === 'PLAN_STALE' && onStale) {
+        closePrompt();
+        await onStale();
+        return;
+      }
       if (code === 'APPROVAL_REQUIRED' || code === 'NATIVE_INJECTOR_NOT_ALLOWED') {
         const granted = await approvalsFrom(error, code, null);
         const added = {
@@ -210,14 +249,15 @@ export function openDirectReview({ plan, onInstall, onDismiss, onDone }) {
           executables: granted.executables.filter((path) => !approvals.executables.includes(path)),
         };
         if (added.native || added.executables.length > 0) {
-          approvals = {
+          const merged = {
             native: approvals.native || granted.native,
             executables: [...approvals.executables, ...added.executables],
           };
           skipDismiss = true;
-          renderAsk(
+          closeAskCurrent = renderAsk(
             added,
             () => {
+              approvals = merged;
               show();
               void attempt();
             },
@@ -236,8 +276,9 @@ export function openDirectReview({ plan, onInstall, onDismiss, onDone }) {
       return;
     }
     setBusy(false);
+    currentRunId = null;
     closePrompt();
-    await onDone();
+    await onDone(result);
   }
 
   install.addEventListener('click', () => {
@@ -247,7 +288,16 @@ export function openDirectReview({ plan, onInstall, onDismiss, onDone }) {
   show();
   return {
     element: section,
-    close: () => closePrompt(),
+    close: () => {
+      const askClose = closeAskCurrent;
+      closeAskCurrent = null;
+      if (askClose) {
+        askClose();
+      }
+      if (closeCurrent) {
+        closeCurrent();
+      }
+    },
   };
 }
 

@@ -222,15 +222,25 @@ pub(crate) async fn install_nxm_direct(
         let commit = direct_install(&game, &link, file.path(), Some(&plan.review_identity));
         run_write(app, state, run, commit).await
     } else {
-        let plan = direct_dry_run(
-            &state.busy,
-            &backend,
-            &game,
-            &link,
-            approvals.allow_native_injector,
-            &approvals.allow_executables,
-        )
-        .await?;
+        let displayed = state.nxm.reviewed_identity(&handle);
+        let base = direct_dry_run(&state.busy, &backend, &game, &link, false, &[]).await?;
+        ensure_not_cancelled(&run)?;
+        if displayed.as_deref() != Some(base.review_identity.as_str()) {
+            return Err(CommandError::plan_changed());
+        }
+        let plan = if approvals.allow_native_injector || !approvals.allow_executables.is_empty() {
+            direct_dry_run(
+                &state.busy,
+                &backend,
+                &game,
+                &link,
+                approvals.allow_native_injector,
+                &approvals.allow_executables,
+            )
+            .await?
+        } else {
+            base
+        };
         ensure_not_cancelled(&run)?;
         if !plan.reviewable() {
             if let Some(candidates) = executable_approval(&plan, &approvals.allow_executables) {

@@ -4,7 +4,14 @@ import test from 'node:test';
 import { openDirectReview } from '../../ui/js/details/plan.js';
 import { openNxmDirect } from '../../ui/js/library/nxm-direct.js';
 import { messageFor } from '../../ui/js/messages.js';
-import { findAllByClass, findByTestId, flush, installDom, installWindow } from './support/fake-dom.mjs';
+import {
+  deferred,
+  findAllByClass,
+  findByTestId,
+  flush,
+  installDom,
+  installWindow,
+} from './support/fake-dom.mjs';
 
 const PLAN = {
   archive_blake3: 'a'.repeat(64),
@@ -199,6 +206,107 @@ test('an approval refusal asks in the protected layer and resends with the grant
   assert.equal(dismissed, 0);
 });
 
+test('declining the ask keeps the previous approvals for the next install', async () => {
+  const document = installDom();
+  installWindow();
+  const attempts = [];
+  let done = 0;
+  openDirectReview({
+    plan: PLAN,
+    onInstall: async (approvals) => {
+      attempts.push(approvals);
+      if (attempts.length === 1) {
+        throw {
+          code: 'APPROVAL_REQUIRED',
+          approval: { nativeInjector: false, executables: ['bin/patch.exe'], complete: true },
+        };
+      }
+    },
+    onDismiss: () => {},
+    onDone: async () => {
+      done += 1;
+    },
+  });
+  const prompt = promptOf(document);
+  findByTestId(prompt, 'nxm-direct-install').click();
+  await flush();
+  await flush();
+  findByTestId(prompt, 'ask-decline').click();
+  await flush();
+  assert.match(findByTestId(prompt, 'nxm-direct-status').textContent, /Approval declined/);
+  findByTestId(prompt, 'nxm-direct-install').click();
+  await flush();
+  await flush();
+  assert.equal(attempts.length, 2);
+  assert.deepEqual(attempts[1], { native: false, executables: [] }, 'declined paths never apply');
+  assert.equal(done, 1);
+});
+
+test('cancel during install cancels the run and reports progress', async () => {
+  const document = installDom();
+  const calls = [];
+  installWindow({
+    raw: true,
+    invoke: async (command, args) => {
+      calls.push({ command, op: args.request.op, runId: args.request.runId });
+      return null;
+    },
+  });
+  const writing = deferred();
+  let seenRunId = null;
+  let dismissed = 0;
+  openDirectReview({
+    plan: PLAN,
+    onInstall: async (approvals, { runId, progress }) => {
+      seenRunId = runId;
+      progress('Installing… download');
+      return writing.promise;
+    },
+    onDismiss: () => {
+      dismissed += 1;
+    },
+    onDone: async () => assert.fail('a cancelled install must not complete'),
+  });
+  const prompt = promptOf(document);
+  findByTestId(prompt, 'nxm-direct-install').click();
+  await flush();
+  assert.match(findByTestId(prompt, 'nxm-direct-status').textContent, /download/);
+  const cancel = findByTestId(prompt, 'nxm-direct-close');
+  assert.equal(cancel.disabled, false, 'Cancel stays live while installing');
+  cancel.click();
+  await flush();
+  assert.deepEqual(calls.filter((call) => call.op === 'cancel_run'), [
+    { command: 'host', op: 'cancel_run', runId: seenRunId },
+  ]);
+  writing.reject({ code: 'CANCELLED' });
+  await flush();
+  assert.match(findByTestId(prompt, 'nxm-direct-status').textContent, /Cancelled\. Nothing changed\./);
+  assert.equal(dismissed, 0, 'cancelling the run keeps the review open');
+});
+
+test('a stale plan hands back for a fresh review instead of installing', async () => {
+  const document = installDom();
+  installWindow();
+  let stale = 0;
+  openDirectReview({
+    plan: PLAN,
+    onInstall: async () => {
+      throw { code: 'PLAN_STALE' };
+    },
+    onDismiss: () => assert.fail('a stale plan must not dismiss the handle'),
+    onDone: async () => assert.fail('a stale plan must not complete'),
+    onStale: async () => {
+      stale += 1;
+    },
+  });
+  const prompt = promptOf(document);
+  findByTestId(prompt, 'nxm-direct-install').click();
+  await flush();
+  await flush();
+  assert.equal(stale, 1);
+  assert.equal(prompt.open, false, 'the stale review closes for the fresh one');
+});
+
 test('a failed plan dismisses the handle and reports the mapped message', async () => {
   installDom();
   const calls = [];
@@ -266,4 +374,71 @@ test('a FOMOD schema opens the wizard and its install carries the handle', async
   await flush();
   assert.equal(settled, 1);
   assert.equal(findByTestId(host, 'fomod-wizard'), null, 'the wizard host clears after install');
+});
+
+function directFlow(document, { signal, launchUndo } = {}) {
+  const calls = [];
+  installWindow({
+    raw: true,
+    invoke: async (command, args) => {
+      calls.push({ command, op: args.request.op, handle: args.request.handle });
+      if (args.request.op === 'plan_direct') {
+        return { ...PLAN, handle: 'nxm-5', fomod: null };
+      }
+      if (args.request.op === 'install_nxm_direct') {
+        return { operationId: 'op-9' };
+      }
+      return null;
+    },
+  });
+  const host = document.createElement('div');
+  document.body.append(host);
+  return {
+    calls,
+    open: () =>
+      openNxmDirect('nxm-5', {
+        ctx: { gameId: 'demo', path: 'C:/game' },
+        host,
+        hooks: {},
+        launchUndo: launchUndo ?? null,
+        onSettled: async () => {},
+        onError: (message) => assert.fail(message),
+        signal,
+      }),
+  };
+}
+
+test('aborting the view closes the review and dismisses its handle', async () => {
+  const document = installDom();
+  const controller = new AbortController();
+  const { calls, open } = directFlow(document, { signal: controller.signal });
+  await open();
+  const prompt = promptOf(document);
+  assert.equal(prompt.open, true);
+  controller.abort();
+  await flush();
+  assert.equal(prompt.open, false, 'the stale review closes on abort');
+  assert.deepEqual(
+    calls.filter((call) => call.op === 'dismiss').map((call) => call.handle),
+    ['nxm-5'],
+  );
+  assert.equal(calls.some((call) => call.op === 'install_nxm_direct'), false);
+});
+
+test('a committed direct install offers Undo for its operation', async () => {
+  const document = installDom();
+  const undone = [];
+  const { open } = directFlow(document, {
+    launchUndo: (operationId) => undone.push(operationId),
+  });
+  await open();
+  const prompt = promptOf(document);
+  assert.match(prompt.textContent, /C:\/game/, 'the review names its installation');
+  findByTestId(prompt, 'nxm-direct-install').click();
+  await flush();
+  await flush();
+  const action = findByTestId(document.body, 'toast-action');
+  assert.ok(action, 'the done toast offers Undo');
+  action.click();
+  assert.deepEqual(undone, ['op-9']);
 });

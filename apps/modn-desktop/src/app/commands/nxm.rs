@@ -67,6 +67,7 @@ pub(crate) async fn plan_nxm_direct(
         },
     )
     .await?;
+    state.nxm.note_review(&handle, &plan.review_identity);
     let mut value = serde_json::to_value(&plan)
         .map_err(|error| CommandError::from(anyhow::Error::from(error)))?;
     if let Value::Object(object) = &mut value {
