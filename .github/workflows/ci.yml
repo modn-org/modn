@@ -97,6 +97,8 @@ jobs:
       - name: Check documented script commands
         if: runner.os == 'Linux'
         run: python3 .github/scripts/check-doc-commands.py
+      - name: Build the modn CLI binary for verify-modn
+        run: cargo build -p modn-cli --locked
       - name: Verify game-agnostic CLI (Linux)
         if: runner.os == 'Linux'
         run: python3 .agents/skills/verify-modn/scripts/verify.py --build
