@@ -77,6 +77,12 @@ impl NxmLinks {
         self.inner.lock().ok()?.links.get(&id).cloned()
     }
 
+    /// The game domain, mod ID and file ID the link behind `handle` names.
+    /// The key and expiry never leave the stored link.
+    pub(crate) fn file(&self, handle: &str) -> Option<(String, u64, u64)> {
+        file_parts(&self.link(handle)?)
+    }
+
     /// Forget the link behind `handle`.
     pub(crate) fn remove(&self, handle: &str) {
         if let (Some(id), Ok(mut inner)) = (parse(handle), self.inner.lock()) {
@@ -84,6 +90,33 @@ impl NxmLinks {
             inner.unseen.retain(|unseen| *unseen != id);
         }
     }
+}
+
+fn file_parts(link: &str) -> Option<(String, u64, u64)> {
+    let rest = link.get(6..)?;
+    let (domain, path) = rest.split_once('/')?;
+    if domain.is_empty()
+        || domain.contains(['@', ':', '?', '#'])
+        || !domain
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    {
+        return None;
+    }
+    let mut segments = path.split('/');
+    if segments.next()? != "mods" {
+        return None;
+    }
+    let mod_id: u64 = segments.next()?.parse().ok()?;
+    if segments.next()? != "files" {
+        return None;
+    }
+    let file_text = segments.next()?;
+    let file_id: u64 = file_text.split('?').next()?.parse().ok()?;
+    if mod_id == 0 || file_id == 0 || segments.next().is_some() {
+        return None;
+    }
+    Some((domain.to_owned(), mod_id, file_id))
 }
 
 fn handle(id: u64) -> String {
@@ -125,6 +158,34 @@ mod tests {
         links.remove(&handle);
         assert_eq!(links.link(&handle), None);
         assert_eq!(links.link("nxm-x"), None);
+    }
+
+    #[test]
+    fn file_parts_name_the_domain_and_ids_without_the_query() {
+        let links = NxmLinks::default();
+        let handle = links.receive(LINK).expect("handle");
+        assert_eq!(
+            links.file(&handle),
+            Some(("cyberpunk2077".to_owned(), 1, 2))
+        );
+        let premium = links
+            .receive("nxm://cyberpunk2077/mods/9/files/8")
+            .expect("handle");
+        assert_eq!(
+            links.file(&premium),
+            Some(("cyberpunk2077".to_owned(), 9, 8))
+        );
+        assert_eq!(links.file("nxm-404"), None);
+        for bad in [
+            "nxm://cyberpunk2077/mods/x/files/2?key=SECRET&expires=9",
+            "nxm://cyberpunk2077/mods/1/files/0?key=SECRET&expires=9",
+            "nxm:///mods/1/files/2?key=SECRET&expires=9",
+            "nxm://user@cyberpunk2077/mods/1/files/2?key=SECRET&expires=9",
+            "nxm://cyberpunk2077/mods/1/files/2/extra?key=SECRET&expires=9",
+        ] {
+            let handle = links.receive(bad).expect("handle");
+            assert_eq!(links.file(&handle), None, "{bad}");
+        }
     }
 
     #[test]

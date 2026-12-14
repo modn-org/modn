@@ -178,6 +178,15 @@ pub(crate) enum CliWrite {
         selections: fomod::Selections,
     },
     #[serde(rename_all = "camelCase")]
+    InstallNxmDirect {
+        installation: Installation,
+        nxm: String,
+        #[serde(default)]
+        approvals: Approvals,
+        #[serde(default)]
+        selections: Option<fomod::Selections>,
+    },
+    #[serde(rename_all = "camelCase")]
     AdoptCatalog {
         installation: Installation,
         mod_id: String,
@@ -210,10 +219,21 @@ pub(crate) enum ThemeOp {
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum NxmOp {
     TakeLinks {},
-    Resolve { handle: String },
-    Dismiss { handle: String },
+    Resolve {
+        handle: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlanDirect {
+        handle: String,
+        installation: Installation,
+    },
+    Dismiss {
+        handle: String,
+    },
     HandlerStatus {},
-    SetHandler { register: bool },
+    SetHandler {
+        register: bool,
+    },
 }
 
 /// Closed set of host-native dialog, clipboard, appearance, and run-control operations.

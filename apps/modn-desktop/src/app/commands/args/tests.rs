@@ -210,6 +210,55 @@ fn install_mod_commit_vector() {
 }
 
 #[test]
+fn nxm_direct_vectors_carry_the_link_as_the_target() {
+    let link = "nxm://balatro/mods/1/files/2?key=fixture&expires=9";
+    assert_eq!(
+        strings(ok(nxm_direct_dry_run(
+            &game(),
+            link,
+            true,
+            &["bin/a.exe".into()]
+        ))),
+        vec![
+            "--game",
+            "balatro",
+            "install",
+            link,
+            "--dry-run",
+            "--download",
+            "--path",
+            r"C:\games\balatro",
+            "--allow-native-injector",
+            "--allow-executable",
+            "bin/a.exe"
+        ]
+    );
+    let commit = strings(ok(nxm_direct_commit(
+        &game(),
+        link,
+        false,
+        &[],
+        &"a".repeat(64),
+    )));
+    assert_eq!(
+        commit,
+        vec![
+            "--game",
+            "balatro",
+            "install",
+            link,
+            "--yes",
+            "--review",
+            &"a".repeat(64),
+            "--path",
+            r"C:\games\balatro"
+        ]
+    );
+    assert!(!commit.iter().any(|arg| arg == "--download"));
+    assert_eq!(strings(cache_show(6945)), vec!["cache", "show", "6945"]);
+}
+
+#[test]
 fn plan_install_is_a_dry_run_without_approvals() {
     assert_eq!(
         strings(plan_install(&game(), "lovely")),

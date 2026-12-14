@@ -57,7 +57,7 @@ pub(crate) async fn install_fomod(
     run_write(app, state, run, commit).await
 }
 
-fn show(archive: &Path) -> Vec<OsString> {
+pub(super) fn show(archive: &Path) -> Vec<OsString> {
     vec![
         "fomod".into(),
         "show".into(),
@@ -85,15 +85,41 @@ fn install(game: &Game, archive: &Path, file: &Path, review: Option<&str>) -> Ve
     with_path(args, &game.path)
 }
 
+/// `install <link> --dry-run --download --fomod=FILE` without `review`,
+/// `install <link> --yes --review --fomod=FILE` with it.
+pub(super) fn direct_install(
+    game: &Game,
+    link: &str,
+    file: &Path,
+    review: Option<&str>,
+) -> Vec<OsString> {
+    let mut args = selected(game);
+    args.push("install".into());
+    args.push(link.into());
+    if review.is_none() {
+        args.push("--dry-run".into());
+        args.push("--download".into());
+    }
+    let mut fomod = OsString::from("--fomod=");
+    fomod.push(file.as_os_str());
+    args.push(fomod);
+    if let Some(identity) = review {
+        args.push("--yes".into());
+        args.push("--review".into());
+        args.push(identity.into());
+    }
+    with_path(args, &game.path)
+}
+
 /// A selections file in the temporary directory that the drop removes.
-struct SelectionsFile {
+pub(super) struct SelectionsFile {
     path: PathBuf,
 }
 
 static NEXT_FILE: AtomicU64 = AtomicU64::new(0);
 
 impl SelectionsFile {
-    fn write(selections: &Selections) -> Result<Self, CommandError> {
+    pub(super) fn write(selections: &Selections) -> Result<Self, CommandError> {
         let path = std::env::temp_dir().join(format!(
             "modn-fomod-{}-{}.json",
             std::process::id(),
@@ -105,7 +131,7 @@ impl SelectionsFile {
         Ok(Self { path })
     }
 
-    fn path(&self) -> &Path {
+    pub(super) fn path(&self) -> &Path {
         &self.path
     }
 }

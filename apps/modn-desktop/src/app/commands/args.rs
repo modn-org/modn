@@ -142,6 +142,42 @@ pub(super) fn install_mod_commit(
     with_executables(args, executables)
 }
 
+pub(super) fn nxm_direct_dry_run(
+    game: &Game,
+    link: &str,
+    allow_native_injector: bool,
+    executables: &[String],
+) -> Result<Vec<OsString>, CommandError> {
+    let mut args = selected(game);
+    args.push("install".into());
+    args.push(link.into());
+    args.push("--dry-run".into());
+    args.push("--download".into());
+    let args = with_native_injector(with_path(args, &game.path), allow_native_injector);
+    with_executables(args, executables)
+}
+
+pub(super) fn nxm_direct_commit(
+    game: &Game,
+    link: &str,
+    allow_native_injector: bool,
+    executables: &[String],
+    review_identity: &str,
+) -> Result<Vec<OsString>, CommandError> {
+    let mut args = selected(game);
+    args.push("install".into());
+    args.push(link.into());
+    args.push("--yes".into());
+    args.push("--review".into());
+    args.push(review_identity.into());
+    let args = with_native_injector(with_path(args, &game.path), allow_native_injector);
+    with_executables(args, executables)
+}
+
+pub(super) fn cache_show(mod_id: u64) -> Vec<OsString> {
+    vec!["cache".into(), "show".into(), mod_id.to_string().into()]
+}
+
 pub(super) fn plan_install(game: &Game, mod_id: &str) -> Vec<OsString> {
     let mut args = selected(game);
     args.push("install".into());

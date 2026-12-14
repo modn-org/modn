@@ -1,4 +1,5 @@
 use super::args;
+use super::fomod::{Selections, SelectionsFile, direct_install};
 use super::{Approvals, ensure_not_cancelled, run_blocking, run_write};
 use crate::app::error::{CommandError, plan_blocked};
 use crate::app::state::{AppState, Busy, RunGuard};
@@ -175,6 +176,103 @@ pub(crate) async fn install_mod(
     if result.is_ok()
         && let Some(handle) = nxm
     {
+        state.nxm.remove(&handle);
+    }
+    result
+}
+
+async fn direct_dry_run(
+    busy: &Arc<Busy>,
+    backend: &Backend,
+    game: &Game,
+    link: &str,
+    allow_native_injector: bool,
+    executables: &[String],
+) -> Result<PlanDocument, CommandError> {
+    let load = args::nxm_direct_dry_run(game, link, allow_native_injector, executables)?;
+    let backend = backend.clone();
+    run_blocking(busy, move || PlanDocument::decode(backend.call(&load)?)).await
+}
+
+pub(crate) async fn install_nxm_direct(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    run: RunGuard,
+    game: Game,
+    handle: String,
+    approvals: Approvals,
+    selections: Option<Selections>,
+) -> Result<Value, CommandError> {
+    let link = state
+        .nxm
+        .link(&handle)
+        .ok_or_else(CommandError::nxm_expired)?;
+    let backend = state.backend()?;
+    let result = if let Some(selections) = selections {
+        let file = SelectionsFile::write(&selections)?;
+        let preview = direct_install(&game, &link, file.path(), None);
+        let plan = run_blocking(&state.busy, move || {
+            PlanDocument::decode(backend.call(&preview)?)
+        })
+        .await?;
+        ensure_not_cancelled(&run)?;
+        if !plan.reviewable() {
+            return Err(plan_blocked().into());
+        }
+        let commit = direct_install(&game, &link, file.path(), Some(&plan.review_identity));
+        run_write(app, state, run, commit).await
+    } else {
+        let plan = direct_dry_run(
+            &state.busy,
+            &backend,
+            &game,
+            &link,
+            approvals.allow_native_injector,
+            &approvals.allow_executables,
+        )
+        .await?;
+        ensure_not_cancelled(&run)?;
+        if !plan.reviewable() {
+            if let Some(candidates) = executable_approval(&plan, &approvals.allow_executables) {
+                let mut vetted = approvals.allow_executables.clone();
+                vetted.extend(candidates.iter().cloned());
+                let plan = direct_dry_run(
+                    &state.busy,
+                    &backend,
+                    &game,
+                    &link,
+                    approvals.allow_native_injector,
+                    &vetted,
+                )
+                .await?;
+                ensure_not_cancelled(&run)?;
+                if plan.reviewable() {
+                    return Err(CommandError::approval_required(false, candidates));
+                }
+            }
+            return Err(plan_blocked().into());
+        }
+        let commit = args::nxm_direct_commit(
+            &game,
+            &link,
+            approvals.allow_native_injector,
+            &approvals.allow_executables,
+            &plan.review_identity,
+        )?;
+        let fresh = direct_dry_run(
+            &state.busy,
+            &backend,
+            &game,
+            &link,
+            approvals.allow_native_injector,
+            &approvals.allow_executables,
+        )
+        .await?;
+        ensure_not_cancelled(&run)?;
+        ensure_plan_unchanged(&plan, &fresh)?;
+        run_write(app, state, run, commit).await
+    };
+    if result.is_ok() {
         state.nxm.remove(&handle);
     }
     result
