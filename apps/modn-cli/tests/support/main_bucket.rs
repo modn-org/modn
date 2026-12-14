@@ -58,8 +58,12 @@ fn crate_copy(source: &Path) -> PathBuf {
         std::process::id()
     ));
     fs::copy(source, &staged).expect("copy of the modn binary");
-    if fs::rename(&staged, &copy).is_err() {
+    if let Err(error) = fs::rename(&staged, &copy) {
         let _ = fs::remove_file(&staged);
+        assert!(
+            same_build(source, &copy),
+            "rename of the staged modn binary failed ({error}) and the destination is not the current build"
+        );
     }
     copy
 }

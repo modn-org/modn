@@ -32,7 +32,10 @@ jobs:
             [ -z "$file" ] && continue
             count=$((count + 1))
             case "$file" in
-              docs/* | memory/* | *.md) ;;
+              docs/themes.md | docs/cli.md) docs_only=false ;;
+              docs/* | memory/*) ;;
+              */*) docs_only=false ;;
+              *.md) ;;
               *) docs_only=false ;;
             esac
           done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
@@ -87,7 +90,7 @@ jobs:
         run: node --version
       - name: Verify desktop backend contracts (Windows)
         if: runner.os == 'Windows'
-        run: cargo test -p modn-desktop --all-features --locked --bins --test backend_contract
+        run: cargo test -p modn-desktop --all-features --locked --bins --test backend_contract --test app_commands --test theme_commands
       - name: Audit desktop third-party notices (Windows)
         if: runner.os == 'Windows'
         run: python .github/scripts/generate_desktop_notices.py --check
