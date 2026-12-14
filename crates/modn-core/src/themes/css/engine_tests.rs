@@ -1,4 +1,4 @@
-use super::{check_sheet, RuleOutcome};
+use super::check_sheet;
 use crate::themes::css::facts::{
     DeclFacts, FontFaceFacts, MediaFacts, RuleFacts, SheetFacts, StyleFacts, UnsupportedFacts,
 };
@@ -20,7 +20,7 @@ fn good_style() -> RuleFacts {
     style(".modn-card", vec![decl("color", "#ffffff")])
 }
 
-fn check(rules: Vec<RuleFacts>) -> Result<RuleOutcome, Vec<ThemeProblem>> {
+fn check(rules: Vec<RuleFacts>) -> Result<Vec<String>, Vec<ThemeProblem>> {
     check_sheet("theme.css", &SheetFacts::new(rules))
 }
 
@@ -44,12 +44,12 @@ fn assert_single(rules: Vec<RuleFacts>, rule: Rule) {
 #[test]
 fn a_valid_stylesheet_is_accepted() {
     let outcome = check(vec![good_style()]).unwrap();
-    assert!(outcome.asset_urls.is_empty());
+    assert!(outcome.is_empty());
 }
 
 #[test]
 fn an_empty_stylesheet_is_accepted() {
-    assert_eq!(check(Vec::new()).unwrap().asset_urls, Vec::<String>::new());
+    assert_eq!(check(Vec::new()).unwrap(), Vec::<String>::new());
 }
 
 #[test]
@@ -339,7 +339,7 @@ fn documented_good_examples_are_accepted() {
     ];
     for facts in cases {
         let outcome = check(vec![facts]).expect("good example should be accepted");
-        assert!(outcome.asset_urls.len() <= 1);
+        assert!(outcome.len() <= 1);
     }
 }
 
@@ -397,7 +397,7 @@ fn allowed_asset_urls_are_canonical_sorted_and_deduplicated() {
         ),
     ];
     let outcome = check(facts).unwrap();
-    assert_eq!(outcome.asset_urls, ["assets/a.webp", "assets/z.png"]);
+    assert_eq!(outcome, ["assets/a.webp", "assets/z.png"]);
 }
 
 #[test]
@@ -410,7 +410,7 @@ fn font_face_accepts_a_woff2_asset() {
         1,
     ))];
     let outcome = check(facts).unwrap();
-    assert_eq!(outcome.asset_urls, ["assets/night.woff2"]);
+    assert_eq!(outcome, ["assets/night.woff2"]);
 }
 
 #[test]

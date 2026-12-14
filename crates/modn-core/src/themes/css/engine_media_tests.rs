@@ -20,7 +20,7 @@ fn media(query: &str, rules: Vec<RuleFacts>) -> RuleFacts {
     RuleFacts::Media(MediaFacts::new(query, rules, 1))
 }
 
-fn check(rules: Vec<RuleFacts>) -> Result<super::RuleOutcome, Vec<crate::themes::ThemeProblem>> {
+fn check(rules: Vec<RuleFacts>) -> Result<Vec<String>, Vec<crate::themes::ThemeProblem>> {
     check_sheet("theme.css", &SheetFacts::new(rules))
 }
 

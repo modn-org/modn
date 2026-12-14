@@ -1,46 +1,13 @@
-use crate::themes::{
-    theme_digest, CheckedCss, CssChecker, CssContext, RegisteredTheme, Rule, ThemeProblem,
-    ThemeRegistry,
-};
+use crate::themes::{theme_digest, RegisteredTheme, ThemeRegistry};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::{tempdir, TempDir};
 
 pub(super) const GAME: &str = "cyberpunk-2077";
 pub(super) const ID: &str = "night-city";
-pub(super) const BASE_CSS: &str = ".modn-app { color: #ffffff; }";
+pub(super) const BASE_CSS: &str = ".modn-app {\n  color: #fff;\n}\n";
+pub(super) const IMPORTANT_CSS: &str = ".modn-app {\n  color: #fff !important;\n}\n";
 pub(super) const PNG: [u8; 9] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00];
-
-pub(super) struct Accept;
-
-impl CssChecker for Accept {
-    fn check(
-        &self,
-        _file: &str,
-        css: &str,
-        _ctx: &CssContext,
-    ) -> Result<CheckedCss, Vec<ThemeProblem>> {
-        Ok(CheckedCss::new(css.to_owned(), Vec::new()))
-    }
-}
-
-pub(super) struct Reject;
-
-impl CssChecker for Reject {
-    fn check(
-        &self,
-        file: &str,
-        _css: &str,
-        _ctx: &CssContext,
-    ) -> Result<CheckedCss, Vec<ThemeProblem>> {
-        Err(vec![ThemeProblem::new(
-            Rule::ForbiddenImportant,
-            "!important is not allowed",
-        )
-        .with_path(file)
-        .with_line(3)])
-    }
-}
 
 pub(super) fn write(path: &Path, bytes: &[u8]) {
     if let Some(parent) = path.parent() {
@@ -103,7 +70,7 @@ pub(super) fn register(
     name: &str,
 ) -> RegisteredTheme {
     let source = theme_source(temp, game, id, name);
-    registry.register(&source, &Accept).unwrap()
+    registry.register(&source).unwrap()
 }
 
 pub(super) fn registration_path(theme: &RegisteredTheme) -> PathBuf {

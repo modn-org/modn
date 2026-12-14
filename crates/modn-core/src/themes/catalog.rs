@@ -2,7 +2,6 @@
 #[path = "catalog_tests.rs"]
 mod tests;
 
-use super::css::CssChecker;
 use super::inspect::InspectedTheme;
 use super::problem::{Rule, ThemeProblem};
 use super::registry::ThemeRegistry;
@@ -74,25 +73,21 @@ impl ThemeCatalog {
     /// Every broken theme, unreadable registry entry and duplicate becomes a
     /// problem. Registry I/O errors become problems too.
     #[must_use]
-    pub fn build(
-        roots: &[BucketThemeRoot],
-        registry: &ThemeRegistry,
-        checker: &dyn CssChecker,
-    ) -> Self {
+    pub fn build(roots: &[BucketThemeRoot], registry: &ThemeRegistry) -> Self {
         let mut entries = Vec::new();
         let mut problems = Vec::new();
         for root in roots
             .iter()
             .filter(|root| root.kind() == ThemeSourceKind::Official)
         {
-            append_scan(scan_bucket(root, checker), &mut entries, &mut problems);
+            append_scan(scan_bucket(root), &mut entries, &mut problems);
         }
-        load_registry(registry, checker, &mut entries, &mut problems);
+        load_registry(registry, &mut entries, &mut problems);
         for root in roots
             .iter()
             .filter(|root| root.kind() != ThemeSourceKind::Official)
         {
-            append_scan(scan_bucket(root, checker), &mut entries, &mut problems);
+            append_scan(scan_bucket(root), &mut entries, &mut problems);
         }
         let entries = deduplicate(entries, &mut problems);
         Self { entries, problems }
@@ -177,7 +172,6 @@ fn append_scan(
 
 fn load_registry(
     registry: &ThemeRegistry,
-    checker: &dyn CssChecker,
     entries: &mut Vec<CatalogEntry>,
     problems: &mut Vec<ThemeProblem>,
 ) {
@@ -190,7 +184,7 @@ fn load_registry(
     };
     problems.extend(listed.problems);
     for registered in listed.themes {
-        match registry.load(registered.game(), registered.id(), checker) {
+        match registry.load(registered.game(), registered.id()) {
             Ok(inspected) => entries.push(CatalogEntry::new(inspected, ThemeSource::local())),
             Err(error) => problems.extend(error_problems(
                 error,

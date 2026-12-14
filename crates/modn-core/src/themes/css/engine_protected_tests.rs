@@ -31,7 +31,7 @@ fn protected_hooks_accept_the_six_allowed_properties() {
         let facts = vec![style(".modn-review", vec![decl(property, value)])];
         let outcome = check_sheet("theme.css", &SheetFacts::new(facts))
             .expect("protected property should be accepted");
-        assert!(outcome.asset_urls.is_empty());
+        assert!(outcome.is_empty());
     }
 }
 

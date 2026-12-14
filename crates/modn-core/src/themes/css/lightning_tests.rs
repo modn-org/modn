@@ -1,11 +1,8 @@
-use crate::themes::ThemeProblem;
-use crate::themes::{
-    inspect_theme_dir, CheckedCss, CssChecker, CssContext, LightningChecker, Rule,
-};
+use crate::themes::{check_stylesheet, inspect_theme_dir, CheckedCss, Rule, ThemeProblem};
 use std::path::{Path, PathBuf};
 
 fn check(css: &str) -> Result<CheckedCss, Vec<ThemeProblem>> {
-    LightningChecker.check("theme.css", css, &CssContext::base())
+    check_stylesheet("theme.css", css)
 }
 
 fn problems(css: &str) -> Vec<ThemeProblem> {
@@ -217,8 +214,7 @@ fn valid_sheet_is_canonical_and_idempotent() {
 
 #[test]
 fn staged_theme_is_accepted() {
-    let theme =
-        inspect_theme_dir(&theme_root(), &LightningChecker).expect("the staged theme is valid");
+    let theme = inspect_theme_dir(&theme_root()).expect("the staged theme is valid");
     assert!(
         theme.css.contains("url(assets/grid.png)"),
         "canonical base CSS uses the unquoted asset form"

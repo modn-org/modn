@@ -3,7 +3,6 @@
 mod tests;
 
 use super::catalog::CatalogEntry;
-use super::css::CssChecker;
 use super::inspect::inspect_theme_dir;
 use super::limits::is_valid_id;
 use super::problem::{Rule, ThemeProblem};
@@ -96,7 +95,7 @@ pub struct BucketScan {
 /// directories per bucket; extra entries are ignored with one
 /// `theme-too-large` problem.
 #[must_use]
-pub fn scan_bucket(root: &BucketThemeRoot, checker: &dyn CssChecker) -> BucketScan {
+pub fn scan_bucket(root: &BucketThemeRoot) -> BucketScan {
     let source = match root.kind {
         ThemeSourceKind::Official => ThemeSource::official(),
         ThemeSourceKind::Bucket | ThemeSourceKind::Local => {
@@ -105,7 +104,6 @@ pub fn scan_bucket(root: &BucketThemeRoot, checker: &dyn CssChecker) -> BucketSc
     };
     let mut scanner = Scanner {
         source: &source,
-        checker,
         themes: 0,
         limit_reported: false,
         scan: BucketScan::default(),
@@ -116,7 +114,6 @@ pub fn scan_bucket(root: &BucketThemeRoot, checker: &dyn CssChecker) -> BucketSc
 
 struct Scanner<'a> {
     source: &'a ThemeSource,
-    checker: &'a dyn CssChecker,
     themes: usize,
     limit_reported: bool,
     scan: BucketScan,
@@ -264,7 +261,7 @@ impl Scanner<'_> {
 
     fn scan_theme(&mut self, game: &str, id: &str, dir: &Path) {
         let label = format!("{game}/{id}");
-        match inspect_theme_dir(dir, self.checker) {
+        match inspect_theme_dir(dir) {
             Ok(inspected) => {
                 if inspected.manifest.game != game || inspected.manifest.id != id {
                     self.scan.problems.push(

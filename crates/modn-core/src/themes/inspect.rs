@@ -2,7 +2,7 @@ mod assets;
 mod entries;
 mod reading;
 
-use super::css::{CheckedCss, CssChecker, CssContext};
+use super::css::{check_stylesheet, CheckedCss};
 use super::digest::theme_digest;
 use super::limits::{
     MAX_THEME_ASSETS, MAX_THEME_ASSETS_BYTES, MAX_THEME_CSS_BYTES, MAX_THEME_MANIFEST_BYTES,
@@ -98,10 +98,7 @@ pub struct InspectedTheme {
 ///
 /// Panics only if an internal invariant fails after every check passed. No
 /// input, hostile or otherwise, can reach that state.
-pub fn inspect_theme_dir(
-    dir: &Path,
-    checker: &dyn CssChecker,
-) -> Result<InspectedTheme, Vec<ThemeProblem>> {
+pub fn inspect_theme_dir(dir: &Path) -> Result<InspectedTheme, Vec<ThemeProblem>> {
     let mut problems = Vec::new();
     match fs::symlink_metadata(dir) {
         Err(error) => {
@@ -278,11 +275,7 @@ pub fn inspect_theme_dir(
             }
         };
         let variant = base_variant(file);
-        let context = match &variant {
-            Some(variant) => CssContext::for_variant(variant.clone()),
-            None => CssContext::base(),
-        };
-        match checker.check(file, &text, &context) {
+        match check_stylesheet(file, &text) {
             Ok(checked) => {
                 check_asset_urls(file, &checked, &scan.present, &mut problems);
                 match variant {

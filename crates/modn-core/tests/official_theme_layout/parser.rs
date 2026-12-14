@@ -1,16 +1,38 @@
-use modn_core::themes::Rule;
-use modn_core::themes::{
-    DeclFacts, FontFaceFacts, MediaFacts, RuleFacts, SheetFacts, StyleFacts, ThemeProblem,
-    UnsupportedFacts,
-};
+use modn_core::themes::{Rule, ThemeProblem};
 
-pub fn parse_sheet(text: &str) -> Result<SheetFacts, ThemeProblem> {
+pub struct Sheet {
+    pub rules: Vec<RuleFacts>,
+}
+
+pub enum RuleFacts {
+    Style(StyleFacts),
+    Media(MediaFacts),
+    Other,
+}
+
+pub struct StyleFacts {
+    pub selectors: Vec<String>,
+    pub declarations: Vec<DeclFacts>,
+}
+
+pub struct MediaFacts {
+    pub rules: Vec<RuleFacts>,
+}
+
+pub struct DeclFacts {
+    pub property: String,
+    pub value: String,
+}
+
+pub fn parse_sheet(text: &str) -> Result<Sheet, ThemeProblem> {
     let lines: Vec<&str> = text.lines().collect();
     let mut cursor = Cursor {
         lines: &lines,
         index: 0,
     };
-    Ok(SheetFacts::new(cursor.parse_rules(false)?))
+    Ok(Sheet {
+        rules: cursor.parse_rules(false)?,
+    })
 }
 
 struct Cursor<'a> {
@@ -64,22 +86,18 @@ impl<'a> Cursor<'a> {
         };
         let selectors = parse_selectors(header, line)?;
         let declarations = self.parse_declarations()?;
-        Ok(RuleFacts::Style(StyleFacts::new(
+        Ok(RuleFacts::Style(StyleFacts {
             selectors,
             declarations,
-            line,
-        )))
+        }))
     }
 
     fn parse_at_rule(&mut self, text: &str, line: u32) -> Result<RuleFacts, ThemeProblem> {
         let header = text
             .strip_prefix('@')
             .expect("the caller checked the at sign");
-        if let Some(statement) = header.strip_suffix(';') {
-            return Ok(RuleFacts::Unsupported(UnsupportedFacts::new(
-                at_rule_name(statement),
-                line,
-            )));
+        if header.strip_suffix(';').is_some() {
+            return Ok(RuleFacts::Other);
         }
         let Some(body) = header.strip_suffix('{') else {
             return Err(syntax(line, "an at-rule must end with `{` or `;`"));
@@ -93,25 +111,21 @@ impl<'a> Cursor<'a> {
                 if !rest.trim().is_empty() {
                     return Err(syntax(line, "@font-face takes no condition"));
                 }
-                Ok(RuleFacts::FontFace(FontFaceFacts::new(
-                    self.parse_declarations()?,
-                    line,
-                )))
+                self.parse_declarations()?;
+                Ok(RuleFacts::Other)
             }
             "media" => {
                 let query = rest.trim();
                 if query.is_empty() {
                     return Err(syntax(line, "@media needs a query"));
                 }
-                Ok(RuleFacts::Media(MediaFacts::new(
-                    query,
-                    self.parse_rules(true)?,
-                    line,
-                )))
+                Ok(RuleFacts::Media(MediaFacts {
+                    rules: self.parse_rules(true)?,
+                }))
             }
-            other => {
+            _other => {
                 self.skip_block()?;
-                Ok(RuleFacts::Unsupported(UnsupportedFacts::new(other, line)))
+                Ok(RuleFacts::Other)
             }
         }
     }
@@ -169,16 +183,11 @@ fn parse_declaration(text: &str, line: u32) -> Result<DeclFacts, ThemeProblem> {
     if value.is_empty() || value.contains(['{', '}', ';']) {
         return Err(syntax(line, "a declaration value is malformed"));
     }
-    let (value, important) = match strip_important(value) {
-        Some(rest) => (rest, true),
-        None => (value, false),
-    };
-    Ok(DeclFacts::new(
-        property.to_ascii_lowercase(),
-        value,
-        important,
-        line,
-    ))
+    let value = strip_important(value).unwrap_or(value);
+    Ok(DeclFacts {
+        property: property.to_ascii_lowercase(),
+        value: value.to_owned(),
+    })
 }
 
 fn strip_important(value: &str) -> Option<&str> {
@@ -216,10 +225,6 @@ fn split_name(body: &str) -> (&str, &str) {
         .find(|character: char| character.is_ascii_whitespace() || character == '(')
         .unwrap_or(body.len());
     (&body[..end], &body[end..])
-}
-
-fn at_rule_name(statement: &str) -> String {
-    split_name(statement.trim()).0.to_ascii_lowercase()
 }
 
 fn syntax(line: u32, message: impl Into<String>) -> ThemeProblem {

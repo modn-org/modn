@@ -1,12 +1,12 @@
 use crate::themes::test_support::{
-    make_theme, make_theme_with_css, try_symlink_dir, write, Accept, RejectMarked, GAME, OTHER_GAME,
+    make_theme, make_theme_with_css, try_symlink_dir, write, BROKEN_CSS, GAME, OTHER_GAME,
 };
 use crate::themes::{scan_bucket, BucketThemeRoot, Rule, ThemeSourceKind};
 use std::fs;
 use tempfile::tempdir;
 
 fn scan(root: &BucketThemeRoot) -> crate::themes::BucketScan {
-    scan_bucket(root, &Accept)
+    scan_bucket(root)
 }
 
 fn find(problems: &[crate::themes::ThemeProblem], rule: Rule) -> &crate::themes::ThemeProblem {
@@ -73,9 +73,9 @@ fn themes_that_is_a_link_is_a_problem() {
 fn a_broken_stylesheet_skips_only_that_theme() {
     let temp = tempdir().expect("tempdir");
     let root = temp.path().join("bucket");
-    make_theme_with_css(&root, GAME, "broken", "Broken", &[], "BAD");
+    make_theme_with_css(&root, GAME, "broken", "Broken", &[], BROKEN_CSS);
     make_theme(&root, GAME, "good", "Good", &[]);
-    let result = scan_bucket(&BucketThemeRoot::official(&root), &RejectMarked);
+    let result = scan_bucket(&BucketThemeRoot::official(&root));
     assert_eq!(result.themes.len(), 1);
     assert_eq!(result.themes[0].id(), "good");
     let problem = find(&result.problems, Rule::UnknownProperty);

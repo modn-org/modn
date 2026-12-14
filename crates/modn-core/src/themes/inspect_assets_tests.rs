@@ -1,7 +1,5 @@
 use super::{scan_assets, EntryBudget, MAX_THEME_ENTRIES};
-use crate::themes::{
-    inspect_theme_dir, AssetKind, CheckedCss, CssChecker, CssContext, Rule, ThemeProblem,
-};
+use crate::themes::{inspect_theme_dir, AssetKind, Rule, ThemeProblem};
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,19 +10,6 @@ const MANIFEST_WITH_ICON: &str = r#"{"schema_version":1,"id":"night-city","game"
 const PNG: [u8; 9] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00];
 const WEBP: [u8; 13] = *b"RIFF\0\0\0\0WEBP\0";
 const WOFF2: [u8; 5] = *b"wOF2\0";
-
-struct Accept;
-
-impl CssChecker for Accept {
-    fn check(
-        &self,
-        _file: &str,
-        css: &str,
-        _ctx: &CssContext,
-    ) -> Result<CheckedCss, Vec<ThemeProblem>> {
-        Ok(CheckedCss::new(css.to_owned(), Vec::new()))
-    }
-}
 
 fn write(path: &Path, bytes: &[u8]) {
     if let Some(parent) = path.parent() {
@@ -56,7 +41,7 @@ fn with_assets() -> (tempfile::TempDir, PathBuf) {
 }
 
 fn problems(root: &Path) -> Vec<ThemeProblem> {
-    inspect_theme_dir(root, &Accept).expect_err("theme should be rejected")
+    inspect_theme_dir(root).expect_err("theme should be rejected")
 }
 
 fn find(problems: &[ThemeProblem], rule: Rule) -> &ThemeProblem {
@@ -72,7 +57,7 @@ fn png_webp_and_woff2_assets_are_accepted() {
     write(&root.join("assets/icon.png"), &PNG);
     write(&root.join("assets/picture.webp"), &WEBP);
     write(&root.join("assets/font.woff2"), &WOFF2);
-    let theme = inspect_theme_dir(&root, &Accept).unwrap();
+    let theme = inspect_theme_dir(&root).unwrap();
     let kinds: Vec<AssetKind> = theme.assets.iter().map(|asset| asset.kind).collect();
     assert_eq!(kinds, [AssetKind::Woff2, AssetKind::Png, AssetKind::Webp]);
     assert_eq!(theme.assets[0].path, "assets/font.woff2");
@@ -83,7 +68,7 @@ fn png_webp_and_woff2_assets_are_accepted() {
 fn a_nested_asset_directory_is_accepted() {
     let (_temp, root) = with_assets();
     write(&root.join("assets/icons/deep/a.png"), &PNG);
-    let theme = inspect_theme_dir(&root, &Accept).unwrap();
+    let theme = inspect_theme_dir(&root).unwrap();
     assert_eq!(theme.assets[0].path, "assets/icons/deep/a.png");
 }
 
@@ -169,7 +154,7 @@ fn four_full_assets_and_a_stylesheet_are_accepted() {
     for index in 0..4 {
         sized_png(&root.join(format!("assets/a{index}.png")), 2_097_152);
     }
-    let theme = inspect_theme_dir(&root, &Accept).expect("assets alone are within the limit");
+    let theme = inspect_theme_dir(&root).expect("assets alone are within the limit");
     assert_eq!(theme.assets.len(), 4);
 }
 

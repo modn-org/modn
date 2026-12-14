@@ -1,11 +1,11 @@
-use super::support::{digest, fixture, registration_path, write, Accept, BASE_CSS, GAME, ID};
+use super::support::{digest, fixture, registration_path, write, BASE_CSS, GAME, ID};
 use crate::themes::{Rule, ThemeError};
 
 #[test]
 fn load_returns_the_inspected_copy() {
     let (_temp, registry, source) = fixture();
-    let theme = registry.register(&source, &Accept).unwrap();
-    let loaded = registry.load(GAME, ID, &Accept).unwrap();
+    let theme = registry.register(&source).unwrap();
+    let loaded = registry.load(GAME, ID).unwrap();
     assert_eq!(loaded.root.as_path(), theme.dir());
     assert_eq!(loaded.css, BASE_CSS);
     assert_eq!(loaded.variant_css.len(), 1);
@@ -18,12 +18,12 @@ fn load_returns_the_inspected_copy() {
 #[test]
 fn load_verifies_the_stored_digest() {
     let (_temp, registry, source) = fixture();
-    let theme = registry.register(&source, &Accept).unwrap();
+    let theme = registry.register(&source).unwrap();
     write(
         &theme.dir().join("theme.css"),
         b".modn-app { color: #abcdef; }",
     );
-    match registry.load(GAME, ID, &Accept) {
+    match registry.load(GAME, ID) {
         Err(ThemeError::Invalid(problems)) => {
             assert_eq!(problems.len(), 1);
             assert_eq!(problems[0].rule, Rule::DigestMismatch);
@@ -39,10 +39,10 @@ fn load_verifies_the_stored_digest() {
 #[test]
 fn load_refuses_a_corrupt_registration() {
     let (_temp, registry, source) = fixture();
-    let theme = registry.register(&source, &Accept).unwrap();
+    let theme = registry.register(&source).unwrap();
     write(&registration_path(&theme), b"{ not json");
     assert!(matches!(
-        registry.load(GAME, ID, &Accept),
+        registry.load(GAME, ID),
         Err(ThemeError::Corrupt { .. })
     ));
 }
@@ -50,7 +50,7 @@ fn load_refuses_a_corrupt_registration() {
 #[test]
 fn load_refuses_a_registration_for_another_game() {
     let (temp, registry, source) = fixture();
-    let theme = registry.register(&source, &Accept).unwrap();
+    let theme = registry.register(&source).unwrap();
     let record = serde_json::json!({
         "schema_version": 1,
         "game": "other-game",
@@ -63,7 +63,7 @@ fn load_refuses_a_registration_for_another_game() {
         &serde_json::to_vec(&record).unwrap(),
     );
     assert!(matches!(
-        registry.load(GAME, ID, &Accept),
+        registry.load(GAME, ID),
         Err(ThemeError::Corrupt { .. })
     ));
     assert!(temp.path().join("data/themes/registry").is_dir());
