@@ -5,7 +5,9 @@ use std::path::PathBuf;
 /// Options shared by catalog and standalone archive installation.
 #[derive(Args)]
 pub(crate) struct InstallArgs {
-    /// Mod ID, qualified bucket reference, or archive path.
+    /// Mod ID, qualified bucket reference, archive path, or a direct
+    /// `nxm://` Nexus link. A direct link may omit the grant query for a
+    /// Premium account.
     pub(crate) target: String,
     #[arg(long)]
     pub(crate) path: Option<PathBuf>,
@@ -33,7 +35,8 @@ pub(crate) struct InstallArgs {
     #[arg(long)]
     pub(crate) no_cache: bool,
     /// With --dry-run, download missing `https` archives into the verified
-    /// cache, so the preview can list their files. Game files stay unchanged.
+    /// cache, so the preview can list their files. A direct `nxm://` target
+    /// needs this flag to preview. Game files stay unchanged.
     #[arg(long)]
     pub(crate) download: bool,
     /// Independently authorize one exact game-relative tool executable in the archive.
@@ -42,8 +45,8 @@ pub(crate) struct InstallArgs {
     /// Manage a package whose manifest marks it as a native injector.
     #[arg(long)]
     pub(crate) allow_native_injector: bool,
-    /// Install a standalone archive only when its plan still has this
-    /// review identity from `--dry-run --json`.
+    /// Install a standalone archive or a direct `nxm://` target only when
+    /// its plan still has this review identity from `--dry-run --json`.
     #[arg(long, value_name = "IDENTITY", conflicts_with = "dry_run")]
     pub(crate) review: Option<String>,
     /// Install a standalone archive through its FOMOD installer. Bare

@@ -42,7 +42,8 @@ pub(super) struct Cli {
 
 #[derive(Subcommand)]
 pub(super) enum Command {
-    /// Install a cataloged mod or an explicit local ZIP/7z archive.
+    /// Install a cataloged mod, an explicit local ZIP/7z archive, or a
+    /// direct Nexus `nxm://` link.
     Install(InstallArgs),
     /// Claim matching manual files without changing game bytes.
     Adopt(AdoptArgs),

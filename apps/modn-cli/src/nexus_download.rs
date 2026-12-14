@@ -1,6 +1,9 @@
 use crate::nxm::NxmLink;
 use anyhow::{bail, Context, Result};
-use modn_core::acquisition::{NexusApiKey, NexusDownloadUrl, NexusFile, NexusRequest};
+use modn_core::acquisition::{
+    ArchiveCache, CacheUse, NexusApiKey, NexusDownloadGrant, NexusDownloadUrl, NexusFile,
+    NexusFileRef, NexusRequest, UncatalogedNexus,
+};
 use std::io::Read;
 use std::time::Duration;
 
@@ -42,6 +45,23 @@ pub(super) fn resolve(
     link: Option<&NxmLink>,
 ) -> Result<NexusDownloadUrl> {
     file.resolve(api_key, link.map(|link| &link.grant), fetch_api)
+}
+
+/// Fetch one uncataloged Nexus file into the verified cache. The API key
+/// goes only to `api.nexusmods.com`; the grant values go only to the
+/// download-link query. Neither appears in the result or an error.
+pub(crate) fn acquire_uncataloged(
+    cache: &ArchiveCache,
+    file_ref: &NexusFileRef,
+    api_key: &NexusApiKey,
+    grant: Option<&NexusDownloadGrant>,
+    cache_use: CacheUse,
+    now: u64,
+) -> Result<UncatalogedNexus> {
+    let mut fetch = |request: &NexusRequest| fetch_api(request);
+    file_ref.acquire(cache, api_key, grant, cache_use, now, &mut fetch, |url| {
+        Ok(open(url)?.0)
+    })
 }
 
 fn fetch_api(request: &NexusRequest) -> Result<(u16, Box<dyn Read>)> {
