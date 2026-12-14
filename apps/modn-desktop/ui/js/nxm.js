@@ -6,13 +6,29 @@ import { showToast } from './toast.js';
 /**
  * Where a resolved Nexus link goes: the details screen of its current
  * catalog release on the game's first installation, with the link handle.
- * @param {{handle: string, matches: {game: string, mod: string, current: boolean}[]}} resolution
+ * An uncataloged link (`matches: []`) goes to that game's library instead,
+ * where the handle opens the direct-install review.
+ * @param {{handle: string, game?: string|null,
+ *   matches: {game: string, mod: string, current: boolean}[]}} resolution
  * @param {{path: string}[]} installations of the matched game
  * @returns {{href: string}|{code: string}}
  */
 export function routeFor(resolution, installations) {
   const release = resolution.matches.find((match) => match.current);
   if (!release) {
+    if (resolution.matches.length === 0) {
+      if (!resolution.game) {
+        return { code: 'NXM_NO_GAME' };
+      }
+      if (installations.length === 0) {
+        return { code: 'NXM_NO_INSTALLATION' };
+      }
+      const direct = new URLSearchParams({
+        path: installations[0].path,
+        nxm: resolution.handle,
+      });
+      return { href: `#/game/${encodeURIComponent(resolution.game)}?${direct}` };
+    }
     return { code: 'NXM_OLDER_RELEASE' };
   }
   if (installations.length === 0) {
@@ -63,7 +79,8 @@ export async function startNxmRouting({
     try {
       const resolution = await api.resolveNxm({ handle });
       const release = resolution.matches.find((match) => match.current);
-      const installations = release ? await api.listInstallations({ gameId: release.game }) : [];
+      const game = release ? release.game : resolution.game;
+      const installations = game ? await api.listInstallations({ gameId: game }) : [];
       const route = routeFor(resolution, installations);
       if (route.href) {
         navigate(route.href);

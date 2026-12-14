@@ -108,6 +108,7 @@ export {
   installArchive,
   installFomod,
   installMod,
+  installNxmDirect,
   listPackages,
   loadMedia,
   planInstall,
@@ -150,6 +151,7 @@ export { onNxmLink, onProgress } from './api/events.js';
 export {
   dismissNxm,
   nxmHandlerStatus,
+  planNxmDirect,
   resolveNxm,
   setNxmHandler,
   takeNxmLinks,

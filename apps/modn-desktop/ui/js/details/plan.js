@@ -1,4 +1,6 @@
 import { planInstall } from '../api.js';
+import { approvalsFrom } from '../library/approvals.js';
+import { renderAsk } from '../library/ask.js';
 import { messageFor } from '../messages.js';
 import { closePrompt, openPrompt } from '../prompt.js';
 import { element } from './dom.js';
@@ -66,7 +68,17 @@ function operationRow(operation) {
   return row;
 }
 
-function renderPlan(plan, blockers, needs, status, list, note) {
+/**
+ * Renders one plan's operations, blockers and approval note into the given
+ * review elements. Shared by the Details plan and the direct Nexus review.
+ * @param {Object|null} plan
+ * @param {Object[]} blockers
+ * @param {string[]} needs
+ * @param {HTMLElement} status
+ * @param {HTMLElement} list
+ * @param {HTMLElement} note
+ */
+export function renderPlan(plan, blockers, needs, status, list, note) {
   const operations = operationsOf(plan);
   list.replaceChildren();
   if (operations.length === 0) {
@@ -92,6 +104,151 @@ function renderPlan(plan, blockers, needs, status, list, note) {
   } else {
     status.textContent = operations.length === 1 ? '1 file' : `${operations.length} files`;
   }
+}
+
+function errorCode(error) {
+  if (error && typeof error === 'object' && typeof error.code === 'string') {
+    return error.code;
+  }
+  return typeof error === 'string' ? error : '';
+}
+
+function approvalNeedsOf(plan) {
+  const blockers = plan && Array.isArray(plan.blockers) ? plan.blockers : [];
+  const paths = blockers.filter(
+    (blocker) =>
+      blocker &&
+      blocker.code === 'EXECUTABLE_PAYLOAD' &&
+      typeof blocker.executable === 'string' &&
+      blocker.executable.length > 0,
+  );
+  if (paths.length === 0) {
+    return [];
+  }
+  return [paths.length === 1 ? '1 executable' : `${paths.length} executables`];
+}
+
+/**
+ * The protected review of one direct Nexus install: the plan's files and
+ * blockers, with Install and Cancel. Install commits the reviewed plan in
+ * Rust; an approval refusal opens the protected approval ask and resends
+ * with the granted approvals. Closing without installing dismisses the
+ * handle, so Rust forgets the link.
+ * @param {{plan: Object, onInstall: (approvals: {native: boolean, executables: string[]}) => Promise<*>,
+ *   onDismiss: () => void, onDone: () => void|Promise<void>}} options
+ * @returns {{element: HTMLElement, close: () => void}}
+ */
+export function openDirectReview({ plan, onInstall, onDismiss, onDone }) {
+  const section = element('section', 'modn-review');
+  section.setAttribute('data-modn-protected', 'install-review');
+  const summary = element('h2', 'modn-review__summary', 'Install from Nexus Mods');
+  const body = element('div', 'modn-review__body');
+  const status = element('p', 'modn-review__status');
+  status.setAttribute('role', 'status');
+  status.dataset.testid = 'nxm-direct-status';
+  const list = element('ul', 'modn-review__list');
+  list.setAttribute('aria-label', 'File plan');
+  const note = element('p', 'modn-review__muted modn-review__approval');
+  note.dataset.testid = 'nxm-direct-approval';
+  const blockers = plan && Array.isArray(plan.blockers) ? plan.blockers : [];
+  renderPlan(plan, blockers, approvalNeedsOf(plan), status, list, note);
+  body.append(status, list, note);
+
+  const install = element('button', 'modn-review__close', 'Install');
+  install.type = 'button';
+  install.dataset.testid = 'nxm-direct-install';
+  const cancel = element('button', 'modn-review__close', 'Cancel');
+  cancel.type = 'button';
+  cancel.dataset.testid = 'nxm-direct-close';
+  section.append(summary, body, install, cancel);
+
+  let approvals = { native: false, executables: [] };
+  let busy = false;
+  let skipDismiss = false;
+
+  function setBusy(flag) {
+    busy = flag;
+    install.disabled = flag;
+    cancel.disabled = flag;
+  }
+
+  function show() {
+    openPrompt(section, {
+      label: 'Install from Nexus Mods',
+      onDismiss: () => {
+        if (!skipDismiss) {
+          onDismiss();
+        }
+      },
+    });
+  }
+
+  cancel.addEventListener('click', () => {
+    if (busy) {
+      return;
+    }
+    closePrompt();
+    onDismiss();
+  });
+
+  async function attempt() {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    status.classList.remove('modn-review__status--error');
+    status.textContent = 'Installing…';
+    try {
+      await onInstall(approvals);
+    } catch (error) {
+      setBusy(false);
+      const code = errorCode(error);
+      if (code === 'APPROVAL_REQUIRED' || code === 'NATIVE_INJECTOR_NOT_ALLOWED') {
+        const granted = await approvalsFrom(error, code, null);
+        const added = {
+          native: granted.native && !approvals.native,
+          executables: granted.executables.filter((path) => !approvals.executables.includes(path)),
+        };
+        if (added.native || added.executables.length > 0) {
+          approvals = {
+            native: approvals.native || granted.native,
+            executables: [...approvals.executables, ...added.executables],
+          };
+          skipDismiss = true;
+          renderAsk(
+            added,
+            () => {
+              show();
+              void attempt();
+            },
+            () => {
+              show();
+              status.textContent = 'Approval declined. Nothing changed.';
+              status.classList.add('modn-review__status--error');
+            },
+          );
+          skipDismiss = false;
+          return;
+        }
+      }
+      status.textContent = messageFor(error);
+      status.classList.add('modn-review__status--error');
+      return;
+    }
+    setBusy(false);
+    closePrompt();
+    await onDone();
+  }
+
+  install.addEventListener('click', () => {
+    void attempt();
+  });
+
+  show();
+  return {
+    element: section,
+    close: () => closePrompt(),
+  };
 }
 
 /**

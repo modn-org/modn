@@ -10,7 +10,11 @@ fn read(relative: &str) -> String {
 
 #[test]
 fn installation_text_hides_the_windows_verbatim_prefix() {
-    let library = read("ui/js/library.js");
+    let library = format!(
+        "{}{}",
+        read("ui/js/library.js"),
+        read("ui/js/library/dom.js")
+    );
     for call in [
         "displayPath(ctx.path)",
         "option.textContent = displayPath(game.path)",
