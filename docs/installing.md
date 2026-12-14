@@ -51,7 +51,11 @@ already available.
 After its prompts, the command builds a separate consent value. The consent
 records the plan digest the user reviewed, the native-injector allowance and
 the approved executable paths. No plan converts into a consent, and a consent
-for another plan is refused.
+for another plan is refused. The core sequences the prompts, acquisition,
+re-planning and capability resolution for a release or a stack
+(`prepare_release_consent` and `prepare_stack_consent` in `catalog_pipeline`).
+The command supplies the prompt text, the fresh plan after acquisition, the
+writable store and the output.
 
 `commit_plan` checks the consent and refuses a blocking plan. It acquires every
 missing archive through the verified cache before it takes the transaction

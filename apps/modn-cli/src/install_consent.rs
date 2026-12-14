@@ -1,5 +1,6 @@
 use anyhow::Result;
 use modn_core::approval::{ApprovalRefusal, Capabilities, Uncovered};
+use modn_core::catalog_pipeline::ApprovalResolution;
 use modn_core::path_text;
 use modn_core::state::Store;
 use modn_core::transactions::CatalogReference;
@@ -164,7 +165,6 @@ pub(super) struct ApprovalCheck {
     pub(super) reference: CatalogReference,
     pub(super) needed: Capabilities,
     pub(super) stored: Option<Capabilities>,
-    approved: Capabilities,
     pub(super) uncovered: Uncovered,
 }
 
@@ -175,16 +175,15 @@ impl ApprovalCheck {
         stored: Option<Capabilities>,
         flags: &Capabilities,
     ) -> Self {
-        let approved = stored
-            .as_ref()
-            .map_or_else(|| flags.clone(), |stored| stored.union(flags));
-        let uncovered = needed.uncovered_by(&approved);
+        Self::from_resolution(ApprovalResolution::new(reference, needed, stored, flags))
+    }
+
+    pub(super) fn from_resolution(resolution: ApprovalResolution) -> Self {
         Self {
-            reference,
-            needed,
-            stored,
-            approved,
-            uncovered,
+            reference: resolution.reference.clone(),
+            needed: resolution.needed.clone(),
+            stored: resolution.stored.clone(),
+            uncovered: resolution.uncovered.clone(),
         }
     }
 
@@ -193,10 +192,6 @@ impl ApprovalCheck {
             return Ok(());
         }
         Err(ApprovalRefusal::new(self.reference.clone(), self.uncovered.clone()).into_error())
-    }
-
-    pub(super) fn approved_executables(&self) -> Vec<String> {
-        self.approved.executables.iter().cloned().collect()
     }
 
     pub(super) fn as_json(&self) -> serde_json::Value {
@@ -226,11 +221,7 @@ pub(super) fn flags(allow_native_injector: bool, allow_executable: &[String]) ->
 }
 
 pub(super) fn present_executables(declared: &[String], destinations: &[&str]) -> BTreeSet<String> {
-    declared
-        .iter()
-        .filter(|path| destinations.contains(&path.as_str()))
-        .cloned()
-        .collect()
+    modn_core::catalog_pipeline::present_executables(declared, destinations)
 }
 
 #[cfg(test)]
