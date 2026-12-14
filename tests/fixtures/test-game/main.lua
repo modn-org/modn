@@ -110,10 +110,15 @@ function policy.plan(files)
         local suffix = start and string.sub(source, start + #prefix) or ""
         local wrapper = string.sub(before, 1, -2)
         if start ~= nil and (start == 1 or string.sub(before, -1) == "/")
-            and suffix ~= "" and string.sub(string.lower(suffix), -7) == ".plugin" then
+            and suffix ~= "" and (string.sub(string.lower(suffix), -7) == ".plugin"
+            or string.sub(string.lower(suffix), -4) == ".exe") then
+            local destination = "addons/" .. suffix
+            if string.sub(string.lower(suffix), -4) == ".exe" then
+                destination = suffix
+            end
             table.insert(operations, {
                 source = source,
-                destination = "addons/" .. suffix,
+                destination = destination,
                 kind = "test-plugin",
                 package_root = wrapper,
             })

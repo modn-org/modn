@@ -6,9 +6,10 @@
 //! prompts. Every preview call of the catalog pipeline lives here, so a future
 //! module-selection change touches one file.
 
-use super::consent::ExecutableApproval;
+use super::consent::{ApprovalResolution, ExecutableApproval};
 use super::digest::ReleasePreview;
-use super::plan::{CatalogPlan, PlanKind};
+use super::plan::{CatalogPlan, PlanKind, PlannedRelease};
+use crate::approval::Capabilities;
 use crate::content_root::appdata_directory;
 use crate::game_modules::{content_root_spec, ModuleSelection};
 use crate::manager_roots::ManagerRoots;
@@ -16,7 +17,7 @@ use crate::planning::{preview, InstallPlan, PlanRequest, PreviewMode};
 use crate::state::Store;
 use crate::transactions::CatalogReference;
 use anyhow::{bail, Result};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 /// Preview every member of `plan` that has an archive.
@@ -92,6 +93,129 @@ pub fn preview_catalog_release(
             approved,
         )?,
     })
+}
+
+/// Preview the selected release of `plan` when its archive is already available.
+///
+/// Returns `None` when the selected release has no served archive. The
+/// selected release is the last entry of the plan order.
+///
+/// # Errors
+///
+/// Returns the error of the game module or of the archive inspection.
+///
+/// # Panics
+///
+/// Panics when the plan order is empty. The planner always appends the
+/// selected release.
+pub fn preview_selected_release(
+    store: Option<&Store>,
+    roots: &ManagerRoots,
+    plan: &CatalogPlan,
+    approved: &[String],
+) -> Result<Option<ReleasePreview>> {
+    let selected = plan
+        .order
+        .last()
+        .expect("catalog plan ends with the selected release");
+    let Some(served) = &selected.served else {
+        return Ok(None);
+    };
+    let preview =
+        preview_catalog_release(store, roots, plan, &plan.selected, &served.path, approved)?;
+    Ok(Some(preview))
+}
+
+/// The declared executables a speculative preview actually places.
+///
+/// A manifest declaration only names a path; the preview proves whether the
+/// archive writes it.
+#[must_use]
+pub fn present_executables(declared: &[String], destinations: &[&str]) -> BTreeSet<String> {
+    declared
+        .iter()
+        .filter(|path| destinations.contains(&path.as_str()))
+        .cloned()
+        .collect()
+}
+
+/// The approval evidence of the selected release of `plan`, with its preview.
+///
+/// The caller names the explicit `--allow-executable` paths and the command
+/// flags. A speculative preview with every declared executable approved
+/// decides which declared paths the archive places; the returned preview uses
+/// only the paths the stored approval and the flags already cover.
+///
+/// # Errors
+///
+/// Returns the error of a game module preview or of an archive inspection.
+///
+/// # Panics
+///
+/// Panics when the plan order is empty. The planner always appends the
+/// selected release.
+pub fn resolve_selected_approval(
+    store: Option<&Store>,
+    roots: &ManagerRoots,
+    plan: &CatalogPlan,
+    explicit: &[String],
+    flags: &Capabilities,
+) -> Result<SelectedApproval> {
+    let planned = plan
+        .order
+        .last()
+        .expect("catalog plan ends with the selected release");
+    let candidate = candidate_executables(explicit, &planned.package.package.executables);
+    let candidate_preview = if candidate.is_empty() {
+        None
+    } else {
+        preview_selected_release(store, roots, plan, &candidate)?
+    };
+    let needed = presented_capabilities(planned, candidate_preview.as_ref());
+    let resolution =
+        ApprovalResolution::new(plan.selected.clone(), needed, planned.stored.clone(), flags);
+    let preview = preview_selected_release(store, roots, plan, &resolution.approved_executables())?;
+    Ok(SelectedApproval {
+        resolution,
+        preview,
+    })
+}
+
+/// The approval evidence of one selected release and the preview that used its covered paths.
+#[non_exhaustive]
+pub struct SelectedApproval {
+    /// The capability resolution of the selected release.
+    pub resolution: ApprovalResolution,
+    /// The preview with the covered executable paths approved, when an archive served.
+    pub preview: Option<ReleasePreview>,
+}
+
+/// The explicit paths plus every declared path, without duplicates.
+pub(crate) fn candidate_executables(explicit: &[String], declared: &[String]) -> Vec<String> {
+    let mut candidate = explicit.to_vec();
+    for path in declared {
+        if !candidate.contains(path) {
+            candidate.push(path.clone());
+        }
+    }
+    candidate
+}
+
+/// The capabilities a speculative preview proves, or none before a preview.
+fn presented_capabilities(
+    planned: &PlannedRelease,
+    preview: Option<&ReleasePreview>,
+) -> Capabilities {
+    let present = preview.map_or_else(BTreeSet::new, |preview| {
+        let destinations: Vec<&str> = preview
+            .plan
+            .operations
+            .iter()
+            .map(|operation| operation.destination.as_str())
+            .collect();
+        present_executables(&planned.package.package.executables, &destinations)
+    });
+    Capabilities::new(planned.package.package.native_injector, present)
 }
 
 /// Preview one release's archive with the selected game module.

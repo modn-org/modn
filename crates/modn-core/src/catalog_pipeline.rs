@@ -10,6 +10,12 @@
 //! archive resolution reads supplied archives, the archive cache and each
 //! release's planned sources; the remaining steps read the manager store
 //! through its read-only methods.
+//!
+//! The consent sequencing ([`prepare_release_consent`] and
+//! [`prepare_stack_consent`]) owns the prompt, acquisition, re-plan and
+//! capability-resolution order of one install. The caller supplies the prompts
+//! through [`InstallPrompter`] and the fresh plan through its re-plan closure;
+//! it keeps only text formatting, the writable store and commit output.
 
 use crate::buckets::PackageSource;
 use crate::transactions::DependencyState;
@@ -35,13 +41,17 @@ mod outcome;
 mod plan;
 mod preview;
 mod requirements;
+mod sequence;
 mod update;
 mod update_commit;
 mod update_digest;
 
 pub use acquire::{acquire_pending, AcquiredArchive, AcquiredArchives};
 pub use commit::{commit_plan, CommitRequest};
-pub use consent::{ConfirmedMember, ConfirmedStack, Consent, ExecutableApproval, StalePlan};
+pub use consent::{
+    executable_approvals, ApprovalResolution, ConfirmedMember, ConfirmedStack, Consent,
+    ExecutableApproval, StalePlan,
+};
 pub use digest::{plan_digest, PlanDigest, ReleasePreview};
 pub use input::{ConsentInputs, InstallInput, InstallTarget};
 pub use outcome::CommitOutcome;
@@ -49,7 +59,15 @@ pub use plan::{
     CatalogPlan, DependentRequirement, InstalledPackage, PendingDownload, PlanConflict, PlanKind,
     PlanRefusal, PlannedDependent, PlannedRelease, ServedArchive, ServedOrigin, UpdatePlan,
 };
-pub use preview::{preview_catalog_install, preview_catalog_release, preview_catalog_update};
+pub use preview::{
+    present_executables, preview_catalog_install, preview_catalog_release, preview_catalog_update,
+    preview_selected_release, resolve_selected_approval, SelectedApproval,
+};
+pub use sequence::{
+    acquire_and_replan, prepare_release_consent, prepare_stack_consent, DownloadPrompt,
+    InstallPrompter, PrepareConsent, PreparedConsent, ReleasePrompt, StackMemberPrompt,
+    StackPrompt,
+};
 pub use update::{plan_update, UpdateInput};
 
 use archives::ResolvedArchives;
