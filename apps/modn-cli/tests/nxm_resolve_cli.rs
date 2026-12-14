@@ -85,6 +85,7 @@ fn a_link_resolves_to_current_and_older_releases() {
         value,
         json!({
             "game_domain": "cyberpunk2077", "mod_id": 6945, "file_id": 222,
+            "game": "test-game",
             "matches": [{
                 "selector": "community/test-game/example", "bucket": "community",
                 "game": "test-game", "mod": "example", "version": "2.0", "current": true
@@ -99,11 +100,18 @@ fn a_link_resolves_to_current_and_older_releases() {
 }
 
 #[test]
-fn unmatched_and_malformed_links_fail_with_codes_and_hide_the_key() {
+fn unmatched_links_resolve_as_uncataloged_and_malformed_links_fail_and_hide_the_key() {
     let fixture = fixture();
     let (output, text) = resolve(&fixture, &link(333));
-    assert!(!output.status.success());
-    assert!(text.contains("MOD_NOT_FOUND"), "{text}");
+    assert!(output.status.success(), "{text}");
+    let value: Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    assert_eq!(
+        value,
+        json!({
+            "game_domain": "cyberpunk2077", "mod_id": 6945, "file_id": 333,
+            "game": null, "matches": []
+        })
+    );
     for bad in [
         format!("nxm://cyberpunk2077/mods/6945?key={KEY}&expires={EXPIRES}"),
         format!("https://cyberpunk2077/mods/6945/files/1?key={KEY}&expires={EXPIRES}"),

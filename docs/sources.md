@@ -324,11 +324,14 @@ A failed acquisition leaves no cache entry.
 
 Secrets stay out of results, errors and cache paths. The API key goes only
 to `api.nexusmods.com`. The grant values go only to the download-link
-query. The signed CDN query string stays in the download request. No CLI
-subcommand or desktop surface exposes this yet. A caller maps a link's
-domain to a game through the module's `nexus_domain` declaration; see
-[game-modules](game-modules.md#nexus-domains). Pinned Nexus package sources
-are unchanged.
+query. The signed CDN query string stays in the download request. The CLI
+exposes this fetch as `modn install <nxm://...>`; no desktop surface does.
+`modn nxm resolve` maps a link's domain to a game through the module's
+`nexus_domain` declaration, without a request; see
+[game-modules](game-modules.md#nexus-domains) and
+[cli](cli.md#nexus-mods-credentials-and-downloads). A direct CLI install
+records the file's provenance without the key, the grant values or the
+signed CDN URL. Pinned Nexus package sources are unchanged.
 
 ## Git source
 

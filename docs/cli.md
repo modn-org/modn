@@ -64,6 +64,8 @@ modn install redscript --file "/path/to/redscript.zip"
 modn install cyberpunk-2077/cet --file "/path/to/CET.zip" --yes
 modn install main/cyberpunk-2077/cet --file "/path/to/CET.zip" --yes
 modn install main/cyberpunk-2077/example --nxm "nxm://cyberpunk2077/mods/6945/files/123456?key=...&expires=..."
+modn install "nxm://cyberpunk2077/mods/6945/files/123456?key=...&expires=..." --dry-run --download --json
+modn install "nxm://cyberpunk2077/mods/6945/files/123456?key=...&expires=..." --yes --review <review_identity>
 modn install "./unlisted-mod.zip" --dry-run
 modn install "./unlisted-mod.zip" --yes
 modn install "./unlisted-mod.zip" --yes --review <review_identity>
@@ -135,7 +137,8 @@ ownership, conflicts, rollback, recovery and undo work as for any archive.
 beside the plan document. Use the plan's review identity with `--review`.
 `--fomod` refuses `--allow-executable`, and any executable member in the
 archive blocks the plan. Catalog installs and updates do not show FOMOD
-choices yet; the desktop shows them for a local archive.
+choices yet; the desktop shows them for a local archive. A direct `nxm://`
+install takes `--fomod` and `--fomod=FILE` for its downloaded archive.
 
 `modn fomod show <archive>` describes the installer for an option wizard. It
 reads the archive and writes nothing. Its JSON has `installer` (the config
@@ -922,10 +925,45 @@ Each JSON match has `selector` (`bucket/game/mod`), `bucket`, `game`, `mod`,
 `version` and `current`. Only a `current` release installs with `modn install`.
 The output names the game domain, mod ID and file ID, but never the key or the expiry.
 A malformed, expired or unsupported link fails with `INVALID_ARGUMENTS`.
-A link that no catalog release names fails with `MOD_NOT_FOUND`.
+The JSON also has a top-level `game`. It names the one game whose module
+declares the link's domain as its `nexus_domain`, or the one game every
+match belongs to. It is `null` when neither names a game.
+A link that no catalog release names still resolves. It reports
+`matches: []` with that `game`, and exits 0.
 The link expires quickly and may remain in shell history.
 The desktop app opens clicked links; see [desktop.md](desktop.md#nexus-links).
 See [sources.md](sources.md) for transport and secrecy guarantees.
+
+`modn install <nxm://...>` installs one Nexus file directly. No catalog
+release needs to pin it:
+
+```sh
+modn install "nxm://cyberpunk2077/mods/6945/files/123456?key=...&expires=..." --dry-run --download --json
+modn install "nxm://cyberpunk2077/mods/6945/files/123456?key=...&expires=..." --yes --review <review_identity>
+modn install "nxm://cyberpunk2077/mods/6945/files/123456" --fomod --yes
+```
+
+The game comes from the one module that declares the link's domain as its
+`nexus_domain`. Pass `--game <game-id>` when no module declares it, or
+when several do. Modn refuses a `--game` whose module declares a different
+domain. A Premium link may omit the `key` and `expires` query. A free
+account passes the grant that the link carries.
+
+`--dry-run` without `--download` makes no network request. It refuses
+with `INVALID_ARGUMENTS`, because the archive name and bytes stay unknown
+offline. `--dry-run --download` fetches the file metadata and the archive
+into the verified cache. It plans the archive through the game module.
+With `--fomod`, it plans the archive through its FOMOD installer. The
+output is the standard plan document with `review_identity`, plus
+`fomod_choices` under `--fomod`. `--download` with `--yes` is accepted and
+changes nothing.
+
+A commit needs `--yes`. Pass `--review <review_identity>` to pin the
+reviewed plan; a changed plan fails with `PLAN_STALE`. The package records
+its Nexus provenance in `state.sqlite`. `modn list --json` shows it as the
+`nexus` object. Uninstall and `modn undo` remove it with the package.
+`--file` and `--nxm` refuse a direct target. The cataloged form
+`modn install <selector> --nxm <link>` is unchanged.
 
 ## Collections
 

@@ -18,6 +18,8 @@ const DOMAIN: &str = "cyberpunk2077";
 pub(super) const MOD_ID: u64 = 6945;
 pub(super) const FILE_ID: u64 = 123456;
 pub(super) const CDN_URL: &str = "https://nexus-cdn.com/files/NexusMod.zip?token=SECRETCDN789";
+pub(super) const UPSTREAM_NAME: &str = "Nexus Mod";
+pub(super) const UPSTREAM_VERSION: &str = "1.0";
 
 pub(super) fn api_url(file_id: u64, grant: Option<u64>) -> String {
     let base = format!(
@@ -39,6 +41,52 @@ pub(super) fn expires() -> u64 {
 
 pub(super) fn nxm_link(file_id: u64, expires: u64) -> String {
     format!("nxm://{DOMAIN}/mods/{MOD_ID}/files/{file_id}?key={NXM_KEY}&expires={expires}")
+}
+
+pub(super) fn premium_link(file_id: u64) -> String {
+    format!("nxm://{DOMAIN}/mods/{MOD_ID}/files/{file_id}")
+}
+
+pub(super) fn metadata_url(file_id: u64) -> String {
+    format!("https://api.nexusmods.com/v1/games/{DOMAIN}/mods/{MOD_ID}/files/{file_id}.json")
+}
+
+pub(super) fn metadata_body(file_id: u64, file_name: &str) -> Vec<u8> {
+    serde_json::to_vec(&json!({
+        "file_id": file_id, "mod_id": MOD_ID, "file_name": file_name,
+        "name": UPSTREAM_NAME, "version": UPSTREAM_VERSION
+    }))
+    .expect("metadata JSON")
+}
+
+pub(super) fn uncataloged_responses(
+    file_id: u64,
+    grant: Option<u64>,
+    file_name: &str,
+    cdn: &str,
+    body: &[u8],
+) -> BTreeMap<String, FixtureResponse> {
+    response_map([
+        (
+            metadata_url(file_id),
+            FixtureResponse::ok(metadata_body(file_id, file_name)),
+        ),
+        (
+            api_url(file_id, grant),
+            FixtureResponse::ok(api_link_body(cdn)),
+        ),
+        (cdn.to_owned(), FixtureResponse::ok(body.to_vec())),
+    ])
+}
+
+pub(super) fn zip_bytes(entries: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, bytes) in entries {
+        zip.start_file(*name, zip::write::SimpleFileOptions::default())
+            .expect("archive entry");
+        zip.write_all(bytes).expect("archive payload");
+    }
+    zip.finish().expect("archive finish").into_inner()
 }
 
 pub(super) fn response_map(
@@ -94,6 +142,19 @@ impl Fixture {
         let mut fixture = Self::at(root, payload);
         fixture._temp = Some(temp);
         fixture
+    }
+
+    pub(super) fn open(root: PathBuf) -> Self {
+        let base = root
+            .parent()
+            .expect("fixture root has a parent")
+            .to_path_buf();
+        Self {
+            _temp: None,
+            root,
+            catalog: base.join("catalog"),
+            game: base.join("game"),
+        }
     }
 
     pub(super) fn at(root: PathBuf, payload: &[u8]) -> Self {
@@ -178,13 +239,41 @@ impl Fixture {
     }
 
     pub(super) fn run(&self, args: &[&str]) -> anyhow::Result<()> {
+        let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test-game");
+        self.run_with_module(args, module)
+    }
+
+    pub(super) fn nexus_run(&self, args: &[&str]) -> anyhow::Result<()> {
+        self.run_with_module(args, self.nexus_module())
+    }
+
+    fn run_with_module(&self, args: &[&str], module: PathBuf) -> anyhow::Result<()> {
         let mut cli =
             Cli::try_parse_from(std::iter::once("modn").chain(args.iter().copied())).expect("CLI");
         crate::prepare_nxm(&mut cli.command)?;
-        let module = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test-game");
         let roots = modn_core::manager_roots::ManagerRoots::new(&self.root, None)
             .with_development_modules(Some(module));
         crate::run_cli(cli, &roots, &crate::progress::Progress::start(None))
+    }
+
+    fn nexus_module(&self) -> PathBuf {
+        let dir = self
+            .root
+            .parent()
+            .expect("fixture root has a parent")
+            .join("nexus-module");
+        fs::create_dir_all(&dir).expect("nexus module directory");
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test-game");
+        let script = dir.join("main.lua");
+        if !script.exists() {
+            fs::copy(fixture.join("main.lua"), &script).expect("module script");
+        }
+        fs::write(
+            dir.join("module.json"),
+            r#"{"game_id":"test-game","version":"0.1.0","api_version":3,"entrypoint":"main.lua","nexus_domain":"cyberpunk2077"}"#,
+        )
+        .expect("nexus module manifest");
+        dir
     }
 
     pub(super) fn path(&self) -> &str {
@@ -258,6 +347,30 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack
         .windows(needle.len())
         .any(|window| window == needle)
+}
+
+pub(super) fn run_child(test: &str, root: &Path, envs: &[(&str, &str)]) -> std::process::Output {
+    let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
+    let appdata = root
+        .parent()
+        .map_or_else(|| root.to_path_buf(), |parent| parent.join("appdata"));
+    command
+        .arg("--exact")
+        .arg(test)
+        .arg("--ignored")
+        .arg("--nocapture")
+        .env("MODN_DIRECT_ROOT", root)
+        .env("LOCALAPPDATA", &appdata)
+        .env("APPDATA", &appdata)
+        .env("MODN_APPDATA", &appdata);
+    for (name, value) in envs {
+        command.env(name, value);
+    }
+    command.output().expect("run fixture child")
+}
+
+pub(super) fn child_root() -> Option<PathBuf> {
+    std::env::var_os("MODN_DIRECT_ROOT").map(PathBuf::from)
 }
 
 pub(super) fn scan_state_tree(root: &Path) {

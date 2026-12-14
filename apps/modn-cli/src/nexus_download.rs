@@ -1,7 +1,12 @@
 use crate::nxm::NxmLink;
 use anyhow::{bail, Context, Result};
-use modn_core::acquisition::{NexusApiKey, NexusDownloadUrl, NexusFile, NexusRequest};
-use std::io::Read;
+use modn_core::acquisition::{
+    ArchiveCache, CacheUse, NexusApiKey, NexusDownloadGrant, NexusDownloadUrl, NexusFile,
+    NexusFileRef, NexusRequest, UncatalogedNexus,
+};
+use modn_core::error::{coded, ErrorCode};
+use modn_core::progress::OperationControl;
+use std::io::{self, Read};
 use std::time::Duration;
 
 pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -42,6 +47,100 @@ pub(super) fn resolve(
     link: Option<&NxmLink>,
 ) -> Result<NexusDownloadUrl> {
     file.resolve(api_key, link.map(|link| &link.grant), fetch_api)
+}
+
+/// Fetch one uncataloged Nexus file into the verified cache. The API key
+/// goes only to `api.nexusmods.com`; the grant values go only to the
+/// download-link query. Neither appears in the result or an error.
+pub(crate) fn acquire_uncataloged(
+    cache: &ArchiveCache,
+    file_ref: &NexusFileRef,
+    api_key: &NexusApiKey,
+    grant: Option<&NexusDownloadGrant>,
+    cache_use: CacheUse,
+    now: u64,
+    control: &OperationControl,
+) -> Result<UncatalogedNexus> {
+    let mut fetch = |request: &NexusRequest| -> Result<(u16, CheckingReader<Box<dyn Read>>)> {
+        check(control)?;
+        let (status, body) = fetch_api(request)?;
+        Ok((
+            status,
+            CheckingReader {
+                inner: body,
+                control: control.clone(),
+            },
+        ))
+    };
+    let open_control = control.clone();
+    let acquired = file_ref.acquire(
+        cache,
+        api_key,
+        grant,
+        cache_use,
+        now,
+        &mut fetch,
+        |url| -> Result<CheckingReader<Box<dyn Read>>> {
+            check(control)?;
+            Ok(CheckingReader {
+                inner: open(url)?.0,
+                control: open_control,
+            })
+        },
+    );
+    let acquired = acquired.map_err(|error| {
+        if control.token().is_cancelled() {
+            cancelled()
+        } else {
+            error
+        }
+    })?;
+    check(control)?;
+    Ok(acquired)
+}
+
+fn check(control: &OperationControl) -> Result<()> {
+    control.checkpoint().map_err(|_| cancelled())
+}
+
+fn cancelled() -> anyhow::Error {
+    coded(ErrorCode::Cancelled, "cancelled")
+}
+
+struct CheckingReader<R> {
+    inner: R,
+    control: OperationControl,
+}
+
+impl<R: Read> Read for CheckingReader<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.control
+            .checkpoint()
+            .map_err(|_| io::Error::other("cancelled"))?;
+        self.inner.read(buffer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CheckingReader;
+    use modn_core::progress::{CancellationToken, OperationControl};
+    use std::io::{Cursor, Read};
+
+    #[test]
+    fn a_cancelled_reader_fails_read_to_end_instead_of_retrying() {
+        let token = CancellationToken::new();
+        token.cancel();
+        let mut reader = CheckingReader {
+            inner: Cursor::new(vec![1_u8, 2, 3]),
+            control: OperationControl::new(token, |_| {}),
+        };
+        let mut body = Vec::new();
+        let error = reader
+            .read_to_end(&mut body)
+            .expect_err("cancelled read must fail");
+        assert_ne!(error.kind(), std::io::ErrorKind::Interrupted);
+    }
 }
 
 fn fetch_api(request: &NexusRequest) -> Result<(u16, Box<dyn Read>)> {

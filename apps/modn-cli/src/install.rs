@@ -13,6 +13,14 @@ use modn_core::plan_document::{PlanDocument, ReviewIdentity};
 use modn_core::planning::{preview, preview_fomod_install, InstallPlan, PlanRequest};
 use std::path::{Path, PathBuf};
 
+mod direct;
+
+fn is_direct_target(target: &str) -> bool {
+    target
+        .get(..6)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("nxm://"))
+}
+
 fn is_standalone_archive(args: &InstallArgs) -> bool {
     let source = Path::new(&args.target);
     let archive_extension = source
@@ -34,6 +42,9 @@ pub(super) fn run(
     progress: &Progress,
 ) -> Result<()> {
     progress.begin()?;
+    if is_direct_target(&args.target) {
+        return direct::run(args, roots, requested, json, progress);
+    }
     if args.download && !args.dry_run {
         bail!("--download only prepares a --dry-run; an install downloads what it needs");
     }
@@ -101,30 +112,7 @@ fn install_archive(
     };
     if args.dry_run {
         let document = PlanDocument::new(report)?;
-        if json {
-            let mut value = serde_json::to_value(&document)?;
-            if let Some(choices) = &choices {
-                value["fomod_choices"] = serde_json::to_value(choices)?;
-            }
-            println!("{}", serde_json::to_string_pretty(&value)?);
-        } else {
-            let report = document.plan();
-            println!("Dry run: {} (metadata only)", report.status);
-            println!("review identity: {}", document.review_identity());
-            print_choices(choices.as_deref().unwrap_or_default());
-            for entry in &report.overrides {
-                println!(
-                    "replaces {} at {}",
-                    entry.replaced_package, entry.destination
-                );
-            }
-            for file in &report.operations {
-                println!("{} => {}", file.source, file.destination);
-            }
-            for issue in &report.blockers {
-                println!("BLOCKER {}: {}", issue.code, issue.message);
-            }
-        }
+        print_dry_run(&document, choices.as_deref(), json)?;
         return Ok(());
     }
     if let Some(review) = &args.review {
@@ -169,6 +157,34 @@ fn install_archive(
             package.id,
             package.files.len()
         );
+    }
+    Ok(())
+}
+
+fn print_dry_run(document: &PlanDocument, choices: Option<&[Choice]>, json: bool) -> Result<()> {
+    if json {
+        let mut value = serde_json::to_value(document)?;
+        if let Some(choices) = choices {
+            value["fomod_choices"] = serde_json::to_value(choices)?;
+        }
+        println!("{}", serde_json::to_string_pretty(&value)?);
+        return Ok(());
+    }
+    let report = document.plan();
+    println!("Dry run: {} (metadata only)", report.status);
+    println!("review identity: {}", document.review_identity());
+    print_choices(choices.unwrap_or_default());
+    for entry in &report.overrides {
+        println!(
+            "replaces {} at {}",
+            entry.replaced_package, entry.destination
+        );
+    }
+    for file in &report.operations {
+        println!("{} => {}", file.source, file.destination);
+    }
+    for issue in &report.blockers {
+        println!("BLOCKER {}: {}", issue.code, issue.message);
     }
     Ok(())
 }

@@ -1,6 +1,11 @@
 //! `modn nxm resolve`: match a Nexus Mods link to catalog releases (#247).
+//!
+//! A link with no catalog release still resolves: it reports an empty
+//! `matches` list and the game whose module declares the link's Nexus
+//! domain, when exactly one does. The output never names the link's key
+//! or expiry.
 
-use super::parse;
+use super::{games_for_domain, parse};
 use anyhow::{Context, Result};
 use clap::Subcommand;
 use modn_core::buckets::{BucketPackage, BucketStore, PackageSource};
@@ -38,6 +43,7 @@ struct Resolution {
     game_domain: String,
     mod_id: u64,
     file_id: u64,
+    game: Option<String>,
     matches: Vec<Release>,
 }
 
@@ -60,20 +66,22 @@ pub(crate) fn run(command: &NxmCommand, roots: &ManagerRoots, json: bool) -> Res
         snapshot.all_releases(),
         (domain, mod_id, file_id),
     );
-    if matches.is_empty() {
-        return Err(coded(
-            ErrorCode::ModNotFound,
-            format!("no catalog release downloads Nexus mod {mod_id} file {file_id} of {domain}"),
-        ));
-    }
+    let declared = games_for_domain(roots, domain)?;
     let resolution = Resolution {
         game_domain: domain.to_owned(),
         mod_id,
         file_id,
+        game: matched_game(&declared, &matches),
         matches,
     };
     if json {
         println!("{}", serde_json::to_string_pretty(&resolution)?);
+    } else if resolution.matches.is_empty() {
+        println!("no catalog release for Nexus mod {mod_id} file {file_id} of {domain}");
+        match &resolution.game {
+            Some(game) => println!("game: {game}"),
+            None => println!("game: unknown"),
+        }
     } else {
         for release in &resolution.matches {
             let state = if release.current {
@@ -85,6 +93,22 @@ pub(crate) fn run(command: &NxmCommand, roots: &ManagerRoots, json: bool) -> Res
         }
     }
     Ok(())
+}
+
+fn matched_game(declared: &[String], matches: &[Release]) -> Option<String> {
+    if let [game] = declared {
+        return Some(game.clone());
+    }
+    let mut games: Vec<&str> = matches
+        .iter()
+        .map(|release| release.game.as_str())
+        .collect();
+    games.sort();
+    games.dedup();
+    match games.as_slice() {
+        [game] => Some((*game).to_owned()),
+        _ => None,
+    }
 }
 
 /// Releases with a Nexus source for `file`, current releases first.

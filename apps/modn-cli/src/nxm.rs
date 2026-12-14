@@ -1,6 +1,9 @@
 use anyhow::{bail, Context, Result};
 use modn_core::acquisition::{NexusDownloadGrant, NexusGameDomain};
+use modn_core::game_modules::{available_games, nexus_domain, ModuleSelection};
+use modn_core::manager_roots::ManagerRoots;
 use std::fmt;
+use std::path::Path;
 
 const MAX_ID: u64 = 9_999_999_999;
 
@@ -16,6 +19,18 @@ impl fmt::Debug for NxmLink {
     }
 }
 
+#[derive(Clone)]
+pub(super) struct DirectLink {
+    pub(super) file: (NexusGameDomain, u64, u64),
+    pub(super) grant: Option<NexusDownloadGrant>,
+}
+
+impl fmt::Debug for DirectLink {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("DirectLink { <redacted> }")
+    }
+}
+
 pub(super) fn parse_all(values: &[String], now: u64) -> Result<Vec<NxmLink>> {
     values
         .iter()
@@ -27,6 +42,23 @@ pub(super) fn parse_all(values: &[String], now: u64) -> Result<Vec<NxmLink>> {
 }
 
 pub(super) fn parse(value: &str, now: u64) -> Result<NxmLink> {
+    let (file, grant) = parse_link(value, now, true)?;
+    Ok(NxmLink {
+        file,
+        grant: grant.expect("a required grant was parsed"),
+    })
+}
+
+pub(super) fn parse_direct(value: &str, now: u64) -> Result<DirectLink> {
+    let (file, grant) = parse_link(value, now, false)?;
+    Ok(DirectLink { file, grant })
+}
+
+fn parse_link(
+    value: &str,
+    now: u64,
+    require_grant: bool,
+) -> Result<((NexusGameDomain, u64, u64), Option<NexusDownloadGrant>)> {
     if value
         .chars()
         .any(|character| character.is_whitespace() || character.is_control())
@@ -75,7 +107,10 @@ pub(super) fn parse(value: &str, now: u64) -> Result<NxmLink> {
     let label = format!("nxm link for mod {mod_id} file {file_id}");
 
     if query.is_empty() {
-        bail!("{label} is missing the key and expires parameters");
+        if require_grant {
+            bail!("{label} is missing the key and expires parameters");
+        }
+        return Ok(((game_domain, mod_id, file_id), None));
     }
     let mut key = None;
     let mut expires = None;
@@ -117,10 +152,51 @@ pub(super) fn parse(value: &str, now: u64) -> Result<NxmLink> {
     }
     let grant = NexusDownloadGrant::new(key, expires)
         .with_context(|| format!("{label} has an invalid key"))?;
-    Ok(NxmLink {
-        file: (game_domain, mod_id, file_id),
-        grant,
-    })
+    Ok(((game_domain, mod_id, file_id), Some(grant)))
+}
+
+pub(super) fn games_for_domain(roots: &ManagerRoots, domain: &str) -> Result<Vec<String>> {
+    let mut games = Vec::new();
+    for game in candidate_games(roots)? {
+        if declared_domain(roots, &game).as_deref() == Some(domain) {
+            games.push(game);
+        }
+    }
+    Ok(games)
+}
+
+pub(super) fn declared_domain(roots: &ManagerRoots, game: &str) -> Option<String> {
+    let selection = ModuleSelection::resolve(roots, game).ok()?;
+    nexus_domain(&selection)
+        .ok()
+        .flatten()
+        .map(|domain| domain.as_str().to_owned())
+}
+
+fn candidate_games(roots: &ManagerRoots) -> Result<Vec<String>> {
+    let mut games = available_games(roots)?;
+    if let Some(directory) = roots.development_modules() {
+        if let Some(game) = development_game(directory) {
+            games.push(game);
+        }
+    }
+    if let Some(base) = roots.development_module_base() {
+        if let Ok(entries) = std::fs::read_dir(base) {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                games.push(name);
+            }
+        }
+    }
+    games.sort();
+    games.dedup();
+    Ok(games)
+}
+
+fn development_game(directory: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(directory.join("module.json")).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
+    value.get("game_id")?.as_str().map(str::to_owned)
 }
 
 fn hidden() -> &'static str {
