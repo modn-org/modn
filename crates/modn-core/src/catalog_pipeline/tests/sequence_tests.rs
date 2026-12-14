@@ -17,12 +17,15 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 #[derive(Default)]
 struct RecordingPrompter {
     downloads: Vec<String>,
     releases: Vec<Vec<String>>,
     stacks: Vec<Vec<String>>,
+    stack_calls_at_prompt: Vec<usize>,
+    transport: Option<Rc<FakeTransport>>,
     approve_download: bool,
     approve_release: bool,
     approve_stack: bool,
@@ -51,6 +54,9 @@ impl InstallPrompter for RecordingPrompter {
     }
 
     fn confirm_stack(&mut self, prompt: &StackPrompt<'_>) -> Result<bool> {
+        if let Some(transport) = &self.transport {
+            self.stack_calls_at_prompt.push(transport.calls().len());
+        }
         self.stacks.push(
             prompt
                 .members
@@ -479,4 +485,109 @@ fn an_unchanged_stack_prepares_a_consent_that_commits() {
     )
     .expect("the prepared stack commits");
     assert_eq!(fixture.count("managed_packages"), 2);
+}
+
+/// A stack whose dependency archive is pending while the selected archive is supplied.
+fn pending_stack_fixture() -> (
+    CommitFixture,
+    crate::catalog_pipeline::CatalogPlan,
+    Vec<PathBuf>,
+    Rc<FakeTransport>,
+) {
+    let fixture = CommitFixture::new();
+    let base = fixture.plugin_zip("base");
+    let top = fixture.plugin_zip("top");
+    let mut top_manifest = manifest("top", Some(&digest(&top)));
+    top_manifest.dependencies = vec!["base".to_owned()];
+    fixture.add(&manifest("base", Some(&digest(&base))));
+    fixture.add(&top_manifest);
+    let transport = Rc::new(FakeTransport::default());
+    transport.respond(
+        "https://example.test/base.zip",
+        &fs::read(&base).expect("archive bytes"),
+    );
+    let snapshot = fixture.snapshot();
+    let supplied = vec![base, top.clone()];
+    let plan = fixture.plan(&snapshot, "top", None, std::slice::from_ref(&top));
+    (fixture, plan, supplied, transport)
+}
+
+#[test]
+fn a_stack_prompt_runs_before_any_pending_download() {
+    let (fixture, mut plan, supplied, transport) = pending_stack_fixture();
+    let cache = fixture.cache();
+    let flags = Capabilities::default();
+    let control = OperationControl::default();
+    let mut prompter = RecordingPrompter {
+        transport: Some(transport.clone()),
+        ..RecordingPrompter::approving()
+    };
+    let replan = supplied_replan(&fixture, supplied, |_| {});
+
+    let prepared = crate::catalog_pipeline::prepare_stack_consent(
+        &mut plan,
+        PrepareConsent::new(
+            None,
+            fixture.roots(),
+            &flags,
+            &[],
+            true,
+            &cache,
+            CacheUse::Reuse,
+            &*transport,
+            &FetchResolver,
+            SourcePolicy::default(),
+            &control,
+        ),
+        &mut prompter,
+        replan,
+    )
+    .expect("prepared stack consent");
+
+    assert_eq!(prompter.stack_calls_at_prompt, [0]);
+    assert_eq!(transport.calls(), ["https://example.test/base.zip"]);
+    assert_eq!(prepared.attempts.len(), 1);
+}
+
+#[test]
+fn a_declined_stack_prompt_downloads_nothing() {
+    let (fixture, mut plan, supplied, transport) = pending_stack_fixture();
+    let _store = fixture.open_store();
+    let cache = fixture.cache();
+    let flags = Capabilities::default();
+    let control = OperationControl::default();
+    let mut prompter = RecordingPrompter {
+        transport: Some(transport.clone()),
+        approve_stack: false,
+        ..RecordingPrompter::approving()
+    };
+    let replan = supplied_replan(&fixture, supplied, |_| {});
+
+    let error = crate::catalog_pipeline::prepare_stack_consent(
+        &mut plan,
+        PrepareConsent::new(
+            None,
+            fixture.roots(),
+            &flags,
+            &[],
+            true,
+            &cache,
+            CacheUse::Reuse,
+            &*transport,
+            &FetchResolver,
+            SourcePolicy::default(),
+            &control,
+        ),
+        &mut prompter,
+        replan,
+    )
+    .expect_err("a declined stack prompt cancels");
+
+    assert!(
+        error.to_string().contains("installation cancelled"),
+        "{error}"
+    );
+    assert_eq!(prompter.stack_calls_at_prompt, [0]);
+    assert!(transport.calls().is_empty());
+    assert_eq!(fixture.count("managed_packages"), 0);
 }

@@ -2,11 +2,13 @@
 //!
 //! A [`Consent`] records what the user approved and the digest of the plan
 //! they saw. It is not authorization by itself: a plan holds no consent, and
-//! nothing here derives one from a plan. There is no `From<&CatalogPlan>`, no
-//! `From<CatalogPlan>` and no constructor that takes a plan; the caller passes
-//! every grant and the reviewed digest explicitly. The commit routine checks
-//! the consent and repeats the capability checks on the plan's `needed`
-//! capabilities.
+//! nothing here derives a grant from a plan. There is no
+//! `From<&CatalogPlan>`, no `From<CatalogPlan>` and no default that grants a
+//! capability. [`Consent::new`] takes every grant and the reviewed digest
+//! explicitly and reads no plan. [`Consent::reviewed`] takes a plan only to
+//! fingerprint it and read its native-injector policy; the approvals stay the
+//! caller's explicit grants. The commit routine checks the consent and
+//! repeats the capability checks on the plan's `needed` capabilities.
 
 use super::digest::{plan_digest, PlanDigest, ReleasePreview};
 use super::plan::{CatalogPlan, PlannedRelease};
@@ -42,11 +44,12 @@ impl ExecutableApproval {
 
 /// What one user approved for one plan, and the plan digest they saw.
 ///
-/// A consent is plain data. It cannot be derived from a plan: this module has
-/// no `From<&CatalogPlan>`, no `From<CatalogPlan>` and no constructor that
-/// accepts a plan, and no default grants a capability. The caller names the
-/// native-injector allowance, the approved executable paths per release and
-/// the reviewed [`PlanDigest`].
+/// A consent is plain data. Its grants cannot be derived from a plan: this
+/// module has no `From<&CatalogPlan>`, no `From<CatalogPlan>` and no default
+/// that grants a capability. The caller names the native-injector allowance
+/// and the approved executable paths per release. [`Consent::new`] also takes
+/// the reviewed [`PlanDigest`] explicitly; [`Consent::reviewed`] computes that
+/// digest from the plan and previews it is handed.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Consent {
