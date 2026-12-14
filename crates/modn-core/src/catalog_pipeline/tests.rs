@@ -12,6 +12,8 @@ mod order_tests;
 mod override_tests;
 mod plan_install_tests;
 mod refusal_tests;
+mod sequence_stack_tests;
+mod sequence_tests;
 mod synthetic;
 mod update_commit_tests;
 mod update_support;

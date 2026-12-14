@@ -1,11 +1,17 @@
 //! Consent checks: stale plans and repeated capability coverage.
 
-use super::synthetic::{approval, base_plan, consent_for, dependency_plan, pin, preview};
+use super::synthetic::{
+    approval, base_plan, consent_for, dependency_plan, pin, preview, reference,
+};
 use crate::acquisition::ReleaseDigest;
 use crate::approval::{ApprovalRefusal, Capabilities};
-use crate::catalog_pipeline::{plan_digest, CatalogPlan, ConfirmedStack, StalePlan};
+use crate::catalog_pipeline::{
+    executable_approvals, plan_digest, ApprovalResolution, CatalogPlan, ConfirmedStack, Consent,
+    StalePlan,
+};
 use crate::error::{code_of, ErrorCode};
 use crate::transactions::{DependencyState, NativeInjectorNotAllowed, NativeInjectorPolicy};
+use std::collections::BTreeSet;
 
 #[test]
 fn a_matching_consent_passes() {
@@ -198,6 +204,146 @@ fn changed_executable_coverage_makes_the_confirmed_stack_stale() {
     changed.order[0].needed = Capabilities::new(false, ["tools/helper.exe"]);
 
     assert_stale(&confirmed, &changed);
+}
+
+fn resolution(
+    id: &str,
+    needed: &[&str],
+    stored: &[&str],
+    flag_executables: &[&str],
+) -> ApprovalResolution {
+    let needed = Capabilities::new(false, needed.iter().copied());
+    let stored = if stored.is_empty() {
+        None
+    } else {
+        Some(Capabilities::new(false, stored.iter().copied()))
+    };
+    let flags = Capabilities::new(false, flag_executables.iter().copied());
+    ApprovalResolution::new(reference(id), needed, stored, &flags)
+}
+
+#[test]
+fn a_resolution_unions_the_stored_approval_with_the_flags() {
+    let resolution = resolution(
+        "top",
+        &[
+            "tools/covered.exe",
+            "tools/flagged.exe",
+            "tools/missing.exe",
+        ],
+        &["tools/covered.exe"],
+        &["tools/flagged.exe", "tools/extra.exe"],
+    );
+
+    assert!(!resolution.uncovered.native_injector);
+    assert_eq!(resolution.uncovered.executables, ["tools/missing.exe"]);
+    assert_eq!(
+        resolution.approved_executables(),
+        [
+            "tools/covered.exe".to_owned(),
+            "tools/extra.exe".to_owned(),
+            "tools/flagged.exe".to_owned(),
+        ]
+    );
+}
+
+#[test]
+fn a_resolution_refuses_uncovered_capabilities_with_their_code() {
+    let native = ApprovalResolution::new(
+        reference("top"),
+        Capabilities::new(true, std::iter::empty::<String>()),
+        None,
+        &Capabilities::default(),
+    );
+    let error = native
+        .ensure_approved()
+        .expect_err("native injector uncovered");
+    assert_eq!(code_of(&error), Some(ErrorCode::NativeInjectorNotAllowed));
+
+    let executable = resolution("top", &["tools/helper.exe"], &[], &[]);
+    let error = executable
+        .ensure_approved()
+        .expect_err("executable uncovered");
+    assert_eq!(code_of(&error), Some(ErrorCode::ApprovalRequired));
+}
+
+#[test]
+fn executable_approvals_pair_by_reference_not_by_position() {
+    let base = reference("base");
+    let top = reference("top");
+    let resolutions = [
+        resolution("top", &["tools/top.exe"], &["tools/top.exe"], &[]),
+        resolution("base", &["tools/base.exe"], &["tools/base.exe"], &[]),
+    ];
+
+    let approved =
+        executable_approvals(&[base.clone(), top.clone()], &resolutions, false).expect("approvals");
+
+    let by_reference = |reference: &crate::transactions::CatalogReference| {
+        approved
+            .iter()
+            .find(|approval| approval.reference == *reference)
+            .expect("one approval per release")
+            .executables
+            .clone()
+    };
+    assert_eq!(
+        by_reference(&base),
+        BTreeSet::from(["tools/base.exe".to_owned()])
+    );
+    assert_eq!(
+        by_reference(&top),
+        BTreeSet::from(["tools/top.exe".to_owned()])
+    );
+}
+
+#[test]
+fn executable_approvals_add_the_uncovered_paths_of_the_same_release() {
+    let base = reference("base");
+    let top = reference("top");
+    let resolutions = [
+        resolution("base", &["tools/base.exe"], &["tools/base.exe"], &[]),
+        resolution("top", &["tools/top.exe"], &[], &[]),
+    ];
+
+    let approved =
+        executable_approvals(&[top.clone(), base.clone()], &resolutions, true).expect("approvals");
+
+    let top_approval = approved
+        .iter()
+        .find(|approval| approval.reference == top)
+        .expect("top approval");
+    assert_eq!(
+        top_approval.executables,
+        BTreeSet::from(["tools/top.exe".to_owned()])
+    );
+}
+
+#[test]
+fn executable_approvals_refuse_a_reference_without_a_resolution() {
+    let error = executable_approvals(&[reference("missing")], &[], false)
+        .expect_err("no resolution for the reference");
+
+    assert!(
+        error
+            .to_string()
+            .contains("the confirmation has no approval check"),
+        "{error}"
+    );
+}
+
+#[test]
+fn a_reviewed_consent_digests_the_plan_and_reads_its_native_policy() {
+    let mut plan = base_plan();
+    plan.native_injector = NativeInjectorPolicy::Allow;
+    let previews = [preview("top", 'a')];
+    let approvals = vec![approval("top", &["tools/helper.exe"])];
+
+    let consent = Consent::reviewed(&plan, approvals.clone(), &previews);
+
+    assert!(consent.native_injector);
+    assert_eq!(consent.plan, plan_digest(&plan, &approvals, &previews));
+    consent.check(&plan, &previews).expect("reviewed consent");
 }
 
 #[test]

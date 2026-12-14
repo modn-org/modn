@@ -11,11 +11,9 @@ use modn_core::approval::Capabilities;
 use modn_core::buckets::{BucketPackage, BucketSnapshot};
 use modn_core::catalog_pipeline::{
     plan_install, CatalogPlan, ConsentInputs, InstallInput, InstallTarget, PlanRefusal,
-    PlannedRelease,
 };
 use modn_core::state::Store;
 use modn_core::transactions::{CatalogReference, DependencyState};
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Plan one catalog install from the values the CLI already resolved.
@@ -81,13 +79,6 @@ pub(super) fn archive_refusals(
     Ok(())
 }
 
-/// The selected release, which the plan keeps last.
-pub(super) fn selected(plan: &CatalogPlan) -> &PlannedRelease {
-    plan.order
-        .last()
-        .expect("catalog plan ends with the selected release")
-}
-
 /// The releases this installation would place, selected last.
 pub(super) fn installing(plan: &CatalogPlan) -> Vec<&BucketPackage> {
     plan.order
@@ -99,20 +90,5 @@ pub(super) fn installing(plan: &CatalogPlan) -> Vec<&BucketPackage> {
                 .is_none_or(|state| matches!(state, DependencyState::Missing))
         })
         .map(|release| &release.package)
-        .collect()
-}
-
-/// The verified archive of every release that already has one, by reference.
-pub(super) fn archives<'a>(
-    releases: impl IntoIterator<Item = &'a PlannedRelease>,
-) -> BTreeMap<String, PathBuf> {
-    releases
-        .into_iter()
-        .filter_map(|release| {
-            release
-                .served
-                .as_ref()
-                .map(|served| (release.package.reference().to_string(), served.path.clone()))
-        })
         .collect()
 }

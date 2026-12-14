@@ -3,13 +3,22 @@
 //! A plan records what one catalog installation would place, in which order,
 //! with which archives, and what still blocks it. Every value here is data: the
 //! plan holds no consent, grants no approval, writes nothing and can never
-//! authorize a commit. Nothing in this module prompts, touches the network or
-//! runs a game module.
+//! authorize a commit.
 //!
-//! The planning steps are pure. Order resolution reads one catalog snapshot;
+//! Planning itself is pure. Order resolution reads one catalog snapshot;
 //! archive resolution reads supplied archives, the archive cache and each
 //! release's planned sources; the remaining steps read the manager store
-//! through its read-only methods.
+//! through its read-only methods. Planning prompts nothing, downloads nothing
+//! and runs no game module.
+//!
+//! The later steps do perform work, each behind caller seams. Previews run the
+//! game module read-only. The consent sequencing ([`prepare_release_consent`]
+//! and [`prepare_stack_consent`]) owns the prompt, acquisition, re-plan and
+//! capability-resolution order of one install: it downloads through the
+//! caller's transport and prompt seam ([`InstallPrompter`]) and takes the
+//! fresh plan from the caller's re-plan closure. The commit routine writes
+//! only through the transaction layer. The caller keeps text formatting, the
+//! writable store and commit output.
 
 use crate::buckets::PackageSource;
 use crate::transactions::DependencyState;
@@ -35,13 +44,17 @@ mod outcome;
 mod plan;
 mod preview;
 mod requirements;
+mod sequence;
 mod update;
 mod update_commit;
 mod update_digest;
 
 pub use acquire::{acquire_pending, AcquiredArchive, AcquiredArchives};
 pub use commit::{commit_plan, CommitRequest};
-pub use consent::{ConfirmedMember, ConfirmedStack, Consent, ExecutableApproval, StalePlan};
+pub use consent::{
+    executable_approvals, ApprovalResolution, ConfirmedMember, ConfirmedStack, Consent,
+    ExecutableApproval, StalePlan,
+};
 pub use digest::{plan_digest, PlanDigest, ReleasePreview};
 pub use input::{ConsentInputs, InstallInput, InstallTarget};
 pub use outcome::CommitOutcome;
@@ -49,7 +62,15 @@ pub use plan::{
     CatalogPlan, DependentRequirement, InstalledPackage, PendingDownload, PlanConflict, PlanKind,
     PlanRefusal, PlannedDependent, PlannedRelease, ServedArchive, ServedOrigin, UpdatePlan,
 };
-pub use preview::{preview_catalog_install, preview_catalog_release, preview_catalog_update};
+pub use preview::{
+    present_executables, preview_catalog_install, preview_catalog_release, preview_catalog_update,
+    preview_selected_release, resolve_selected_approval, SelectedApproval,
+};
+pub use sequence::{
+    acquire_and_replan, prepare_release_consent, prepare_stack_consent, DownloadPrompt,
+    InstallPrompter, PrepareConsent, PreparedConsent, ReleasePrompt, StackMemberPrompt,
+    StackPrompt,
+};
 pub use update::{plan_update, UpdateInput};
 
 use archives::ResolvedArchives;

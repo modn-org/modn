@@ -2,11 +2,13 @@
 //!
 //! A [`Consent`] records what the user approved and the digest of the plan
 //! they saw. It is not authorization by itself: a plan holds no consent, and
-//! nothing here derives one from a plan. There is no `From<&CatalogPlan>`, no
-//! `From<CatalogPlan>` and no constructor that takes a plan; the caller passes
-//! every grant and the reviewed digest explicitly. The commit routine checks
-//! the consent and repeats the capability checks on the plan's `needed`
-//! capabilities.
+//! nothing here derives a grant from a plan. There is no
+//! `From<&CatalogPlan>`, no `From<CatalogPlan>` and no default that grants a
+//! capability. [`Consent::new`] takes every grant and the reviewed digest
+//! explicitly and reads no plan. [`Consent::reviewed`] takes a plan only to
+//! fingerprint it and read its native-injector policy; the approvals stay the
+//! caller's explicit grants. The commit routine checks the consent and
+//! repeats the capability checks on the plan's `needed` capabilities.
 
 use super::digest::{plan_digest, PlanDigest, ReleasePreview};
 use super::plan::{CatalogPlan, PlannedRelease};
@@ -15,7 +17,7 @@ use crate::error::{coded, ErrorCode};
 use crate::transactions::{
     CatalogReference, DependencyState, NativeInjectorNotAllowed, NativeInjectorPolicy,
 };
-use anyhow::Result;
+use anyhow::{Context, Result};
 use std::collections::BTreeSet;
 use std::fmt;
 
@@ -42,11 +44,12 @@ impl ExecutableApproval {
 
 /// What one user approved for one plan, and the plan digest they saw.
 ///
-/// A consent is plain data. It cannot be derived from a plan: this module has
-/// no `From<&CatalogPlan>`, no `From<CatalogPlan>` and no constructor that
-/// accepts a plan, and no default grants a capability. The caller names the
-/// native-injector allowance, the approved executable paths per release and
-/// the reviewed [`PlanDigest`].
+/// A consent is plain data. Its grants cannot be derived from a plan: this
+/// module has no `From<&CatalogPlan>`, no `From<CatalogPlan>` and no default
+/// that grants a capability. The caller names the native-injector allowance
+/// and the approved executable paths per release. [`Consent::new`] also takes
+/// the reviewed [`PlanDigest`] explicitly; [`Consent::reviewed`] computes that
+/// digest from the plan and previews it is handed.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct Consent {
@@ -74,6 +77,26 @@ impl Consent {
             executables,
             plan,
         }
+    }
+
+    /// Record the grants the caller resolved and fingerprint the reviewed plan.
+    ///
+    /// The approvals stay the caller's explicit grants, paired by release
+    /// reference. This constructor only recomputes the digest of `plan` with
+    /// `previews` and reads the plan's native-injector policy, which the
+    /// planner derived from the flags and stored approvals.
+    #[must_use]
+    pub fn reviewed(
+        plan: &CatalogPlan,
+        executables: Vec<ExecutableApproval>,
+        previews: &[ReleasePreview],
+    ) -> Self {
+        let digest = plan_digest(plan, &executables, previews);
+        Self::new(
+            plan.native_injector == NativeInjectorPolicy::Allow,
+            executables,
+            digest,
+        )
     }
 
     /// Check this consent against `plan` and its policy `previews`.
@@ -124,6 +147,106 @@ impl Consent {
             .collect();
         Capabilities::new(self.native_injector, executables)
     }
+}
+
+/// The capability evidence of one release, resolved against its stored approval.
+///
+/// The resolution folds the stored approval with the command-line flags, the
+/// same union the planner uses, and names what still lacks coverage. It
+/// grants nothing by itself: a caller that lets the user confirm the uncovered
+/// executable paths records them through [`executable_approvals`].
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct ApprovalResolution {
+    /// The release whose capabilities this resolution describes.
+    pub reference: CatalogReference,
+    /// Capabilities the release needs.
+    pub needed: Capabilities,
+    /// Stored approval of this release, when one exists.
+    pub stored: Option<Capabilities>,
+    /// Capabilities that neither the stored approval nor the flags cover.
+    pub uncovered: Uncovered,
+    approved: Capabilities,
+}
+
+impl ApprovalResolution {
+    /// Resolve `needed` against the stored approval and the command flags.
+    #[must_use]
+    pub fn new(
+        reference: CatalogReference,
+        needed: Capabilities,
+        stored: Option<Capabilities>,
+        flags: &Capabilities,
+    ) -> Self {
+        let approved = stored
+            .as_ref()
+            .map_or_else(|| flags.clone(), |stored| stored.union(flags));
+        let uncovered = needed.uncovered_by(&approved);
+        Self {
+            reference,
+            needed,
+            stored,
+            uncovered,
+            approved,
+        }
+    }
+
+    /// The capabilities covered by the stored approval and the flags.
+    #[must_use]
+    pub fn approved_capabilities(&self) -> &Capabilities {
+        &self.approved
+    }
+
+    /// The covered executable paths, in sorted order.
+    #[must_use]
+    pub fn approved_executables(&self) -> Vec<String> {
+        self.approved.executables.iter().cloned().collect()
+    }
+
+    /// Refuse the uncovered capabilities, when any remain.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ApprovalRefusal`] naming this release and every uncovered
+    /// capability, with the `APPROVAL_REQUIRED` or
+    /// `NATIVE_INJECTOR_NOT_ALLOWED` code the uncovered set implies.
+    pub fn ensure_approved(&self) -> Result<()> {
+        if self.uncovered.is_empty() {
+            return Ok(());
+        }
+        Err(ApprovalRefusal::new(self.reference.clone(), self.uncovered.clone()).into_error())
+    }
+}
+
+/// The executable approvals that `resolutions` grant for `references`.
+///
+/// Approvals pair with their release by reference, never by position, so a
+/// re-planned order cannot move one release's approvals to another release.
+/// When `include_uncovered` holds, each release also receives the paths its
+/// resolution left uncovered, which an interactive confirmation approved.
+///
+/// # Errors
+///
+/// Returns an error when a reference has no resolution.
+pub fn executable_approvals(
+    references: &[CatalogReference],
+    resolutions: &[ApprovalResolution],
+    include_uncovered: bool,
+) -> Result<Vec<ExecutableApproval>> {
+    references
+        .iter()
+        .map(|reference| {
+            let resolution = resolutions
+                .iter()
+                .find(|resolution| resolution.reference == *reference)
+                .with_context(|| format!("{reference}: the confirmation has no approval check"))?;
+            let mut approved = resolution.approved_executables();
+            if include_uncovered {
+                approved.extend(resolution.uncovered.executables.iter().cloned());
+            }
+            Ok(ExecutableApproval::new(reference.clone(), approved))
+        })
+        .collect()
 }
 
 /// The stack facts that one confirmation covers.

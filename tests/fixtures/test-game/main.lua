@@ -110,13 +110,18 @@ function policy.plan(files)
         local suffix = start and string.sub(source, start + #prefix) or ""
         local wrapper = string.sub(before, 1, -2)
         if start ~= nil and (start == 1 or string.sub(before, -1) == "/")
-            and suffix ~= "" and string.sub(string.lower(suffix), -7) == ".plugin" then
-            table.insert(operations, {
+            and suffix ~= "" and (string.sub(string.lower(suffix), -7) == ".plugin"
+            or string.sub(string.lower(suffix), -4) == ".exe") then
+            local operation = {
                 source = source,
                 destination = "addons/" .. suffix,
                 kind = "test-plugin",
                 package_root = wrapper,
-            })
+            }
+            if string.sub(string.lower(suffix), -4) == ".exe" then
+                operation.destination = suffix
+            end
+            table.insert(operations, operation)
         elseif not (string.lower(source) == "readme.md"
             or string.lower(source) == "license.txt") then
             block("UNRECOGNIZED_LAYOUT", source)
