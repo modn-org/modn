@@ -3,7 +3,7 @@ use super::facts::{
     DeclFacts, FontFaceFacts, MediaFacts, RuleFacts, SheetFacts, StyleFacts, UnsupportedFacts,
 };
 use super::value::normalise_asset_target;
-use super::{CheckedCss, CssChecker, CssContext};
+use super::CheckedCss;
 use crate::themes::problem::{Rule, ThemeProblem};
 use lightningcss::declaration::DeclarationBlock;
 use lightningcss::properties::Property;
@@ -15,41 +15,19 @@ use lightningcss::traits::ToCss;
 
 const MAX_MESSAGE_CHARS: usize = 200;
 
-/// Checks and canonicalises theme CSS with the `lightningcss` parser.
-///
-/// Parsing keeps source locations, so every problem carries the one-based
-/// line of the rule it concerns. A syntax error stops the check with one
-/// `css-syntax` problem.
-#[derive(Debug, Clone, Copy, Default)]
-#[expect(
-    clippy::exhaustive_structs,
-    reason = "the checker holds no state, so callers construct it directly"
-)]
-pub struct LightningChecker;
-
-impl CssChecker for LightningChecker {
-    fn check(
-        &self,
-        file: &str,
-        css: &str,
-        _ctx: &CssContext,
-    ) -> Result<CheckedCss, Vec<ThemeProblem>> {
-        let sheet = match parse(file, css) {
-            Ok(sheet) => sheet,
-            Err(problem) => return Err(vec![problem]),
-        };
-        let facts = match convert(&sheet.rules) {
-            Ok(rules) => SheetFacts::new(rules),
-            Err(problem) => return Err(vec![problem.with_path(file)]),
-        };
-        let outcome = check_sheet(file, &facts)?;
-        match sheet.to_css(PrinterOptions::default()) {
-            Ok(result) => Ok(CheckedCss::new(
-                canonicalise_urls(&result.code),
-                outcome.asset_urls,
-            )),
-            Err(error) => Err(vec![syntax(1, error.kind.to_string())]),
-        }
+pub(super) fn check(file: &str, css: &str) -> Result<CheckedCss, Vec<ThemeProblem>> {
+    let sheet = match parse(file, css) {
+        Ok(sheet) => sheet,
+        Err(problem) => return Err(vec![problem]),
+    };
+    let facts = match convert(&sheet.rules) {
+        Ok(rules) => SheetFacts::new(rules),
+        Err(problem) => return Err(vec![problem.with_path(file)]),
+    };
+    let asset_urls = check_sheet(file, &facts)?;
+    match sheet.to_css(PrinterOptions::default()) {
+        Ok(result) => Ok(CheckedCss::new(canonicalise_urls(&result.code), asset_urls)),
+        Err(error) => Err(vec![syntax(1, error.kind.to_string())]),
     }
 }
 

@@ -1,42 +1,9 @@
-use crate::themes::{CheckedCss, CssChecker, CssContext, Rule, ThemeProblem, ThemeRegistry};
+use crate::themes::ThemeRegistry;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) const GAME: &str = "cyberpunk-2077";
 pub(crate) const OTHER_GAME: &str = "balatro";
-
-pub(crate) struct Accept;
-
-impl CssChecker for Accept {
-    fn check(
-        &self,
-        _file: &str,
-        css: &str,
-        _ctx: &CssContext,
-    ) -> Result<CheckedCss, Vec<ThemeProblem>> {
-        Ok(CheckedCss::new(css.to_owned(), Vec::new()))
-    }
-}
-
-pub(crate) struct RejectMarked;
-
-impl CssChecker for RejectMarked {
-    fn check(
-        &self,
-        file: &str,
-        css: &str,
-        _ctx: &CssContext,
-    ) -> Result<CheckedCss, Vec<ThemeProblem>> {
-        if css.contains("BAD") {
-            return Err(vec![ThemeProblem::new(
-                Rule::UnknownProperty,
-                "property \"transform\" is not allowed",
-            )
-            .with_path(file)]);
-        }
-        Ok(CheckedCss::new(css.to_owned(), Vec::new()))
-    }
-}
 
 pub(crate) fn write(path: &Path, bytes: &[u8]) {
     if let Some(parent) = path.parent() {
@@ -56,7 +23,9 @@ pub(crate) fn manifest(game: &str, id: &str, name: &str, variants: &[&str]) -> S
     )
 }
 
-pub(crate) const BASE_CSS: &str = ".modn-app { color: #ffffff; }";
+pub(crate) const BASE_CSS: &str = ".modn-app {\n  color: #fff;\n}\n";
+pub(crate) const VARIANT_CSS: &str = ".modn-app {\n  color: #f0f;\n}\n";
+pub(crate) const BROKEN_CSS: &str = ".modn-app {\n  transform: scale(2);\n}\n";
 
 pub(crate) fn theme_dir(root: &Path, game: &str, id: &str) -> PathBuf {
     root.join("themes").join(game).join(id)
@@ -89,7 +58,7 @@ pub(crate) fn make_theme_with_css(
     for variant in variants {
         write(
             &dir.join(format!("theme.{variant}.css")),
-            format!("/* variant {variant} */").as_bytes(),
+            VARIANT_CSS.as_bytes(),
         );
     }
     dir
@@ -106,7 +75,7 @@ pub(crate) fn register_local(
     let source = make_theme_with_css(&source_root, game, id, name, variants, BASE_CSS);
     let registry = ThemeRegistry::new(&temp.join("data"));
     registry
-        .register(&source, &Accept)
+        .register(&source)
         .expect("register the local theme");
     registry
 }

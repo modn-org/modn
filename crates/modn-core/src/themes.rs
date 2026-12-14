@@ -6,8 +6,9 @@
 //! stable rule id and, when the directory is valid, returns its parsed
 //! manifest, canonical stylesheets, assets and BLAKE3 digest.
 //!
-//! CSS parsing lives behind the [`CssChecker`] seam. This module calls the
-//! checker and validates the assets it reports.
+//! CSS parsing and checking live in the `css` module behind
+//! [`check_stylesheet`]. This module calls that entry point and validates the
+//! assets it reports.
 
 mod catalog;
 mod css;
@@ -29,10 +30,7 @@ mod summary;
 mod test_support;
 
 pub use catalog::{CatalogEntry, ThemeCatalog};
-pub use css::{
-    check_sheet, CheckedCss, CssChecker, CssContext, DeclFacts, FontFaceFacts, LightningChecker,
-    MediaFacts, RuleFacts, RuleOutcome, SheetFacts, StyleFacts, UnsupportedFacts,
-};
+pub use css::{check_stylesheet, CheckedCss};
 pub use digest::theme_digest;
 pub use error::ThemeError;
 pub use hooks::{

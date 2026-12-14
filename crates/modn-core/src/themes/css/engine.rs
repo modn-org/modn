@@ -42,32 +42,10 @@ const CONTEXT_PROPERTIES: &[&str] = &[
 const PROTECTED_COLOUR_PROPERTIES: &[&str] =
     &["color", "background-color", "border-color", "outline-color"];
 
-/// The result of a stylesheet that passed every rule.
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RuleOutcome {
-    /// Every allowed asset URL, sorted and without duplicates.
-    pub asset_urls: Vec<String>,
-}
-
-impl RuleOutcome {
-    /// Create an outcome from canonical asset URLs.
-    #[must_use]
-    pub fn new(asset_urls: Vec<String>) -> Self {
-        Self { asset_urls }
-    }
-}
-
-/// Check one stylesheet and collect every problem it has.
-///
-/// `file` is the stylesheet path relative to the theme directory. Every
-/// returned problem carries that path and the source line from `sheet`.
-///
-/// # Errors
-///
-/// Returns every rule violation in source order. It never stops at the first
-/// one.
-pub fn check_sheet(file: &str, sheet: &SheetFacts) -> Result<RuleOutcome, Vec<ThemeProblem>> {
+pub(super) fn check_sheet(
+    file: &str,
+    sheet: &SheetFacts,
+) -> Result<Vec<String>, Vec<ThemeProblem>> {
     let mut checker = Checker {
         file,
         problems: Vec::new(),
@@ -77,7 +55,7 @@ pub fn check_sheet(file: &str, sheet: &SheetFacts) -> Result<RuleOutcome, Vec<Th
         checker.check_rule(rule);
     }
     if checker.problems.is_empty() {
-        Ok(RuleOutcome::new(checker.assets.into_iter().collect()))
+        Ok(checker.assets.into_iter().collect())
     } else {
         Err(checker.problems)
     }

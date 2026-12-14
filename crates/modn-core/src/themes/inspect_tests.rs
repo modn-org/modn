@@ -1,8 +1,4 @@
-use crate::themes::{
-    inspect_theme_dir, theme_digest, AssetKind, CheckedCss, CssChecker, CssContext, Rule,
-    ThemeProblem,
-};
-use std::cell::RefCell;
+use crate::themes::{inspect_theme_dir, theme_digest, AssetKind, Rule, ThemeProblem};
 use std::fs;
 use std::path::{Path, PathBuf};
 use tempfile::tempdir;
@@ -10,69 +6,10 @@ use tempfile::tempdir;
 const MANIFEST: &str = r#"{"schema_version":1,"id":"night-city","game":"cyberpunk-2077","name":"Night City","theme_api":1,"variants":["neon","noir"],"icon":"assets/icon.png"}"#;
 const MANIFEST_WITHOUT_ICON: &str = r#"{"schema_version":1,"id":"night-city","game":"cyberpunk-2077","name":"Night City","theme_api":1,"variants":[]}"#;
 const PNG: [u8; 9] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00];
-
-struct Accept;
-
-impl CssChecker for Accept {
-    fn check(
-        &self,
-        _file: &str,
-        css: &str,
-        _ctx: &CssContext,
-    ) -> Result<CheckedCss, Vec<ThemeProblem>> {
-        Ok(CheckedCss::new(css.to_owned(), Vec::new()))
-    }
-}
-
-#[derive(Default)]
-struct Recording {
-    calls: RefCell<Vec<(String, Option<String>)>>,
-}
-
-impl CssChecker for Recording {
-    fn check(
-        &self,
-        file: &str,
-        css: &str,
-        ctx: &CssContext,
-    ) -> Result<CheckedCss, Vec<ThemeProblem>> {
-        self.calls
-            .borrow_mut()
-            .push((file.to_owned(), ctx.variant.clone()));
-        Ok(CheckedCss::new(format!("canonical:{css}"), Vec::new()))
-    }
-}
-
-struct Reject;
-
-impl CssChecker for Reject {
-    fn check(
-        &self,
-        _file: &str,
-        _css: &str,
-        _ctx: &CssContext,
-    ) -> Result<CheckedCss, Vec<ThemeProblem>> {
-        Err(vec![ThemeProblem::new(
-            Rule::UnknownProperty,
-            "property \"transform\" is not allowed",
-        )
-        .with_line(4)
-        .with_path("inner.css")])
-    }
-}
-
-struct WithUrls(Vec<String>);
-
-impl CssChecker for WithUrls {
-    fn check(
-        &self,
-        _file: &str,
-        css: &str,
-        _ctx: &CssContext,
-    ) -> Result<CheckedCss, Vec<ThemeProblem>> {
-        Ok(CheckedCss::new(css.to_owned(), self.0.clone()))
-    }
-}
+const BASE_CSS: &str = ".modn-app {\n  color: #fff;\n}\n";
+const NEON_CSS: &str = ".modn-app {\n  color: #f0f;\n}\n";
+const NOIR_CSS: &str = ".modn-app {\n  color: #000;\n}\n";
+const BROKEN_CSS: &str = ".modn-app {\n  transform: scale(2);\n}\n";
 
 fn write(path: &Path, bytes: &[u8]) {
     if let Some(parent) = path.parent() {
@@ -83,15 +20,9 @@ fn write(path: &Path, bytes: &[u8]) {
 
 fn build(root: &Path, manifest: &str) {
     write(&root.join("theme.json"), manifest.as_bytes());
-    write(&root.join("theme.css"), b".modn-app { color: #ffffff; }");
-    write(
-        &root.join("theme.neon.css"),
-        b".modn-app { color: #ff00ff; }",
-    );
-    write(
-        &root.join("theme.noir.css"),
-        b".modn-app { color: #000000; }",
-    );
+    write(&root.join("theme.css"), BASE_CSS.as_bytes());
+    write(&root.join("theme.neon.css"), NEON_CSS.as_bytes());
+    write(&root.join("theme.noir.css"), NOIR_CSS.as_bytes());
     write(&root.join("assets/icon.png"), &PNG);
 }
 
@@ -103,7 +34,7 @@ fn valid_theme() -> (tempfile::TempDir, PathBuf) {
 }
 
 fn problems(root: &Path) -> Vec<ThemeProblem> {
-    inspect_theme_dir(root, &Accept).expect_err("theme should be rejected")
+    inspect_theme_dir(root).expect_err("theme should be rejected")
 }
 
 fn find(problems: &[ThemeProblem], rule: Rule) -> &ThemeProblem {
@@ -116,13 +47,13 @@ fn find(problems: &[ThemeProblem], rule: Rule) -> &ThemeProblem {
 #[test]
 fn a_valid_theme_is_inspected() {
     let (_temp, root) = valid_theme();
-    let theme = inspect_theme_dir(&root, &Accept).unwrap();
+    let theme = inspect_theme_dir(&root).unwrap();
     assert_eq!(theme.manifest.id, "night-city");
     assert_eq!(theme.manifest.game, "cyberpunk-2077");
     assert_eq!(theme.root, root);
-    assert_eq!(theme.css, ".modn-app { color: #ffffff; }");
+    assert_eq!(theme.css, BASE_CSS);
     assert_eq!(theme.variant_css.len(), 2);
-    assert_eq!(theme.variant_css["neon"], ".modn-app { color: #ff00ff; }");
+    assert_eq!(theme.variant_css["neon"], NEON_CSS);
     assert_eq!(theme.assets.len(), 1);
     assert_eq!(theme.assets[0].path, "assets/icon.png");
     assert_eq!(theme.assets[0].kind, AssetKind::Png);
@@ -131,26 +62,28 @@ fn a_valid_theme_is_inspected() {
 }
 
 #[test]
-fn the_checker_receives_base_and_variant_context() {
+fn base_and_variant_stylesheets_are_both_checked() {
     let (_temp, root) = valid_theme();
-    let checker = Recording::default();
-    inspect_theme_dir(&root, &checker).unwrap();
-    assert_eq!(
-        checker.calls.borrow().as_slice(),
-        [
-            ("theme.css".to_owned(), None),
-            ("theme.neon.css".to_owned(), Some("neon".to_owned())),
-            ("theme.noir.css".to_owned(), Some("noir".to_owned())),
-        ]
-    );
+    write(&root.join("theme.neon.css"), BROKEN_CSS.as_bytes());
+    let problem = find(&problems(&root), Rule::UnknownProperty).clone();
+    assert_eq!(problem.path.as_deref(), Some("theme.neon.css"));
 }
 
 #[test]
-fn canonical_css_from_the_checker_is_returned() {
+fn canonical_css_is_returned() {
     let (_temp, root) = valid_theme();
-    let theme = inspect_theme_dir(&root, &Recording::default()).unwrap();
-    assert!(theme.css.starts_with("canonical:"));
-    assert!(theme.variant_css["noir"].starts_with("canonical:"));
+    write(
+        &root.join("theme.css"),
+        b".modn-app { background-image: url(\"assets/icon.png\"); }",
+    );
+    let theme = inspect_theme_dir(&root).unwrap();
+    assert!(
+        theme.css.contains("url(assets/icon.png)"),
+        "canonical base CSS rewrites the quoted url: {}",
+        theme.css
+    );
+    assert!(!theme.css.contains("url(\""));
+    assert_eq!(theme.variant_css["noir"], NOIR_CSS);
 }
 
 #[test]
@@ -227,14 +160,14 @@ fn readme_license_and_notice_are_ignored() {
     write(&root.join("README.md"), b"docs");
     write(&root.join("LICENSE"), b"license");
     write(&root.join("NOTICE.md"), b"notice");
-    assert!(inspect_theme_dir(&root, &Accept).is_ok());
+    assert!(inspect_theme_dir(&root).is_ok());
 }
 
 #[test]
 fn a_one_mib_ignored_file_is_accepted() {
     let (_temp, root) = valid_theme();
     sized_file(&root.join("README.md"), 1_048_576);
-    assert!(inspect_theme_dir(&root, &Accept).is_ok());
+    assert!(inspect_theme_dir(&root).is_ok());
 }
 
 #[test]
@@ -269,7 +202,7 @@ fn a_missing_assets_directory_is_allowed_without_an_icon() {
     let root = temp.path().join("theme");
     write(&root.join("theme.json"), MANIFEST_WITHOUT_ICON.as_bytes());
     write(&root.join("theme.css"), b"");
-    let theme = inspect_theme_dir(&root, &Accept).unwrap();
+    let theme = inspect_theme_dir(&root).unwrap();
     assert!(theme.assets.is_empty());
 }
 
@@ -311,42 +244,36 @@ fn an_invalid_manifest_still_collects_other_problems() {
 }
 
 #[test]
-fn a_rejecting_checker_contributes_problems_with_location_and_theme() {
+fn a_css_problem_carries_location_and_theme() {
     let (_temp, root) = valid_theme();
-    let problems = problems_with(&root, &Reject);
+    write(
+        &root.join("theme.css"),
+        b"\n\n\n.modn-app {\n  transform: scale(2);\n}\n",
+    );
+    let problems = problems(&root);
     let problem = find(&problems, Rule::UnknownProperty);
-    assert_eq!(problem.path.as_deref(), Some("inner.css"));
+    assert_eq!(problem.path.as_deref(), Some("theme.css"));
     assert_eq!(problem.line, Some(4));
     assert_eq!(problem.theme.as_deref(), Some("cyberpunk-2077/night-city"));
 }
 
 #[test]
-fn a_checker_problem_without_a_path_gets_the_file_name() {
-    struct BareReject;
-    impl CssChecker for BareReject {
-        fn check(
-            &self,
-            _file: &str,
-            _css: &str,
-            _ctx: &CssContext,
-        ) -> Result<CheckedCss, Vec<ThemeProblem>> {
-            Err(vec![ThemeProblem::new(
-                Rule::ForbiddenImport,
-                "@import is not allowed",
-            )])
-        }
-    }
+fn a_syntax_problem_without_a_path_gets_the_file_name() {
     let (_temp, root) = valid_theme();
-    let problems = problems_with(&root, &BareReject);
-    let problem = find(&problems, Rule::ForbiddenImport);
+    write(&root.join("theme.css"), b".modn-app { color #ffffff; }\n");
+    let problems = problems(&root);
+    let problem = find(&problems, Rule::CssSyntax);
     assert_eq!(problem.path.as_deref(), Some("theme.css"));
 }
 
 #[test]
 fn an_asset_url_outside_assets_is_reported() {
     let (_temp, root) = valid_theme();
-    let checker = WithUrls(vec!["assets/missing.png".to_owned()]);
-    let problems = problems_with(&root, &checker);
+    write(
+        &root.join("theme.css"),
+        b".modn-app {\n  background-image: url(assets/missing.png);\n}\n",
+    );
+    let problems = problems(&root);
     let problem = find(&problems, Rule::UrlOutsideAssets);
     assert_eq!(problem.path.as_deref(), Some("theme.css"));
     assert!(problem.message.contains("assets/missing.png"));
@@ -355,8 +282,11 @@ fn an_asset_url_outside_assets_is_reported() {
 #[test]
 fn an_asset_url_that_exists_is_accepted() {
     let (_temp, root) = valid_theme();
-    let checker = WithUrls(vec!["assets/icon.png".to_owned()]);
-    assert!(inspect_theme_dir(&root, &checker).is_ok());
+    write(
+        &root.join("theme.css"),
+        b".modn-app {\n  background-image: url(assets/icon.png);\n}\n",
+    );
+    assert!(inspect_theme_dir(&root).is_ok());
 }
 
 #[test]
@@ -386,15 +316,15 @@ fn an_oversized_manifest_is_manifest_invalid() {
 #[test]
 fn the_digest_matches_the_directory_digest() {
     let (_temp, root) = valid_theme();
-    let theme = inspect_theme_dir(&root, &Accept).unwrap();
+    let theme = inspect_theme_dir(&root).unwrap();
     assert_eq!(theme.digest, theme_digest(&root).unwrap());
 }
 
 #[test]
 fn the_digest_is_stable_across_inspections() {
     let (_temp, root) = valid_theme();
-    let first = inspect_theme_dir(&root, &Accept).unwrap();
-    let second = inspect_theme_dir(&root, &Accept).unwrap();
+    let first = inspect_theme_dir(&root).unwrap();
+    let second = inspect_theme_dir(&root).unwrap();
     assert_eq!(first.digest, second.digest);
 }
 
@@ -416,10 +346,6 @@ fn every_reported_problem_carries_a_relative_path() {
         assert!(!path.contains('\\'), "windows separators in {path}");
         assert!(!path.starts_with('/') && !path.contains(":/"), "{path}");
     }
-}
-
-fn problems_with(root: &Path, checker: &dyn CssChecker) -> Vec<ThemeProblem> {
-    inspect_theme_dir(root, checker).expect_err("theme should be rejected")
 }
 
 fn sized_file(path: &Path, len: u64) {

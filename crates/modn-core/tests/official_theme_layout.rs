@@ -1,12 +1,8 @@
-#[path = "official_theme_layout/checker.rs"]
-mod checker;
 #[path = "official_theme_layout/parser.rs"]
 mod parser;
 
-use checker::EngineChecker;
-use modn_core::themes::{
-    check_sheet, inspect_theme_dir, theme_digest, DeclFacts, RuleFacts, SheetFacts, StyleFacts,
-};
+use modn_core::themes::{check_stylesheet, inspect_theme_dir, theme_digest};
+use parser::{DeclFacts, RuleFacts, Sheet, StyleFacts};
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -19,7 +15,7 @@ fn read_theme_file(name: &str) -> String {
     fs::read_to_string(theme_root().join(name)).expect("read a staged theme file")
 }
 
-fn parse_theme_file(name: &str) -> SheetFacts {
+fn parse_theme_file(name: &str) -> Sheet {
     parser::parse_sheet(&read_theme_file(name)).expect("the staged theme CSS parses")
 }
 
@@ -106,8 +102,7 @@ fn copy_tree(source: &Path, destination: &Path) {
 
 #[test]
 fn staged_theme_passes_inspection() {
-    let theme =
-        inspect_theme_dir(&theme_root(), &EngineChecker).expect("the staged theme is valid");
+    let theme = inspect_theme_dir(&theme_root()).expect("the staged theme is valid");
     assert_eq!(theme.manifest.id, "night-city");
     assert_eq!(theme.manifest.game, "cyberpunk-2077");
     assert_eq!(theme.manifest.name, "Night City");
@@ -128,13 +123,13 @@ fn staged_theme_passes_inspection() {
 #[test]
 fn every_stylesheet_passes_the_rule_engine_and_resolves_its_urls() {
     for file in ["theme.css", "theme.neon.css", "theme.noir.css"] {
-        let sheet = parse_theme_file(file);
-        let outcome = check_sheet(file, &sheet).expect("the stylesheet passes the rule engine");
+        let checked = check_stylesheet(file, &read_theme_file(file))
+            .expect("the stylesheet passes the rule engine");
         assert!(
-            !outcome.asset_urls.is_empty() || file != "theme.css",
+            !checked.asset_urls.is_empty() || file != "theme.css",
             "{file} reports its assets"
         );
-        for url in outcome.asset_urls {
+        for url in checked.asset_urls {
             assert!(
                 theme_root().join(&url).is_file(),
                 "{file} references {url}, which exists"
@@ -211,13 +206,13 @@ fn protected_rules_only_recolor_and_refont() {
         }
     }
     assert!(protected_rules >= 1, "the theme restyles a protected hook");
-    check_sheet("theme.css", &sheet).expect("the rule engine accepts the protected rules");
+    check_stylesheet("theme.css", &read_theme_file("theme.css"))
+        .expect("the rule engine accepts the protected rules");
 }
 
 #[test]
 fn variants_are_listed_and_differ() {
-    let theme =
-        inspect_theme_dir(&theme_root(), &EngineChecker).expect("the staged theme is valid");
+    let theme = inspect_theme_dir(&theme_root()).expect("the staged theme is valid");
     let neon = read_theme_file("theme.neon.css");
     let noir = read_theme_file("theme.noir.css");
     assert_ne!(neon, noir, "the two variants differ");
@@ -255,7 +250,7 @@ fn fixed_position_mutation_fails_inspection() {
     );
     assert_ne!(mutated, css, "the mutation inserted a declaration");
     fs::write(copy.join("theme.css"), mutated).expect("write the mutated CSS");
-    let problems = inspect_theme_dir(&copy, &EngineChecker).expect_err("the mutation is refused");
+    let problems = inspect_theme_dir(&copy).expect_err("the mutation is refused");
     assert!(
         problems
             .iter()

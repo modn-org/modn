@@ -18,7 +18,7 @@ fn fixture(temp: &Path) -> (ThemeCatalog, PathBuf) {
         BucketThemeRoot::official(&official_root),
         BucketThemeRoot::bucket("community", &community_root),
     ];
-    let catalog = ThemeCatalog::build(&roots, &registry, &crate::themes::test_support::Accept);
+    let catalog = ThemeCatalog::build(&roots, &registry);
     (catalog, temp.join("data"))
 }
 
@@ -106,11 +106,7 @@ fn a_summary_carries_the_icon_path() {
         &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A],
     );
     let registry = ThemeRegistry::new(&temp.path().join("data"));
-    let catalog = ThemeCatalog::build(
-        &[BucketThemeRoot::official(&root)],
-        &registry,
-        &crate::themes::test_support::Accept,
-    );
+    let catalog = ThemeCatalog::build(&[BucketThemeRoot::official(&root)], &registry);
     let entry = catalog.get(GAME, "icon-theme").expect("theme");
     assert_eq!(entry.summary(false).icon(), Some("assets/icon.png"));
 }
@@ -175,11 +171,7 @@ fn list_output_serializes_with_themes_and_diagnostics() {
     let official_root = temp.path().join("official");
     make_theme(&official_root, GAME, "alpha", "Alpha", &[]);
     let registry = ThemeRegistry::new(&temp.path().join("data"));
-    let catalog = ThemeCatalog::build(
-        &[BucketThemeRoot::official(&official_root)],
-        &registry,
-        &crate::themes::test_support::Accept,
-    );
+    let catalog = ThemeCatalog::build(&[BucketThemeRoot::official(&official_root)], &registry);
     let output = catalog.list_output(None, &[]);
     assert_eq!(
         serde_json::to_value(&output).expect("serialize"),
@@ -209,11 +201,7 @@ fn list_output_filters_diagnostics_by_game() {
     let broken = official_root.join("themes").join(OTHER_GAME).join("broken");
     write(&broken.join("theme.json"), b"not json");
     let registry = ThemeRegistry::new(&temp.path().join("data"));
-    let catalog = ThemeCatalog::build(
-        &[BucketThemeRoot::official(&official_root)],
-        &registry,
-        &crate::themes::test_support::Accept,
-    );
+    let catalog = ThemeCatalog::build(&[BucketThemeRoot::official(&official_root)], &registry);
     let all = catalog.list_output(None, &[]);
     assert_eq!(all.diagnostics().len(), 2);
     let filtered = catalog.list_output(Some(GAME), &[]);

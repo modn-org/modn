@@ -11,34 +11,24 @@ mod value;
 
 use super::problem::ThemeProblem;
 
-pub use engine::{check_sheet, RuleOutcome};
-pub use facts::{
-    DeclFacts, FontFaceFacts, MediaFacts, RuleFacts, SheetFacts, StyleFacts, UnsupportedFacts,
-};
-pub use lightning::LightningChecker;
-
-/// Extra context for one stylesheet check.
-#[non_exhaustive]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CssContext {
-    /// Variant the stylesheet belongs to, or `None` for `theme.css`.
-    pub variant: Option<String>,
-}
-
-impl CssContext {
-    /// Context for the base `theme.css` stylesheet.
-    #[must_use]
-    pub fn base() -> Self {
-        Self { variant: None }
-    }
-
-    /// Context for one `theme.<variant>.css` stylesheet.
-    #[must_use]
-    pub fn for_variant(variant: impl Into<String>) -> Self {
-        Self {
-            variant: Some(variant.into()),
-        }
-    }
+/// Check and canonicalise one theme stylesheet.
+///
+/// The stylesheet must stay inside theme API v1 as described in
+/// `docs/themes.md`. The returned canonical text is the text the application
+/// will apply, and in that text every allowed `url()` is
+/// `url(assets/<path>)`.
+///
+/// `file` is the stylesheet path relative to the theme directory. A problem
+/// may leave `path` empty; the caller fills in the stylesheet file name. The
+/// returned [`CheckedCss`] lists every referenced asset as `assets/<path>` so
+/// the loader can confirm that each file exists.
+///
+/// # Errors
+///
+/// Returns every rule violation in source order, or one syntax problem when
+/// the stylesheet does not parse.
+pub fn check_stylesheet(file: &str, css: &str) -> Result<CheckedCss, Vec<ThemeProblem>> {
+    lightning::check(file, css)
 }
 
 /// One canonical stylesheet and the assets it references.
@@ -60,24 +50,4 @@ impl CheckedCss {
             asset_urls,
         }
     }
-}
-
-/// Checks and canonicalises one theme stylesheet.
-///
-/// An implementation must reject every construct outside theme API v1 as
-/// described in `docs/themes.md`, and must return the canonical text the
-/// application will apply. In canonical text every allowed `url()` is
-/// `url(assets/<path>)`. A problem may leave `path` empty; the caller fills in
-/// the stylesheet file name.
-pub trait CssChecker {
-    /// Check `css`, the contents of `file`, under `ctx`.
-    ///
-    /// `asset_urls` must list every asset the stylesheet references in the
-    /// form `assets/<path>` so the loader can confirm that each file exists.
-    fn check(
-        &self,
-        file: &str,
-        css: &str,
-        ctx: &CssContext,
-    ) -> Result<CheckedCss, Vec<ThemeProblem>>;
 }

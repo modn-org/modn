@@ -1,6 +1,6 @@
 use crate::themes::test_support::{
-    make_theme, make_theme_with_css, register_local, theme_dir, write, Accept, RejectMarked,
-    BASE_CSS, GAME, OTHER_GAME,
+    make_theme, make_theme_with_css, register_local, theme_dir, write, BASE_CSS, BROKEN_CSS, GAME,
+    OTHER_GAME, VARIANT_CSS,
 };
 use crate::themes::{
     BucketThemeRoot, FallbackReason, ResolvedOrigin, Rule, Selection, SelectionStore, ThemeCatalog,
@@ -16,7 +16,7 @@ fn official_catalog(temp: &Path, themes: &[(&str, &str, &[&str])]) -> ThemeCatal
         make_theme(&root, GAME, id, name, variants);
     }
     let registry = ThemeRegistry::new(&temp.join("data"));
-    ThemeCatalog::build(&[BucketThemeRoot::official(&root)], &registry, &Accept)
+    ThemeCatalog::build(&[BucketThemeRoot::official(&root)], &registry)
 }
 
 fn selection_for(temp: &Path, game: &str, theme: &str, variant: Option<&str>) -> Selection {
@@ -54,7 +54,7 @@ fn a_selected_listed_variant_is_applied() {
     let resolved = catalog.resolve(GAME, Some(&selection));
     let theme = resolved.theme().expect("theme");
     assert_eq!(theme.variant(), Some("neon"));
-    assert_eq!(theme.variant_css(), Some("/* variant neon */"));
+    assert_eq!(theme.variant_css(), Some(VARIANT_CSS));
     assert_eq!(theme.origin(), ResolvedOrigin::Selected);
 }
 
@@ -107,11 +107,7 @@ fn a_digest_mismatch_is_reported_and_falls_back() {
     let registry = register_local(temp.path(), GAME, "night-city", "Night City", &[]);
     let listed = registry.list().expect("list");
     write(&listed.themes[0].dir().join("theme.css"), b"changed");
-    let catalog = ThemeCatalog::build(
-        &[BucketThemeRoot::official(&official_root)],
-        &registry,
-        &Accept,
-    );
+    let catalog = ThemeCatalog::build(&[BucketThemeRoot::official(&official_root)], &registry);
     let selection = selection_for(temp.path(), GAME, "night-city", None);
     let resolved = catalog.resolve(GAME, Some(&selection));
     assert_eq!(resolved.theme().expect("theme").id(), "aaa-city");
@@ -137,7 +133,7 @@ fn an_invalid_selected_theme_is_reported_and_falls_back() {
         "night-city",
         "Night City",
         &[],
-        "BAD",
+        BROKEN_CSS,
     );
     let registry = ThemeRegistry::new(&temp.path().join("data"));
     let catalog = ThemeCatalog::build(
@@ -146,7 +142,6 @@ fn an_invalid_selected_theme_is_reported_and_falls_back() {
             BucketThemeRoot::bucket("community", &community_root),
         ],
         &registry,
-        &RejectMarked,
     );
     let selection = selection_for(temp.path(), GAME, "night-city", None);
     let resolved = catalog.resolve(GAME, Some(&selection));
@@ -243,7 +238,7 @@ fn diagnostics_without_a_fallback_name_the_game() {
         b"not json",
     );
     let registry = ThemeRegistry::new(&temp.path().join("data"));
-    let catalog = ThemeCatalog::build(&[BucketThemeRoot::official(&root)], &registry, &Accept);
+    let catalog = ThemeCatalog::build(&[BucketThemeRoot::official(&root)], &registry);
     assert!(catalog.resolve(GAME, None).diagnostics().is_empty());
     let other = catalog.resolve(OTHER_GAME, None);
     assert!(other.theme().is_none());
@@ -270,7 +265,7 @@ fn a_resolved_a_selected_theme_serializes_as_documented() {
                 "variant":"neon",
                 "origin":"selected",
                 "css":BASE_CSS,
-                "variant_css":"/* variant neon */",
+                "variant_css":VARIANT_CSS,
                 "assets_dir":assets_dir
             },
             "fallback":null,

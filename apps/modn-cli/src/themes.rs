@@ -3,8 +3,8 @@ use anyhow::{bail, Context, Result};
 use modn_core::buckets::BucketStore;
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::themes::{
-    inspect_theme_dir, BucketThemeRoot, CssChecker, LightningChecker, RegisteredTheme, Resolved,
-    SelectionStore, ThemeCatalog, ThemeError, ThemeManifest, ThemeProblem, ThemeRegistry,
+    inspect_theme_dir, BucketThemeRoot, RegisteredTheme, Resolved, SelectionStore, ThemeCatalog,
+    ThemeError, ThemeManifest, ThemeProblem, ThemeRegistry,
 };
 use serde_json::{json, Value};
 use std::path::Path;
@@ -17,36 +17,28 @@ pub(super) fn run(
     game: Option<&str>,
     json: bool,
 ) -> Result<()> {
-    let checker = LightningChecker;
     if let ThemeCommand::Check { directory } = command {
-        return check(directory, &checker, json);
+        return check(directory, json);
     }
     let data = roots.profile();
     match command {
         ThemeCommand::Check { .. } => Ok(()),
-        ThemeCommand::Register { directory } => register(directory, data, &checker, json),
-        ThemeCommand::List => list(roots, game, &checker, json),
+        ThemeCommand::Register { directory } => register(directory, data, json),
+        ThemeCommand::List => list(roots, game, json),
         ThemeCommand::Remove { theme_id } => remove(theme_id, data, game, json),
         ThemeCommand::Select {
             game,
             theme,
             variant,
             ..
-        } => select(
-            roots,
-            game,
-            theme.as_deref(),
-            variant.as_deref(),
-            &checker,
-            json,
-        ),
+        } => select(roots, game, theme.as_deref(), variant.as_deref(), json),
         ThemeCommand::Reset => reset(data, game, json),
-        ThemeCommand::Resolve => resolve(roots, game, &checker, json),
+        ThemeCommand::Resolve => resolve(roots, game, json),
     }
 }
 
-fn check(directory: &Path, checker: &dyn CssChecker, json: bool) -> Result<()> {
-    match inspect_theme_dir(directory, checker) {
+fn check(directory: &Path, json: bool) -> Result<()> {
+    match inspect_theme_dir(directory) {
         Ok(theme) => {
             if json {
                 print_value(&json!({
@@ -82,8 +74,8 @@ fn check(directory: &Path, checker: &dyn CssChecker, json: bool) -> Result<()> {
     }
 }
 
-fn register(directory: &Path, data: &Path, checker: &dyn CssChecker, json: bool) -> Result<()> {
-    match ThemeRegistry::new(data).register(directory, checker) {
+fn register(directory: &Path, data: &Path, json: bool) -> Result<()> {
+    match ThemeRegistry::new(data).register(directory) {
         Ok(theme) => {
             let value = json!({
                 "registered": registered_entry(&theme),
@@ -106,15 +98,10 @@ fn register(directory: &Path, data: &Path, checker: &dyn CssChecker, json: bool)
     }
 }
 
-fn list(
-    roots: &ManagerRoots,
-    game: Option<&str>,
-    checker: &dyn CssChecker,
-    json: bool,
-) -> Result<()> {
+fn list(roots: &ManagerRoots, game: Option<&str>, json: bool) -> Result<()> {
     let data = roots.profile();
     let selections = SelectionStore::new(data).list()?;
-    let output = catalog(roots, checker).list_output(game, &selections);
+    let output = catalog(roots).list_output(game, &selections);
     if json {
         print_value(&serde_json::to_value(&output)?)?;
     } else {
@@ -153,7 +140,6 @@ fn select(
     game: &str,
     theme: Option<&str>,
     variant: Option<&str>,
-    checker: &dyn CssChecker,
     json: bool,
 ) -> Result<()> {
     let data = roots.profile();
@@ -173,7 +159,7 @@ fn select(
         }
         return Ok(());
     };
-    let catalog = catalog(roots, checker);
+    let catalog = catalog(roots);
     let entry = catalog
         .entries()
         .iter()
@@ -228,17 +214,12 @@ fn reset(data: &Path, game: Option<&str>, json: bool) -> Result<()> {
     Ok(())
 }
 
-fn resolve(
-    roots: &ManagerRoots,
-    game: Option<&str>,
-    checker: &dyn CssChecker,
-    json: bool,
-) -> Result<()> {
+fn resolve(roots: &ManagerRoots, game: Option<&str>, json: bool) -> Result<()> {
     let Some(game) = game else {
         bail!("theme resolve requires --game <game-id>");
     };
     let selection = SelectionStore::new(roots.profile()).get(game)?;
-    let resolved = catalog(roots, checker).resolve(game, selection.as_ref());
+    let resolved = catalog(roots).resolve(game, selection.as_ref());
     if json {
         print_value(&serde_json::to_value(&resolved)?)?;
     } else {
@@ -247,12 +228,8 @@ fn resolve(
     Ok(())
 }
 
-fn catalog(roots: &ManagerRoots, checker: &dyn CssChecker) -> ThemeCatalog {
-    ThemeCatalog::build(
-        &bucket_roots(roots),
-        &ThemeRegistry::new(roots.profile()),
-        checker,
-    )
+fn catalog(roots: &ManagerRoots) -> ThemeCatalog {
+    ThemeCatalog::build(&bucket_roots(roots), &ThemeRegistry::new(roots.profile()))
 }
 
 fn bucket_roots(roots: &ManagerRoots) -> Vec<BucketThemeRoot> {

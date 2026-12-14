@@ -3,7 +3,7 @@ use crate::themes::{BucketThemeRoot, Rule, ThemeCatalog, ThemeRegistry};
 use tempfile::tempdir;
 
 fn build(roots: &[BucketThemeRoot], registry: &ThemeRegistry) -> ThemeCatalog {
-    ThemeCatalog::build(roots, registry, &crate::themes::test_support::Accept)
+    ThemeCatalog::build(roots, registry)
 }
 
 #[test]

@@ -8,7 +8,6 @@ mod removal;
 mod tests;
 
 use self::record::RegistrationRecord;
-use super::css::CssChecker;
 use super::digest::theme_digest;
 use super::error::{Result, ThemeError};
 use super::inspect::{inspect_theme_dir, InspectedTheme};
@@ -164,14 +163,14 @@ impl ThemeRegistry {
     /// existing `(game, id)` replaces the earlier copy and keeps a recoverable
     /// backup until the replacement is complete. The source directory is never
     /// modified.
-    pub fn register(&self, source: &Path, checker: &dyn CssChecker) -> Result<RegisteredTheme> {
+    pub fn register(&self, source: &Path) -> Result<RegisteredTheme> {
         let inspection = tempfile::Builder::new()
             .prefix("modn-theme-inspect-")
             .tempdir()
             .map_err(|error| ThemeError::io("cannot create a theme inspection directory", error))?;
         let inspected_copy = layout::theme_dir(inspection.path());
         copy_tree(source, &inspected_copy)?;
-        let inspected = inspect_theme_dir(&inspected_copy, checker).map_err(ThemeError::Invalid)?;
+        let inspected = inspect_theme_dir(&inspected_copy).map_err(ThemeError::Invalid)?;
         let game = inspected.manifest.game.clone();
         let id = inspected.manifest.id.clone();
 
@@ -253,7 +252,7 @@ impl ThemeRegistry {
     }
 
     /// Load one registered theme after verifying its stored digest.
-    pub fn load(&self, game: &str, id: &str, checker: &dyn CssChecker) -> Result<InspectedTheme> {
+    pub fn load(&self, game: &str, id: &str) -> Result<InspectedTheme> {
         check_id(game)?;
         check_id(id)?;
         match fs::symlink_metadata(&self.root) {
@@ -309,7 +308,7 @@ impl ThemeRegistry {
                 &digest,
             )]));
         }
-        inspect_theme_dir(&dir, checker).map_err(ThemeError::Invalid)
+        inspect_theme_dir(&dir).map_err(ThemeError::Invalid)
     }
 
     /// Remove one registration.

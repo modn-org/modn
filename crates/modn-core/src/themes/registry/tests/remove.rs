@@ -1,4 +1,4 @@
-use super::support::{digest, fixture, register, Accept, GAME, ID};
+use super::support::{digest, fixture, register, GAME, ID};
 use crate::themes::{SelectionStore, ThemeError, ThemeRegistry};
 use std::fs;
 use tempfile::tempdir;
@@ -6,7 +6,7 @@ use tempfile::tempdir;
 #[test]
 fn remove_deletes_only_the_registration_and_keeps_the_source() {
     let (temp, registry, source) = fixture();
-    let theme = registry.register(&source, &Accept).unwrap();
+    let theme = registry.register(&source).unwrap();
     let entry = theme.dir().parent().unwrap().to_path_buf();
     let before = digest(&source);
     let removed = registry.remove(ID, None).unwrap();
@@ -48,8 +48,8 @@ fn remove_without_a_game_refuses_an_ambiguous_id() {
         other => panic!("expected Ambiguous, got {other:?}"),
     }
     assert_eq!(registry.list().unwrap().themes.len(), 2);
-    assert!(registry.load("game-a", ID, &Accept).is_ok());
-    assert!(registry.load("game-b", ID, &Accept).is_ok());
+    assert!(registry.load("game-a", ID).is_ok());
+    assert!(registry.load("game-b", ID).is_ok());
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn remove_unknown_id_is_not_registered() {
         Err(ThemeError::NotRegistered { .. })
     ));
     assert!(matches!(
-        registry.load(GAME, ID, &Accept),
+        registry.load(GAME, ID),
         Err(ThemeError::NotRegistered { .. })
     ));
 }
@@ -73,7 +73,7 @@ fn remove_unknown_id_is_not_registered() {
 #[test]
 fn remove_keeps_the_selection_file() {
     let (temp, registry, source) = fixture();
-    registry.register(&source, &Accept).unwrap();
+    registry.register(&source).unwrap();
     let store = SelectionStore::new(&temp.path().join("data"));
     store.select(GAME, ID, None).unwrap();
     registry.remove(ID, None).unwrap();
@@ -91,9 +91,9 @@ fn remove_keeps_the_other_theme_of_the_game() {
     let listed = registry.list().unwrap();
     assert_eq!(listed.themes.len(), 1);
     assert_eq!(listed.themes[0].id(), "beta");
-    assert!(registry.load(GAME, "beta", &Accept).is_ok());
+    assert!(registry.load(GAME, "beta").is_ok());
     assert!(matches!(
-        registry.load(GAME, "alpha", &Accept),
+        registry.load(GAME, "alpha"),
         Err(ThemeError::NotRegistered { .. })
     ));
     assert!(fs::symlink_metadata(
@@ -128,17 +128,11 @@ fn remove_and_load_reject_invalid_ids() {
             "remove accepted game {bad:?}"
         );
         assert!(
-            matches!(
-                registry.load(bad, ID, &Accept),
-                Err(ThemeError::InvalidId(_))
-            ),
+            matches!(registry.load(bad, ID), Err(ThemeError::InvalidId(_))),
             "load accepted {bad:?}"
         );
         assert!(
-            matches!(
-                registry.load(GAME, bad, &Accept),
-                Err(ThemeError::InvalidId(_))
-            ),
+            matches!(registry.load(GAME, bad), Err(ThemeError::InvalidId(_))),
             "load accepted id {bad:?}"
         );
     }
