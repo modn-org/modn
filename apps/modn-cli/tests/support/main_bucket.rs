@@ -48,9 +48,22 @@ fn crate_copy(source: &Path) -> PathBuf {
         .join("test-binaries")
         .join(test_crate.file_stem().expect("test executable name"));
     let copy = folder.join(source.file_name().expect("binary name"));
-    if !same_build(source, &copy) {
-        fs::create_dir_all(&folder).expect("binary copy folder");
-        fs::copy(source, &copy).expect("copy of the modn binary");
+    if same_build(source, &copy) {
+        return copy;
+    }
+    fs::create_dir_all(&folder).expect("binary copy folder");
+    let staged = folder.join(format!(
+        "{}-{}.partial",
+        source.file_name().expect("binary name").to_string_lossy(),
+        std::process::id()
+    ));
+    fs::copy(source, &staged).expect("copy of the modn binary");
+    if let Err(error) = fs::rename(&staged, &copy) {
+        let _ = fs::remove_file(&staged);
+        assert!(
+            same_build(source, &copy),
+            "rename of the staged modn binary failed ({error}) and the destination is not the current build"
+        );
     }
     copy
 }

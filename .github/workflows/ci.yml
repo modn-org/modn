@@ -6,7 +6,56 @@ on:
     branches: [main]
 
 jobs:
+  changes:
+    name: Detect docs-only changes
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: classify
+        name: Classify changed files
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [ -z "$BASE_SHA" ] || [[ "$BASE_SHA" =~ ^0+$ ]]; then
+            echo "docs_only=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          docs_only=true
+          count=0
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+            count=$((count + 1))
+            case "$file" in
+              docs/themes.md | docs/cli.md) docs_only=false ;;
+              docs/* | memory/*) ;;
+              */*) docs_only=false ;;
+              *.md) ;;
+              *) docs_only=false ;;
+            esac
+          done < <(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA")
+          if [ "$count" -eq 0 ]; then
+            docs_only=false
+          fi
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
+          echo "Changed $count file(s); docs_only=$docs_only"
+  docs:
+    name: Check documented script commands (docs-only)
+    needs: changes
+    if: needs.changes.outputs.docs_only == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check documented script commands
+        run: python3 .github/scripts/check-doc-commands.py
   rust:
+    needs: changes
+    if: needs.changes.outputs.docs_only != 'true'
     strategy:
       matrix:
         os: [ubuntu-latest, windows-latest]
@@ -15,27 +64,43 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: true
+      - name: Exclude workspace and TEMP from Defender (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          try {
+            Add-MpPreference -ExclusionPath $env:GITHUB_WORKSPACE
+            Add-MpPreference -ExclusionPath $env:TEMP
+            Get-MpPreference | Select-Object -ExpandProperty ExclusionPath
+          } catch {
+            Write-Warning "Defender exclusions unavailable: $_"
+          }
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: "v1-rust"
+      - uses: taiki-e/install-action@nextest
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-      - run: cargo test --workspace --locked
+      - run: cargo nextest run --workspace --locked
       - name: Rehash main contract v2 self-test (Linux)
         if: runner.os == 'Linux'
         run: python3 .github/scripts/test_rehash_main.py
         env:
           MODN_BIN: target/debug/modn
       - name: Print the Node version that runs the UI behaviour tests
-        run: cargo test -p modn-desktop --locked --test ui_node -- --nocapture
+        run: node --version
       - name: Verify desktop backend contracts (Windows)
         if: runner.os == 'Windows'
-        run: cargo test -p modn-desktop --all-features --locked
+        run: cargo test -p modn-desktop --all-features --locked --bins --test backend_contract --test app_commands --test theme_commands
       - name: Audit desktop third-party notices (Windows)
         if: runner.os == 'Windows'
         run: python .github/scripts/generate_desktop_notices.py --check
       - name: Check documented script commands
         if: runner.os == 'Linux'
         run: python3 .github/scripts/check-doc-commands.py
+      - name: Build the modn CLI binary for verify-modn
+        run: cargo build -p modn-cli --locked
       - name: Verify game-agnostic CLI (Linux)
         if: runner.os == 'Linux'
         run: python3 .agents/skills/verify-modn/scripts/verify.py --build

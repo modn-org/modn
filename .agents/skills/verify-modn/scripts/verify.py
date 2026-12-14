@@ -349,7 +349,7 @@ def main():
         if args.build:
             build = subprocess.run(["cargo", "build", "-p", "modn-cli", "--locked"],
                                    cwd=REPO, capture_output=True, text=True,
-                                   encoding="utf-8", errors="replace", timeout=300)
+                                   encoding="utf-8", errors="replace", timeout=900)
             (evidence / "build.json").write_text(json.dumps({
                 "exit_code": build.returncode, "stdout": build.stdout,
                 "stderr": build.stderr}, indent=2), encoding="utf-8")

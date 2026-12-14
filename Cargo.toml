@@ -29,3 +29,6 @@ missing_const_for_fn = "allow"
 
 [profile.dev]
 debug = 0
+
+[profile.dev.package."*"]
+opt-level = 2

@@ -457,7 +457,7 @@ The UI behaviour tests live in `apps/modn-desktop/tests/ui_node.rs` and
 `node --test` and prints the version. When `node` is missing, a local run
 prints a skip message and passes. When `CI` holds a non-empty value, the same
 test fails with a message that names CI, node and PATH. The CI workflow prints
-the Node version from a step that runs `ui_node` with `--nocapture`.
+the Node version with a `node --version` step.
 
 The verifier proves the window and the listed operations on fixtures. It does
 not cover a real game, Windows 10 hardware or a real store client.
