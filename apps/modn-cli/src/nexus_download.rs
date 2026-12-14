@@ -4,7 +4,9 @@ use modn_core::acquisition::{
     ArchiveCache, CacheUse, NexusApiKey, NexusDownloadGrant, NexusDownloadUrl, NexusFile,
     NexusFileRef, NexusRequest, UncatalogedNexus,
 };
-use std::io::Read;
+use modn_core::error::{coded, ErrorCode};
+use modn_core::progress::OperationControl;
+use std::io::{self, Read};
 use std::time::Duration;
 
 pub(super) const CONNECT_TIMEOUT: Duration = Duration::from_secs(30);
@@ -57,11 +59,66 @@ pub(crate) fn acquire_uncataloged(
     grant: Option<&NexusDownloadGrant>,
     cache_use: CacheUse,
     now: u64,
+    control: &OperationControl,
 ) -> Result<UncatalogedNexus> {
-    let mut fetch = |request: &NexusRequest| fetch_api(request);
-    file_ref.acquire(cache, api_key, grant, cache_use, now, &mut fetch, |url| {
-        Ok(open(url)?.0)
-    })
+    let mut fetch = |request: &NexusRequest| -> Result<(u16, CheckingReader<Box<dyn Read>>)> {
+        check(control)?;
+        let (status, body) = fetch_api(request)?;
+        Ok((
+            status,
+            CheckingReader {
+                inner: body,
+                control: control.clone(),
+            },
+        ))
+    };
+    let open_control = control.clone();
+    let acquired = file_ref.acquire(
+        cache,
+        api_key,
+        grant,
+        cache_use,
+        now,
+        &mut fetch,
+        |url| -> Result<CheckingReader<Box<dyn Read>>> {
+            check(control)?;
+            Ok(CheckingReader {
+                inner: open(url)?.0,
+                control: open_control,
+            })
+        },
+    );
+    let acquired = acquired.map_err(|error| {
+        if control.token().is_cancelled() {
+            cancelled()
+        } else {
+            error
+        }
+    })?;
+    check(control)?;
+    Ok(acquired)
+}
+
+fn check(control: &OperationControl) -> Result<()> {
+    control.checkpoint().map_err(|_| cancelled())
+}
+
+fn cancelled() -> anyhow::Error {
+    coded(ErrorCode::Cancelled, "cancelled")
+}
+
+struct CheckingReader<R> {
+    inner: R,
+    control: OperationControl,
+}
+
+impl<R: Read> Read for CheckingReader<R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.control
+            .checkpoint()
+            .map_err(|_| io::Error::new(io::ErrorKind::Interrupted, "cancelled"))?;
+        self.inner.read(buffer)
+    }
 }
 
 fn fetch_api(request: &NexusRequest) -> Result<(u16, Box<dyn Read>)> {

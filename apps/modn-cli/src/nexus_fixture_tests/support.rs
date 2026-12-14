@@ -351,12 +351,18 @@ fn contains(haystack: &[u8], needle: &[u8]) -> bool {
 
 pub(super) fn run_child(test: &str, root: &Path, envs: &[(&str, &str)]) -> std::process::Output {
     let mut command = std::process::Command::new(std::env::current_exe().expect("test binary"));
+    let appdata = root
+        .parent()
+        .map_or_else(|| root.to_path_buf(), |parent| parent.join("appdata"));
     command
         .arg("--exact")
         .arg(test)
         .arg("--ignored")
         .arg("--nocapture")
-        .env("MODN_DIRECT_ROOT", root);
+        .env("MODN_DIRECT_ROOT", root)
+        .env("LOCALAPPDATA", &appdata)
+        .env("APPDATA", &appdata)
+        .env("MODN_APPDATA", &appdata);
     for (name, value) in envs {
         command.env(name, value);
     }

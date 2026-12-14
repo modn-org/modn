@@ -87,6 +87,7 @@ pub(super) fn run(
         link.grant.as_ref(),
         cache_use,
         now,
+        progress.control(),
     )?;
     let file = acquired.metadata.file()?;
     let provenance = NexusProvenance::from_file(
@@ -100,11 +101,14 @@ pub(super) fn run(
     );
     if acquired.origin == Origin::Download {
         let bytes = std::fs::metadata(&acquired.path).map_or(0, |meta| meta.len());
-        let _ = progress.control().advance(ProgressEvent::Download {
-            package: Some(label.clone()),
-            bytes,
-            total: Some(bytes),
-        });
+        progress
+            .control()
+            .advance(ProgressEvent::Download {
+                package: Some(label),
+                bytes,
+                total: Some(bytes),
+            })
+            .map_err(|_| coded(ErrorCode::Cancelled, "cancelled"))?;
     }
     let appdata = content_root_appdata(roots, &game_id)?;
     let mut choices = None;

@@ -303,6 +303,45 @@ fn direct_dry_run_without_download_makes_no_requests() {
 }
 
 #[test]
+fn direct_acquire_honours_a_cancelled_control_before_any_request() {
+    let fixture = Fixture::new(b"v1");
+    nexus_download::set_responses(uncataloged_responses(
+        DIRECT_FILE,
+        None,
+        "DirectMod.zip",
+        DIRECT_CDN,
+        &plugin_archive(b"direct-v1"),
+    ));
+    let token = modn_core::progress::CancellationToken::new();
+    token.cancel();
+    let control = modn_core::progress::OperationControl::new(token, |_| {});
+    with_api_key(|| {
+        let key = crate::nexus_auth::load_key().expect("fixture key");
+        let cache =
+            modn_core::manager_roots::ManagerRoots::new(&fixture.root, None).archive_cache();
+        let file_ref =
+            modn_core::acquisition::NexusFileRef::new("cyberpunk2077", MOD_ID, DIRECT_FILE)
+                .expect("file ref");
+        let error = nexus_download::acquire_uncataloged(
+            &cache,
+            &file_ref,
+            &key,
+            None,
+            modn_core::acquisition::CacheUse::Reuse,
+            expires(),
+            &control,
+        )
+        .expect_err("cancelled acquire must fail");
+        assert_eq!(
+            modn_core::error::code_of(&error),
+            Some(modn_core::error::ErrorCode::Cancelled),
+            "{error:#}"
+        );
+    });
+    assert!(nexus_download::requests().is_empty());
+}
+
+#[test]
 fn premium_direct_link_installs_and_uninstall_removes_its_provenance() {
     let fixture = Fixture::new(b"v1");
     let body = plugin_archive(b"premium-v1");
