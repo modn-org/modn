@@ -38,7 +38,7 @@ jobs:
               *.md) ;;
               *) docs_only=false ;;
             esac
-          done < <(git diff --name-only "$BASE_SHA" "$HEAD_SHA")
+          done < <(git diff --no-renames --name-only "$BASE_SHA" "$HEAD_SHA")
           if [ "$count" -eq 0 ]; then
             docs_only=false
           fi
