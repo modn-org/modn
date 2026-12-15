@@ -138,7 +138,8 @@ function approvalNeedsOf(plan) {
  * caller can plan and review again.
  * @param {{plan: Object, target?: string,
  *   onInstall: (approvals: {native: boolean, executables: string[]},
- *     run: {runId: string, progress: (text: string) => void}) => Promise<*>,
+ *     run: {runId: string, progress: (text: string) => void,
+ *       cancelled: () => boolean}) => Promise<*>,
  *   onDismiss: () => void, onDone: (result: *) => void|Promise<void>,
  *   onStale?: () => void|Promise<void>}} options
  * @returns {{element: HTMLElement, close: () => void}}
@@ -199,8 +200,11 @@ export function openDirectReview({ plan, target, onInstall, onDismiss, onDone, o
     });
   }
 
+  let cancelRequested = false;
+
   cancel.addEventListener('click', () => {
     if (busy) {
+      cancelRequested = true;
       if (currentRunId) {
         status.textContent = 'Cancelling…';
         void cancelRun({ runId: currentRunId }).catch(() => {});
@@ -225,9 +229,11 @@ export function openDirectReview({ plan, target, onInstall, onDismiss, onDone, o
         status.textContent = text;
       }
     };
+    cancelRequested = false;
+    const cancelled = () => cancelRequested;
     let result;
     try {
-      result = await onInstall(approvals, { runId, progress });
+      result = await onInstall(approvals, { runId, progress, cancelled });
     } catch (error) {
       setBusy(false);
       currentRunId = null;

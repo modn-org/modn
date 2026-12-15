@@ -104,7 +104,7 @@ export async function openNxmDirect(handle, deps) {
   review = openDirectReview({
     plan: report,
     target: displayPath(ctx.path),
-    onInstall: async (granted, { runId, progress }) => {
+    onInstall: async (granted, { runId, progress, cancelled }) => {
       let off = null;
       try {
         off = await onProgress(runId, (event) => {
@@ -113,6 +113,12 @@ export async function openNxmDirect(handle, deps) {
         });
       } catch {
         off = null;
+      }
+      if (cancelled()) {
+        if (off) {
+          off();
+        }
+        throw { code: 'CANCELLED' };
       }
       try {
         return await installNxmDirect({

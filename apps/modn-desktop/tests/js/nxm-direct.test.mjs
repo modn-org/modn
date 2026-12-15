@@ -425,6 +425,48 @@ test('aborting the view closes the review and dismisses its handle', async () =>
   assert.equal(calls.some((call) => call.op === 'install_nxm_direct'), false);
 });
 
+test('cancel clicked while the progress listener connects still prevents the write', async () => {
+  const document = installDom();
+  const gate = deferred();
+  const calls = [];
+  installWindow({
+    raw: true,
+    listen: () => gate.promise,
+    invoke: async (command, args) => {
+      calls.push(args.request.op);
+      if (args.request.op === 'plan_direct') {
+        return { ...PLAN, handle: 'nxm-6', fomod: null };
+      }
+      return { operationId: 'op-1' };
+    },
+  });
+  const host = document.createElement('div');
+  document.body.append(host);
+  await openNxmDirect('nxm-6', {
+    ctx: { gameId: 'demo', path: 'C:/game' },
+    host,
+    hooks: {},
+    launchUndo: null,
+    onSettled: async () => {},
+    onError: (message) => assert.fail(message),
+  });
+  const prompt = promptOf(document);
+  findByTestId(prompt, 'nxm-direct-install').click();
+  await flush();
+  findByTestId(prompt, 'nxm-direct-close').click();
+  await flush();
+  assert.ok(calls.includes('cancel_run'), 'the early cancel is sent');
+  gate.resolve(() => {});
+  await flush();
+  await flush();
+  assert.equal(
+    calls.includes('install_nxm_direct'),
+    false,
+    'the remembered cancel stops the write before it starts',
+  );
+  assert.match(findByTestId(prompt, 'nxm-direct-status').textContent, /Cancelled\. Nothing changed\./);
+});
+
 test('a committed direct install offers Undo for its operation', async () => {
   const document = installDom();
   const undone = [];
