@@ -180,8 +180,10 @@ fn register_refuses_a_copy_that_exceeds_the_byte_limit() {
 #[test]
 fn register_refuses_a_copy_with_too_many_entries() {
     let (temp, registry, source) = fixture();
+    let assets = source.join("assets");
+    fs::create_dir_all(&assets).unwrap();
     for index in 0..2049 {
-        write(&source.join(format!("assets/f{index:04}.bin")), b"x");
+        fs::write(assets.join(format!("f{index:04}.bin")), b"x").unwrap();
     }
     let error = registry.register(&source).unwrap_err();
     assert!(

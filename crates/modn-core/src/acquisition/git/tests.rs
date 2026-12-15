@@ -289,16 +289,19 @@ fn old_flat_git_cache_entries_are_ignored_and_repacked_with_wrapper() {
 
 #[test]
 fn reserved_and_trailing_dot_repo_names_pack_under_a_safe_wrapper() {
-    for (repo, expected_prefix) in [
+    let root = tempfile::tempdir().unwrap();
+    let (bare, pinned) = bare_repository(root.path());
+    for (index, (repo, expected_prefix)) in [
         ("con", "repo-con/"),
         ("aux", "repo-aux/"),
         ("project.", "repo-project/"),
         ("...", "repo/"),
-    ] {
-        let root = tempfile::tempdir().unwrap();
-        let (bare, pinned) = bare_repository(root.path());
-        let source = GitSource::new(format!("fixture/{repo}"), pinned);
-        let staging = root.path().join("staging");
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let source = GitSource::new(format!("fixture/{repo}"), pinned.clone());
+        let staging = root.path().join(format!("staging-{index}"));
         fs::create_dir_all(&staging).unwrap();
         let packed = source
             .pack_url(&file_url(&bare), &staging, &control())

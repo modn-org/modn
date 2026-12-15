@@ -53,6 +53,10 @@ impl Store {
         FileExt::lock_exclusive(&lock)?;
         let mut connection = Connection::open(path)
             .with_context(|| format!("cannot open state database {}", path.display()))?;
+        // Test stores reopen on the same OS image after a simulated crash, so
+        // skipping SQLite's per-commit flush changes no test outcome.
+        #[cfg(test)]
+        connection.execute_batch("PRAGMA synchronous = OFF")?;
         let existing_state: bool = connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master
              WHERE type='table' AND name NOT LIKE 'sqlite_%')",

@@ -36,7 +36,7 @@ const STUB_TEST: &str = "tree::tests::stub_entry";
 
 /// A deadline that is long enough for the stub tree to form on a slow CI
 /// machine, and short enough that the test is quick.
-const STUB_DEADLINE: Duration = Duration::from_secs(10);
+const STUB_DEADLINE: Duration = Duration::from_secs(3);
 
 /// A deadline that only guards against a broken test that never finishes.
 const NO_DEADLINE: Duration = Duration::from_secs(120);
@@ -217,7 +217,7 @@ fn stub_pids(pids: &Path, minimum: usize) -> Vec<u32> {
         .collect();
     assert!(
         pids.len() >= minimum,
-        "the stub tree reported {} of its {minimum} expected processes within {PID_WAIT:?}: {contents:?}",
+        "the stub tree reported {} of its {minimum} expected processes: {contents:?}",
         pids.len()
     );
     pids
