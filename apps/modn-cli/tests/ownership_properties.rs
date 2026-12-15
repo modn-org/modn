@@ -72,6 +72,7 @@ fn single_component_destination_plans_installs_and_uninstalls() {
 }
 
 #[test]
+#[ignore = "full 256-case run belongs to verify-ownership (--include-ignored)"]
 fn reviewable_dry_run_predicts_the_install() {
     let (installs, _) = run_cases(256, |observed| {
         prop_assert!(

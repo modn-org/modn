@@ -71,7 +71,7 @@ cargo test -p modn-cli --locked --test integration ownership_properties -- --inc
 The first command takes about a second and the second a few minutes. The
 seed is fixed, so a rerun checks the same cases. To explore new cases, set
 `PROPTEST_RNG_SEED` to any integer. To check more cases, set `PROPTEST_CASES`.
-`cargo test --workspace` runs all seven checks with their default case counts.
+`cargo test --workspace` runs six of the seven checks. The 256-case preview agreement check is ignored by default and runs only under the verify command above.
 
 The ownership-key property is meaningful on Windows, where NTFS folds case.
 On a case-sensitive file system it finds no same-file pairs, and it then skips
