@@ -15,7 +15,7 @@ const STUB_ROLE: &str = "MODN_TEST_PROCESS_STUB";
 const STUB_PIDS: &str = "MODN_TEST_PROCESS_PIDS";
 const STUB_TEST: &str = "process::tests::stub_entry";
 
-const STUB_DEADLINE: Duration = Duration::from_secs(10);
+const STUB_DEADLINE: Duration = Duration::from_secs(3);
 
 const NO_DEADLINE: Duration = Duration::from_secs(120);
 
