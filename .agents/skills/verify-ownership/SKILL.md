@@ -104,7 +104,7 @@ properties.
 
 ## Read a failure
 
-`proptest` prints the failed assertion and a `minimal counterexample`. Retell
+The CLI runner prints the failed assertion and the generated case that failed. Cases run in parallel in chunks and are not shrunk. Retell
 it as the shortest sequence of steps in Modn's terms: what the module proposed,
 what the dry run reported, what `install --yes` or `uninstall --yes` did to
 which path. Then decide which of these it is:

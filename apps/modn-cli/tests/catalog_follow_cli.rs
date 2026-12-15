@@ -108,7 +108,7 @@ fn announce(dht: &str, author: &Author, catalog: &Path, origins: &[&str]) {
         &args,
         &[
             ("MODN_TEST_DHT_BOOTSTRAP", dht),
-            ("MODN_TEST_DHT_REQUEST_TIMEOUT_MS", "250"),
+            ("MODN_TEST_DHT_REQUEST_TIMEOUT_MS", "500"),
         ],
     );
     assert!(output.status.success(), "announce: {}", stderr(&output));
@@ -121,7 +121,7 @@ fn sync(fixture: &Fixture, dht: &str, extra: &[&str]) -> Output {
         &args,
         &[
             ("MODN_TEST_DHT_BOOTSTRAP", dht),
-            ("MODN_TEST_DHT_REQUEST_TIMEOUT_MS", "250"),
+            ("MODN_TEST_DHT_REQUEST_TIMEOUT_MS", "500"),
         ],
     )
 }

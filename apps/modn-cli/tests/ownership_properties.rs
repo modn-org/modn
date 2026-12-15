@@ -9,6 +9,8 @@ use proptest::test_runner::{Config, RngSeed, TestCaseError, TestError, TestRunne
 
 const FIXED_SEED: u64 = 0x6f77_6e65;
 
+type ChunkOutcome = (usize, usize, Option<(usize, String, Case)>);
+
 fn config(default_cases: u32) -> Config {
     let mut config = Config::default();
     if std::env::var_os("PROPTEST_CASES").is_none() {
@@ -24,30 +26,94 @@ fn config(default_cases: u32) -> Config {
 
 fn run_cases(
     default_cases: u32,
-    check: impl Fn(&Observed) -> Result<(), TestCaseError>,
+    check: impl Fn(&Observed) -> Result<(), TestCaseError> + Sync,
 ) -> (usize, usize) {
-    let installs = std::cell::Cell::new(0usize);
-    let switches = std::cell::Cell::new(0usize);
+    let collected = std::cell::RefCell::new(Vec::new());
     let mut runner = TestRunner::new(config(default_cases));
-    let result = runner.run(&case(), |case| {
-        let mut observed = Observed::default();
-        ownership_case(&case, &mut observed)?;
-        installs.set(installs.get() + observed.installs);
-        switches.set(switches.get() + observed.switches);
-        check(&observed)
-    });
-    match result {
-        Ok(()) => (installs.get(), switches.get()),
+    match runner.run(&case(), |case| {
+        collected.borrow_mut().push(case.clone());
+        Ok(())
+    }) {
+        Ok(()) => {}
         Err(TestError::Fail(reason, case)) => {
-            panic!("{reason}\nminimal counterexample: {case:#?}")
+            panic!("{reason}\ncounterexample: {case:#?}")
         }
         Err(TestError::Abort(reason)) => panic!("aborted: {reason}"),
     }
+    let generated = collected.into_inner();
+    let threads = std::thread::available_parallelism()
+        .map(|count| count.get())
+        .unwrap_or(1)
+        .min(4)
+        .min(generated.len().max(1));
+    let chunk_size = generated.len().div_ceil(threads.max(1)).max(1);
+    let results: Vec<ChunkOutcome> = std::thread::scope(|scope| {
+        let handles: Vec<_> = generated
+            .chunks(chunk_size)
+            .enumerate()
+            .map(|(chunk_index, chunk)| {
+                let check = &check;
+                scope.spawn(move || {
+                    let (mut installs, mut switches) = (0usize, 0usize);
+                    let mut failure = None;
+                    for (offset, case) in chunk.iter().enumerate() {
+                        let index = chunk_index * chunk_size + offset;
+                        let mut observed = Observed::default();
+                        let outcome =
+                            ownership_case(case, &mut observed).and_then(|()| check(&observed));
+                        match outcome {
+                            Ok(()) => {
+                                installs += observed.installs;
+                                switches += observed.switches;
+                            }
+                            Err(error) => {
+                                failure = Some((index, error.to_string(), case.clone()));
+                                break;
+                            }
+                        }
+                    }
+                    (installs, switches, failure)
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| match handle.join() {
+                Ok(result) => result,
+                Err(payload) => std::panic::resume_unwind(payload),
+            })
+            .collect()
+    });
+    let (mut installs, mut switches) = (0usize, 0usize);
+    let mut first_failure: Option<(usize, String, Case)> = None;
+    for (chunk_installs, chunk_switches, failure) in results {
+        installs += chunk_installs;
+        switches += chunk_switches;
+        if let Some(failure) = failure {
+            let earlier = first_failure
+                .as_ref()
+                .is_none_or(|current| failure.0 < current.0);
+            if earlier {
+                first_failure = Some(failure);
+            }
+        }
+    }
+    if let Some((_, reason, case)) = first_failure {
+        panic!("{reason}\ncounterexample: {case:#?}");
+    }
+    (installs, switches)
 }
 
 #[test]
 fn dry_run_install_and_uninstall_keep_ownership_promises() {
-    let (installs, switches) = run_cases(64, |_| Ok(()));
+    let (installs, switches) = run_cases(64, |observed| {
+        prop_assert!(
+            observed.reviewable_install_failed.is_empty(),
+            "reviewable dry run, failed install: {:?}",
+            observed.reviewable_install_failed
+        );
+        Ok(())
+    });
     println!(
         "ownership: {installs} approved installs, {switches} profile switch round trips checked"
     );
