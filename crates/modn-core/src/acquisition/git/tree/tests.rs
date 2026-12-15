@@ -217,7 +217,7 @@ fn stub_pids(pids: &Path, minimum: usize) -> Vec<u32> {
         .collect();
     assert!(
         pids.len() >= minimum,
-        "the stub tree reported {} of its {minimum} expected processes within {PID_WAIT:?}: {contents:?}",
+        "the stub tree reported {} of its {minimum} expected processes: {contents:?}",
         pids.len()
     );
     pids
