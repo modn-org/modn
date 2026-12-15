@@ -1,6 +1,6 @@
 #![allow(
     dead_code,
-    reason = "shared fixture exposes helpers for different test crates"
+    reason = "shared fixture exposes helpers for different test modules"
 )]
 
 #[path = "git_command.rs"]

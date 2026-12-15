@@ -3,7 +3,7 @@
 //! Every install copies its archive into the fixture cache, so a later switch
 //! can restore the bytes that the recorded claim names.
 
-use crate::profile_fixture::ProfileFixture;
+use super::profile_fixture::ProfileFixture;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs;

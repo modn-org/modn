@@ -1,6 +1,6 @@
 #![allow(
     dead_code,
-    reason = "shared fixture exposes helpers for different test crates"
+    reason = "shared fixture exposes helpers for different test modules"
 )]
 
 pub fn copy_tree(source: &std::path::Path, target: &std::path::Path) {

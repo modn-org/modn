@@ -1,9 +1,9 @@
 #![allow(
     dead_code,
-    reason = "shared fixture exposes helpers for different test crates"
+    reason = "shared fixture exposes helpers for different test modules"
 )]
 
-use crate::main_bucket;
+use super::main_bucket;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;

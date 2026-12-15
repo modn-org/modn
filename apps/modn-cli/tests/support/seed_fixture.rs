@@ -1,13 +1,13 @@
 #![allow(
     dead_code,
-    reason = "each integration-test crate uses a different subset of this fixture"
+    reason = "each integration test module uses a different subset of this fixture"
 )]
 //! Modn homes that seed and download archives on one PC: a local DHT
 //! testnet, iroh endpoints that dial direct local addresses, and catalog
 //! records whose only HTTP origin is gone.
 
-use crate::catalog::{error, Fixture};
-use crate::main_bucket::{self, SeededCommand};
+use super::catalog::{error, Fixture};
+use super::main_bucket::{self, SeededCommand};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};

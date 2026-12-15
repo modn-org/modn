@@ -3,6 +3,7 @@ name = "modn-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+autotests = false
 
 [lints]
 workspace = true
@@ -10,6 +11,10 @@ workspace = true
 [[bin]]
 name = "modn"
 path = "src/main.rs"
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
 
 [dependencies]
 anyhow = "1"

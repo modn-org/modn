@@ -65,7 +65,7 @@ From the repository root:
 
 ```sh
 cargo test -p modn-core --locked --lib destination_properties -- --include-ignored --nocapture
-cargo test -p modn-cli --locked --test ownership_properties -- --include-ignored --nocapture
+cargo test -p modn-cli --locked --test integration ownership_properties -- --include-ignored --nocapture
 ```
 
 The first command takes about a second and the second a few minutes. The

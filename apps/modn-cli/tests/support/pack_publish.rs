@@ -1,13 +1,13 @@
 #![allow(
     dead_code,
-    reason = "each integration-test crate uses a different subset of this fixture"
+    reason = "each integration test module uses a different subset of this fixture"
 )]
 //! Shared setup of the pack publish and import tests: a fixture bucket, a
 //! mocked GitHub releases API and CLI helpers.
 
-use crate::catalog::{error, Fixture};
-use crate::github_mock::GitHubMock;
-use crate::main_bucket;
+use super::catalog::{error, Fixture};
+use super::github_mock::GitHubMock;
+use super::main_bucket;
 use serde_json::Value;
 use std::fs;
 use std::io::Write;

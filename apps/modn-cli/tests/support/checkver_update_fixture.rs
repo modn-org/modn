@@ -1,9 +1,9 @@
 #![allow(
     dead_code,
-    reason = "shared fixture exposes helpers for different test crates"
+    reason = "shared fixture exposes helpers for different test modules"
 )]
 
-use crate::checkver_fixture::{github_route, stderr, Fixture, MockServer};
+use super::checkver_fixture::{github_route, stderr, Fixture, MockServer};
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::fs;

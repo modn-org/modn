@@ -1,8 +1,8 @@
 #![allow(
     dead_code,
-    reason = "each integration-test crate uses a different subset of this fixture"
+    reason = "each integration test module uses a different subset of this fixture"
 )]
-use crate::main_bucket;
+use super::main_bucket;
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -79,7 +79,7 @@ pub fn prepare_catalog(root: &Path, name: &str) -> PathBuf {
 pub fn state_snapshot(root: &Path) -> Vec<(String, Vec<u8>)> {
     let mut files = snapshot(root);
     files
-        .retain(|(relative, _)| !crate::main_bucket::is_diagnostics_log(root, Path::new(relative)));
+        .retain(|(relative, _)| !super::main_bucket::is_diagnostics_log(root, Path::new(relative)));
     files
 }
 

@@ -1,8 +1,3 @@
-#![allow(
-    dead_code,
-    reason = "the shared profile fixture exposes helpers for other test crates"
-)]
-
 //! Milestone 20 end-to-end CLI gate.
 //!
 //! One journey installs overlapping mods, inspects the winner, raises a mod's

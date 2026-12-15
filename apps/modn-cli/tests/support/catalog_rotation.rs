@@ -1,8 +1,8 @@
 #![allow(
     dead_code,
-    reason = "shared fixture exposes helpers for different test crates"
+    reason = "shared fixture exposes helpers for different test modules"
 )]
-use crate::catalog_authoring::{path_text, run, stderr};
+use super::catalog_authoring::{path_text, run, stderr};
 use minisign::{PublicKey, SecretKey, SecretKeyBox};
 use modn_core::buckets::{key_statement_bytes, KeyChangeKind};
 use std::fs;

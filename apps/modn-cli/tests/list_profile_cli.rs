@@ -1,8 +1,3 @@
-#![allow(
-    dead_code,
-    reason = "the shared profile fixture exposes helpers for other test crates"
-)]
-
 //! `modn list` and `modn doctor` profile output.
 //!
 //! Every test uses a disposable game installation, manager state and archive

@@ -1,6 +1,6 @@
 #![allow(
     dead_code,
-    reason = "shared fixture exposes helpers for different test crates"
+    reason = "shared fixture exposes helpers for different test modules"
 )]
 use minisign::KeyPair;
 use std::ffi::OsStr;
@@ -53,9 +53,10 @@ fn crate_copy(source: &Path) -> PathBuf {
     }
     fs::create_dir_all(&folder).expect("binary copy folder");
     let staged = folder.join(format!(
-        "{}-{}.partial",
+        "{}-{}-{:?}.partial",
         source.file_name().expect("binary name").to_string_lossy(),
-        std::process::id()
+        std::process::id(),
+        std::thread::current().id()
     ));
     fs::copy(source, &staged).expect("copy of the modn binary");
     if let Err(error) = fs::rename(&staged, &copy) {

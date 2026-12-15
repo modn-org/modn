@@ -1,5 +1,4 @@
 //! CLI contract for installing over a lower-priority managed file.
-#![allow(dead_code, reason = "shared test fixture helpers")]
 
 #[path = "support/main_bucket.rs"]
 mod main_bucket;

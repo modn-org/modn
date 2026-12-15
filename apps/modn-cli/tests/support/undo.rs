@@ -1,9 +1,9 @@
 #![allow(
     dead_code,
-    reason = "each integration-test crate uses a different subset of these helpers"
+    reason = "each integration test module uses a different subset of these helpers"
 )]
-use crate::main_bucket;
-use crate::support::{error, Fixture};
+use super::main_bucket;
+use super::support::{error, Fixture};
 use serde_json::{json, Value};
 use std::fs;
 use std::io::Write;

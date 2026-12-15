@@ -4,6 +4,7 @@ version.workspace = true
 edition = "2024"
 license.workspace = true
 publish = false
+autotests = false
 
 [dependencies]
 anyhow = "1"
@@ -42,6 +43,18 @@ verification = []
 name = "modn-desktop-test-backend"
 path = "tests/fixtures/backend.rs"
 required-features = ["verification"]
+
+[[test]]
+name = "integration"
+path = "tests/integration/main.rs"
+
+[[test]]
+name = "app_commands"
+path = "tests/app_commands.rs"
+
+[[test]]
+name = "theme_commands"
+path = "tests/theme_commands.rs"
 
 [[test]]
 name = "backend_contract"

@@ -1,8 +1,3 @@
-#![allow(
-    clippy::too_many_lines,
-    reason = "each gate sentence reads as one scenario"
-)]
-
 #[path = "support/catalog_authoring.rs"]
 mod catalog_authoring;
 #[path = "support/catalog_mirrors.rs"]

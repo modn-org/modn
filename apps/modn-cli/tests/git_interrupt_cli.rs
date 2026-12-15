@@ -7,7 +7,6 @@
 //!
 //! The test runs on Unix only. It uses `kill` from the system, because the CLI
 //! crate forbids `unsafe` and has no signal binding of its own.
-#![cfg(unix)]
 
 #[path = "support/catalog.rs"]
 mod support;

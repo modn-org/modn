@@ -6,13 +6,13 @@ mod support;
 #[path = "common/release_metadata.rs"]
 mod release_metadata;
 
-use crate::support::{error, Fixture};
 use release_metadata::{
     archive, cache, error_code, history, https, id_of, install, json_of, remove_declarations, run,
     state_database, write_manifest,
 };
 use serde_json::json;
 use std::fs;
+use support::{error, Fixture};
 
 #[test]
 fn undo_of_an_update_and_an_uninstall_enforces_the_native_injector_policy() {
