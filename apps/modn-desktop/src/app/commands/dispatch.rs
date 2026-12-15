@@ -221,6 +221,23 @@ pub(crate) async fn cli_write(
             installation,
             mod_id,
         } => adoption::adopt_catalog(&app, &state, run, installation.into_game(), mod_id).await,
+        CliWrite::InstallNxmDirect {
+            installation,
+            nxm,
+            approvals,
+            selections,
+        } => {
+            operations::install_nxm_direct(
+                &app,
+                &state,
+                run,
+                installation.into_game(),
+                nxm,
+                approvals,
+                selections,
+            )
+            .await
+        }
     }
 }
 
@@ -251,6 +268,10 @@ pub(crate) async fn nxm(
     match request {
         NxmOp::TakeLinks {} => Ok(json!(nxm::take_nxm_links(&state))),
         NxmOp::Resolve { handle } => nxm::resolve_nxm(&state, handle).await,
+        NxmOp::PlanDirect {
+            handle,
+            installation,
+        } => nxm::plan_nxm_direct(&state, handle, installation.into_game()).await,
         NxmOp::Dismiss { handle } => {
             nxm::dismiss_nxm(&state, handle);
             Ok(Value::Null)

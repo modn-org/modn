@@ -18,11 +18,12 @@ import { createBrowseControls } from './library/browse.js';
 import { createCollectionsCard } from './library/collections.js';
 import { createFomodSheet } from './library/fomod.js';
 import { mergeLibrary, tagsOf, viewModels, visibleModels } from './library/data.js';
-import { element } from './library/dom.js';
+import { element, installationList, onViewAbort } from './library/dom.js';
 import { createRecentMenu } from './library/recent.js';
 import { absentMods, createSuggestionSheet } from './library/suggestion.js';
 import { createUpdateAll } from './library/update-all.js';
 import { createPackImport } from './library/pack-import.js';
+import { openNxmDirect } from './library/nxm-direct.js';
 import { createTile, createUndoLauncher, undoHooks } from './library/tile.js';
 
 const FILTERS = [
@@ -300,6 +301,20 @@ export async function render(root, ctx, signal) {
   view.append(toolbar, fomodHost, suggestionHost, collections.element, grid, back);
   root.append(view);
   setFilter('all');
+  if (ctx.nxm && ctx.path) {
+    void openNxmDirect(ctx.nxm, {
+      ctx,
+      host: fomodHost,
+      hooks,
+      launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
+      onSettled: refresh,
+      onError(message) {
+        status.textContent = message;
+        status.classList.add('modn-status--error');
+      },
+      signal,
+    });
+  }
 
   function emptyTitle() {
     if (state.query) {
@@ -466,34 +481,4 @@ export async function render(root, ctx, signal) {
     return;
   }
   await collections.load();
-}
-
-function onViewAbort(signal, cleanup) {
-  if (!signal) {
-    return;
-  }
-  if (signal.aborted) {
-    cleanup();
-    return;
-  }
-  signal.addEventListener('abort', cleanup, { once: true });
-}
-
-function installationList(installations, ctx) {
-  const list = element('ul', 'modn-list');
-  list.dataset.testid = 'installation-list';
-  if (installations.length === 0) {
-    list.append(element('li', 'modn-muted', 'This game is not registered.'));
-    return list;
-  }
-  for (const game of installations) {
-    const item = element('li', 'modn-row');
-    const link = element('a', 'modn-link', displayPath(game.path));
-    link.href =
-      `#/game/${encodeURIComponent(ctx.gameId)}?path=${encodeURIComponent(game.path)}`;
-    link.dataset.testid = 'open-installation';
-    item.append(link);
-    list.append(item);
-  }
-  return list;
 }

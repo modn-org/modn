@@ -313,13 +313,29 @@ holds at most 8 links; a new link drops the oldest.
 The app resolves the link with `modn nxm resolve`. When a current catalog
 release matches, the details screen of that release opens on the game's first
 installation. **Install** then passes the link to the CLI with `--nxm`, and the
-app forgets the link after the install commits. Each failure shows one
-message and forgets the link:
+app forgets the link after the install commits.
+
+When no catalog release matches but one game module declares the link's Nexus
+domain, the resolve result names that game with an empty match list. The
+library of that game opens on its first installation. Rust then downloads the
+archive into the verified cache with `install <link> --dry-run --download` and
+shows the typed plan in the protected install review. **Install** in the
+review commits that plan with `--yes --review`. Rust forgets the link after
+the commit. **Cancel**, or closing the review, also forgets the link. When the
+downloaded archive has a FOMOD installer, the wizard opens instead of the
+review. Its choices go through the same reviewed commit, with
+`--fomod=<selections file>`. An approval ask for native code or executables
+stays in the protected prompt layer. A theme cannot hide or change the review,
+the ask, or their buttons.
+
+Each failure shows one message and forgets the link, except a failure on the
+review itself, which keeps the link until the user cancels:
 
 | Code | Cause |
 | --- | --- |
 | `NXM_INVALID` | The link is malformed, expired or unsupported. |
-| `NXM_UNMATCHED` | No catalog release names the linked file. |
+| `NXM_UNMATCHED` | Modn could not match the link to a game or a catalog mod. |
+| `NXM_NO_GAME` | No game module declares the link's Nexus domain, and no catalog match names a game. |
 | `NXM_OLDER_RELEASE` | Only an older release names the file; only the current release installs. |
 | `NXM_NO_INSTALLATION` | Modn knows no installation of the matched game. |
 | `NXM_EXPIRED` | The app no longer holds the link. Click it again on Nexus Mods. |

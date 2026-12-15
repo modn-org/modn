@@ -31,6 +31,8 @@ const WRAPPER_CONTRACTS = [
   ['fomodInstaller', () => api.fomodInstaller({ archive: 'C:/m.zip' }), 'cli_query', 'fomod_installer'],
   ['installFomod', () => api.installFomod({ ...INSTALL, archive: 'C:/m.zip', selections: { steps: {} }, runId: 'r7' }), 'cli_write', 'install_fomod'],
   ['adoptCatalog', () => api.adoptCatalog({ ...INSTALL, modId: 'lovely', runId: 'r8' }), 'cli_write', 'adopt_catalog'],
+  ['installNxmDirect', () => api.installNxmDirect({ ...INSTALL, nxm: 'nxm-1', allowNativeInjector: true, allowExecutables: ['tools/helper.exe'], runId: 'r10' }), 'cli_write', 'install_nxm_direct'],
+  ['planNxmDirect', () => api.planNxmDirect({ handle: 'nxm-1', ...INSTALL }), 'nxm', 'plan_direct'],
   ['collectionSuggestion', () => api.collectionSuggestion(INSTALL), 'cli_query', 'collection_suggestion'],
   ['featuredCollection', () => api.featuredCollection({ gameId: 'balatro' }), 'cli_query', 'featured_collection'],
   ['listCollections', () => api.listCollections({ gameId: 'balatro' }), 'cli_query', 'list_collections'],
@@ -117,6 +119,29 @@ test('every webview API wrapper invokes its expected domain command and op', asy
   assert.deepEqual(byOp.get('copy_diagnostics'), {
     command: 'host',
     args: { request: { op: 'copy_diagnostics' } },
+  });
+  assert.deepEqual(byOp.get('install_nxm_direct'), {
+    command: 'cli_write',
+    args: {
+      runId: 'r10',
+      request: {
+        op: 'install_nxm_direct',
+        installation: { gameId: 'balatro', path: 'C:/game' },
+        nxm: 'nxm-1',
+        approvals: { allowNativeInjector: true, allowExecutables: ['tools/helper.exe'] },
+        selections: null,
+      },
+    },
+  });
+  assert.deepEqual(byOp.get('plan_direct'), {
+    command: 'nxm',
+    args: {
+      request: {
+        op: 'plan_direct',
+        handle: 'nxm-1',
+        installation: { gameId: 'balatro', path: 'C:/game' },
+      },
+    },
   });
   assert.deepEqual(byOp.get('install_fomod'), {
     command: 'cli_write',

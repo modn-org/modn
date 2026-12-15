@@ -131,6 +131,38 @@ export async function installMod({
 }
 
 /**
+ * Installs one held Nexus link directly, without a catalog release. Rust
+ * previews the download (`--dry-run --download`), commits only the reviewed
+ * plan, and forgets the handle after the commit. With `selections` the
+ * archive goes through its FOMOD installer instead.
+ * @param {{gameId: string, path: string, nxm: string,
+ *   allowNativeInjector?: boolean, allowExecutables?: string[],
+ *   selections?: {steps: Object<string, Object<string, string[]>>}|null,
+ *   runId: string}} args
+ * @returns {Promise<Object>}
+ */
+export async function installNxmDirect({
+  gameId,
+  path,
+  nxm,
+  allowNativeInjector = false,
+  allowExecutables = [],
+  selections = null,
+  runId,
+}) {
+  return invoke('cli_write', {
+    runId,
+    request: {
+      op: 'install_nxm_direct',
+      installation: installation(gameId, path),
+      nxm,
+      approvals: approvals(allowNativeInjector, allowExecutables),
+      selections,
+    },
+  });
+}
+
+/**
  * Pin or unpin one managed package.
  * @param {{gameId: string, path: string, packageId: string, pinned: boolean}} args
  * @returns {Promise<{package: string, pinned: boolean, changed: boolean}>}

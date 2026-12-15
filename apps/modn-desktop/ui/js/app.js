@@ -49,7 +49,10 @@ function parseRoute() {
     return { module: home, ctx: { view: 'home', path: '' } };
   }
   if (segments[0] === 'game' && segments.length === 2) {
-    return { module: library, ctx: { view: 'library', gameId: segments[1], path } };
+    return {
+      module: library,
+      ctx: { view: 'library', gameId: segments[1], path, nxm: params.get('nxm') },
+    };
   }
   if (segments[0] === 'game' && segments[2] === 'mod' && segments.length === 4) {
     return {

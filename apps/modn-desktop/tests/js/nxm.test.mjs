@@ -25,6 +25,31 @@ test('a current release opens its details with the link handle', () => {
   );
 });
 
+const DIRECT = {
+  handle: 'nxm-7',
+  game_domain: 'cyberpunk2077',
+  mod_id: 6945,
+  file_id: 222,
+  game: 'cyberpunk-2077',
+  matches: [],
+};
+
+test('an uncataloged link opens its game library with the link handle', () => {
+  const route = routeFor(DIRECT, [{ game_id: 'cyberpunk-2077', path: 'C:/Games/CP 2077' }]);
+  assert.equal(
+    route.href,
+    '#/game/cyberpunk-2077?path=C%3A%2FGames%2FCP+2077&nxm=nxm-7',
+  );
+});
+
+test('an uncataloged link without a known game or installation is refused', () => {
+  assert.deepEqual(routeFor({ ...DIRECT, game: null }, [{ path: 'C:/g' }]), {
+    code: 'NXM_NO_GAME',
+  });
+  assert.deepEqual(routeFor(DIRECT, []), { code: 'NXM_NO_INSTALLATION' });
+  assert.notEqual(messageFor('NXM_NO_GAME'), messageFor('UNKNOWN_CODE'));
+});
+
 test('an older release or a missing installation is refused with a message', () => {
   const older = { ...RESOLUTION, matches: [RESOLUTION.matches[0]] };
   assert.deepEqual(routeFor(older, [{ path: 'C:/g' }]), { code: 'NXM_OLDER_RELEASE' });
@@ -63,6 +88,36 @@ test('held links open at start and when a new link arrives', async () => {
   assert.equal(visited.length, 2);
   assert.match(visited[1], /nxm=nxm-2$/);
   assert.deepEqual(calls.dismissed, [], 'an opened link stays held for its install');
+});
+
+test('an uncataloged link navigates to the library and stays held for its review', async () => {
+  const seen = [];
+  const { api, calls } = fakeApi(['nxm-7'], async ({ handle }) => ({ ...DIRECT, handle }));
+  api.listInstallations = async ({ gameId }) => {
+    seen.push(gameId);
+    return [{ path: 'C:/g' }];
+  };
+  const visited = [];
+  await startNxmRouting({ api, navigate: (href) => visited.push(href), toast: () => {} });
+  assert.deepEqual(seen, ['cyberpunk-2077']);
+  assert.deepEqual(visited, ['#/game/cyberpunk-2077?path=C%3A%2Fg&nxm=nxm-7']);
+  assert.deepEqual(calls.dismissed, [], 'the direct review still needs the handle');
+});
+
+test('an uncataloged link for an unknown game is dismissed with a message', async () => {
+  const { api, calls } = fakeApi(['nxm-8'], async ({ handle }) => ({
+    ...DIRECT,
+    handle,
+    game: null,
+  }));
+  const toasts = [];
+  await startNxmRouting({
+    api,
+    navigate: () => assert.fail('no navigation'),
+    toast: (m) => toasts.push(m),
+  });
+  assert.deepEqual(toasts, [messageFor('NXM_NO_GAME')]);
+  assert.deepEqual(calls.dismissed, ['nxm-8']);
 });
 
 test('a link that fails to resolve is dismissed with a message', async () => {

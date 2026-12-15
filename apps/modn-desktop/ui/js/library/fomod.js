@@ -64,7 +64,10 @@ function optionControl(step, group, option, render, locked) {
  * @param {string} archive
  * @param {{gameId: string, path: string}} ctx
  * @param {{hooks: Object, launchUndo: Function|null,
- *   onDone: () => void|Promise<void>, onError?: (message: string) => void}} options
+ *   onDone: () => void|Promise<void>, onError?: (message: string) => void,
+ *   install?: ({runId: string, selections: Object}) => Promise<*>>} options
+ *   `install` replaces the local-archive install; a direct Nexus install
+ *   supplies its own and takes the handle instead of an archive path.
  * @returns {HTMLElement}
  */
 export function createFomodSheet(schema, archive, ctx, options) {
@@ -93,13 +96,15 @@ export function createFomodSheet(schema, archive, ctx, options) {
     prepare: async () =>
       problems(current).length === 0 ? { selections: selectionsDocument(current) } : null,
     run: ({ runId, params }) =>
-      installFomod({
-        gameId: ctx.gameId,
-        path: ctx.path,
-        archive,
-        selections: params.selections,
-        runId,
-      }),
+      options.install
+        ? options.install({ runId, selections: params.selections })
+        : installFomod({
+            gameId: ctx.gameId,
+            path: ctx.path,
+            archive,
+            selections: params.selections,
+            runId,
+          }),
     onSettled: options.onDone,
     onError: options.onError,
     onStateChange: (name) => {

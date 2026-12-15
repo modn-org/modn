@@ -170,6 +170,38 @@ fn domain_enums_reject_unknown_ops_and_unknown_fields() {
 
     serde_json::from_value::<NxmOp>(json!({"op": "take_links"})).expect("valid nxm op");
     assert!(serde_json::from_value::<NxmOp>(json!({"op": "take_links", "extra": 1})).is_err());
+    serde_json::from_value::<NxmOp>(json!({
+        "op": "plan_direct",
+        "handle": "nxm-1",
+        "installation": {"gameId": "balatro", "path": "C:/game"}
+    }))
+    .expect("valid direct plan op");
+    assert!(
+        serde_json::from_value::<NxmOp>(json!({
+            "op": "plan_direct",
+            "handle": "nxm-1",
+            "installation": {"gameId": "balatro", "path": "C:/game"},
+            "link": "nxm://example/mods/1/files/2?key=secret&expires=9"
+        }))
+        .is_err()
+    );
+    serde_json::from_value::<CliWrite>(json!({
+        "op": "install_nxm_direct",
+        "installation": {"gameId": "balatro", "path": "C:/game"},
+        "nxm": "nxm-1",
+        "approvals": {"allowNativeInjector": false, "allowExecutables": []},
+        "selections": null
+    }))
+    .expect("valid direct install write");
+    assert!(
+        serde_json::from_value::<CliWrite>(json!({
+            "op": "install_nxm_direct",
+            "installation": {"gameId": "balatro", "path": "C:/game"},
+            "nxm": "nxm-1",
+            "archive": "C:/mod.zip"
+        }))
+        .is_err()
+    );
 
     serde_json::from_value::<HostOp>(json!({"op": "copy_diagnostics"})).expect("valid host op");
     assert!(

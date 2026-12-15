@@ -266,6 +266,7 @@ const CLI_WRITE_OPS = new Set([
   'install_collection',
   'import_pack',
   'install_fomod',
+  'install_nxm_direct',
   'adopt_catalog',
 ]);
 
@@ -280,6 +281,7 @@ const THEME_OPS = {
 const NXM_OPS = {
   take_links: 'take_nxm_links',
   resolve: 'resolve_nxm',
+  plan_direct: 'plan_nxm_direct',
   dismiss: 'dismiss_nxm',
   handler_status: 'nxm_handler_status',
   set_handler: 'set_nxm_handler',
