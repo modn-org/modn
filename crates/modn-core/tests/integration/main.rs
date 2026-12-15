@@ -1,7 +1,10 @@
-#![allow(
+#![expect(
     clippy::duplicate_mod,
     reason = "shared test fixtures are included by each test module"
 )]
+
+use std::fs;
+use std::path::Path;
 
 #[path = "../archive_plan.rs"]
 mod archive_plan;
@@ -61,3 +64,31 @@ mod skyrim_module;
 mod status_names;
 #[path = "../update_preview.rs"]
 mod update_preview;
+
+#[test]
+fn every_top_level_test_file_is_registered() {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let harness = fs::read_to_string(tests.join("integration/main.rs")).expect("harness");
+    let manifest = fs::read_to_string(tests.join("../Cargo.toml")).expect("manifest");
+    let mut unregistered = Vec::new();
+    for entry in fs::read_dir(&tests).expect("tests directory") {
+        let path = entry.expect("tests entry").path();
+        if !path.is_file() || path.extension().is_none_or(|ext| ext != "rs") {
+            continue;
+        }
+        let stem = path
+            .file_stem()
+            .expect("test file name")
+            .to_string_lossy()
+            .into_owned();
+        let registered = harness.contains(&format!("../{stem}.rs"))
+            || manifest.contains(&format!("name = \"{stem}\""));
+        if !registered {
+            unregistered.push(stem);
+        }
+    }
+    assert!(
+        unregistered.is_empty(),
+        "test files registered in neither the harness nor Cargo.toml: {unregistered:?}"
+    );
+}

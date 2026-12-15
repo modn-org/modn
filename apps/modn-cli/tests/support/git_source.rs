@@ -1,6 +1,6 @@
 #![allow(
     dead_code,
-    reason = "each integration-test crate uses a different subset of these helpers"
+    reason = "each integration test module uses a different subset of these helpers"
 )]
 use super::git_fixture;
 use super::main_bucket;
