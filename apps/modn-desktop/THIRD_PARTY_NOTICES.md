@@ -1,6 +1,6 @@
 # Third-party notices
 
-Audited binary dependency notices for Modn Desktop (`modn-desktop` v0.9.0,
+Audited binary dependency notices for Modn Desktop (`modn-desktop` v0.10.0,
 target `x86_64-pc-windows-msvc`, generated from `Cargo.lock` by
 `.github/scripts/generate_desktop_notices.py`).
 
@@ -164,7 +164,7 @@ following unmodified MPL-2.0 crates from their upstream repositories:
 | `miniz_oxide` | `0.8.9` | `MIT OR Zlib OR Apache-2.0` | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide |
 | `miniz_oxide` | `0.9.1` | `MIT OR Zlib OR Apache-2.0` | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide |
 | `mio` | `1.2.4` | `MIT` | https://github.com/tokio-rs/mio |
-| `modn-cli-protocol` | `0.9.0` | `MIT` | crates.io |
+| `modn-cli-protocol` | `0.10.0` | `MIT` | crates.io |
 | `muda` | `0.20.0` | `Apache-2.0 OR MIT` | https://github.com/tauri-apps/muda |
 | `new_debug_unreachable` | `1.0.6` | `MIT` | https://github.com/mbrubeck/rust-debug-unreachable |
 | `num-conv` | `0.2.2` | `MIT OR Apache-2.0` | https://github.com/jhpratt/num-conv |
