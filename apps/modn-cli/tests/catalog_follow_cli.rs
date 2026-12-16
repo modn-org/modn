@@ -104,14 +104,26 @@ fn announce(dht: &str, author: &Author, catalog: &Path, origins: &[&str]) {
     for origin in origins {
         args.extend(["--origin", origin]);
     }
-    let output = run_with(&args, &[("MODN_TEST_DHT_BOOTSTRAP", dht)]);
+    let output = run_with(
+        &args,
+        &[
+            ("MODN_TEST_DHT_BOOTSTRAP", dht),
+            ("MODN_TEST_DHT_REQUEST_TIMEOUT_MS", "500"),
+        ],
+    );
     assert!(output.status.success(), "announce: {}", stderr(&output));
 }
 
 fn sync(fixture: &Fixture, dht: &str, extra: &[&str]) -> Output {
     let mut args = vec!["--json", "bucket", "sync", "community"];
     args.extend_from_slice(extra);
-    fixture.run_env(&args, &[("MODN_TEST_DHT_BOOTSTRAP", dht)])
+    fixture.run_env(
+        &args,
+        &[
+            ("MODN_TEST_DHT_BOOTSTRAP", dht),
+            ("MODN_TEST_DHT_REQUEST_TIMEOUT_MS", "500"),
+        ],
+    )
 }
 
 fn listed(fixture: &Fixture) -> Value {

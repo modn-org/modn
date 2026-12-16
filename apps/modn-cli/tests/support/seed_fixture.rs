@@ -85,6 +85,7 @@ impl Home {
             .env("MODN_GAME_MODULES_DIR", &self.fixture.modules)
             .env("MODN_TEST_PACK_PEER_LOCAL", "1")
             .env("MODN_TEST_DHT_BOOTSTRAP", &self.dht)
+            .env("MODN_TEST_DHT_REQUEST_TIMEOUT_MS", "500")
             .env("MODN_TEST_SEED_STOP_FILE", self.stop_file())
             .env("APPDATA", temp.join("appdata"))
             .env("MODN_APPDATA", temp.join("modn-appdata"))

@@ -13,7 +13,7 @@ use anyhow::{anyhow, bail, Result};
 use mainline::async_dht::AsyncDht;
 use mainline::errors::PutMutableError;
 use mainline::{Dht, MutableItem, SigningKey};
-use modn_core::buckets::catalog_dht_bootstrap;
+use modn_core::buckets::{catalog_dht_bootstrap, test_dht_request_timeout};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::Duration;
 
@@ -59,6 +59,9 @@ impl PinDirectory {
     pub(crate) async fn with_bootstrap(bootstrap: Option<Vec<String>>) -> Result<Self> {
         let mut builder = Dht::builder();
         builder.port(0);
+        if let Some(timeout) = test_dht_request_timeout() {
+            builder.request_timeout(timeout);
+        }
         if let Some(nodes) = bootstrap {
             builder.bootstrap(&nodes);
         }

@@ -71,7 +71,7 @@ cargo test -p modn-cli --locked --test integration ownership_properties -- --inc
 The first command takes about a second and the second a few minutes. The
 seed is fixed, so a rerun checks the same cases. To explore new cases, set
 `PROPTEST_RNG_SEED` to any integer. To check more cases, set `PROPTEST_CASES`.
-`cargo test --workspace` runs all seven checks with their default case counts.
+`cargo test --workspace` runs six of the seven checks. The 256-case preview agreement check is ignored by default and runs only under the verify command above.
 
 The ownership-key property is meaningful on Windows, where NTFS folds case.
 On a case-sensitive file system it finds no same-file pairs, and it then skips
@@ -104,7 +104,7 @@ properties.
 
 ## Read a failure
 
-`proptest` prints the failed assertion and a `minimal counterexample`. Retell
+The CLI runner prints the failed assertion and the generated case that failed. Cases run in parallel in chunks and are not shrunk. Retell
 it as the shortest sequence of steps in Modn's terms: what the module proposed,
 what the dry run reported, what `install --yes` or `uninstall --yes` did to
 which path. Then decide which of these it is:

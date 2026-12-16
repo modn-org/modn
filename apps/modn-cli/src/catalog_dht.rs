@@ -4,7 +4,7 @@
 //! replace the public bootstrap nodes with a local testnet.
 
 use anyhow::{anyhow, Context, Result};
-use modn_core::buckets::{catalog_dht_bootstrap, CatalogPublicKey};
+use modn_core::buckets::{catalog_dht_bootstrap, test_dht_request_timeout, CatalogPublicKey};
 use pkarr::errors::ResolveError;
 use pkarr::{Client, PublicKey, ResolvePolicy, SignedPacket};
 use std::time::Duration;
@@ -37,7 +37,7 @@ impl CatalogDht {
         let mut builder = Client::builder();
         builder
             .no_relays()
-            .dht_request_timeout(REQUEST_TIMEOUT)
+            .dht_request_timeout(test_dht_request_timeout().unwrap_or(REQUEST_TIMEOUT))
             .dht(|config| {
                 config.port = Some(EPHEMERAL_PORT);
                 config
