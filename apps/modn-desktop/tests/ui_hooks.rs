@@ -184,20 +184,9 @@ fn protected_hooks_use_the_reserved_prefixes() {
             prefix == "modn-review" || prefix == "modn-approval",
             "protected prefix .{prefix} must be .modn-review or .modn-approval"
         );
-    }
-    let protected: Vec<&str> = stable
-        .iter()
-        .map(String::as_str)
-        .filter(|class| prefixes.iter().any(|prefix| class.starts_with(prefix)))
-        .collect();
-    assert!(
-        !protected.is_empty(),
-        "STABLE_CLASSES lists no protected hook"
-    );
-    for class in protected {
         assert!(
-            class.starts_with("modn-review") || class.starts_with("modn-approval"),
-            "protected hook .{class} must start with .modn-review or .modn-approval"
+            stable.iter().any(|class| class.starts_with(prefix)),
+            "protected prefix .{prefix} matches no STABLE_CLASSES hook"
         );
     }
 }
