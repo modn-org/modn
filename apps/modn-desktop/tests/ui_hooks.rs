@@ -9,8 +9,23 @@ fn read(relative: &str) -> String {
     fs::read_to_string(&path).unwrap_or_else(|error| panic!("cannot read {path:?}: {error}"))
 }
 
-fn themes_doc() -> String {
-    read("../../docs/themes.md")
+fn hooks_const(name: &str) -> Vec<String> {
+    let source = read("../../crates/modn-core/src/themes/hooks.rs");
+    let declaration = format!("pub const {name}: &[&str] = &[");
+    let start = source
+        .find(&declaration)
+        .unwrap_or_else(|| panic!("hooks.rs declares {name}"))
+        + declaration.len();
+    let rest = &source[start..];
+    let end = rest
+        .find("];")
+        .unwrap_or_else(|| panic!("hooks.rs const {name} ends"));
+    rest[..end]
+        .split('"')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_string)
+        .collect()
 }
 
 fn ui_files() -> Vec<(PathBuf, String)> {
@@ -33,80 +48,6 @@ fn collect_ui_files(directory: &Path, files: &mut Vec<(PathBuf, String)>) {
             files.push((path, text));
         }
     }
-}
-
-fn table_rows(document: &str, heading: &str) -> Vec<Vec<String>> {
-    let mut rows = Vec::new();
-    let mut in_section = false;
-    let mut saw_header = false;
-    for line in document.lines() {
-        let line = line.trim();
-        if line.starts_with('#') {
-            in_section = line == heading;
-            saw_header = false;
-            continue;
-        }
-        if !in_section {
-            continue;
-        }
-        if !line.starts_with('|') {
-            if saw_header && !rows.is_empty() {
-                break;
-            }
-            continue;
-        }
-        let cells: Vec<String> = line
-            .trim_matches('|')
-            .split('|')
-            .map(|cell| cell.trim().to_string())
-            .collect();
-        if !saw_header {
-            saw_header = true;
-            continue;
-        }
-        if cells
-            .iter()
-            .all(|cell| !cell.is_empty() && cell.chars().all(|ch| ch == '-' || ch == ':'))
-        {
-            continue;
-        }
-        rows.push(cells);
-    }
-    rows
-}
-
-fn cell_name(cell: &str) -> String {
-    cell.trim()
-        .trim_matches('`')
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .to_string()
-}
-
-fn first_cells(rows: Vec<Vec<String>>) -> Vec<String> {
-    rows.iter()
-        .filter_map(|cells| cells.first())
-        .map(|cell| cell_name(cell))
-        .collect()
-}
-
-fn documented_classes(document: &str) -> Vec<String> {
-    first_cells(table_rows(document, "### Classes"))
-        .into_iter()
-        .map(|name| name.trim_start_matches('.').to_string())
-        .collect()
-}
-
-fn documented_attributes(document: &str) -> Vec<String> {
-    first_cells(table_rows(document, "### Data attributes"))
-}
-
-fn documented_properties(document: &str) -> Vec<String> {
-    first_cells(table_rows(document, "### Custom properties"))
-}
-
-fn documented_protected(document: &str) -> Vec<String> {
-    first_cells(table_rows(document, "### Protected hooks"))
 }
 
 fn css_classes() -> BTreeSet<String> {
@@ -163,9 +104,20 @@ fn tokens_define(tokens: &str, property: &str) -> bool {
 }
 
 #[test]
-fn documented_hooks_exist_in_the_ui() {
-    let document = themes_doc();
-    let classes = css_classes();
+fn stable_hooks_exist_in_the_ui() {
+    let classes: BTreeSet<String> = hooks_const("STABLE_CLASSES").into_iter().collect();
+    let attributes = hooks_const("STABLE_DATA_ATTRIBUTES");
+    let properties = hooks_const("STABLE_CUSTOM_PROPERTIES");
+    assert!(!classes.is_empty(), "hooks.rs lists no stable class");
+    assert!(
+        !attributes.is_empty(),
+        "hooks.rs lists no stable data attribute"
+    );
+    assert!(
+        !properties.is_empty(),
+        "hooks.rs lists no stable custom property"
+    );
+    let css = css_classes();
     let ui: String = ui_files()
         .into_iter()
         .map(|(_, text)| text)
@@ -174,24 +126,24 @@ fn documented_hooks_exist_in_the_ui() {
     let tokens = read("ui/css/tokens.css");
 
     let mut missing = Vec::new();
-    for class in documented_classes(&document) {
-        if !classes.contains(&class) {
+    for class in &classes {
+        if !css.contains(class) {
             missing.push(format!(
-                "class .{class} is in docs/themes.md but has no rule in ui/css"
+                "class .{class} is in STABLE_CLASSES but has no rule in ui/css"
             ));
         }
     }
-    for attribute in documented_attributes(&document) {
-        if !attribute_appears(&attribute, &ui) {
+    for attribute in &attributes {
+        if !attribute_appears(attribute, &ui) {
             missing.push(format!(
-                "attribute [{attribute}] is in docs/themes.md but not in ui/"
+                "attribute [{attribute}] is in STABLE_DATA_ATTRIBUTES but not in ui/"
             ));
         }
     }
-    for property in documented_properties(&document) {
-        if !tokens_define(&tokens, &property) {
+    for property in &properties {
+        if !tokens_define(&tokens, property) {
             missing.push(format!(
-                "property {property} is in docs/themes.md but not defined in ui/css/tokens.css"
+                "property {property} is in STABLE_CUSTOM_PROPERTIES but not defined in ui/css/tokens.css"
             ));
         }
     }
@@ -204,17 +156,16 @@ fn documented_hooks_exist_in_the_ui() {
 }
 
 #[test]
-fn every_styled_class_is_documented() {
-    let document = themes_doc();
-    let documented: BTreeSet<String> = documented_classes(&document).into_iter().collect();
+fn every_styled_class_is_stable() {
+    let stable: BTreeSet<String> = hooks_const("STABLE_CLASSES").into_iter().collect();
     let missing: Vec<String> = css_classes()
         .into_iter()
-        .filter(|class| !documented.contains(class))
-        .map(|class| format!(".{class} has a rule in ui/css but is missing in docs/themes.md"))
+        .filter(|class| !stable.contains(class))
+        .map(|class| format!(".{class} has a rule in ui/css but is missing from STABLE_CLASSES"))
         .collect();
     assert!(
         missing.is_empty(),
-        "classes missing in doc ({}):\n{}",
+        "classes missing from STABLE_CLASSES ({}):\n{}",
         missing.len(),
         missing.join("\n")
     );
@@ -222,13 +173,36 @@ fn every_styled_class_is_documented() {
 
 #[test]
 fn protected_hooks_use_the_reserved_prefixes() {
-    let document = themes_doc();
-    let classes = documented_protected(&document);
-    assert!(!classes.is_empty(), "the doc lists no protected hooks");
-    for class in &classes {
+    let stable = hooks_const("STABLE_CLASSES");
+    let prefixes = hooks_const("PROTECTED_CLASS_PREFIXES");
+    assert!(
+        !prefixes.is_empty(),
+        "hooks.rs lists no protected class prefix"
+    );
+    for prefix in &prefixes {
         assert!(
-            class.starts_with(".modn-review") || class.starts_with(".modn-approval"),
-            "protected hook {class} must start with .modn-review or .modn-approval"
+            prefix == "modn-review" || prefix == "modn-approval",
+            "protected prefix .{prefix} must be .modn-review or .modn-approval"
+        );
+        assert!(
+            stable.iter().any(|class| class.starts_with(prefix)),
+            "protected prefix .{prefix} matches no STABLE_CLASSES hook"
+        );
+    }
+}
+
+#[test]
+fn protected_reachable_attributes_are_stable_data_attributes() {
+    let stable = hooks_const("STABLE_DATA_ATTRIBUTES");
+    let reachable = hooks_const("PROTECTED_REACHABLE_ATTRIBUTES");
+    assert!(
+        !reachable.is_empty(),
+        "hooks.rs lists no protected reachable attribute"
+    );
+    for attribute in &reachable {
+        assert!(
+            stable.iter().any(|candidate| candidate == attribute),
+            "protected reachable attribute [{attribute}] must be in STABLE_DATA_ATTRIBUTES"
         );
     }
 }
@@ -263,23 +237,6 @@ fn reserved_hooks_stay_inside_their_regions() {
     }
 }
 
-fn context_classes_in_code() -> Vec<String> {
-    const DECLARATION: &str = "pub const PROTECTED_CONTEXT_CLASSES: &[&str] = &[";
-    let source = read("../../crates/modn-core/src/themes/hooks.rs");
-    let start = source
-        .find(DECLARATION)
-        .expect("hooks.rs declares PROTECTED_CONTEXT_CLASSES")
-        + DECLARATION.len();
-    let rest = &source[start..];
-    let end = rest.find("];").expect("the context class list ends");
-    rest[..end]
-        .split('"')
-        .skip(1)
-        .step_by(2)
-        .map(str::to_string)
-        .collect()
-}
-
 const PROTECTED_CONTEXT_ELEMENTS: &[(&str, &str, &str)] = &[(
     "modn-prompt",
     "ui/js/prompt.js",
@@ -302,7 +259,7 @@ fn every_context_element_is_a_context_hook() {
         "index.html must not place the prompt layer inside .modn-app"
     );
 
-    let context = context_classes_in_code();
+    let context = hooks_const("PROTECTED_CONTEXT_CLASSES");
     assert!(!context.is_empty(), "hooks.rs lists no context hook");
     let mut missing = Vec::new();
     for (classes, file, needle) in PROTECTED_CONTEXT_ELEMENTS {

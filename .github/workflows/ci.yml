@@ -32,8 +32,7 @@ jobs:
             [ -z "$file" ] && continue
             count=$((count + 1))
             case "$file" in
-              docs/themes.md | docs/cli.md) docs_only=false ;;
-              docs/* | memory/*) ;;
+              wiki | docs/* | memory/*) ;;
               */*) docs_only=false ;;
               *.md) ;;
               *) docs_only=false ;;
@@ -62,8 +61,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: true
+      - name: Initialize the main bucket submodule
+        run: git submodule update --init buckets/main
       - name: Exclude workspace and TEMP from Defender (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
