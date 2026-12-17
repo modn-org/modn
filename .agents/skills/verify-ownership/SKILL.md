@@ -34,25 +34,27 @@ than its floor fails, so a vacuous pass cannot happen.
 
 ## Coverage record
 
-Last confirmed against commit `168e12e` after Milestone 20.
+Last confirmed against commit `52996bfe` after Milestone 30.
 
 | Check | Covered code |
 |---|---|
 | containment, documented names, superscript device names, single component | `crates/modn-core/src/archive.rs` `validated_name`; the destination gate in `crates/modn-core/src/planning/resolve.rs` `resolve` (`crates/modn-core/src/planning.rs` re-exports it), `crates/modn-core/src/planning/destination.rs` `existing_destination_issue` and `crates/modn-core/src/transactions/validation.rs` `validate_plan` (called by `validate_execution_plan` and `transactions/adoption.rs`); `crates/modn-core/src/transactions/journal.rs` `target_path`. The test function `accepted` in `crates/modn-core/src/planning/destination_properties.rs` calls `validated_name` directly, so the name rules have one owner. The single-component checks live in `destination_properties/single_component.rs`. |
-| ownership key | `transactions/directory.rs` `ownership_key`, `case_key` and `directory_candidate_key`; `planning/resolve.rs` `insert_destination` (one key per root), reached through `crates/modn-core/src/planning.rs`; `transactions/commit.rs` `commit_install` (one `managed_files` winner row per `(game_path, root, path_key)` with its `profile_id`, one `file_claims` row per claiming package, and refusal or override of another package's winner) and `commit_profile_switch` (old winner rows deleted, target winners inserted); `transactions/claim.rs` `managed_claim_keys`, `file_reservations`, `shadowed_claim_path`, `shadowing_claim_path` and `claims_in_active_profile`; `transactions/restore.rs` `next_claim` (highest-priority enabled claimant of the active profile, read through `crates/modn-core/src/profile_priority.rs` `active_path_claims`); `crates/modn-core/src/profile_priority.rs` `profile_paths` (the one priority-order reader that `conflicts`, profile health, profile apply and profile switch use); `crates/modn-core/src/profiles.rs` `create`, `set_priority` and `set_enabled`; `crates/modn-core/src/state/profiles.rs` `ensure_profile`, `profile_id`, `append_package` and `delete_package_records`; `transactions/journal.rs` `Roots` and `target_path`; `transactions/created_dirs.rs`; `transactions/validation.rs` `validate_ownership_paths` and `Store::transaction_root`; `state.rs` `migrate_ownership_keys` and its migration and collision tests in `state/tests.rs`; `state/roots.rs` `SCHEMA_VERSION` (8), `record_root`, `check_root`, `recorded_root` and `resolve_root`, `RootKind::Content`, and `crates/modn-core/src/content_root.rs` resolution, whose root-qualified keys `(game_path, root, path_key)` the checks reach through `commit_install`, `validate_ownership_paths` and `Store::transaction_root`, with tests in `state/roots_tests.rs` and `transactions/roots_tests.rs`. |
-| end to end, agreement | `apps/modn-cli/src/install.rs` `install_archive`; `apps/modn-cli/src/managed.rs` `uninstall`; `apps/modn-cli/src/profile.rs` `open_installation` and `apps/modn-cli/src/profile/{switch,enable,priority,lifecycle}.rs` (the generators run create, switch, enable, disable and priority; `profile apply`, `profile list` and `profile delete` are not run); `apps/modn-cli/src/conflicts.rs`; `apps/modn-cli/src/state_access.rs`; `crates/modn-core/src/planning/preview.rs` `preview`; `crates/modn-core/src/planning/resolve.rs` `resolve`; `crates/modn-core/src/transactions/` `install/execute.rs` (`install_locked`), `uninstall.rs`, `uninstall_plan.rs` (`uninstall_with`), `restore.rs` (`next_claim`, `stage_restores`), `restore_recovery.rs`, `override_recovery.rs`, `recovery.rs`, `commit.rs`, `claim.rs`, `validation.rs`, `journal.rs`, `directory_ledger.rs` (`installed`), `created_dirs.rs`, `profile_toggle.rs` with `profile_toggle_plan.rs` and `profile_toggle_apply.rs`, `profile_apply.rs` (`plan_priority`, `set_priority_applied`) with `profile_apply_plan.rs`, and `profile_switch/` (`plan.rs`, `execute.rs`, `refuse.rs`, `recover.rs`); `crates/modn-core/src/profiles.rs`; `crates/modn-core/src/conflicts.rs` `conflicts`; `crates/modn-core/src/state/profiles.rs`. |
+| ownership key | `transactions/directory.rs` `ownership_key`, `case_key` and `directory_candidate_key`; `planning/resolve.rs` `insert_destination` (one key per root), reached through `crates/modn-core/src/planning.rs`; `transactions/commit.rs` `commit_install` (one `managed_files` winner row per `(game_path, root, path_key)` with its `profile_id`, one `file_claims` row per claiming package, and refusal or override of another package's winner) and `commit_profile_switch` (old winner rows deleted, target winners inserted); `transactions/claim.rs` `managed_claim_keys`, `file_reservations`, `shadowed_claim_path`, `shadowing_claim_path` and `claims_in_active_profile`; `transactions/restore.rs` `next_claim` (highest-priority enabled claimant of the active profile, read through `crates/modn-core/src/profile_priority.rs` `active_path_claims`) and `stage_restores`; `crates/modn-core/src/profile_priority.rs` `profile_paths` (the one priority-order reader that `conflicts`, profile health, profile apply and profile switch use); `crates/modn-core/src/profiles.rs` `create`, `set_priority` and `set_enabled`; `crates/modn-core/src/state/profiles.rs` `ensure_profile`, `profile_id`, `append_package` and `delete_package_records`; `transactions/journal.rs` `Roots` and `target_path`; `transactions/created_dirs.rs`; `transactions/validation.rs` `validate_ownership_paths`, `validate_directory_reservations` and `Store::transaction_root`; `state.rs` `migrate_ownership_keys` and its migration and collision tests in `state/tests.rs`; `state/roots.rs` `SCHEMA_VERSION` (10), `record_root`, `check_root`, `recorded_root` and `resolve_root`, `RootKind::Content`, and `crates/modn-core/src/content_root.rs` resolution, whose root-qualified keys `(game_path, root, path_key)` the checks reach through `commit_install`, `validate_ownership_paths` and `Store::transaction_root`, with tests in `state/roots_tests.rs` and `transactions/roots_tests.rs`. |
+| end to end, agreement | `apps/modn-cli/src/install.rs` `install_archive`; `apps/modn-cli/src/managed.rs` `uninstall`; `apps/modn-cli/src/profile.rs` `open_installation` and `apps/modn-cli/src/profile/{switch,enable,priority,lifecycle}.rs` (the generators run create, switch, enable, disable and priority --apply and conflicts; `profile apply`, `profile list` and `profile delete` are not run); `apps/modn-cli/src/conflicts.rs`; `apps/modn-cli/src/state_access.rs`; `crates/modn-core/src/planning/preview.rs` `preview`; `crates/modn-core/src/planning/resolve.rs` `resolve`; `crates/modn-core/src/transactions/` `install.rs` (`install_operations_zip_with_permissions`), `install/execute.rs` (`install_locked`), `staging.rs`, `witness.rs`, `withdrawal.rs`, `content.rs`, `uninstall.rs`, `uninstall_plan.rs` (`uninstall_with`), `restore.rs` (`next_claim`, `stage_restores`), `restore_recovery.rs`, `override_recovery.rs`, `recovery.rs`, `commit.rs`, `claim.rs`, `validation.rs`, `journal.rs`, `directory_ledger.rs` (`installed`), `created_dirs.rs`, `profile_toggle.rs` with `profile_toggle_plan.rs` and `profile_toggle_apply.rs`, `profile_apply.rs` (`plan_priority`, `set_priority_applied`) with `profile_apply_plan.rs`, and `profile_switch/` (`plan.rs`, `execute.rs`, `refuse.rs`, `recover.rs`); `crates/modn-core/src/profiles.rs`; `crates/modn-core/src/conflicts.rs` `conflicts`; `crates/modn-core/src/state/profiles.rs`. |
 
 The checks do not reach these paths today:
 
-- A catalog install or update. `crates/modn-core/src/catalog_pipeline/` (`commit_plan` and `commit_update`) commits through `transactions/install/planned.rs` (`install_catalog_release_planned`), `transactions/stack.rs` (`install_catalog_stack`) and `transactions/update.rs` (`update_catalog_release_planned`), and its `commit` now reaches the override path. `apps/modn-cli/src/catalog_install.rs` runs the catalog install command, including its dry run. `catalog_pipeline/tests/override_tests.rs` covers an override by example, but no property generator runs a catalog install.
+- A catalog install or update. `crates/modn-core/src/catalog_pipeline/` (`plan_install`, `plan_update`, `commit_plan`, `commit_update`, `preview_catalog_install`, `preview_catalog_update`, `prepare_release_consent`, `prepare_stack_consent`, `acquire_pending`, `resolve_selected_approval`, `executable_approvals` and `ConfirmedStack`) commits through `transactions/install/planned.rs` (`install_catalog_release_planned`), `transactions/stack.rs` (`install_catalog_stack`) and `transactions/update.rs` (`update_catalog_release_planned`), and its `commit` reaches the override path. `apps/modn-cli/src/catalog_install.rs` and `catalog_install/` run the catalog install command, including its dry run. `catalog_pipeline/tests/override_tests.rs` covers an override by example, but no property generator runs a catalog install.
 - A declared content root. The CLI generator rewrites the Cyberpunk policy without `content_root`, so every operation uses the `game` root. The ownership-key property also tests only the `game` root. `apps/modn-cli/tests/content_root_cli.rs` covers a content-root install, dry run, uninstall and update by example.
-- Scan and doctor reconciliation. `crates/modn-core/src/inventory.rs` and `crates/modn-core/src/inventory/profile_health.rs` `health` read the same ownership keys, claims and winners against the disk, but no property runs a scan or doctor report. `inventory/profile_health_tests.rs` and the CLI example tests cover them.
-- Profile management outside the modeled path. The generators run `profile create`, `switch`, `enable`, `disable`, `priority --apply` and `conflicts` on the active profile. They do not run `profile delete`, `profile create --clone`, `profile apply --yes`, `profile list`, `conflicts --profile` on an inactive profile, or a crash at a transaction point. The unit and crash tests under `crates/modn-core/src/` (`profiles/tests.rs`, `profile_apply_tests.rs`, `conflicts/tests.rs` and the `*_crash_tests.rs` files) cover those by example.
+- FOMOD previews. The generators never pass `--fomod`; `apps/modn-cli/src/install.rs` calls `planning::preview_fomod_install` only when that flag is present, so FOMOD option selection and its preview path are not reached here. FOMOD unit and CLI fixture tests cover them by example.
+- Scan and doctor reconciliation. `crates/modn-core/src/inventory.rs`, `crates/modn-core/src/inventory/profile_health.rs` `health`, and `inventory/{generated,clusters}.rs` read the same ownership keys, claims, winners and generated files against the disk, but no property runs a scan or doctor report. `inventory/profile_health_tests.rs` and the CLI example tests cover them.
+- Profile management outside the modeled path. The generators run `profile create`, `switch`, `enable`, `disable`, `priority --apply` and `conflicts` on the active profile. They do not run `profile delete`, `profile create --clone`, `profile apply --yes`, `profile list`, `conflicts --profile` on an inactive profile, or a crash at a transaction point. The unit and crash tests under `crates/modn-core/src/` (`profiles/tests.rs`, `conflicts/tests.rs`, `transactions/profile_apply_tests.rs`, `transactions/*_crash_tests.rs` and `transactions/profile_switch/crash_tests.rs`) cover those by example.
+- Undo, deploy and direct `nxm://` installs. The generators do not run `modn undo`, `modn deploy`, generated-file or deploy recovery, or a direct uncataloged `nxm://` install. The unit and CLI fixture tests under `crates/modn-core/src/transactions/undo.rs`, `crates/modn-core/src/deploy/`, `apps/modn-cli/src/undo.rs`, `apps/modn-cli/src/deploy.rs`, `apps/modn-cli/src/install/direct.rs` and `crates/modn-core/src/acquisition/nexus.rs` cover them by example.
 
 To see whether the covered code changed after the sync commit, run:
 
 ```sh
-git diff --stat 168e12e -- crates/modn-core/src/archive.rs crates/modn-core/src/planning crates/modn-core/src/state.rs crates/modn-core/src/state/roots.rs crates/modn-core/src/state/profiles.rs crates/modn-core/src/content_root.rs crates/modn-core/src/inventory.rs crates/modn-core/src/inventory crates/modn-core/src/profiles.rs crates/modn-core/src/conflicts.rs crates/modn-core/src/profile_priority.rs crates/modn-core/src/transactions crates/modn-core/src/catalog_pipeline apps/modn-cli/src/install.rs apps/modn-cli/src/managed.rs apps/modn-cli/src/state_access.rs apps/modn-cli/src/catalog_install.rs apps/modn-cli/src/catalog_install apps/modn-cli/src/profile.rs apps/modn-cli/src/profile apps/modn-cli/src/conflicts.rs
+git diff --stat 52996bfe -- crates/modn-core/src/archive.rs crates/modn-core/src/planning crates/modn-core/src/state.rs crates/modn-core/src/state crates/modn-core/src/content_root.rs crates/modn-core/src/inventory.rs crates/modn-core/src/inventory crates/modn-core/src/profiles.rs crates/modn-core/src/conflicts.rs crates/modn-core/src/profile_priority.rs crates/modn-core/src/transactions crates/modn-core/src/catalog_pipeline apps/modn-cli/src/install.rs apps/modn-cli/src/install apps/modn-cli/src/managed.rs apps/modn-cli/src/state_access.rs apps/modn-cli/src/catalog_install.rs apps/modn-cli/src/catalog_install apps/modn-cli/src/profile.rs apps/modn-cli/src/profile apps/modn-cli/src/conflicts.rs
 ```
 
 When that diff is not empty, read it against the table and the generators.
@@ -68,7 +70,7 @@ cargo test -p modn-core --locked --lib destination_properties -- --include-ignor
 cargo test -p modn-cli --locked --test integration ownership_properties -- --include-ignored --nocapture
 ```
 
-The first command takes about a second and the second a few minutes. The
+The first command takes about a second and the second about a minute. The
 seed is fixed, so a rerun checks the same cases. To explore new cases, set
 `PROPTEST_RNG_SEED` to any integer. To check more cases, set `PROPTEST_CASES`.
 `cargo test --workspace` runs six of the seven checks. The 256-case preview agreement check is ignored by default and runs only under the verify command above.
@@ -79,13 +81,18 @@ its floor.
 
 ## Expected result at the sync commit
 
-All seven checks pass. The core run prints `containment`, `documented names`,
-`superscript device names`, `ownership key` and `single component` counts. The
-first four have a floor of 50 accepted destinations; the ownership-key floor
-applies on Windows. `single component` has floors of 100 accepted, 100
-rejected and 20 same-file spellings. The CLI run prints the approved-install
-counts with floors of 5 installs for `ownership`, 3 profile switch round trips
-and 5 installs for `preview agreement`.
+All seven checks pass. At the sync commit the core run prints
+`containment: 353 accepted destinations checked`, `documented names: 353`,
+`superscript device names: 353`, `ownership key: 227 same-file spellings checked`
+and `single component: 127 accepted, 897 rejected, 57 same-file spellings checked`.
+The first four have floors of 50 accepted destinations or same-file spellings
+(the ownership-key floor applies on Windows); `single component` has floors of
+100 accepted, 100 rejected and 20 same-file spellings (the same-file floor
+applies on Windows). The CLI run prints
+`ownership: 26 approved installs, 3 profile switch round trips checked` and
+`preview agreement: 173 approved installs checked`; the floors are 5 installs
+for `ownership`, 3 profile switch round trips and 5 installs for
+`preview agreement`.
 
 Destinations may have one component; `validated_name` alone decides which names are safe. File and directory ownership keys use `ownership_key`:
 per-character lowercase on Windows and exact paths elsewhere. Created-directory
@@ -94,13 +101,16 @@ Writable state opens migrate stored file, directory and created-directory
 keys in one transaction. Exact keys require no updates.
 A collision refuses the open and
 preserves every ownership record. Read-only opens do not migrate state.
-Schema version 8 records each installation root in `installation_roots`, and
+Schema version 10 records each installation root in `installation_roots`, and
 every ownership and created-directory key is qualified by
-`(game_path, root, path_key)`. The same schema records `profiles`,
-`profile_packages` and `file_claims`, and `managed_files` holds one winner row
-per path with its `profile_id`. The checks record only the `game` root; a
-declared content root is exercised by the content-root CLI tests, not by these
-properties.
+`(game_path, root, path_key)`. The current schema keeps `profiles`,
+`profile_packages` and `file_claims`, makes `managed_files` hold one winner row
+per path with its `profile_id`, and adds the schema 9 deploy tables
+(`generated_files`, `pending_deploys`) and schema 10 `nexus_provenance`;
+`state/schema.rs` validates the exact schema version and required layout. Store
+opens refuse any other version or layout and have no migration path. The
+checks record only the `game` root; a declared content root is exercised by
+the content-root CLI tests, not by these properties.
 
 ## Read a failure
 

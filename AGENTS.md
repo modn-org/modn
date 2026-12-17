@@ -61,6 +61,8 @@ follow `.agents/skills/design-modn/SKILL.md`.
 
 - Do not introduce unrelated refactors for style-only changes. Apply conventions to new or touched code without changing unrelated behavior.
 - Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, and `cargo test --workspace --locked` for Rust changes.
+- Before the final verification round, run the `coding` skill's `scripts/file_length.py --base <base>` check over changed source files and split any file it reports above 500 lines.
+- When a change adds, renames, splits or removes a test target or test harness, update the milestone exit gates and docs that name it in the same change.
 - For changes to destination validation, ownership keys, install, uninstall or `install --dry-run` (files listed in its coverage record), follow `.agents/skills/verify-ownership/SKILL.md`: run `cargo test -p modn-core --locked --lib destination_properties -- --include-ignored` and `cargo test -p modn-cli --locked --test integration ownership_properties -- --include-ignored`.
 - Inspect the Git state before editing and use an isolated worktree for changes; preserve unrelated changes and other worktrees. Do not merge without authorization.
 - Tests that run modn binaries, or library entry points that resolve app data, must point `LOCALAPPDATA`, `APPDATA` and `MODN_APPDATA` at a temporary directory. They must never use the user's real Modn state.
