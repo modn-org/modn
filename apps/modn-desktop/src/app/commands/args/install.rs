@@ -10,14 +10,13 @@ enum InstallMode<'a> {
     Commit { review_identity: Option<&'a str> },
 }
 
-fn install_command(
+fn base_install_command(
     game: &Game,
     target: OsString,
     fomod: Option<&Path>,
     mode: InstallMode<'_>,
     allow_native_injector: bool,
-    executables: &[String],
-) -> Result<Vec<OsString>, CommandError> {
+) -> Vec<OsString> {
     let mut args = selected(game);
     args.push("install".into());
     args.push(target);
@@ -41,7 +40,18 @@ fn install_command(
             }
         }
     }
-    let args = with_native_injector(with_path(args, &game.path), allow_native_injector);
+    with_native_injector(with_path(args, &game.path), allow_native_injector)
+}
+
+fn install_command(
+    game: &Game,
+    target: OsString,
+    fomod: Option<&Path>,
+    mode: InstallMode<'_>,
+    allow_native_injector: bool,
+    executables: &[String],
+) -> Result<Vec<OsString>, CommandError> {
+    let args = base_install_command(game, target, fomod, mode, allow_native_injector);
     with_executables(args, executables)
 }
 
@@ -147,15 +157,13 @@ pub(crate) fn fomod_archive_dry_run(
     archive: &Path,
     selections: &Path,
     allow_native_injector: bool,
-    executables: &[String],
-) -> Result<Vec<OsString>, CommandError> {
-    install_command(
+) -> Vec<OsString> {
+    base_install_command(
         game,
         archive.as_os_str().to_os_string(),
         Some(selections),
         InstallMode::DryRun { download: false },
         allow_native_injector,
-        executables,
     )
 }
 
@@ -164,10 +172,9 @@ pub(crate) fn fomod_archive_commit(
     archive: &Path,
     selections: &Path,
     allow_native_injector: bool,
-    executables: &[String],
     review_identity: &str,
-) -> Result<Vec<OsString>, CommandError> {
-    install_command(
+) -> Vec<OsString> {
+    base_install_command(
         game,
         archive.as_os_str().to_os_string(),
         Some(selections),
@@ -175,7 +182,6 @@ pub(crate) fn fomod_archive_commit(
             review_identity: Some(review_identity),
         },
         allow_native_injector,
-        executables,
     )
 }
 
@@ -184,15 +190,13 @@ pub(crate) fn fomod_nxm_direct_dry_run(
     link: &str,
     selections: &Path,
     allow_native_injector: bool,
-    executables: &[String],
-) -> Result<Vec<OsString>, CommandError> {
-    install_command(
+) -> Vec<OsString> {
+    base_install_command(
         game,
         link.into(),
         Some(selections),
         InstallMode::DryRun { download: true },
         allow_native_injector,
-        executables,
     )
 }
 
@@ -201,10 +205,9 @@ pub(crate) fn fomod_nxm_direct_commit(
     link: &str,
     selections: &Path,
     allow_native_injector: bool,
-    executables: &[String],
     review_identity: &str,
-) -> Result<Vec<OsString>, CommandError> {
-    install_command(
+) -> Vec<OsString> {
+    base_install_command(
         game,
         link.into(),
         Some(selections),
@@ -212,7 +215,6 @@ pub(crate) fn fomod_nxm_direct_commit(
             review_identity: Some(review_identity),
         },
         allow_native_injector,
-        executables,
     )
 }
 

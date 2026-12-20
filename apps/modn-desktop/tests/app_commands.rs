@@ -71,7 +71,9 @@ fn reviewed_install_vets_approvals_and_rechecks_before_the_write() {
         .find("CommandError::approval_required(false, candidates)")
         .expect("the ask must carry the exact executable paths");
     let blocked = pipeline
-        .find("CommandError::PlanBlocked")
+        .match_indices("CommandError::PlanBlocked")
+        .map(|(index, _)| index)
+        .find(|index| *index > ask)
         .expect("an unvetted blocker must stay a typed plan block");
     let commit = pipeline
         .find("prepared.commit_args(")
