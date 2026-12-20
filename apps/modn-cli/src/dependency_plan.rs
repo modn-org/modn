@@ -5,16 +5,12 @@
 //! the acquisition text that errors and prompts already print. It never reads
 //! the store or the archive cache on the install path.
 
-use crate::catalog_install::reference_of;
-use crate::download;
 use anyhow::Result;
 use modn_core::acquisition::GithubReleaseAsset;
-use modn_core::buckets::{BucketPackage, PackageSource};
+use modn_core::buckets::PackageSource;
 use modn_core::catalog_pipeline::{CatalogPlan, PlannedRelease};
-use modn_core::state::Store;
-use modn_core::transactions::{CatalogDependency, DependencyState};
-use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use modn_core::transactions::DependencyState;
+use std::path::PathBuf;
 
 pub(super) struct PlannedDependency {
     reference: String,
@@ -58,10 +54,6 @@ impl PlannedDependency {
         matches!(self.state, DependencyState::Ready { .. })
     }
 
-    pub(super) fn missing(&self) -> bool {
-        matches!(self.state, DependencyState::Missing)
-    }
-
     pub(super) fn describe(&self) -> String {
         let state = match &self.state {
             DependencyState::Ready { package_ids } => format!("ready ({})", package_ids.join(", ")),
@@ -91,45 +83,6 @@ pub(super) fn dependencies(plan: &CatalogPlan) -> Vec<PlannedDependency> {
         .iter()
         .take(plan.order.len().saturating_sub(1))
         .map(PlannedDependency::from_planned)
-        .collect()
-}
-
-pub(super) fn plan(
-    order: &[BucketPackage],
-    archives: &BTreeMap<String, PathBuf>,
-    digests: &BTreeMap<String, String>,
-    store: Option<&Store>,
-    game: &Path,
-) -> Result<Vec<PlannedDependency>> {
-    let required: Vec<CatalogDependency> = order
-        .iter()
-        .map(|release| {
-            Ok(CatalogDependency::with_digest(
-                reference_of(release),
-                download::digest(release, digests)?,
-            ))
-        })
-        .collect::<Result<_>>()?;
-    let states = match store {
-        Some(store) => store.dependency_states(game, &required)?,
-        None => vec![DependencyState::Missing; required.len()],
-    };
-    order
-        .iter()
-        .zip(states)
-        .map(|(release, state)| {
-            let digest = download::digest(release, digests)?;
-            let reference = reference_of(release).to_string();
-            Ok(PlannedDependency {
-                archive: archives.get(&reference).cloned(),
-                reference,
-                version: release.package.version.clone(),
-                blake3: digest.as_str().map(str::to_owned),
-                source: planned_source(&release.package.sources, release.package.primary_source())
-                    .clone(),
-                state,
-            })
-        })
         .collect()
 }
 

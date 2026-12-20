@@ -7,11 +7,10 @@ use crate::dependency_plan::{
     self, acquisition, fetchable_source, planned_source, source_labels, PlannedDependency,
 };
 use crate::download;
-use crate::install_consent::ApprovalCheck;
 use anyhow::{Context, Result};
 use modn_core::acquisition::SourceAttempt;
 use modn_core::buckets::PackageSource;
-use modn_core::catalog_pipeline::{CatalogPlan, ReleasePreview};
+use modn_core::catalog_pipeline::{ApprovalResolution, CatalogPlan, ReleasePreview};
 
 pub(super) struct ArchivePreview<'a> {
     pub(super) preview: &'a ReleasePreview,
@@ -40,7 +39,7 @@ impl ReportInput<'_> {
 pub(super) fn print(
     plan: &CatalogPlan,
     archive: Option<ArchivePreview<'_>>,
-    approval: Option<&ApprovalCheck>,
+    approval: Option<&ApprovalResolution>,
     downloads: &[SourceAttempt],
     json: bool,
 ) -> Result<()> {
@@ -107,7 +106,7 @@ fn report_json(
     archive: Option<ArchivePreview<'_>>,
     dependencies: &[PlannedDependency],
     conflicts: &[String],
-    approval: Option<&ApprovalCheck>,
+    approval: Option<&ApprovalResolution>,
     downloads: &[SourceAttempt],
 ) -> Result<serde_json::Value> {
     Ok(serde_json::json!({
@@ -128,8 +127,18 @@ fn report_json(
             .collect::<Result<Vec<_>>>()?,
         "dependencies_ready": dependencies.iter().all(PlannedDependency::ready),
         "conflicts": conflicts,
-        "approval": approval.map(ApprovalCheck::as_json),
+        "approval": approval.map(approval_json),
     }))
+}
+
+fn approval_json(approval: &ApprovalResolution) -> serde_json::Value {
+    serde_json::json!({
+        "mod_id": approval.reference.mod_id,
+        "required": !approval.uncovered.is_empty(),
+        "covered_by_stored_approval": approval.stored.as_ref().is_some_and(|stored| stored.covers(&approval.needed)),
+        "stored": approval.stored,
+        "uncovered": approval.uncovered,
+    })
 }
 
 fn report_text(
@@ -137,7 +146,7 @@ fn report_text(
     archive: Option<ArchivePreview<'_>>,
     dependencies: &[PlannedDependency],
     conflicts: &[String],
-    approval: Option<&ApprovalCheck>,
+    approval: Option<&ApprovalResolution>,
     downloads: &[SourceAttempt],
 ) -> String {
     use std::fmt::Write as _;
