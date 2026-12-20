@@ -2,7 +2,6 @@
 //! handle; the link and its key stay in Rust.
 
 use super::args;
-use super::fomod;
 use super::run_blocking;
 use crate::app::error::CommandError;
 use crate::app::nxm_handler::{Action, Handler, command_line};
@@ -57,7 +56,7 @@ pub(crate) async fn plan_nxm_direct(
                 Some((_, mod_id, file_id)) => {
                     let cache = backend.call(&args::cache_show(mod_id))?;
                     match cached_archive(&cache, mod_id, file_id, &plan.archive_blake3) {
-                        Some(archive) => backend.call(&fomod::show(&archive))?,
+                        Some(archive) => backend.call(&args::fomod_show(&archive))?,
                         None => Value::Null,
                     }
                 }

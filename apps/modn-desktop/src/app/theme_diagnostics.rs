@@ -285,7 +285,7 @@ mod tests {
     fn a_progress_refusal_converts_theme_diagnostics_to_the_webview_shape() {
         let error = crate::backend::BackendError::refused_from_envelope_for_test(THEME_REFUSAL);
         let mapped = crate::app::error::CommandError::from(error);
-        assert_eq!(mapped.code, "THEME_INVALID");
+        assert_eq!(mapped.code(), "THEME_INVALID");
         let json = serde_json::to_value(&mapped).expect("serializable error");
         assert_eq!(json["code"], "THEME_INVALID");
         assert_eq!(

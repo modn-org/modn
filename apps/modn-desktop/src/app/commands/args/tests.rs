@@ -63,6 +63,7 @@ pub(super) fn ok(args: Result<Vec<OsString>, CommandError>) -> Vec<OsString> {
 
 #[test]
 fn install_archive_dry_run_and_commit_vectors() {
+    let review = "a".repeat(64);
     assert_eq!(
         strings(ok(install_archive_dry_run(&game(), &archive(), false, &[]))),
         vec![
@@ -80,7 +81,8 @@ fn install_archive_dry_run_and_commit_vectors() {
             &game(),
             &archive(),
             true,
-            &["bin/tool.exe".to_string()]
+            &["bin/tool.exe".to_string()],
+            &review
         ))),
         vec![
             "--game",
@@ -88,6 +90,8 @@ fn install_archive_dry_run_and_commit_vectors() {
             "install",
             r"C:\mods\example.zip",
             "--yes",
+            "--review",
+            &review,
             "--path",
             r"C:\games\balatro",
             "--allow-native-injector",
@@ -99,7 +103,13 @@ fn install_archive_dry_run_and_commit_vectors() {
 
 #[test]
 fn install_archive_passes_no_approval_until_the_webview_asks() {
-    let commit = strings(ok(install_archive_commit(&game(), &archive(), false, &[])));
+    let commit = strings(ok(install_archive_commit(
+        &game(),
+        &archive(),
+        false,
+        &[],
+        &"a".repeat(64),
+    )));
     assert!(!commit.iter().any(|arg| arg == "--allow-native-injector"));
     assert!(!commit.iter().any(|arg| arg == "--allow-executable"));
 }
@@ -131,6 +141,7 @@ fn commit_emits_one_flag_pair_for_zero_one_and_two_executables() {
         &archive(),
         false,
         &["bin/a.exe".to_string(), "bin/b.exe".to_string()],
+        &"a".repeat(64),
     )));
     assert_eq!(
         two.iter()
@@ -161,9 +172,15 @@ fn unsafe_executable_paths_are_rejected_without_a_process() {
         "--allow-native-injector",
         "-x",
     ] {
-        let error = install_archive_commit(&game(), &archive(), false, &[path.to_string()])
-            .expect_err("unsafe executable path must be rejected");
-        assert_eq!(error.code, "INVALID_EXECUTABLE", "path: {path:?}");
+        let error = install_archive_commit(
+            &game(),
+            &archive(),
+            false,
+            &[path.to_string()],
+            &"a".repeat(64),
+        )
+        .expect_err("unsafe executable path must be rejected");
+        assert_eq!(error.code(), "INVALID_EXECUTABLE", "path: {path:?}");
     }
 }
 
@@ -315,14 +332,14 @@ fn update_selects_the_qualified_catalog_name_and_commits() {
 fn update_refuses_a_package_without_a_catalog_name() {
     let error = update(&game(), &installed(), "txn-2", false, &[])
         .expect_err("a standalone package has no update target");
-    assert_eq!(error.code, "UPDATE_FAILED");
+    assert_eq!(error.code(), "UPDATE_FAILED");
 }
 
 #[test]
 fn update_refuses_an_unknown_package() {
     let error = update(&game(), &installed(), "txn-missing", false, &[])
         .expect_err("the inventory does not list this package");
-    assert_eq!(error.code, "MOD_NOT_FOUND");
+    assert_eq!(error.code(), "MOD_NOT_FOUND");
 }
 
 #[test]
@@ -375,7 +392,7 @@ fn undo_rejects_unsafe_executable_paths_before_a_process() {
     ] {
         let error = undo("txn-SmOXgO", false, &[path.to_string()])
             .expect_err("unsafe executable path must be rejected");
-        assert_eq!(error.code, "INVALID_EXECUTABLE", "path: {path:?}");
+        assert_eq!(error.code(), "INVALID_EXECUTABLE", "path: {path:?}");
     }
 }
 
@@ -429,6 +446,7 @@ fn no_write_builder_emits_force_or_adoption_flags() {
         &archive(),
         true,
         &["bin/tool.exe".to_string()],
+        &"a".repeat(64),
     )));
     all.extend(ok(install_mod_commit(
         &game(),

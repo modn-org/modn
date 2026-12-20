@@ -254,7 +254,7 @@ fn a_cancel_that_arrives_during_the_checks_refuses_the_write() {
     assert!(runs.cancel("run-1"));
 
     let error = ensure_not_cancelled(&run).expect_err("a cancelled run must not write");
-    assert_eq!(error.code, "CANCELLED");
+    assert_eq!(error.code(), "CANCELLED");
 }
 
 #[test]

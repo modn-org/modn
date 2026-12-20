@@ -61,7 +61,7 @@ fn a_missing_theme_selects_the_explicit_default() {
 fn a_variant_without_a_theme_is_refused() {
     let error = select_request("cyberpunk-2077", None, Some("neon"))
         .expect_err("a variant belongs to a named theme");
-    assert_eq!(error.code, "INVALID_ID");
+    assert_eq!(error.code(), "INVALID_ID");
 }
 
 #[test]
@@ -74,7 +74,7 @@ fn a_select_with_an_invalid_game_or_variant_is_refused() {
         ("cyberpunk-2077", Some("Night-City"), None),
     ] {
         let error = select_request(game, theme, variant).expect_err("an invalid id is refused");
-        assert_eq!(error.code, "INVALID_ID", "{game} must be refused");
+        assert_eq!(error.code(), "INVALID_ID", "{game} must be refused");
     }
 }
 
@@ -112,7 +112,7 @@ fn an_invalid_game_id_is_refused_before_the_flag_decision() {
         &too_long,
     ] {
         let error = resolve_request(true, game).expect_err("an invalid id is refused");
-        assert_eq!(error.code, "INVALID_ID", "{game} must be refused");
+        assert_eq!(error.code(), "INVALID_ID", "{game} must be refused");
     }
 }
 
@@ -186,7 +186,7 @@ fn a_relative_assets_dir_is_refused() {
         }),
     )
     .expect_err("a relative directory cannot be served");
-    assert_eq!(error.code, "THEME_INVALID");
+    assert_eq!(error.code(), "THEME_INVALID");
 }
 
 #[test]
@@ -198,7 +198,7 @@ fn a_missing_assets_dir_is_refused() {
         json!({"theme": {"assets_dir": missing.to_string_lossy()}}),
     )
     .expect_err("a missing directory cannot be served");
-    assert_eq!(error.code, "THEME_INVALID");
+    assert_eq!(error.code(), "THEME_INVALID");
     fs::remove_dir_all(&folder).expect("remove the disposable folder");
 }
 
@@ -210,7 +210,7 @@ fn a_missing_or_non_string_assets_dir_is_refused() {
         json!({"theme": {"assets_dir": 7}}),
     ] {
         let error = resolved_theme(1, answer).expect_err("a theme needs its directory");
-        assert_eq!(error.code, "THEME_INVALID");
+        assert_eq!(error.code(), "THEME_INVALID");
     }
 }
 
@@ -218,13 +218,13 @@ fn a_missing_or_non_string_assets_dir_is_refused() {
 fn a_non_object_theme_is_refused() {
     let error = resolved_theme(1, json!({"theme": "night-city"}))
         .expect_err("a theme is an object or null");
-    assert_eq!(error.code, "THEME_INVALID");
+    assert_eq!(error.code(), "THEME_INVALID");
 }
 
 #[test]
 fn a_non_object_answer_is_refused() {
     let error = resolved_theme(1, json!(["theme"])).expect_err("an answer is an object");
-    assert_eq!(error.code, "THEME_INVALID");
+    assert_eq!(error.code(), "THEME_INVALID");
 }
 
 #[test]
@@ -272,7 +272,7 @@ fn a_failed_resolve_clears_the_root_of_its_own_ticket() {
         CommandError::backend_failed(),
     )
     .expect_err("the failed request reports its error");
-    assert_eq!(error.code, "BACKEND_FAILED");
+    assert_eq!(error.code(), "BACKEND_FAILED");
     assert!(
         state.theme_root(ticket).is_none(),
         "a failed resolve must stop serving the theme folder of its own ticket"

@@ -1,7 +1,7 @@
 use super::args;
-use super::fomod::{Selections, SelectionsFile, direct_install};
+use super::fomod::{Selections, SelectionsFile};
 use super::{Approvals, ensure_not_cancelled, run_blocking, run_write};
-use crate::app::error::{CommandError, plan_blocked};
+use crate::app::error::CommandError;
 use crate::app::state::{AppState, Busy, RunGuard};
 use crate::backend::{Backend, Game, PlanDocument, Review};
 use serde_json::Value;
@@ -42,16 +42,16 @@ pub(crate) async fn install_archive(
                 return Err(CommandError::approval_required(false, candidates));
             }
         }
-        return Err(plan_blocked().into());
+        return Err(CommandError::plan_blocked());
     }
 
-    let mut commit = args::install_archive_commit(
+    let commit = args::install_archive_commit(
         &game,
         &review.archive,
         approvals.allow_native_injector,
         &approvals.allow_executables,
+        &plan.review_identity,
     )?;
-    commit.extend(["--review".into(), plan.review_identity.clone().into()]);
 
     let fresh = run_review(&state.busy, &backend, &game, &source).await?;
     ensure_not_cancelled(&run)?;
@@ -210,16 +210,23 @@ pub(crate) async fn install_nxm_direct(
     let backend = state.backend()?;
     let result = if let Some(selections) = selections {
         let file = SelectionsFile::write(&selections)?;
-        let preview = direct_install(&game, &link, file.path(), None);
+        let preview = args::fomod_nxm_direct_dry_run(&game, &link, file.path(), false, &[])?;
         let plan = run_blocking(&state.busy, move || {
             PlanDocument::decode(backend.call(&preview)?)
         })
         .await?;
         ensure_not_cancelled(&run)?;
         if !plan.reviewable() {
-            return Err(plan_blocked().into());
+            return Err(CommandError::plan_blocked());
         }
-        let commit = direct_install(&game, &link, file.path(), Some(&plan.review_identity));
+        let commit = args::fomod_nxm_direct_commit(
+            &game,
+            &link,
+            file.path(),
+            false,
+            &[],
+            &plan.review_identity,
+        )?;
         run_write(app, state, run, commit).await
     } else {
         let displayed = state.nxm.reviewed_identity(&handle);
@@ -260,7 +267,7 @@ pub(crate) async fn install_nxm_direct(
                     return Err(CommandError::approval_required(false, candidates));
                 }
             }
-            return Err(plan_blocked().into());
+            return Err(CommandError::plan_blocked());
         }
         let commit = args::nxm_direct_commit(
             &game,

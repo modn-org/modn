@@ -142,13 +142,13 @@ fn the_review_recheck_refuses_a_changed_digest_or_identity() {
     assert_eq!(
         ensure_review_unchanged(&plan, &reviewed('b', '1'))
             .expect_err("a changed archive is refused")
-            .code,
+            .code(),
         "DIGEST_MISMATCH"
     );
     assert_eq!(
         ensure_review_unchanged(&plan, &reviewed('a', '2'))
             .expect_err("a changed plan is refused")
-            .code,
+            .code(),
         "PLAN_STALE"
     );
 }
@@ -160,7 +160,7 @@ fn the_approved_plan_recheck_compares_review_identities() {
     assert_eq!(
         ensure_plan_unchanged(&plan, &reviewed('a', '2'))
             .expect_err("a changed approved plan is refused")
-            .code,
+            .code(),
         "PLAN_STALE"
     );
 }
