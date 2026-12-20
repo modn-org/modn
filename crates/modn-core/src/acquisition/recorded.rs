@@ -1,5 +1,3 @@
-//! Verified cache lookup and refetch for a release recorded in history.
-
 use super::{
     source_cache_url, ArchiveCache, ArchiveDigest, CacheKey, CacheUse, GitCacheKey,
     GithubReleaseAsset, PlannedAction, SourceCandidate, SourcePolicy, SourceTransport,
