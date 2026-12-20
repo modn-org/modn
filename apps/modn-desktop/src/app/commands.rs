@@ -10,6 +10,7 @@ pub(crate) mod operations;
 pub(crate) mod themes;
 
 mod args;
+mod reviewed_install;
 #[cfg(test)]
 mod tests;
 

@@ -100,92 +100,6 @@ pub(super) fn catalog(game_id: &str, query: Option<&str>) -> Vec<OsString> {
     args
 }
 
-pub(super) fn install_archive_dry_run(
-    game: &Game,
-    archive: &Path,
-    allow_native_injector: bool,
-    executables: &[String],
-) -> Result<Vec<OsString>, CommandError> {
-    let mut args = selected(game);
-    args.push("install".into());
-    args.push(archive.as_os_str().to_os_string());
-    args.push("--dry-run".into());
-    let args = with_native_injector(with_path(args, &game.path), allow_native_injector);
-    with_executables(args, executables)
-}
-
-pub(super) fn install_archive_commit(
-    game: &Game,
-    archive: &Path,
-    allow_native_injector: bool,
-    executables: &[String],
-) -> Result<Vec<OsString>, CommandError> {
-    let mut args = selected(game);
-    args.push("install".into());
-    args.push(archive.as_os_str().to_os_string());
-    args.push("--yes".into());
-    let args = with_native_injector(with_path(args, &game.path), allow_native_injector);
-    with_executables(args, executables)
-}
-
-pub(super) fn install_mod_commit(
-    game: &Game,
-    mod_id: &str,
-    allow_native_injector: bool,
-    executables: &[String],
-) -> Result<Vec<OsString>, CommandError> {
-    let mut args = selected(game);
-    args.push("install".into());
-    args.push(mod_id.into());
-    args.push("--yes".into());
-    let args = with_native_injector(with_path(args, &game.path), allow_native_injector);
-    with_executables(args, executables)
-}
-
-pub(super) fn nxm_direct_dry_run(
-    game: &Game,
-    link: &str,
-    allow_native_injector: bool,
-    executables: &[String],
-) -> Result<Vec<OsString>, CommandError> {
-    let mut args = selected(game);
-    args.push("install".into());
-    args.push(link.into());
-    args.push("--dry-run".into());
-    args.push("--download".into());
-    let args = with_native_injector(with_path(args, &game.path), allow_native_injector);
-    with_executables(args, executables)
-}
-
-pub(super) fn nxm_direct_commit(
-    game: &Game,
-    link: &str,
-    allow_native_injector: bool,
-    executables: &[String],
-    review_identity: &str,
-) -> Result<Vec<OsString>, CommandError> {
-    let mut args = selected(game);
-    args.push("install".into());
-    args.push(link.into());
-    args.push("--yes".into());
-    args.push("--review".into());
-    args.push(review_identity.into());
-    let args = with_native_injector(with_path(args, &game.path), allow_native_injector);
-    with_executables(args, executables)
-}
-
-pub(super) fn cache_show(mod_id: u64) -> Vec<OsString> {
-    vec!["cache".into(), "show".into(), mod_id.to_string().into()]
-}
-
-pub(super) fn plan_install(game: &Game, mod_id: &str) -> Vec<OsString> {
-    let mut args = selected(game);
-    args.push("install".into());
-    args.push(mod_id.into());
-    args.push("--dry-run".into());
-    with_path(args, &game.path)
-}
-
 pub(super) fn media(game_id: &str, mod_id: &str) -> Result<Vec<OsString>, CommandError> {
     Ok(vec![
         "--game".into(),
@@ -456,9 +370,16 @@ pub(super) fn theme_register(directory: &Path) -> Vec<OsString> {
     ]
 }
 
+#[path = "args/install.rs"]
+mod install;
+pub(super) use install::*;
+
 #[cfg(test)]
 #[path = "args/collection_tests.rs"]
 mod collection_tests;
+#[cfg(test)]
+#[path = "args/install_tests.rs"]
+mod install_tests;
 #[cfg(test)]
 #[path = "args/tests.rs"]
 mod tests;

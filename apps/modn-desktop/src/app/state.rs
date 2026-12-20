@@ -266,7 +266,7 @@ mod tests {
         let runs = Arc::new(Runs::default());
         let first = runs.start("run-1").expect("first start");
         let error = runs.start("run-1").err().expect("the id is occupied");
-        assert_eq!(error.code, "RUN_ID_IN_USE");
+        assert_eq!(error.code(), "RUN_ID_IN_USE");
         assert!(runs.cancel("run-1"));
         assert!(first.token().is_cancelled());
     }

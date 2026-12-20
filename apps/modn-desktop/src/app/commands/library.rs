@@ -163,7 +163,7 @@ mod tests {
     #[test]
     fn clipboard_write_maps_a_refusal_to_the_stable_code() {
         let error = write_clipboard("report", |_| Err(())).expect_err("the writer refused");
-        assert_eq!(error.code, "CLIPBOARD_FAILED");
+        assert_eq!(error.code(), "CLIPBOARD_FAILED");
     }
 
     #[cfg(feature = "verification")]
