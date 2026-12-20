@@ -259,7 +259,6 @@ pub fn prepare_update_consent(
     })
 }
 
-/// The declared executable paths the preview places and no explicit or stored approval covers.
 #[must_use]
 pub(super) fn pending_executables(
     declared: &[String],
