@@ -3,7 +3,7 @@ use super::super::fomod::{Selections, SelectionsFile};
 use super::{Runner, Target, run_pipeline};
 use crate::app::error::CommandError;
 use crate::app::nxm_links::NxmLinks;
-use crate::backend::{Game, PlanDocument, Review};
+use crate::backend::{BackendError, Game, PlanDocument, Review};
 use serde_json::{Value, json};
 use std::collections::VecDeque;
 use std::ffi::OsString;
@@ -165,6 +165,12 @@ impl FakeRunner {
             .iter()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect();
+        let fomod = recorded.iter().any(|arg| arg.starts_with("--fomod="));
+        let executable = recorded.iter().any(|arg| arg == "--allow-executable");
+        assert!(
+            !(fomod && executable),
+            "--fomod= conflicts with --allow-executable: {recorded:?}"
+        );
         if let Some(path) = recorded.iter().find_map(|arg| arg.strip_prefix("--fomod=")) {
             self.fomod_files_exist.push(Path::new(path).exists());
         }
@@ -618,7 +624,7 @@ fn nxm_fomod_tolerates_non_fomod_noted_identity_and_cleans_up_selections() {
     nxm.note_review(&handle, &id('f'));
     assert_eq!(nxm.reviewed_identity(&handle), Some(id('f')));
     let (file, path) = selections_file();
-    let approvals = grants(true, &["tools/helper.exe"]);
+    let approvals = grants(true, &[]);
     let mut runner = FakeRunner::default()
         .queue_preview(Ok(plan('a', '2')))
         .queue_preview(Ok(plan('a', '2')))
@@ -642,12 +648,14 @@ fn nxm_fomod_tolerates_non_fomod_noted_identity_and_cleans_up_selections() {
         assert!(preview.iter().any(|arg| arg == "--download"));
         assert!(preview.iter().any(|arg| arg == &fomod_flag));
         assert!(preview.iter().any(|arg| arg == "--allow-native-injector"));
-        assert!(has_pair(preview, "--allow-executable", "tools/helper.exe"));
+        assert!(!preview.iter().any(|arg| arg == "--allow-executable"));
     }
     assert_eq!(runner.fomod_files_exist, vec![true, true, true]);
     assert_eq!(runner.write_calls.len(), 1);
     let commit = &runner.write_calls[0];
     assert!(commit.iter().any(|arg| arg == &fomod_flag));
+    assert!(commit.iter().any(|arg| arg == "--allow-native-injector"));
+    assert!(!commit.iter().any(|arg| arg == "--allow-executable"));
     assert!(
         !commit
             .iter()
@@ -658,53 +666,11 @@ fn nxm_fomod_tolerates_non_fomod_noted_identity_and_cleans_up_selections() {
 }
 
 #[test]
-fn nxm_fomod_vets_executable_approvals_and_refuses_stale_or_blocked_plans() {
+fn nxm_fomod_refuses_stale_or_blocked_plans() {
     let game = game();
     let link = LINK.to_string();
     let nxm = NxmLinks::default();
     let handle = nxm.receive(&link).expect("handle");
-    let (file, path) = selections_file();
-    let mut runner = FakeRunner::default()
-        .queue_preview(Ok(blocked(Some("tools/helper.exe"))))
-        .queue_preview(Ok(plan('a', '2')));
-    let target = Target::NxmFomod {
-        handle: handle.clone(),
-        link: link.clone(),
-        selections: file,
-    };
-    let error = run(&mut runner, &nxm, &game, target, Approvals::default())
-        .expect_err("the executable needs approval");
-    assert_eq!(error.code(), "APPROVAL_REQUIRED");
-    assert_eq!(
-        error.approval().expect("approval").executables,
-        ["tools/helper.exe"]
-    );
-    assert_clean(&error);
-    assert!(!path.exists());
-    assert!(nxm.link(&handle).is_some());
-    assert_eq!(runner.preview_calls.len(), 2);
-    assert!(has_pair(
-        &runner.preview_calls[1],
-        "--allow-executable",
-        "tools/helper.exe"
-    ));
-    assert!(runner.write_calls.is_empty());
-
-    let (file, path) = selections_file();
-    let mut runner = FakeRunner::default()
-        .queue_preview(Ok(blocked(Some("tools/helper.exe"))))
-        .queue_preview(Ok(blocked(Some("tools/helper.exe"))));
-    let target = Target::NxmFomod {
-        handle: handle.clone(),
-        link: link.clone(),
-        selections: file,
-    };
-    let error = run(&mut runner, &nxm, &game, target, Approvals::default())
-        .expect_err("the vetted plan is still blocked");
-    assert_eq!(error, CommandError::PlanBlocked);
-    assert!(!path.exists());
-    assert!(nxm.link(&handle).is_some());
-    assert!(runner.write_calls.is_empty());
 
     let (file, path) = selections_file();
     let mut runner = FakeRunner::default().queue_preview(Ok(blocked(None)));
@@ -718,6 +684,8 @@ fn nxm_fomod_vets_executable_approvals_and_refuses_stale_or_blocked_plans() {
     assert_eq!(error, CommandError::PlanBlocked);
     assert!(!path.exists());
     assert!(runner.write_calls.is_empty());
+    assert_eq!(runner.preview_calls.len(), 1);
+    assert!(nxm.link(&handle).is_some());
 
     let (file, path) = selections_file();
     let mut runner = FakeRunner::default()
@@ -741,7 +709,7 @@ fn nxm_fomod_vets_executable_approvals_and_refuses_stale_or_blocked_plans() {
 fn local_fomod_happy_path_commits_and_removes_selections() {
     let game = game();
     let (file, path) = selections_file();
-    let approvals = grants(true, &["tools/helper.exe"]);
+    let approvals = grants(true, &[]);
     let mut runner = FakeRunner::default()
         .queue_preview(Ok(plan('a', '1')))
         .queue_preview(Ok(plan('a', '1')))
@@ -769,8 +737,6 @@ fn local_fomod_happy_path_commits_and_removes_selections() {
         "--path",
         r"C:\games\balatro",
         "--allow-native-injector",
-        "--allow-executable",
-        "tools/helper.exe",
     ]);
     assert_eq!(runner.preview_calls[0], preview);
     assert_eq!(runner.preview_calls[1], preview);
@@ -790,14 +756,12 @@ fn local_fomod_happy_path_commits_and_removes_selections() {
             "--path",
             r"C:\games\balatro",
             "--allow-native-injector",
-            "--allow-executable",
-            "tools/helper.exe",
         ])
     );
 }
 
 #[test]
-fn local_fomod_vets_approvals_and_refuses_stale_identity_or_digest() {
+fn local_fomod_refuses_stale_identity_or_digest() {
     let game = game();
     let nxm = NxmLinks::default();
     let target = |file| Target::LocalFomod {
@@ -808,31 +772,6 @@ fn local_fomod_vets_approvals_and_refuses_stale_identity_or_digest() {
     let mut runner = FakeRunner::default().queue_preview(Ok(blocked(None)));
     let error = run(&mut runner, &nxm, &game, target(file), Approvals::default())
         .expect_err("a conflict blocks");
-    assert_eq!(error, CommandError::PlanBlocked);
-    assert!(!path.exists());
-    assert!(runner.write_calls.is_empty());
-
-    let (file, path) = selections_file();
-    let mut runner = FakeRunner::default()
-        .queue_preview(Ok(blocked(Some("tools/helper.exe"))))
-        .queue_preview(Ok(plan('a', '2')));
-    let error = run(&mut runner, &nxm, &game, target(file), Approvals::default())
-        .expect_err("the executable needs approval");
-    assert_eq!(error.code(), "APPROVAL_REQUIRED");
-    assert_eq!(
-        error.approval().expect("approval").executables,
-        ["tools/helper.exe"]
-    );
-    assert!(!path.exists());
-    assert_eq!(runner.preview_calls.len(), 2);
-    assert!(runner.write_calls.is_empty());
-
-    let (file, path) = selections_file();
-    let mut runner = FakeRunner::default()
-        .queue_preview(Ok(blocked(Some("tools/helper.exe"))))
-        .queue_preview(Ok(blocked(Some("tools/helper.exe"))));
-    let error = run(&mut runner, &nxm, &game, target(file), Approvals::default())
-        .expect_err("the vetted plan is still blocked");
     assert_eq!(error, CommandError::PlanBlocked);
     assert!(!path.exists());
     assert!(runner.write_calls.is_empty());
@@ -856,6 +795,228 @@ fn local_fomod_vets_approvals_and_refuses_stale_identity_or_digest() {
     assert_eq!(error, CommandError::DigestMismatch);
     assert!(!path.exists());
     assert!(runner.write_calls.is_empty());
+}
+
+#[test]
+fn fomod_executable_blockers_return_plan_blocked_without_approval_vetting() {
+    let game = game();
+    let nxm = NxmLinks::default();
+    let link = LINK.to_string();
+
+    let (file, path) = selections_file();
+    let mut runner = FakeRunner::default().queue_preview(Ok(blocked(Some("engine/tools/scc.exe"))));
+    let target = Target::LocalFomod {
+        archive: PathBuf::from(r"C:\m.zip"),
+        selections: file,
+    };
+    let error = run(&mut runner, &nxm, &game, target, Approvals::default())
+        .expect_err("a fomod executable blocker cannot be approved");
+    assert_eq!(error, CommandError::PlanBlocked);
+    assert_eq!(runner.preview_calls.len(), 1);
+    assert!(
+        !runner.preview_calls[0]
+            .iter()
+            .any(|arg| arg == "--allow-executable")
+    );
+    assert!(runner.write_calls.is_empty());
+    assert!(!path.exists());
+
+    let handle = nxm.receive(&link).expect("handle");
+    let (file, path) = selections_file();
+    let mut runner = FakeRunner::default().queue_preview(Ok(blocked(Some("engine/tools/scc.exe"))));
+    let target = Target::NxmFomod {
+        handle: handle.clone(),
+        link,
+        selections: file,
+    };
+    let error = run(&mut runner, &nxm, &game, target, Approvals::default())
+        .expect_err("a fomod executable blocker cannot be approved");
+    assert_eq!(error, CommandError::PlanBlocked);
+    assert_eq!(runner.preview_calls.len(), 1);
+    assert!(
+        !runner.preview_calls[0]
+            .iter()
+            .any(|arg| arg == "--allow-executable")
+    );
+    assert!(runner.write_calls.is_empty());
+    assert!(!path.exists());
+    assert!(nxm.link(&handle).is_some());
+}
+
+#[test]
+fn fomod_targets_refuse_executable_approvals_without_runner_calls() {
+    let game = game();
+    let nxm = NxmLinks::default();
+    let link = LINK.to_string();
+
+    let (file, path) = selections_file();
+    let mut runner = FakeRunner::default();
+    let target = Target::LocalFomod {
+        archive: PathBuf::from(r"C:\m.zip"),
+        selections: file,
+    };
+    let error = run(
+        &mut runner,
+        &nxm,
+        &game,
+        target,
+        grants(false, &["tools/helper.exe"]),
+    )
+    .expect_err("fomod targets do not accept executable approvals");
+    assert_eq!(error, CommandError::PlanBlocked);
+    assert_eq!(runner.preview_calls.len(), 0);
+    assert_eq!(runner.review_calls.len(), 0);
+    assert!(runner.write_calls.is_empty());
+    assert!(!path.exists());
+
+    let handle = nxm.receive(&link).expect("handle");
+    let (file, path) = selections_file();
+    let mut runner = FakeRunner::default();
+    let target = Target::NxmFomod {
+        handle: handle.clone(),
+        link,
+        selections: file,
+    };
+    let error = run(
+        &mut runner,
+        &nxm,
+        &game,
+        target,
+        grants(true, &["tools/helper.exe"]),
+    )
+    .expect_err("fomod targets do not accept executable approvals");
+    assert_eq!(error, CommandError::PlanBlocked);
+    assert_eq!(runner.preview_calls.len(), 0);
+    assert_eq!(runner.review_calls.len(), 0);
+    assert!(runner.write_calls.is_empty());
+    assert!(!path.exists());
+    assert!(nxm.link(&handle).is_some());
+}
+
+#[test]
+fn fomod_native_injector_refusals_keep_handles_and_grants_forward_the_flag() {
+    let game = game();
+    let nxm = NxmLinks::default();
+    let link = LINK.to_string();
+    let refusal = || {
+        CommandError::from(BackendError::refused_for_test(
+            "NATIVE_INJECTOR_NOT_ALLOWED",
+            None,
+        ))
+    };
+
+    let (file, path) = selections_file();
+    let mut runner = FakeRunner::default().queue_preview(Err(refusal()));
+    let target = Target::LocalFomod {
+        archive: PathBuf::from(r"C:\m.zip"),
+        selections: file,
+    };
+    let error = run(&mut runner, &nxm, &game, target, Approvals::default())
+        .expect_err("the native injector needs approval");
+    assert_eq!(error.code(), "NATIVE_INJECTOR_NOT_ALLOWED");
+    assert!(error.approval().expect("approval").native_injector);
+    assert_eq!(runner.preview_calls.len(), 1);
+    assert!(runner.write_calls.is_empty());
+    assert!(!path.exists());
+
+    let handle = nxm.receive(&link).expect("handle");
+    let (file, path) = selections_file();
+    let mut runner = FakeRunner::default().queue_preview(Err(refusal()));
+    let target = Target::NxmFomod {
+        handle: handle.clone(),
+        link: link.clone(),
+        selections: file,
+    };
+    let error = run(&mut runner, &nxm, &game, target, Approvals::default())
+        .expect_err("the native injector needs approval");
+    assert_eq!(error.code(), "NATIVE_INJECTOR_NOT_ALLOWED");
+    assert!(error.approval().expect("approval").native_injector);
+    assert_eq!(runner.preview_calls.len(), 1);
+    assert!(runner.write_calls.is_empty());
+    assert!(!path.exists());
+    assert!(nxm.link(&handle).is_some());
+
+    let (file, path) = selections_file();
+    let mut runner = FakeRunner::default()
+        .queue_preview(Ok(plan('a', '1')))
+        .queue_preview(Ok(plan('a', '1')))
+        .queue_write(Ok(json!({"operation_id": "txn-ni"})));
+    let target = Target::LocalFomod {
+        archive: PathBuf::from(r"C:\m.zip"),
+        selections: file,
+    };
+    let result = run(&mut runner, &nxm, &game, target, grants(true, &[]));
+    assert_eq!(
+        result.expect("approved local fomod"),
+        json!({"operation_id": "txn-ni"})
+    );
+    assert!(!path.exists());
+    let fomod_flag = format!("--fomod={}", path.display());
+    assert_eq!(runner.preview_calls.len(), 2);
+    for preview in &runner.preview_calls {
+        assert!(preview.iter().any(|arg| arg == &fomod_flag));
+        assert!(preview.iter().any(|arg| arg == "--allow-native-injector"));
+        assert!(!preview.iter().any(|arg| arg == "--allow-executable"));
+    }
+    assert_eq!(runner.write_calls.len(), 1);
+    assert!(runner.write_calls[0].iter().any(|arg| arg == &fomod_flag));
+    assert!(
+        runner.write_calls[0]
+            .iter()
+            .any(|arg| arg == "--allow-native-injector")
+    );
+    assert!(
+        !runner.write_calls[0]
+            .iter()
+            .any(|arg| arg == "--allow-executable")
+    );
+    let review_id = id('1');
+    assert_eq!(
+        after(&runner.write_calls[0], "--review"),
+        Some(review_id.as_str())
+    );
+
+    let (file, path) = selections_file();
+    let mut runner = FakeRunner::default()
+        .queue_preview(Ok(plan('a', '1')))
+        .queue_preview(Ok(plan('a', '1')))
+        .queue_write(Ok(json!({"operation_id": "txn-ni2"})));
+    let target = Target::NxmFomod {
+        handle: handle.clone(),
+        link,
+        selections: file,
+    };
+    let result = run(&mut runner, &nxm, &game, target, grants(true, &[]));
+    assert_eq!(
+        result.expect("approved nxm fomod"),
+        json!({"operation_id": "txn-ni2"})
+    );
+    assert!(nxm.link(&handle).is_none());
+    assert!(!path.exists());
+    let fomod_flag = format!("--fomod={}", path.display());
+    assert_eq!(runner.preview_calls.len(), 2);
+    for preview in &runner.preview_calls {
+        assert!(preview.iter().any(|arg| arg == &fomod_flag));
+        assert!(preview.iter().any(|arg| arg == "--allow-native-injector"));
+        assert!(!preview.iter().any(|arg| arg == "--allow-executable"));
+    }
+    assert_eq!(runner.write_calls.len(), 1);
+    assert!(runner.write_calls[0].iter().any(|arg| arg == &fomod_flag));
+    assert!(
+        runner.write_calls[0]
+            .iter()
+            .any(|arg| arg == "--allow-native-injector")
+    );
+    assert!(
+        !runner.write_calls[0]
+            .iter()
+            .any(|arg| arg == "--allow-executable")
+    );
+    let review_id = id('1');
+    assert_eq!(
+        after(&runner.write_calls[0], "--review"),
+        Some(review_id.as_str())
+    );
 }
 
 #[test]

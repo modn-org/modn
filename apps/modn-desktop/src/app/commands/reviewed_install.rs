@@ -157,25 +157,23 @@ impl Prepared {
             Self::LocalFomod {
                 archive,
                 selections,
-            } => args::fomod_archive_dry_run(
+            } => Ok(args::fomod_archive_dry_run(
                 game,
                 archive,
                 selections.path(),
                 allow_native_injector,
-                executables,
-            ),
+            )),
             Self::NxmDirect { link, .. } => {
                 args::nxm_direct_dry_run(game, link, allow_native_injector, executables)
             }
             Self::NxmFomod {
                 link, selections, ..
-            } => args::fomod_nxm_direct_dry_run(
+            } => Ok(args::fomod_nxm_direct_dry_run(
                 game,
                 link,
                 selections.path(),
                 allow_native_injector,
-                executables,
-            ),
+            )),
         }
     }
 
@@ -197,14 +195,13 @@ impl Prepared {
             Self::LocalFomod {
                 archive,
                 selections,
-            } => args::fomod_archive_commit(
+            } => Ok(args::fomod_archive_commit(
                 game,
                 archive,
                 selections.path(),
                 allow_native_injector,
-                executables,
                 review_identity,
-            ),
+            )),
             Self::NxmDirect { link, .. } => args::nxm_direct_commit(
                 game,
                 link,
@@ -214,15 +211,18 @@ impl Prepared {
             ),
             Self::NxmFomod {
                 link, selections, ..
-            } => args::fomod_nxm_direct_commit(
+            } => Ok(args::fomod_nxm_direct_commit(
                 game,
                 link,
                 selections.path(),
                 allow_native_injector,
-                executables,
                 review_identity,
-            ),
+            )),
         }
+    }
+
+    fn is_fomod(&self) -> bool {
+        matches!(self, Self::LocalFomod { .. } | Self::NxmFomod { .. })
     }
 
     fn handle(&self) -> Option<&str> {
@@ -240,9 +240,16 @@ async fn run_pipeline<R: Runner>(
     target: Target,
     approvals: Approvals,
 ) -> Result<Value, CommandError> {
+    if matches!(target, Target::LocalFomod { .. } | Target::NxmFomod { .. })
+        && !approvals.allow_executables.is_empty()
+    {
+        return Err(CommandError::PlanBlocked);
+    }
     let (plan, prepared) = preview_target(runner, game, target, &approvals).await?;
     if !plan.reviewable() {
-        if let Some(candidates) = executable_approval(&plan, &approvals.allow_executables) {
+        if !prepared.is_fomod()
+            && let Some(candidates) = executable_approval(&plan, &approvals.allow_executables)
+        {
             let mut vetted = approvals.allow_executables.clone();
             vetted.extend(candidates.iter().cloned());
             let args = prepared.dry_run_args(game, approvals.allow_native_injector, &vetted)?;
@@ -329,8 +336,7 @@ async fn preview_target<R: Runner>(
                 &link,
                 selections.path(),
                 approvals.allow_native_injector,
-                &approvals.allow_executables,
-            )?;
+            );
             let plan = runner.preview(args).await?;
             (
                 plan,
@@ -350,8 +356,7 @@ async fn preview_target<R: Runner>(
                 &archive,
                 selections.path(),
                 approvals.allow_native_injector,
-                &approvals.allow_executables,
-            )?;
+            );
             let plan = runner.preview(args).await?;
             (
                 plan,

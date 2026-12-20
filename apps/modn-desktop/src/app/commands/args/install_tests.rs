@@ -41,13 +41,7 @@ fn fomod_show_asks_for_null_when_the_archive_has_no_installer() {
 #[test]
 fn fomod_archive_dry_run_and_commit_carry_the_selections_and_review() {
     let review = review();
-    let preview = ok(fomod_archive_dry_run(
-        &game(),
-        &archive(),
-        &selections(),
-        false,
-        &[],
-    ));
+    let preview = fomod_archive_dry_run(&game(), &archive(), &selections(), false);
     assert_eq!(
         strings(&preview),
         vec![
@@ -61,16 +55,15 @@ fn fomod_archive_dry_run_and_commit_carry_the_selections_and_review() {
             r"C:\games\balatro"
         ]
     );
-    let commit = ok(fomod_archive_commit(
+    let commit = strings(&fomod_archive_commit(
         &game(),
         &archive(),
         &selections(),
         true,
-        &["bin/tool.exe".to_string()],
         &review,
     ));
     assert_eq!(
-        strings(&commit),
+        commit,
         vec![
             "--game",
             "balatro",
@@ -82,26 +75,24 @@ fn fomod_archive_dry_run_and_commit_carry_the_selections_and_review() {
             &review,
             "--path",
             r"C:\games\balatro",
-            "--allow-native-injector",
-            "--allow-executable",
-            "bin/tool.exe"
+            "--allow-native-injector"
         ]
     );
+    assert!(!commit.iter().any(|arg| arg == "--allow-executable"));
 }
 
 #[test]
 fn fomod_nxm_direct_preview_and_commit_carry_the_link_and_selections() {
     let link = "nxm://balatro/mods/1/files/2?key=fixture&expires=9";
     let review = review();
-    let preview = ok(fomod_nxm_direct_dry_run(
+    let preview = strings(&fomod_nxm_direct_dry_run(
         &game(),
         link,
         &selections(),
         false,
-        &[],
     ));
     assert_eq!(
-        strings(&preview),
+        preview,
         vec![
             "--game",
             "balatro",
@@ -114,15 +105,13 @@ fn fomod_nxm_direct_preview_and_commit_carry_the_link_and_selections() {
             r"C:\games\balatro"
         ]
     );
-    let commit = ok(fomod_nxm_direct_commit(
+    let commit = strings(&fomod_nxm_direct_commit(
         &game(),
         link,
         &selections(),
         true,
-        &["bin/tool.exe".to_string()],
         &review,
     ));
-    let commit = strings(&commit);
     assert_eq!(
         commit,
         vec![
@@ -136,11 +125,10 @@ fn fomod_nxm_direct_preview_and_commit_carry_the_link_and_selections() {
             &review,
             "--path",
             r"C:\games\balatro",
-            "--allow-native-injector",
-            "--allow-executable",
-            "bin/tool.exe"
+            "--allow-native-injector"
         ]
     );
+    assert!(!commit.iter().any(|arg| arg == "--allow-executable"));
     assert!(!commit.iter().any(|arg| arg == "--download"));
     assert!(!commit.iter().any(|arg| arg == "--dry-run"));
 }
@@ -228,36 +216,10 @@ fn approval_flags_are_omitted_until_requested() {
         ok(install_mod_commit(&game(), "lovely", false, &[])),
         ok(nxm_direct_dry_run(&game(), "nxm://x", false, &[])),
         ok(nxm_direct_commit(&game(), "nxm://x", false, &[], &review())),
-        ok(fomod_archive_dry_run(
-            &game(),
-            &archive(),
-            &selections(),
-            false,
-            &[],
-        )),
-        ok(fomod_archive_commit(
-            &game(),
-            &archive(),
-            &selections(),
-            false,
-            &[],
-            &review(),
-        )),
-        ok(fomod_nxm_direct_dry_run(
-            &game(),
-            "nxm://x",
-            &selections(),
-            false,
-            &[],
-        )),
-        ok(fomod_nxm_direct_commit(
-            &game(),
-            "nxm://x",
-            &selections(),
-            false,
-            &[],
-            &review(),
-        )),
+        fomod_archive_dry_run(&game(), &archive(), &selections(), false),
+        fomod_archive_commit(&game(), &archive(), &selections(), false, &review()),
+        fomod_nxm_direct_dry_run(&game(), "nxm://x", &selections(), false),
+        fomod_nxm_direct_commit(&game(), "nxm://x", &selections(), false, &review()),
     ];
     for args in args {
         let text = strings(&args);
@@ -281,10 +243,6 @@ fn unsafe_executables_are_rejected_by_every_approval_builder() {
         install_mod_commit(&game(), "lovely", false, &bad),
         nxm_direct_dry_run(&game(), "nxm://x", false, &bad),
         nxm_direct_commit(&game(), "nxm://x", false, &bad, &review()),
-        fomod_archive_dry_run(&game(), &archive(), &selections(), false, &bad),
-        fomod_archive_commit(&game(), &archive(), &selections(), false, &bad, &review()),
-        fomod_nxm_direct_dry_run(&game(), "nxm://x", &selections(), false, &bad),
-        fomod_nxm_direct_commit(&game(), "nxm://x", &selections(), false, &bad, &review()),
     ] {
         let error = result.expect_err("unsafe executable path must be rejected");
         assert_eq!(error.code(), "INVALID_EXECUTABLE");
@@ -305,13 +263,7 @@ fn fomod_flag_preserves_a_non_utf8_selections_path() {
             0x63, 0x68, 0xD800, 0x2E, 0x6A, 0x73, 0x6F, 0x6E,
         ]))
     };
-    let args = ok(fomod_archive_dry_run(
-        &game(),
-        &archive(),
-        &selections,
-        false,
-        &[],
-    ));
+    let args = fomod_archive_dry_run(&game(), &archive(), &selections, false);
     let flag = args
         .iter()
         .find(|arg| arg.to_string_lossy().starts_with("--fomod="))
