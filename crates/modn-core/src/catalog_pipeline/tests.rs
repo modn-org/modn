@@ -16,5 +16,6 @@ mod sequence_stack_tests;
 mod sequence_tests;
 mod synthetic;
 mod update_commit_tests;
+mod update_sequence_tests;
 mod update_support;
 mod update_tests;

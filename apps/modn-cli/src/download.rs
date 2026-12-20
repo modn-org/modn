@@ -8,7 +8,6 @@ pub(super) mod nexus_download;
 pub(super) use acquire::download;
 pub(super) use acquire::resolver;
 
-use crate::catalog_install::reference_of;
 use crate::commands::CacheCommand;
 use crate::nxm::NxmLink;
 use crate::progress::Progress;
@@ -16,11 +15,11 @@ use anyhow::{bail, Result};
 pub(crate) use http::{fetch, HttpTransport};
 use modn_core::acquisition::SourceTransport;
 use modn_core::acquisition::{
-    source_cache_url, ArchiveCache, FetchError, RecordedArchive, ReleaseDigest, SourceAttempt,
-    SourcePolicy,
+    source_cache_url, ArchiveCache, FetchError, RecordedArchive, SourceAttempt, SourcePolicy,
 };
 use modn_core::buckets::{BucketPackage, PackageSource};
 use modn_core::manager_roots::ManagerRoots;
+#[cfg(test)]
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::PathBuf;
@@ -148,16 +147,6 @@ pub(super) fn source_label(source: &PackageSource) -> Option<String> {
             file_name,
         } => Some(nexus_label(game_domain, *mod_id, *file_id, file_name)),
         _ => source_cache_url(source).ok().flatten(),
-    }
-}
-
-pub(super) fn digest(
-    release: &BucketPackage,
-    digests: &BTreeMap<String, String>,
-) -> Result<ReleaseDigest> {
-    match digests.get(&reference_of(release).to_string()) {
-        Some(value) => Ok(ReleaseDigest::computed(value)?),
-        None => Ok(ReleaseDigest::from_pin(release.package.pin())?),
     }
 }
 

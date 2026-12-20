@@ -16,6 +16,7 @@ use super::plan::{CatalogPlan, PlannedRelease};
 use super::preview::{
     preview_catalog_install, preview_selected_release, resolve_selected_approval,
 };
+use super::update_sequence::UpdatePrompt;
 use crate::acquisition::{
     ArchiveCache, CacheUse, ReleaseResolver, SourceAttempt, SourcePolicy, SourceTransport,
 };
@@ -56,6 +57,13 @@ pub trait InstallPrompter {
     ///
     /// Returns the caller's prompt error unchanged.
     fn confirm_stack(&mut self, prompt: &StackPrompt<'_>) -> Result<bool>;
+
+    /// Ask whether one installed release may be updated.
+    ///
+    /// # Errors
+    ///
+    /// Returns the caller's prompt error unchanged.
+    fn confirm_update(&mut self, prompt: &UpdatePrompt<'_>) -> Result<bool>;
 }
 
 /// The facts of the download confirmation of one release.

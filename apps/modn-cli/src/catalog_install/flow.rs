@@ -1,7 +1,6 @@
 //! The argument, consent-prompt and output flow of one catalog install.
 
 use super::{plan_data, reference_of, refuse_unpromptable};
-use crate::catalog_approval;
 use crate::commands::InstallArgs;
 use crate::dependency_plan;
 use crate::download;
@@ -15,7 +14,8 @@ use modn_core::acquisition::{CacheUse, SourceAttempt, SourcePolicy};
 use modn_core::approval::Capabilities;
 use modn_core::buckets::{BucketPackage, BucketSnapshot};
 use modn_core::catalog_pipeline::{
-    acquire_and_replan, resolve_selected_approval, CatalogPlan, PlanRefusal, PlannedRelease,
+    acquire_and_replan, preflight_native_injector, resolve_selected_approval, CatalogPlan,
+    PlanRefusal, PlannedRelease,
 };
 use modn_core::error::{coded, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
@@ -41,9 +41,6 @@ pub(super) fn install_mod(
     let reference_key = reference_of(&selected);
     let reference = reference_key.to_string();
     let interactive = !args.yes && !args.dry_run && !progress.enabled();
-    let mut order = catalog.install_order_with(&args.companions, &selected)?;
-    order.pop();
-    catalog_approval::check_native_approvals(&selected, &order, args, roots)?;
     let flags = install_consent::flags(args.allow_native_injector, &args.allow_executable);
     let cache = roots.archive_cache();
     let cache_use = if args.no_cache {
@@ -72,6 +69,9 @@ pub(super) fn install_mod(
                 &flags,
                 &args.companions,
             )?;
+            if !args.dry_run {
+                preflight_native_injector(&plan)?;
+            }
             (game_id, installation, plan)
         }
         Err(error) => {
@@ -87,6 +87,9 @@ pub(super) fn install_mod(
                 &flags,
                 &args.companions,
             )?;
+            if !args.dry_run {
+                preflight_native_injector(&probe)?;
+            }
             plan_data::archive_refusals(&probe, &reference_key, &reference, args.dry_run)?;
             refuse_unpromptable(interactive, json)?;
             return Err(error);
@@ -244,10 +247,10 @@ fn dry_run_report(
     json: bool,
 ) -> Result<()> {
     let selected = resolve_selected_approval(store, roots, plan, allow_executable, flags)?;
-    let check = install_consent::ApprovalCheck::from_resolution(selected.resolution);
+    let resolution = selected.resolution;
     let archive = selected.preview.as_ref().map(|preview| ArchivePreview {
         preview,
-        unapproved_declared_executables: &check.uncovered.executables,
+        unapproved_declared_executables: &resolution.uncovered.executables,
     });
-    install_report::print(plan, archive, Some(&check), attempts, json)
+    install_report::print(plan, archive, Some(&resolution), attempts, json)
 }

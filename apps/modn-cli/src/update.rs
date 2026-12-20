@@ -2,26 +2,24 @@ use crate::catalog_install::{self, reference_of};
 use crate::commands::UpdateArgs;
 use crate::dependency_plan;
 use crate::download;
-use crate::install_consent::{self, UpdateRequest};
-use crate::nxm::NxmLink;
+use crate::install_consent::{self, TerminalPrompter};
 use crate::progress::Progress;
 use crate::selection::selected_installation;
 use crate::state_access::{ManagerState, ProtectedTarget};
 use crate::update_report::{self, FileChanges, Preview};
 use anyhow::{bail, Context, Result};
 use modn_core::acquisition::{ArchiveCache, CacheUse, SourcePolicy};
-use modn_core::approval::{ApprovalRefusal, Capabilities, Uncovered};
+use modn_core::approval::Capabilities;
 use modn_core::buckets::{BucketPackage, BucketSnapshot, BucketStore, PackageSource};
 use modn_core::catalog_pipeline::{
-    acquire_pending, commit_plan, plan_digest, plan_update, preview_catalog_update,
-    AcquiredArchives, CatalogPlan, CommitRequest, Consent, ConsentInputs, ExecutableApproval,
-    InstallTarget, PlanKind, PlanRefusal, PlannedRelease, ReleasePreview, UpdateInput, UpdatePlan,
+    commit_plan, plan_update, preflight_native_injector, prepare_update_consent, review_update,
+    CatalogPlan, CommitRequest, ConsentInputs, DownloadPrompt, InstallPrompter, InstallTarget,
+    PlanKind, PlanRefusal, PlannedRelease, PrepareConsent, ReleasePrompt, StackPrompt,
+    UpdateAcquire, UpdateInput, UpdatePlan, UpdatePrompt,
 };
 use modn_core::error::{coded, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::state::Store;
-use modn_core::transactions::NativeInjectorPolicy;
-use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -100,12 +98,6 @@ fn pinned_package(plan: &CatalogPlan) -> Option<&str> {
     })
 }
 
-fn native_refused(plan: &CatalogPlan) -> bool {
-    plan.refusals
-        .iter()
-        .any(|refusal| matches!(refusal, PlanRefusal::NativeInjector { .. }))
-}
-
 fn archive_required_source(plan: &CatalogPlan) -> Option<&PackageSource> {
     plan.refusals.iter().find_map(|refusal| match refusal {
         PlanRefusal::ArchiveRequired { reference, source } if *reference == plan.selected => {
@@ -122,32 +114,28 @@ fn unmatched_supplied(plan: &CatalogPlan) -> Option<&Path> {
     })
 }
 
-fn acquire(
-    plan: &CatalogPlan,
-    cache: &ArchiveCache,
-    cache_use: CacheUse,
-    links: &[NxmLink],
-    json: bool,
-    progress: &Progress,
-) -> Result<AcquiredArchives> {
-    let text = !json && !progress.enabled();
-    let mut report = io::stderr();
-    let resolver = download::resolver(links, text, &mut report);
-    acquire_pending(
-        plan,
-        cache,
-        cache_use,
-        download::transport(),
-        SourcePolicy::default(),
-        &resolver,
-        progress.control(),
-    )
+struct UpdatePrompter<'a, 'b> {
+    report: &'a Preview<'b>,
+    terminal: TerminalPrompter,
 }
 
-struct Candidate {
-    preview: ReleasePreview,
-    pending: Vec<String>,
-    present: BTreeSet<String>,
+impl InstallPrompter for UpdatePrompter<'_, '_> {
+    fn confirm_download(&mut self, prompt: &DownloadPrompt<'_>) -> Result<bool> {
+        self.terminal.confirm_download(prompt)
+    }
+
+    fn confirm_release(&mut self, prompt: &ReleasePrompt<'_>) -> Result<bool> {
+        self.terminal.confirm_release(prompt)
+    }
+
+    fn confirm_stack(&mut self, prompt: &StackPrompt<'_>) -> Result<bool> {
+        self.terminal.confirm_stack(prompt)
+    }
+
+    fn confirm_update(&mut self, prompt: &UpdatePrompt<'_>) -> Result<bool> {
+        self.report.print(false)?;
+        self.terminal.confirm_update(prompt)
+    }
 }
 
 pub(super) fn run(
@@ -210,7 +198,7 @@ pub(super) fn run(
         cache_use,
         &flags,
     )?;
-    let update = update_facts(&plan)?;
+    let up_to_date = update_facts(&plan)?.up_to_date;
     if let Some(package_id) = pinned_package(&plan) {
         println!(
             "Skipped {package_id}: managed package is pinned; run `modn unpin {package_id}` to update it."
@@ -221,10 +209,8 @@ pub(super) fn run(
         bail!("an update writes game files; choose --dry-run, confirm in a terminal, or explicitly approve with --yes");
     }
     let blockers = update_report::blockers(&plan);
-    if !update.up_to_date && !args.dry_run && native_refused(&plan) {
-        return Err(
-            ApprovalRefusal::new(reference.clone(), Uncovered::native_injector()).into_error(),
-        );
+    if !up_to_date && !args.dry_run {
+        preflight_native_injector(&plan)?;
     }
     if let Some(path) = unmatched_supplied(&plan) {
         let planned = selected(&plan)?;
@@ -240,10 +226,8 @@ pub(super) fn run(
             path.display()
         );
     }
-    let mut download_attempts = Vec::new();
     let served = selected(&plan)?.served.is_some();
-    let fetch =
-        !update.up_to_date && !served && (args.download || !args.dry_run) && blockers.is_empty();
+    let fetch = !up_to_date && !served && (args.download || !args.dry_run) && blockers.is_empty();
     if fetch {
         if let Some(source) = archive_required_source(&plan) {
             bail!(
@@ -252,114 +236,72 @@ pub(super) fn run(
             );
         }
         state.validate_download(cache.root(), &protected)?;
-        if interactive {
-            let download = format!(
-                "{label} {}; {}",
-                target.package.version,
-                dependency_plan::acquisition(planned_source(&target))
-            );
-            if !install_consent::confirm_download(
-                &[download],
-                &mut io::stdin().lock(),
-                &mut io::stderr(),
-            )? {
-                bail!("{label}: download cancelled");
-            }
-        }
-        let acquired = acquire(&plan, &cache, cache_use, &args.nxm_links, json, progress)?;
-        plan = build_plan(
-            &target,
-            &catalog,
-            store,
-            &game_id,
-            &game,
-            args.file.as_slice(),
-            &cache,
-            CacheUse::Reuse,
-            &flags,
-        )?;
-        acquired.apply_to(&mut plan);
-        download_attempts = acquired.attempts;
     }
+    let mut prompter = TerminalPrompter;
+    let review = {
+        let mut report = io::stderr();
+        let resolver =
+            download::resolver(&args.nxm_links, !json && !progress.enabled(), &mut report);
+        review_update(
+            &mut plan,
+            PrepareConsent::new(
+                state.existing(),
+                roots,
+                &flags,
+                &args.allow_executable,
+                interactive,
+                &cache,
+                cache_use,
+                download::transport(),
+                &resolver,
+                SourcePolicy::default(),
+                progress.control(),
+            ),
+            if fetch {
+                UpdateAcquire::AcquireMissing
+            } else {
+                UpdateAcquire::ServedOnly
+            },
+            &mut prompter,
+            |reuse| {
+                build_plan(
+                    &target,
+                    &catalog,
+                    store,
+                    &game_id,
+                    &game,
+                    args.file.as_slice(),
+                    &cache,
+                    reuse,
+                    &flags,
+                )
+            },
+        )?
+    };
     let update = update_facts(&plan)?;
     let planned = selected(&plan)?;
     let archive = planned.served.as_ref().map(|served| served.path.clone());
-    let mut candidate_approvals = args.allow_executable.clone();
-    if let Some(stored) = &planned.stored {
-        for path in &stored.executables {
-            if !candidate_approvals.contains(path) {
-                candidate_approvals.push(path.clone());
-            }
-        }
-    }
-    let base_approved = candidate_approvals.clone();
-    for path in &planned.package.package.executables {
-        if !candidate_approvals.contains(path) {
-            candidate_approvals.push(path.clone());
-        }
-    }
-    let candidate = match (&archive, update.up_to_date) {
-        (Some(archive), false) => {
-            let preview =
-                preview_catalog_update(Some(store), roots, &plan, archive, &candidate_approvals)?;
-            if let Some(expected) = planned.digest.as_str() {
-                if preview.plan.archive_blake3 != expected {
-                    bail!("{label}: source changed after catalog verification");
-                }
-            }
-            let destinations: Vec<&str> = preview
-                .plan
-                .operations
-                .iter()
-                .map(|operation| operation.destination.as_str())
-                .collect();
-            let present = install_consent::present_executables(
-                &planned.package.package.executables,
-                &destinations,
-            );
-            let pending = install_consent::pending_executables(
-                &planned.package.package.executables,
-                &base_approved,
-                &destinations,
-            );
-            Some(Candidate {
-                preview,
-                pending,
-                present,
-            })
-        }
-        _ => None,
-    };
-    let check = candidate.as_ref().map(|candidate| {
-        let needed = Capabilities::new(
-            planned.package.package.native_injector,
-            candidate.present.iter().cloned(),
-        );
-        install_consent::ApprovalCheck::new(
-            reference.clone(),
-            needed,
-            planned.stored.clone(),
-            &flags,
-        )
-    });
     let preview = Preview {
         reference: &label,
         installed: &update.installed,
         installed_version: update.installed_version.as_deref(),
         target: &planned.package,
         up_to_date: update.up_to_date,
-        files: candidate
+        files: review
+            .preview
             .as_ref()
-            .map(|candidate| FileChanges::new(&update.installed.files, &candidate.preview.plan)),
-        plan: candidate.as_ref().map(|candidate| &candidate.preview.plan),
+            .map(|preview| FileChanges::new(&update.installed.files, &preview.plan)),
+        plan: review.preview.as_ref().map(|preview| &preview.plan),
         archive_needed: (archive.is_none() && !update.up_to_date)
             .then(|| dependency_plan::acquisition(planned_source(&target))),
         dependents: &update.dependents,
         blockers: &blockers,
-        downloads: &download_attempts,
-        unapproved_declared_executables: candidate
-            .as_ref()
-            .map_or(&[], |candidate| candidate.pending.as_slice()),
+        downloads: &review.attempts,
+        unapproved_declared_executables: if review.preview.is_some() {
+            review.pending_executables.as_slice()
+        } else {
+            &[]
+        },
     };
     if args.dry_run || update.up_to_date {
         return preview.print(json);
@@ -367,50 +309,17 @@ pub(super) fn run(
     if !blockers.is_empty() {
         bail!("{label}: update blocked:\n  {}", blockers.join("\n  "));
     }
-    let Some(candidate) = candidate.as_ref() else {
+    if review.preview.is_none() {
         bail!(
             "{label}: no archive for {}",
             planned.package.package.version
         );
+    }
+    let mut consent_prompter = UpdatePrompter {
+        report: &preview,
+        terminal: prompter,
     };
-    let check = check.as_ref().context("update plan has approval state")?;
-    if !check.uncovered.is_empty() && (!interactive || check.uncovered.native_injector) {
-        return check.ensure_approved();
-    }
-    if !candidate.preview.reviewable() {
-        bail!("{label}: update blocked; inspect it with --dry-run first");
-    }
-    if interactive {
-        preview.print(false)?;
-        let dependents: Vec<String> = update
-            .dependents
-            .iter()
-            .map(update_report::dependent_label)
-            .collect();
-        let request = UpdateRequest {
-            reference: &label,
-            game: &game,
-            from: update
-                .installed_version
-                .as_deref()
-                .unwrap_or("an unlisted release"),
-            to: &planned.package.package.version,
-            dependents: &dependents,
-            executables: &candidate.pending,
-        };
-        if !install_consent::confirm_update(&request, &mut io::stdin().lock(), &mut io::stderr())? {
-            bail!("{label}: update cancelled");
-        }
-    }
-    let mut approved = base_approved.clone();
-    approved.extend(check.uncovered.executables.iter().cloned());
-    let approvals = vec![ExecutableApproval::new(reference, approved)];
-    let digest = plan_digest(&plan, &approvals, std::slice::from_ref(&candidate.preview));
-    let consent = Consent::new(
-        plan.native_injector == NativeInjectorPolicy::Allow,
-        approvals,
-        digest,
-    );
+    let prepared = prepare_update_consent(&plan, &review, &mut consent_prompter)?;
     let mut store = state.open_writable(&protected)?;
     let mut report = io::stderr();
     let resolver = download::resolver(&args.nxm_links, !json && !progress.enabled(), &mut report);
@@ -418,7 +327,7 @@ pub(super) fn run(
         roots,
         &cache,
         &plan,
-        &consent,
+        &prepared.consent,
         download::transport(),
         &resolver,
         SourcePolicy::default(),

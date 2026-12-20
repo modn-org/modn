@@ -12,13 +12,15 @@
 //! and runs no game module.
 //!
 //! The later steps do perform work, each behind caller seams. Previews run the
-//! game module read-only. The consent sequencing ([`prepare_release_consent`]
-//! and [`prepare_stack_consent`]) owns the prompt, acquisition, re-plan and
-//! capability-resolution order of one install: it downloads through the
-//! caller's transport and prompt seam ([`InstallPrompter`]) and takes the
-//! fresh plan from the caller's re-plan closure. The commit routine writes
-//! only through the transaction layer. The caller keeps text formatting, the
-//! writable store and commit output.
+//! game module read-only. The consent sequencing ([`prepare_release_consent`],
+//! [`prepare_stack_consent`] and [`review_update`] with
+//! [`prepare_update_consent`]) owns the prompt, acquisition, re-plan and
+//! capability-resolution order of one install, stack or update: it downloads
+//! through the caller's transport and prompt seam ([`InstallPrompter`]) and
+//! takes the fresh plan from the caller's re-plan closure. The plan-derived
+//! native-injector preflight lives in [`preflight_native_injector`]. The commit
+//! routine writes only through the transaction layer. The caller keeps text
+//! formatting, the writable store and commit output.
 
 use crate::buckets::PackageSource;
 use crate::transactions::DependencyState;
@@ -42,12 +44,14 @@ mod input;
 mod order;
 mod outcome;
 mod plan;
+mod preflight;
 mod preview;
 mod requirements;
 mod sequence;
 mod update;
 mod update_commit;
 mod update_digest;
+mod update_sequence;
 
 pub use acquire::{acquire_pending, AcquiredArchive, AcquiredArchives};
 pub use commit::{commit_plan, CommitRequest};
@@ -62,6 +66,7 @@ pub use plan::{
     CatalogPlan, DependentRequirement, InstalledPackage, PendingDownload, PlanConflict, PlanKind,
     PlanRefusal, PlannedDependent, PlannedRelease, ServedArchive, ServedOrigin, UpdatePlan,
 };
+pub use preflight::preflight_native_injector;
 pub use preview::{
     present_executables, preview_catalog_install, preview_catalog_release, preview_catalog_update,
     preview_selected_release, resolve_selected_approval, SelectedApproval,
@@ -72,6 +77,9 @@ pub use sequence::{
     StackPrompt,
 };
 pub use update::{plan_update, UpdateInput};
+pub use update_sequence::{
+    prepare_update_consent, review_update, UpdateAcquire, UpdatePrompt, UpdateReview,
+};
 
 use archives::ResolvedArchives;
 use order::OrderedRelease;
