@@ -6,16 +6,15 @@
 //! credentials, a Git process or provider metadata.
 
 use super::{
-    plan_sources, source_cache_url, ArchiveCache, ArchiveDigest, CacheUse, FetchError, GitAcquired,
-    GitCacheKey, NexusDownloadUrl, PlannedAction, ReleaseDigest, SourceAttempt, SourceBody,
-    SourceCandidate, SourceFailure, SourcePolicy, SourceTarget, SourceTransport, SourcesError,
+    plan_sources, source_cache_url, ArchiveCache, CacheUse, FetchError, GitAcquired, GitCacheKey,
+    NexusDownloadUrl, PlannedAction, ReleaseDigest, SourceAttempt, SourceBody, SourceCandidate,
+    SourceFailure, SourcePolicy, SourceTarget, SourceTransport, SourcesError,
 };
-use crate::buckets::{ArchiveFormat, BucketPackage, PackageManifest, PackageSource};
+use crate::buckets::{BucketPackage, PackageSource};
 use crate::error::{code_of, ErrorCode};
 use crate::progress::OperationControl;
 use anyhow::Result;
 use cache::{git_key, release_key};
-use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 mod cache;
@@ -273,60 +272,6 @@ impl ArchiveCache {
             _ => Err(SourcesError::new(reference, attempts).into()),
         }
     }
-}
-
-/// Build the one-source release record that a history entry describes.
-///
-/// Undo knows the release's identity, serving source and recorded archive
-/// digest, but not the rest of its manifest. This record lets
-/// [`ArchiveCache::acquire_release`] apply the same cache lookup and source
-/// plan as an install. A Git record carries no archive pin, because its commit
-/// is the integrity pin.
-///
-/// # Errors
-///
-/// Returns an error when a non-Git digest is not a BLAKE3 digest.
-pub fn recorded_release(
-    bucket: &str,
-    game: &str,
-    id: &str,
-    version: &str,
-    source: PackageSource,
-    digest: &str,
-) -> Result<BucketPackage> {
-    let git = matches!(source, PackageSource::Git { .. });
-    let blake3 = if git {
-        None
-    } else {
-        Some(ArchiveDigest::new(digest)?.as_str().to_owned())
-    };
-    Ok(BucketPackage {
-        bucket: bucket.to_owned(),
-        package: PackageManifest {
-            schema_version: 2,
-            id: id.to_owned(),
-            game: game.to_owned(),
-            name: id.to_owned(),
-            version: version.to_owned(),
-            archive_format: if git { None } else { Some(ArchiveFormat::Zip) },
-            blake3,
-            sources: vec![source],
-            redistributable: false,
-            upstream_sha256: None,
-            dependencies: Vec::new(),
-            homepage: None,
-            summary: None,
-            description: None,
-            authors: Vec::new(),
-            tags: Vec::new(),
-            media: Vec::new(),
-            executables: Vec::new(),
-            dependency_versions: BTreeMap::new(),
-            conflicts: Vec::new(),
-            native_injector: false,
-            checkver: None,
-        },
-    })
 }
 
 fn observed(
