@@ -283,6 +283,20 @@ impl Store {
         self.ensure_pending_only(None)
     }
 
+    pub(crate) fn ensure_idle(&self) -> Result<()> {
+        self.ensure_no_pending()?;
+        let stacks: i64 =
+            self.connection
+                .query_row("SELECT COUNT(*) FROM pending_stacks", [], |row| row.get(0))?;
+        if stacks > 0 {
+            return Err(coded(
+                ErrorCode::PendingTransaction,
+                "unfinished installation stack detected; run 'modn recover' before another write",
+            ));
+        }
+        Ok(())
+    }
+
     pub(super) fn ensure_pending_only(&self, allowed: Option<&str>) -> Result<()> {
         let count: i64 = self.connection.query_row(
             "SELECT COUNT(*) FROM pending_transactions WHERE id IS NOT ?1",

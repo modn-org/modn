@@ -7,7 +7,7 @@
 
 use crate::error::{coded, ErrorCode};
 use crate::state::Store;
-use crate::transactions::lock_store;
+use crate::transactions::{lock_store, member_order, write_ranks};
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use std::path::Path;
@@ -206,16 +206,7 @@ pub fn set_priority(
         }
         _ => {}
     }
-    let mut members: Vec<String> = {
-        let mut statement = tx.prepare(
-            "SELECT package_id FROM profile_packages
-             WHERE profile_id=?1 ORDER BY priority DESC",
-        )?;
-        let rows = statement
-            .query_map([&profile_id], |row| row.get::<_, String>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        rows
-    };
+    let mut members = member_order(&tx, &profile_id)?;
     let count = members.len();
     let from = members
         .iter()
@@ -245,22 +236,7 @@ pub fn set_priority(
         }
     };
     members.insert(target.min(members.len()), moving);
-    tx.execute(
-        "UPDATE profile_packages SET priority=priority+1000000 WHERE profile_id=?1",
-        [&profile_id],
-    )?;
-    let last = i64::try_from(members.len()).context("profile has too many packages")? - 1;
-    for (index, member) in members.iter().enumerate() {
-        let index = i64::try_from(index).context("profile has too many packages")?;
-        let updated = tx.execute(
-            "UPDATE profile_packages SET priority=?1
-             WHERE profile_id=?2 AND package_id=?3",
-            params![last - index, profile_id, member],
-        )?;
-        if updated != 1 {
-            bail!("profile membership changed while reordering; retry");
-        }
-    }
+    write_ranks(&tx, &profile_id, &members)?;
     tx.commit()?;
     Ok(())
 }

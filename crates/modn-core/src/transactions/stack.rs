@@ -1,7 +1,6 @@
 use super::catalog::{CatalogInstall, CatalogRelease};
 use super::journal::{lock_store, ManagedPackage};
 use super::native_injector::NativeInjectorPolicy;
-use crate::error::{coded, ErrorCode};
 use crate::planning::InstallPlan;
 use crate::progress::{enter_critical_section, ProgressEvent};
 use crate::state::Store;
@@ -137,20 +136,6 @@ impl Store {
             "installation stack not finalized; 'modn recover' rolls back all of its packages",
         )?;
         Ok(installed)
-    }
-
-    pub(crate) fn ensure_idle(&self) -> Result<()> {
-        self.ensure_no_pending()?;
-        let stacks: i64 =
-            self.connection
-                .query_row("SELECT COUNT(*) FROM pending_stacks", [], |row| row.get(0))?;
-        if stacks > 0 {
-            return Err(coded(
-                ErrorCode::PendingTransaction,
-                "unfinished installation stack detected; run 'modn recover' before another write",
-            ));
-        }
-        Ok(())
     }
 
     pub(super) fn recover_stacks_locked(&mut self) -> Result<usize> {

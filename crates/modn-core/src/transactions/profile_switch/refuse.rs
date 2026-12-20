@@ -1,7 +1,7 @@
 //! The refusals that a switch checks before it plans any file change.
 
 use super::super::journal::{parse_root_kind, Roots};
-use super::super::profile_toggle_plan::require_current;
+use super::super::profile_materialize::require_current;
 use crate::error::{code_of, coded, ErrorCode};
 use crate::state::{recorded_root, RootKind, Store};
 use anyhow::Result;

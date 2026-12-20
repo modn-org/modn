@@ -1,0 +1,202 @@
+use super::super::journal::{JournalFile, Roots};
+use super::super::restore::RestoreCandidate;
+use anyhow::{bail, Result};
+use rusqlite::{params, Transaction};
+use std::path::{Path, PathBuf};
+
+/// What a profile toggle does to one game file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ToggleAction {
+    /// Remove the file because no enabled package claims the path.
+    Remove,
+    /// Restore the next enabled claimant's verified bytes.
+    Restore,
+    /// Replace the current winner's file with the toggled package's bytes.
+    Replace,
+    /// Create the toggled package's file where no managed winner exists.
+    Create,
+}
+
+impl ToggleAction {
+    /// The lowercase name used by `--json`.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Remove => "remove",
+            Self::Restore => "restore",
+            Self::Replace => "replace",
+            Self::Create => "create",
+        }
+    }
+}
+
+/// One game file a profile toggle changes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ToggleChange {
+    /// Game-relative destination path.
+    pub path: String,
+    /// What happens to the file.
+    pub action: ToggleAction,
+    /// Package that supplied the bytes before the toggle.
+    pub from: Option<String>,
+    /// Package that supplies the bytes after the toggle.
+    pub to: Option<String>,
+}
+
+/// The stored state and file changes of one profile enable or disable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ProfileToggle {
+    /// User-facing profile name.
+    pub profile: String,
+    /// Managed package whose membership changes.
+    pub package: String,
+    /// Enabled flag after a successful toggle.
+    pub enabled: bool,
+    /// Whether this profile decides the files on disk.
+    pub active: bool,
+    /// File changes in execution order.
+    pub changes: Vec<ToggleChange>,
+}
+
+/// The stored state and file changes of one profile apply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ProfileApply {
+    /// User-facing profile name.
+    pub profile: String,
+    /// Whether this profile decides the files on disk.
+    pub active: bool,
+    /// File changes in execution order.
+    pub changes: Vec<ToggleChange>,
+}
+
+/// The result of one `profile priority` run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PriorityReport {
+    /// User-facing profile name.
+    pub profile: String,
+    /// Managed package that moved.
+    pub package: String,
+    /// One-based rank after the run.
+    pub rank: usize,
+    /// Whether the run also applied the new order to the game files.
+    pub applied: bool,
+    /// File changes in execution order.
+    pub changes: Vec<ToggleChange>,
+    /// Whether the run was a dry run.
+    pub dry_run: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(in crate::transactions) enum WriteBack {
+    Toggle {
+        profile_id: String,
+        package: String,
+        enabled: bool,
+    },
+    Apply {
+        profile_id: String,
+        ranks: Option<Vec<String>>,
+    },
+    Ranks {
+        profile_id: String,
+        order: Vec<String>,
+    },
+}
+
+impl WriteBack {
+    pub(in crate::transactions) fn journal(&self) -> Option<(&'static str, &str)> {
+        match self {
+            Self::Toggle { package, .. } => Some(("profile_toggle", package)),
+            Self::Apply { .. } => Some(("profile_apply", "")),
+            Self::Ranks { .. } => None,
+        }
+    }
+
+    pub(in crate::transactions) fn journal_label(&self) -> Option<&'static str> {
+        match self {
+            Self::Toggle { .. } => Some("profile toggle"),
+            Self::Apply { .. } => Some("profile apply"),
+            Self::Ranks { .. } => None,
+        }
+    }
+
+    pub(in crate::transactions) fn removing_package(&self) -> Option<&str> {
+        match self {
+            Self::Toggle { package, .. } => Some(package),
+            Self::Apply { .. } | Self::Ranks { .. } => None,
+        }
+    }
+
+    pub(in crate::transactions) fn apply_state(&self, tx: &Transaction<'_>) -> Result<()> {
+        match self {
+            Self::Toggle {
+                profile_id,
+                package,
+                enabled,
+            } => {
+                let updated = tx.execute(
+                    "UPDATE profile_packages SET enabled=?1 WHERE profile_id=?2 AND package_id=?3",
+                    params![enabled, profile_id, package],
+                )?;
+                if updated != 1 {
+                    bail!(
+                        "profile membership changed while the toggle committed; run 'modn doctor'"
+                    );
+                }
+            }
+            Self::Apply { profile_id, ranks } => {
+                if let Some(ranks) = ranks {
+                    super::commit::write_applied_ranks(tx, profile_id, ranks)?;
+                }
+            }
+            Self::Ranks { profile_id, order } => {
+                super::commit::write_applied_ranks(tx, profile_id, order)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+pub(in crate::transactions) enum EntryEffect {
+    Create {
+        new_bytes: RestoreCandidate,
+        archive: PathBuf,
+    },
+    Replace {
+        new_bytes: RestoreCandidate,
+        archive: PathBuf,
+    },
+    Restore {
+        new_bytes: RestoreCandidate,
+        archive: PathBuf,
+    },
+    Remove,
+}
+
+impl EntryEffect {
+    pub(in crate::transactions) fn new_bytes(&self) -> Option<(&RestoreCandidate, &Path)> {
+        match self {
+            Self::Create { new_bytes, archive }
+            | Self::Replace { new_bytes, archive }
+            | Self::Restore { new_bytes, archive } => Some((new_bytes, archive.as_path())),
+            Self::Remove => None,
+        }
+    }
+}
+
+pub(in crate::transactions) struct MaterializeEntry {
+    pub(in crate::transactions) change: ToggleChange,
+    pub(in crate::transactions) file: JournalFile,
+    pub(in crate::transactions) effect: EntryEffect,
+}
+
+pub(in crate::transactions) struct PreparedMaterialize {
+    pub(in crate::transactions) roots: Roots,
+    pub(in crate::transactions) entries: Vec<MaterializeEntry>,
+    pub(in crate::transactions) write_back: WriteBack,
+}
