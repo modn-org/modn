@@ -2,8 +2,7 @@
 
 use super::install::Fault;
 use super::journal::{lock_store, restore_path, temp_path};
-use super::profile_toggle::active_profile_id;
-use super::profile_toggle_apply::commit_toggle;
+use super::profile_materialize::{active_profile_id, commit_materialize, WriteBack};
 use super::restore_tests::Fixture;
 use std::fs;
 
@@ -66,7 +65,16 @@ fn profile_toggle_crash_after_commit_keeps_claimant() {
     let profile = active_profile_id(&fixture.store, &fixture.game).expect("profile");
 
     let id = crash_toggle(&mut fixture, &second.id, false);
-    commit_toggle(&mut fixture.store, &id, &profile, &second.id, false).expect("commit");
+    commit_materialize(
+        &mut fixture.store,
+        &id,
+        &WriteBack::Toggle {
+            profile_id: profile,
+            package: second.id.clone(),
+            enabled: false,
+        },
+    )
+    .expect("commit");
 
     assert_eq!(fixture.store.recover().expect("recover"), 1);
     assert_eq!(fixture.bytes(), b"first-bytes");

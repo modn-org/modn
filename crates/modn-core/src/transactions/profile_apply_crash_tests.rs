@@ -7,8 +7,7 @@
 
 use super::install::Fault;
 use super::journal::{lock_store, restore_path, temp_path};
-use super::profile_toggle::active_profile_id;
-use super::profile_toggle_apply::commit_apply;
+use super::profile_materialize::{active_profile_id, commit_materialize, WriteBack};
 use super::restore_tests::{Fixture, SHARED};
 use crate::profiles::Placement;
 use std::fs;
@@ -78,7 +77,15 @@ fn profile_apply_crash_after_commit_keeps_new_winner_and_ranks() {
 
     let id = crash_apply(&mut fixture, &first.id);
     let ranks = vec![first.id.clone(), second.id.clone()];
-    commit_apply(&mut fixture.store, &id, &profile, Some(&ranks)).expect("commit");
+    commit_materialize(
+        &mut fixture.store,
+        &id,
+        &WriteBack::Apply {
+            profile_id: profile,
+            ranks: Some(ranks),
+        },
+    )
+    .expect("commit");
 
     assert_eq!(fixture.store.recover().expect("recover"), 1);
     assert_eq!(fixture.bytes(), b"first-bytes");
@@ -151,7 +158,15 @@ fn profile_apply_crash_committed_cleanup_removes_witnesses() {
     let profile = active_profile_id(&fixture.store, &fixture.game).expect("profile");
     let ranks = vec![first.id.clone(), second.id.clone()];
 
-    commit_apply(&mut fixture.store, &id, &profile, Some(&ranks)).expect("commit");
+    commit_materialize(
+        &mut fixture.store,
+        &id,
+        &WriteBack::Apply {
+            profile_id: profile,
+            ranks: Some(ranks),
+        },
+    )
+    .expect("commit");
     fixture.store.recover().expect("recover");
 
     assert_eq!(fixture.pending(), 0);

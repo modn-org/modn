@@ -165,7 +165,7 @@ impl Store {
             action,
             JournalAction::ProfileToggle | JournalAction::ProfileApply
         ) {
-            super::profile_toggle_apply::recover_toggle(self, journal, &roots)?;
+            super::profile_materialize::recover_materialization(self, journal, &roots)?;
             return self.finish_journal(&journal.id);
         }
         if action == JournalAction::ProfileSwitch {

@@ -1,54 +1,12 @@
-//! Applying a profile's priority order to the game files.
-//!
-//! Rank 1 is the winner. For every path that an enabled package of the active
-//! profile claims, the expected winner is the highest-priority claimant. A
-//! plan compares that winner with the stored winner row and checks the current
-//! bytes, the verified archive cache and the claim digest before anything is
-//! written. Execution stages every needed archive member first, records a
-//! `profile_apply` journal, and commits the winner rows (and, for
-//! [`Store::set_priority_applied`], the new ranks) in one SQLite transaction.
-//! A crash is recovered by `modn recover --yes`, which reuses the profile
-//! toggle recovery path.
-
-use super::profile_apply_plan::PreparedApply;
-use super::profile_toggle::ToggleChange;
-use super::profile_toggle_apply::{self, write_ranks};
+use super::apply_plan::PreparedApply;
+use super::plan::member_order;
+use super::types::{PriorityReport, ProfileApply, WriteBack};
 use crate::error::{coded, ErrorCode};
 use crate::profiles::Placement;
 use crate::state::Store;
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
 use std::path::Path;
-
-/// The stored state and file changes of one profile apply.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct ProfileApply {
-    /// User-facing profile name.
-    pub profile: String,
-    /// Whether this profile decides the files on disk.
-    pub active: bool,
-    /// File changes in execution order.
-    pub changes: Vec<ToggleChange>,
-}
-
-/// The result of one `profile priority` run.
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct PriorityReport {
-    /// User-facing profile name.
-    pub profile: String,
-    /// Managed package that moved.
-    pub package: String,
-    /// One-based rank after the run.
-    pub rank: usize,
-    /// Whether the run also applied the new order to the game files.
-    pub applied: bool,
-    /// File changes in execution order.
-    pub changes: Vec<ToggleChange>,
-    /// Whether the run was a dry run.
-    pub dry_run: bool,
-}
 
 impl Store {
     /// Plan the active profile's priority order without writing anything.
@@ -58,8 +16,8 @@ impl Store {
 
     /// Make the game files of `profile` match its priority order.
     pub fn apply_profile(&mut self, game: &Path, profile: Option<&str>) -> Result<ProfileApply> {
-        let _guard = super::lock_store(self)?;
-        self.ensure_no_pending()?;
+        let _guard = super::super::lock_store(self)?;
+        self.ensure_idle()?;
         self.apply_profile_locked(game, profile)
     }
 
@@ -71,7 +29,7 @@ impl Store {
         &mut self,
         game: &Path,
         profile: Option<&str>,
-        fault: Option<super::install::Fault>,
+        fault: Option<super::super::install::Fault>,
     ) -> Result<ProfileApply> {
         let prepared = self.prepare_apply(game, profile, None)?;
         if !prepared.report.active {
@@ -80,7 +38,7 @@ impl Store {
         if prepared.prepared.entries.is_empty() {
             return Ok(prepared.report);
         }
-        self.execute_apply(prepared, None, fault)
+        self.execute_apply(prepared, fault)
     }
 
     /// Move one package and change only the stored ranks.
@@ -91,8 +49,8 @@ impl Store {
         package: &str,
         placement: &Placement,
     ) -> Result<PriorityReport> {
-        let _guard = super::lock_store(self)?;
-        self.ensure_no_pending()?;
+        let _guard = super::super::lock_store(self)?;
+        self.ensure_idle()?;
         let game = self.transaction_root(game)?;
         let (profile_id, _, members) = self.priority_members(&game, profile, package)?;
         let order = reorder_members(&members, package, placement)?;
@@ -120,20 +78,20 @@ impl Store {
         placement: &Placement,
         apply: bool,
     ) -> Result<PriorityReport> {
-        let _guard = super::lock_store(self)?;
-        self.ensure_no_pending()?;
+        let _guard = super::super::lock_store(self)?;
+        self.ensure_idle()?;
         self.set_priority_applied_locked(game, profile, package, placement, apply, None)
     }
 
     #[cfg(test)]
-    pub(super) fn set_priority_applied_with_fault_locked(
+    pub(in crate::transactions) fn set_priority_applied_with_fault_locked(
         &mut self,
         game: &Path,
         profile: &str,
         package: &str,
         placement: &Placement,
         apply: bool,
-        fault: Option<super::install::Fault>,
+        fault: Option<super::super::install::Fault>,
     ) -> Result<PriorityReport> {
         self.set_priority_applied_locked(game, profile, package, placement, apply, fault)
     }
@@ -145,7 +103,7 @@ impl Store {
         package: &str,
         placement: &Placement,
         apply: bool,
-        fault: Option<super::install::Fault>,
+        fault: Option<super::super::install::Fault>,
     ) -> Result<PriorityReport> {
         let game = self.transaction_root(game)?;
         let (profile_id, active, members) = self.priority_members(&game, profile, package)?;
@@ -177,7 +135,7 @@ impl Store {
             self.commit_ranks(&profile_id, &order)?;
             return Ok(report);
         }
-        self.execute_apply(prepared, Some(&order), fault)?;
+        self.execute_apply(prepared, fault)?;
         Ok(report)
     }
 
@@ -229,7 +187,7 @@ impl Store {
                 format!("profile {profile:?} does not exist for {}", game.display()),
             ));
         };
-        let members = self.member_order(&profile_id)?;
+        let members = member_order(&self.connection, &profile_id)?;
         if !members.iter().any(|member| member == package) {
             return Err(coded(
                 ErrorCode::PackageNotFound,
@@ -239,20 +197,13 @@ impl Store {
         Ok((profile_id, active != 0, members))
     }
 
-    fn member_order(&self, profile_id: &str) -> Result<Vec<String>> {
-        let mut statement = self.connection.prepare(
-            "SELECT package_id FROM profile_packages
-             WHERE profile_id=?1 ORDER BY priority DESC",
-        )?;
-        let members = statement
-            .query_map([profile_id], |row| row.get::<_, String>(0))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(members)
-    }
-
     fn commit_ranks(&mut self, profile_id: &str, order: &[String]) -> Result<()> {
+        let write_back = WriteBack::Ranks {
+            profile_id: profile_id.to_owned(),
+            order: order.to_vec(),
+        };
         let tx = self.connection.transaction()?;
-        write_ranks(&tx, profile_id, order)?;
+        write_back.apply_state(&tx)?;
         tx.commit()?;
         Ok(())
     }
@@ -260,28 +211,15 @@ impl Store {
     fn execute_apply(
         &mut self,
         prepared: PreparedApply,
-        ranks: Option<&[String]>,
-        fault: Option<super::install::Fault>,
+        fault: Option<super::super::install::Fault>,
     ) -> Result<ProfileApply> {
-        let profile_id = prepared.profile_id;
-        let report = prepared.report;
-        let ranks = ranks.map(<[String]>::to_vec);
-        profile_toggle_apply::execute_prepared(
-            self,
-            &prepared.prepared,
-            profile_toggle_apply::ProfileJournalAction::Apply,
-            "",
-            fault,
-            move |store, id| {
-                profile_toggle_apply::commit_apply(store, id, &profile_id, ranks.as_deref())
-            },
-        )?;
+        let PreparedApply { report, prepared } = prepared;
+        super::execute::execute_materialize(self, &prepared, fault)?;
         Ok(report)
     }
 }
 
-/// Return `members` with `package` moved to `placement`; rank 1 is the winner.
-pub fn reorder_members(
+fn reorder_members(
     members: &[String],
     package: &str,
     placement: &Placement,

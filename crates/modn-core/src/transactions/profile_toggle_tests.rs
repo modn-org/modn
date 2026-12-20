@@ -4,7 +4,7 @@
 //! uninstall restore tests. A winning package's bytes come back from the
 //! verified archive cache; a toggled package keeps its claims and priority.
 
-use super::profile_toggle::{ProfileToggle, ToggleAction};
+use super::profile_materialize::{ProfileToggle, ToggleAction};
 use super::restore_tests::{Fixture, SHARED};
 use crate::error::{code_of, ErrorCode};
 use crate::profiles;
