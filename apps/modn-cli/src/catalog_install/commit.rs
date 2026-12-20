@@ -6,9 +6,8 @@
 
 use super::plan_data;
 use crate::commands::InstallArgs;
-use crate::dependency_plan;
 use crate::download;
-use crate::install_consent::{self, Request, StackRequest};
+use crate::install_consent;
 use crate::progress::Progress;
 use crate::state_access::{ManagerState, ProtectedTarget};
 use anyhow::{Context, Result};
@@ -17,7 +16,7 @@ use modn_core::approval::Capabilities;
 use modn_core::buckets::{BucketPackage, BucketSnapshot};
 use modn_core::catalog_pipeline::{
     commit_plan, prepare_release_consent, prepare_stack_consent, CatalogPlan, CommitRequest,
-    DownloadPrompt, InstallPrompter, PrepareConsent, ReleasePrompt, StackPrompt,
+    PrepareConsent,
 };
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::transactions::{CatalogReference, ManagedPackage};
@@ -61,7 +60,7 @@ pub(super) fn install_release(plan: &mut CatalogPlan, ctx: CommitContext<'_>) ->
     let reference = plan.selected.to_string();
     let mut report = io::stderr();
     let resolver = download::resolver(&args.nxm_links, !json && !progress.enabled(), &mut report);
-    let mut prompter = TerminalPrompter;
+    let mut prompter = install_consent::TerminalPrompter;
     let prepared = prepare_release_consent(
         plan,
         PrepareConsent::new(
@@ -144,7 +143,7 @@ pub(super) fn install_stack(plan: &mut CatalogPlan, ctx: CommitContext<'_>) -> R
     } = ctx;
     let mut report = io::stderr();
     let resolver = download::resolver(&args.nxm_links, !json && !progress.enabled(), &mut report);
-    let mut prompter = TerminalPrompter;
+    let mut prompter = install_consent::TerminalPrompter;
     let prepared = prepare_stack_consent(
         plan,
         PrepareConsent::new(
@@ -197,75 +196,6 @@ pub(super) fn install_stack(plan: &mut CatalogPlan, ctx: CommitContext<'_>) -> R
     let members = plan.members()?;
     print_stack(&plan.selected, &members, &outcome, &attempts, json)?;
     Ok(())
-}
-
-/// The CLI prompts, rendered on stderr and answered on stdin.
-struct TerminalPrompter;
-
-impl InstallPrompter for TerminalPrompter {
-    fn confirm_download(&mut self, prompt: &DownloadPrompt<'_>) -> Result<bool> {
-        let download = dependency_plan::download_line(
-            &prompt.reference.to_string(),
-            prompt.version,
-            prompt.sources,
-            prompt.primary,
-        );
-        Ok(install_consent::confirm_download(
-            &[download],
-            &mut io::stdin().lock(),
-            &mut io::stderr(),
-        )?)
-    }
-
-    fn confirm_release(&mut self, prompt: &ReleasePrompt<'_>) -> Result<bool> {
-        let reference = prompt.reference.to_string();
-        let request = Request {
-            reference: &reference,
-            game: prompt.installation,
-            files: prompt.files,
-            executables: prompt.executables,
-        };
-        Ok(install_consent::confirm(
-            &request,
-            &mut io::stdin().lock(),
-            &mut io::stderr(),
-        )?)
-    }
-
-    fn confirm_stack(&mut self, prompt: &StackPrompt<'_>) -> Result<bool> {
-        let packages = stack_packages(prompt);
-        let request = StackRequest {
-            game: prompt.installation,
-            packages: &packages,
-            executables: prompt.executables,
-        };
-        Ok(install_consent::confirm_stack(
-            &request,
-            &mut io::stdin().lock(),
-            &mut io::stderr(),
-        )?)
-    }
-}
-
-/// The prompt lines of one stack, in install order.
-fn stack_packages(prompt: &StackPrompt<'_>) -> Vec<String> {
-    prompt
-        .members
-        .iter()
-        .map(|member| {
-            let download = if member.served {
-                String::new()
-            } else {
-                let source =
-                    dependency_plan::fetchable_source(member.sources).unwrap_or(member.primary);
-                match download::source_label(source) {
-                    Some(source) => format!(" (downloads its archive from {source})"),
-                    None => " (downloads its archive)".to_owned(),
-                }
-            };
-            format!("{} {}{download}", member.reference, member.version)
-        })
-        .collect()
 }
 
 /// Print one stack result, members in install order.

@@ -1,28 +1,17 @@
+use crate::{dependency_plan, download};
 use anyhow::Result;
-use modn_core::approval::{ApprovalRefusal, Capabilities, Uncovered};
-use modn_core::catalog_pipeline::ApprovalResolution;
+use modn_core::approval::Capabilities;
+use modn_core::catalog_pipeline::{
+    DownloadPrompt, InstallPrompter, ReleasePrompt, StackPrompt, UpdatePrompt,
+};
 use modn_core::path_text;
 use modn_core::state::Store;
 use modn_core::transactions::CatalogReference;
-use std::collections::BTreeSet;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::Path;
 
 pub(super) fn can_prompt(json: bool) -> bool {
     !json && io::stdin().is_terminal() && io::stderr().is_terminal()
-}
-
-pub(super) fn pending_executables(
-    declared: &[String],
-    explicit: &[String],
-    destinations: &[&str],
-) -> Vec<String> {
-    declared
-        .iter()
-        .filter(|path| !explicit.contains(path))
-        .filter(|path| destinations.contains(&path.as_str()))
-        .cloned()
-        .collect()
 }
 
 pub(super) struct Request<'a> {
@@ -161,48 +150,93 @@ fn read_yes(input: &mut impl BufRead, output: &mut impl Write) -> io::Result<boo
     ))
 }
 
-pub(super) struct ApprovalCheck {
-    pub(super) reference: CatalogReference,
-    pub(super) needed: Capabilities,
-    pub(super) stored: Option<Capabilities>,
-    pub(super) uncovered: Uncovered,
+pub(super) struct TerminalPrompter;
+
+impl InstallPrompter for TerminalPrompter {
+    fn confirm_download(&mut self, prompt: &DownloadPrompt<'_>) -> Result<bool> {
+        let download = dependency_plan::download_line(
+            &prompt.reference.to_string(),
+            prompt.version,
+            prompt.sources,
+            prompt.primary,
+        );
+        Ok(confirm_download(
+            &[download],
+            &mut io::stdin().lock(),
+            &mut io::stderr(),
+        )?)
+    }
+
+    fn confirm_release(&mut self, prompt: &ReleasePrompt<'_>) -> Result<bool> {
+        let reference = prompt.reference.to_string();
+        let request = Request {
+            reference: &reference,
+            game: prompt.installation,
+            files: prompt.files,
+            executables: prompt.executables,
+        };
+        Ok(confirm(
+            &request,
+            &mut io::stdin().lock(),
+            &mut io::stderr(),
+        )?)
+    }
+
+    fn confirm_stack(&mut self, prompt: &StackPrompt<'_>) -> Result<bool> {
+        let packages = stack_packages(prompt);
+        let request = StackRequest {
+            game: prompt.installation,
+            packages: &packages,
+            executables: prompt.executables,
+        };
+        Ok(confirm_stack(
+            &request,
+            &mut io::stdin().lock(),
+            &mut io::stderr(),
+        )?)
+    }
+
+    fn confirm_update(&mut self, prompt: &UpdatePrompt<'_>) -> Result<bool> {
+        let reference = prompt.reference.to_string();
+        let dependents: Vec<String> = prompt
+            .dependents
+            .iter()
+            .map(crate::update_report::dependent_label)
+            .collect();
+        let request = UpdateRequest {
+            reference: &reference,
+            game: prompt.installation,
+            from: prompt.installed_version.unwrap_or("an unlisted release"),
+            to: prompt.version,
+            dependents: &dependents,
+            executables: prompt.executables,
+        };
+        Ok(confirm_update(
+            &request,
+            &mut io::stdin().lock(),
+            &mut io::stderr(),
+        )?)
+    }
 }
 
-impl ApprovalCheck {
-    pub(super) fn new(
-        reference: CatalogReference,
-        needed: Capabilities,
-        stored: Option<Capabilities>,
-        flags: &Capabilities,
-    ) -> Self {
-        Self::from_resolution(ApprovalResolution::new(reference, needed, stored, flags))
-    }
-
-    pub(super) fn from_resolution(resolution: ApprovalResolution) -> Self {
-        Self {
-            reference: resolution.reference.clone(),
-            needed: resolution.needed.clone(),
-            stored: resolution.stored.clone(),
-            uncovered: resolution.uncovered.clone(),
-        }
-    }
-
-    pub(super) fn ensure_approved(&self) -> Result<()> {
-        if self.uncovered.is_empty() {
-            return Ok(());
-        }
-        Err(ApprovalRefusal::new(self.reference.clone(), self.uncovered.clone()).into_error())
-    }
-
-    pub(super) fn as_json(&self) -> serde_json::Value {
-        serde_json::json!({
-            "mod_id": self.reference.mod_id,
-            "required": !self.uncovered.is_empty(),
-            "covered_by_stored_approval": self.stored.as_ref().is_some_and(|stored| stored.covers(&self.needed)),
-            "stored": self.stored,
-            "uncovered": self.uncovered,
+fn stack_packages(prompt: &StackPrompt<'_>) -> Vec<String> {
+    prompt
+        .members
+        .iter()
+        .map(|member| {
+            let download = if member.served {
+                String::new()
+            } else {
+                let source =
+                    dependency_plan::fetchable_source(member.sources).unwrap_or(member.primary);
+                match download::source_label(source) {
+                    Some(source) => format!(" (downloads its archive from {source})"),
+                    None => " (downloads its archive)".to_owned(),
+                }
+            };
+            format!("{} {}{download}", member.reference, member.version)
         })
-    }
+        .collect()
 }
 
 pub(super) fn stored_approval(
@@ -218,10 +252,6 @@ pub(super) fn stored_approval(
 
 pub(super) fn flags(allow_native_injector: bool, allow_executable: &[String]) -> Capabilities {
     Capabilities::new(allow_native_injector, allow_executable)
-}
-
-pub(super) fn present_executables(declared: &[String], destinations: &[&str]) -> BTreeSet<String> {
-    modn_core::catalog_pipeline::present_executables(declared, destinations)
 }
 
 #[cfg(test)]
@@ -255,29 +285,6 @@ mod tests {
         ] {
             assert_eq!(ask(&compiler, answer).0, expected, "{answer:?}");
         }
-    }
-
-    #[test]
-    fn only_declared_unapproved_installed_executables_are_pending() {
-        let owned = |paths: &[&str]| paths.iter().map(|&p| p.to_owned()).collect::<Vec<_>>();
-        let declared = owned(&[
-            "engine/tools/a.exe",
-            "engine/tools/b.exe",
-            "engine/tools/absent.exe",
-        ]);
-        let explicit = owned(&["engine/tools/a.exe", "engine/tools/undeclared.exe"]);
-        let destinations = [
-            "engine/tools/a.exe",
-            "engine/tools/b.exe",
-            "engine/tools/undeclared.exe",
-            "engine/tools/other.exe",
-            "r6/scripts/mod.reds",
-        ];
-        assert_eq!(
-            pending_executables(&declared, &explicit, &destinations),
-            ["engine/tools/b.exe"]
-        );
-        assert!(pending_executables(&[], &explicit, &destinations).is_empty());
     }
 
     #[test]

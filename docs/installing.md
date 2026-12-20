@@ -52,8 +52,10 @@ After its prompts, the command builds a separate consent value. The consent
 records the plan digest the user reviewed, the native-injector allowance and
 the approved executable paths. No plan converts into a consent, and a consent
 for another plan is refused. The core sequences the prompts, acquisition,
-re-planning and capability resolution for a release or a stack
-(`prepare_release_consent` and `prepare_stack_consent` in `catalog_pipeline`).
+re-planning and capability resolution for a release, a stack or an update
+(`prepare_release_consent`, `prepare_stack_consent`, `review_update` and
+`prepare_update_consent` in `catalog_pipeline`). The core also derives the
+native-injector preflight refusal from the plan (`preflight_native_injector`).
 The command supplies the prompt text, the fresh plan after acquisition, the
 writable store and the output.
 
@@ -133,8 +135,10 @@ injector or an executable does not shrink the approval.
 
 A release that adds a capability the stored approval does not cover is refused.
 A new native injector returns `NATIVE_INJECTOR_NOT_ALLOWED`; a new executable
-path returns `APPROVAL_REQUIRED`. The JSON error names the mod ID and the
-uncovered capabilities. Pass `--allow-native-injector`, or
+path returns `APPROVAL_REQUIRED`. A command run without `--dry-run` refuses an
+uncovered native injector from the plan before archive, prompt, download or
+write work (`preflight_native_injector`). The JSON error names the mod ID and
+the uncovered capabilities. Pass `--allow-native-injector`, or
 `--allow-executable <path>` for each new executable, to approve the release.
 The successful operation widens the stored approval. An interactive terminal
 can also confirm new executable paths. `--yes` never approves them by itself.

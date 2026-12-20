@@ -3,15 +3,19 @@
 use super::commit_support::{
     digest, manifest, package, reference_of, CommitFixture, FakeTransport, FetchResolver, GAME,
 };
-use super::update_support::commit;
-use crate::acquisition::{CacheUse, SourcePolicy};
+use super::update_support::{commit, install, release};
+use crate::acquisition::{ArchiveCache, CacheUse, SourcePolicy};
 use crate::approval::Capabilities;
+use crate::buckets::PackageManifest;
 use crate::catalog_pipeline::{
-    plan_install, preview_catalog_install, ConsentInputs, DownloadPrompt, InstallPrompter,
-    InstallTarget, PrepareConsent, ReleasePrompt, StackPrompt,
+    plan_install, plan_update, preview_catalog_install, review_update, CatalogPlan, ConsentInputs,
+    DownloadPrompt, InstallPrompter, InstallTarget, PrepareConsent, ReleasePrompt, StackPrompt,
+    UpdateAcquire, UpdateInput, UpdateReview,
 };
 use crate::error::{code_of, ErrorCode};
 use crate::progress::OperationControl;
+use crate::state::Store;
+use crate::transactions::ManagedPackage;
 use anyhow::Result;
 use std::collections::BTreeMap;
 use std::fs;
@@ -19,16 +23,133 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::rc::Rc;
 
+pub(super) struct TopFixture {
+    pub(super) fixture: CommitFixture,
+    pub(super) new: PathBuf,
+    pub(super) installed: ManagedPackage,
+    cache: ArchiveCache,
+    pub(super) control: OperationControl,
+    pub(super) transport: FakeTransport,
+}
+
+impl TopFixture {
+    pub(super) fn publish(&self, configure: impl FnOnce(&mut PackageManifest)) {
+        let mut target = manifest("top", Some(&digest(&self.new)));
+        target.version = "2.0".to_owned();
+        configure(&mut target);
+        self.fixture.add(&target);
+    }
+
+    pub(super) fn plan_with_cache(
+        &self,
+        store: &Store,
+        supplied: &[PathBuf],
+        flags: &Capabilities,
+        cache_use: CacheUse,
+    ) -> Result<CatalogPlan> {
+        let snapshot = self.fixture.snapshot();
+        let selected = package(&snapshot, "top");
+        plan_update(&UpdateInput::new(
+            &selected,
+            &snapshot,
+            store,
+            InstallTarget::new(GAME, self.fixture.game()),
+            supplied,
+            &self.cache,
+            cache_use,
+            ConsentInputs::new(flags.clone()),
+        ))
+    }
+
+    pub(super) fn plan(
+        &self,
+        store: &Store,
+        supplied: &[PathBuf],
+        flags: &Capabilities,
+    ) -> CatalogPlan {
+        self.plan_with_cache(store, supplied, flags, CacheUse::Reuse)
+            .expect("update plan")
+    }
+
+    pub(super) fn request<'a>(
+        &'a self,
+        store: Option<&'a Store>,
+        flags: &'a Capabilities,
+        interactive: bool,
+    ) -> PrepareConsent<'a> {
+        PrepareConsent::new(
+            store,
+            self.fixture.roots(),
+            flags,
+            &[],
+            interactive,
+            &self.cache,
+            CacheUse::Reuse,
+            &self.transport,
+            &FetchResolver,
+            SourcePolicy::default(),
+            &self.control,
+        )
+    }
+
+    pub(super) fn review(
+        &self,
+        plan: &mut CatalogPlan,
+        store: &Store,
+        flags: &Capabilities,
+        interactive: bool,
+        prompter: &mut RecordingPrompter,
+    ) -> Result<UpdateReview> {
+        review_update(
+            plan,
+            self.request(Some(store), flags, interactive),
+            UpdateAcquire::ServedOnly,
+            prompter,
+            |_| panic!("a served plan is not re-planned"),
+        )
+    }
+}
+
+pub(super) fn installed_top_from(fixture: CommitFixture, old: PathBuf, new: PathBuf) -> TopFixture {
+    fixture.add(&manifest("top", Some(&digest(&old))));
+    let mut store = fixture.open_store();
+    let installed = install(
+        &fixture,
+        &mut store,
+        &old,
+        "top",
+        release("top", "1.0", Vec::new()),
+    );
+    let cache = fixture.cache();
+    TopFixture {
+        fixture,
+        new,
+        installed,
+        cache,
+        control: OperationControl::default(),
+        transport: FakeTransport::default(),
+    }
+}
+
+pub(super) fn installed_top() -> TopFixture {
+    let fixture = CommitFixture::new();
+    let old = fixture.versioned_plugin("top-1.zip", "top", "v1");
+    let new = fixture.versioned_plugin("top-2.zip", "top", "v2");
+    installed_top_from(fixture, old, new)
+}
+
 #[derive(Default)]
 pub(super) struct RecordingPrompter {
     pub(super) downloads: Vec<String>,
     pub(super) releases: Vec<Vec<String>>,
     pub(super) stacks: Vec<Vec<String>>,
+    pub(super) updates: Vec<Vec<String>>,
     pub(super) stack_calls_at_prompt: Vec<usize>,
     pub(super) transport: Option<Rc<FakeTransport>>,
     pub(super) approve_download: bool,
     pub(super) approve_release: bool,
     pub(super) approve_stack: bool,
+    pub(super) approve_update: bool,
 }
 
 impl RecordingPrompter {
@@ -37,6 +158,7 @@ impl RecordingPrompter {
             approve_download: true,
             approve_release: true,
             approve_stack: true,
+            approve_update: true,
             ..Self::default()
         }
     }
@@ -65,6 +187,14 @@ impl InstallPrompter for RecordingPrompter {
                 .collect(),
         );
         Ok(self.approve_stack)
+    }
+
+    fn confirm_update(
+        &mut self,
+        prompt: &crate::catalog_pipeline::UpdatePrompt<'_>,
+    ) -> Result<bool> {
+        self.updates.push(prompt.executables.to_vec());
+        Ok(self.approve_update)
     }
 }
 
