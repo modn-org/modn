@@ -23,7 +23,8 @@ pub(crate) use persist::{
     uninstall_operation_many,
 };
 pub(crate) use release::{
-    ensure_schema as ensure_release_schema, metadata_for, package_metadata, record_metadata,
+    archive_cache_for_state_root, ensure_schema as ensure_release_schema, metadata_for,
+    package_metadata, record_metadata, verified_package_archive,
 };
 
 /// What a committed operation did.

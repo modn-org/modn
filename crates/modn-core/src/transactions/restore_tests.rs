@@ -6,6 +6,7 @@
 
 use super::install::Fault;
 use super::journal::lock_store;
+use super::restore::{self, RestoreCandidate};
 use super::withdrawal::{RemovalCommit, WithdrawalKind};
 use super::ManagedPackage;
 use crate::archive::inspect;
@@ -96,13 +97,36 @@ impl Fixture {
 
     /// Put the exact archive bytes in the manager profile cache.
     fn seed_cache(&self, name: &str, archive: &Path) {
-        let cache = self.store.state_root.join("cache");
+        let cache = self.cache_root();
         fs::create_dir_all(&cache).expect("cache");
-        fs::copy(
-            archive,
-            cache.join(format!("test-game#{name}#1.0#0000000.zip")),
+        fs::copy(archive, self.cached_archive(name)).expect("cache entry");
+    }
+
+    fn cache_root(&self) -> PathBuf {
+        self.store.state_root.join("cache")
+    }
+
+    fn cached_archive(&self, name: &str) -> PathBuf {
+        self.cache_root()
+            .join(format!("test-game#{name}#1.0#0000000.zip"))
+    }
+
+    fn index_path(&self) -> PathBuf {
+        self.cache_root().join(".digest-index.json")
+    }
+
+    fn archive_pin(&self, name: &str) -> String {
+        blake3::hash(&fs::read(self.cached_archive(name)).expect("archive bytes"))
+            .to_hex()
+            .to_string()
+    }
+
+    fn write_index(&self, pin: &str, entry_name: &str) {
+        fs::write(
+            self.index_path(),
+            format!(r#"{{"version":1,"entries":{{"blake3:{pin}":"{entry_name}"}}}}"#),
         )
-        .expect("cache entry");
+        .expect("index");
     }
 
     fn uninstall(&mut self, package_id: &str) -> anyhow::Result<()> {
@@ -310,6 +334,108 @@ fn restore_shadowed_only_uninstall_keeps_winner_bytes() {
     assert_eq!(fixture.bytes(), b"second-bytes");
     assert_eq!(fixture.winner(), Some(second.id.clone()));
     assert_eq!(fixture.installed(), 1);
+}
+
+fn candidate(package_id: &str) -> RestoreCandidate {
+    RestoreCandidate {
+        package_id: package_id.to_owned(),
+        destination: SHARED.to_owned(),
+        archive_entry: ENTRY.to_owned(),
+        blake3: String::new(),
+        bytes: 0,
+    }
+}
+
+#[test]
+fn restore_uses_a_verified_index_hint_without_rewriting_the_index() {
+    let mut fixture = Fixture::new();
+    let first = fixture.install("first", b"first-bytes");
+    let keyed = fixture.cached_archive("first");
+    let hinted = fixture.cache_root().join("test-game#first#1.0#0000001.zip");
+    fs::copy(&keyed, &hinted).expect("second valid entry");
+    let pin = fixture.archive_pin("first");
+    let hinted_name = hinted.file_name().expect("entry name").to_string_lossy();
+    fixture.write_index(&pin, &hinted_name);
+    let index = fs::read(fixture.index_path()).expect("index");
+
+    let cache = restore::cache(&fixture.store);
+    let archive = restore::verified_archive(&fixture.store, &cache, &candidate(&first.id))
+        .expect("lookup")
+        .expect("verified archive");
+
+    assert_eq!(
+        archive, hinted,
+        "the verified index hint chooses among matching entries"
+    );
+    assert_eq!(fs::read(fixture.index_path()).expect("index"), index);
+}
+
+#[test]
+fn restore_refuses_tampered_or_stale_indexed_archives_without_rewriting_index() {
+    for stale in [false, true] {
+        let mut fixture = Fixture::new();
+        fixture.install("first", b"first-bytes");
+        let second = fixture.install("second", b"second-bytes");
+        let cached = fixture.cached_archive("first");
+        let pin = fixture.archive_pin("first");
+        let recorded = if stale {
+            fs::remove_file(&cached).expect("remove archive");
+            "test-game#first#1.0#0000001.zip"
+        } else {
+            fs::write(&cached, b"tampered").expect("tamper archive");
+            "test-game#first#1.0#0000000.zip"
+        };
+        fixture.write_index(&pin, recorded);
+        let index = fs::read(fixture.index_path()).expect("index");
+
+        let error = fixture
+            .uninstall(&second.id)
+            .expect_err("refuse an unverifiable indexed archive");
+
+        assert_eq!(code_of(&error), Some(ErrorCode::ProfileArchiveMissing));
+        assert_eq!(fixture.bytes(), b"second-bytes");
+        assert_eq!(fixture.winner(), Some(second.id.clone()));
+        assert_eq!(
+            fs::read(fixture.index_path()).expect("index"),
+            index,
+            "a read-only lookup keeps the stale record"
+        );
+        if !stale {
+            assert_eq!(fs::read(&cached).expect("cached"), b"tampered");
+        }
+    }
+}
+
+#[test]
+fn restore_scans_when_the_index_is_missing_corrupt_or_a_miss() {
+    let cases: [Option<&[u8]>; 3] = [
+        None,
+        Some(b"corrupt index"),
+        Some(br#"{"version":1,"entries":{}}"#),
+    ];
+    for payload in cases {
+        let mut fixture = Fixture::new();
+        fixture.install("first", b"first-bytes");
+        let second = fixture.install("second", b"second-bytes");
+        if let Some(payload) = payload {
+            fs::write(fixture.index_path(), payload).expect("index");
+        }
+
+        fixture.uninstall(&second.id).expect("restore from scan");
+
+        assert_eq!(fixture.bytes(), b"first-bytes");
+        match payload {
+            Some(payload) => assert_eq!(
+                fs::read(fixture.index_path()).expect("index").as_slice(),
+                payload,
+                "a read-only lookup keeps the index bytes"
+            ),
+            None => assert!(
+                !fixture.index_path().exists(),
+                "a read-only lookup must not create the index"
+            ),
+        }
+    }
 }
 
 fn digest_bytes(bytes: &[u8]) -> String {

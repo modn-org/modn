@@ -6,18 +6,18 @@
 //! credentials, a Git process or provider metadata.
 
 use super::{
-    plan_sources, source_cache_url, ArchiveCache, ArchiveDigest, CacheKey, CacheUse, FetchError,
-    GitAcquired, GitCacheKey, NexusDownloadUrl, PlannedAction, ReleaseDigest, SourceAttempt,
-    SourceBody, SourceCandidate, SourceFailure, SourcePolicy, SourceTarget, SourceTransport,
-    SourcesError,
+    plan_sources, source_cache_url, ArchiveCache, CacheUse, FetchError, GitAcquired, GitCacheKey,
+    NexusDownloadUrl, PlannedAction, ReleaseDigest, SourceAttempt, SourceBody, SourceCandidate,
+    SourceFailure, SourcePolicy, SourceTarget, SourceTransport, SourcesError,
 };
-use crate::buckets::{ArchiveFormat, BucketPackage, PackageManifest, PackageSource};
+use crate::buckets::{BucketPackage, PackageSource};
 use crate::error::{code_of, ErrorCode};
 use crate::progress::OperationControl;
-use anyhow::{Context, Result};
-use std::collections::BTreeMap;
+use anyhow::Result;
+use cache::{git_key, release_key};
 use std::path::{Path, PathBuf};
 
+mod cache;
 mod peers;
 pub use peers::PeerFetch;
 
@@ -88,82 +88,6 @@ pub trait ReleaseResolver {
 }
 
 impl ArchiveCache {
-    /// Return the verified cache entry that serves `release`, if one exists.
-    ///
-    /// The lookup reads the cache only. It calls no resolver or transport. With
-    /// several verified entries, the source that owns the first entry in
-    /// manifest order is named. A Git entry reports its computed digest; an
-    /// archive entry reports the catalog pin.
-    ///
-    /// # Errors
-    ///
-    /// Returns the error of an unreadable cache entry or an invalid source.
-    pub fn cached_release(&self, release: &BucketPackage) -> Result<Option<ReleaseAcquired>> {
-        for source in &release.package.sources {
-            match source {
-                PackageSource::Git { commit, .. } => {
-                    let key = git_key(release, commit);
-                    if let Some((path, blake3)) = self.git_cached(&key)? {
-                        return Ok(Some(ReleaseAcquired {
-                            path,
-                            digest: ReleaseDigest::computed(&blake3)?,
-                            source: source.clone(),
-                            attempts: Vec::new(),
-                        }));
-                    }
-                }
-                _ => {
-                    let Some(url) = source_cache_url(source)? else {
-                        continue;
-                    };
-                    let key = release_key(release, &url)?;
-                    let expected = self.path(&key);
-                    if !expected.is_file() {
-                        continue;
-                    }
-                    if self.cached(&key)? == Some(expected.clone()) {
-                        return Ok(Some(ReleaseAcquired {
-                            path: expected,
-                            digest: ReleaseDigest::from_pin(release.package.pin())?,
-                            source: source.clone(),
-                            attempts: Vec::new(),
-                        }));
-                    }
-                }
-            }
-        }
-        for source in &release.package.sources {
-            let Some(url) = source_cache_url(source)? else {
-                continue;
-            };
-            let probe = release_key(release, &url)?;
-            let Some(path) = self.cached(&probe)? else {
-                continue;
-            };
-            let owner = release
-                .package
-                .sources
-                .iter()
-                .find(|candidate| {
-                    source_cache_url(candidate)
-                        .ok()
-                        .flatten()
-                        .is_some_and(|url| {
-                            release_key(release, &url).is_ok_and(|key| self.path(&key) == path)
-                        })
-                })
-                .cloned()
-                .unwrap_or_else(|| source.clone());
-            return Ok(Some(ReleaseAcquired {
-                path,
-                digest: ReleaseDigest::from_pin(release.package.pin())?,
-                source: owner,
-                attempts: Vec::new(),
-            }));
-        }
-        Ok(None)
-    }
-
     /// Return a verified archive for `release`, trying its sources in order.
     ///
     /// With [`CacheUse::Reuse`], a verified cache entry for any source of the
@@ -350,60 +274,6 @@ impl ArchiveCache {
     }
 }
 
-/// Build the one-source release record that a history entry describes.
-///
-/// Undo knows the release's identity, serving source and recorded archive
-/// digest, but not the rest of its manifest. This record lets
-/// [`ArchiveCache::acquire_release`] apply the same cache lookup and source
-/// plan as an install. A Git record carries no archive pin, because its commit
-/// is the integrity pin.
-///
-/// # Errors
-///
-/// Returns an error when a non-Git digest is not a BLAKE3 digest.
-pub fn recorded_release(
-    bucket: &str,
-    game: &str,
-    id: &str,
-    version: &str,
-    source: PackageSource,
-    digest: &str,
-) -> Result<BucketPackage> {
-    let git = matches!(source, PackageSource::Git { .. });
-    let blake3 = if git {
-        None
-    } else {
-        Some(ArchiveDigest::new(digest)?.as_str().to_owned())
-    };
-    Ok(BucketPackage {
-        bucket: bucket.to_owned(),
-        package: PackageManifest {
-            schema_version: 2,
-            id: id.to_owned(),
-            game: game.to_owned(),
-            name: id.to_owned(),
-            version: version.to_owned(),
-            archive_format: if git { None } else { Some(ArchiveFormat::Zip) },
-            blake3,
-            sources: vec![source],
-            redistributable: false,
-            upstream_sha256: None,
-            dependencies: Vec::new(),
-            homepage: None,
-            summary: None,
-            description: None,
-            authors: Vec::new(),
-            tags: Vec::new(),
-            media: Vec::new(),
-            executables: Vec::new(),
-            dependency_versions: BTreeMap::new(),
-            conflicts: Vec::new(),
-            native_injector: false,
-            checkver: None,
-        },
-    })
-}
-
 fn observed(
     resolver: &dyn ReleaseResolver,
     release: &BucketPackage,
@@ -412,30 +282,6 @@ fn observed(
 ) {
     resolver.attempt(release, &attempt);
     attempts.push(attempt);
-}
-
-fn release_key<'a>(release: &'a BucketPackage, url: &'a str) -> Result<CacheKey<'a>> {
-    let pin = release
-        .package
-        .pin()
-        .context("an archive source needs a package BLAKE3 pin")?;
-    let digest = ArchiveDigest::new(pin)?;
-    Ok(CacheKey::new(
-        &release.package.game,
-        &release.package.id,
-        &release.package.version,
-        url,
-        digest.as_str(),
-    ))
-}
-
-fn git_key<'a>(release: &'a BucketPackage, commit: &'a str) -> GitCacheKey<'a> {
-    GitCacheKey::new(
-        &release.package.game,
-        &release.package.id,
-        &release.package.version,
-        commit,
-    )
 }
 
 fn nexus_label(game_domain: &str, mod_id: u64, file_id: u64, file_name: &str) -> String {

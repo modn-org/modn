@@ -184,6 +184,28 @@ impl Fixture {
             .join(format!("test-game#{name}#1.0#0000000.zip"))
     }
 
+    fn cache_root(&self) -> PathBuf {
+        self.store.state_root.join("cache")
+    }
+
+    fn index_path(&self) -> PathBuf {
+        self.cache_root().join(".digest-index.json")
+    }
+
+    fn archive_pin(&self, name: &str) -> String {
+        blake3::hash(&fs::read(self.cached_archive(name)).expect("archive bytes"))
+            .to_hex()
+            .to_string()
+    }
+
+    fn write_index(&self, pin: &str, entry_name: &str) {
+        fs::write(
+            self.index_path(),
+            format!(r#"{{"version":1,"entries":{{"blake3:{pin}":"{entry_name}"}}}}"#),
+        )
+        .expect("index");
+    }
+
     fn report(&self) -> ProfileHealth {
         health(&self.store, &self.game)
             .expect("health")
@@ -291,6 +313,95 @@ fn profile_health_reports_a_missing_shadowed_archive() {
     assert_eq!(issue.package, "first");
     assert_eq!(issue.path, SHARED);
     assert_eq!(issue.advice, "modn cache show");
+}
+
+#[test]
+fn profile_health_uses_a_verified_index_hint_without_rewriting_the_index() {
+    let fixture = Fixture::new();
+    fixture.install("first", "default", 0, &[(SHARED, b"first")]);
+    fixture.install("second", "default", 1, &[(SHARED, b"second")]);
+    let keyed = fixture.cached_archive("first");
+    let pin = fixture.archive_pin("first");
+    let hinted = fixture.cache_root().join("test-game#first#1.0#0000001.zip");
+    fs::copy(&keyed, &hinted).expect("second valid entry");
+    fs::remove_file(&keyed).expect("remove keyed entry");
+    let hinted_name = hinted.file_name().expect("entry name").to_string_lossy();
+    fixture.write_index(&pin, &hinted_name);
+    let index = fs::read(fixture.index_path()).expect("index");
+
+    let report = fixture.report();
+
+    assert!(report.consistent, "{:?}", report.issues);
+    assert_eq!(fs::read(fixture.index_path()).expect("index"), index);
+}
+
+#[test]
+fn profile_health_reports_tampered_or_stale_indexed_archives_without_rewriting_index() {
+    for stale in [false, true] {
+        let fixture = Fixture::new();
+        fixture.install("first", "default", 0, &[(SHARED, b"first")]);
+        fixture.install("second", "default", 1, &[(SHARED, b"second")]);
+        let cached = fixture.cached_archive("first");
+        let pin = fixture.archive_pin("first");
+        let recorded = if stale {
+            fs::remove_file(&cached).expect("remove archive");
+            "test-game#first#1.0#0000001.zip"
+        } else {
+            fs::write(&cached, b"tampered").expect("tamper archive");
+            "test-game#first#1.0#0000000.zip"
+        };
+        fixture.write_index(&pin, recorded);
+        let index = fs::read(fixture.index_path()).expect("index");
+
+        let report = fixture.report();
+
+        assert!(!report.consistent);
+        assert_eq!(report.issues.len(), 1, "{:?}", report.issues);
+        let issue = &report.issues[0];
+        assert_eq!(issue.kind, IssueKind::ShadowedClaimUnrecoverable);
+        assert_eq!(issue.package, "first");
+        assert_eq!(issue.path, SHARED);
+        assert_eq!(
+            fs::read(fixture.index_path()).expect("index"),
+            index,
+            "a read-only health check keeps the stale record"
+        );
+        if !stale {
+            assert_eq!(fs::read(&cached).expect("cached"), b"tampered");
+        }
+    }
+}
+
+#[test]
+fn profile_health_scans_when_the_index_is_missing_corrupt_or_a_miss() {
+    let cases: [Option<&[u8]>; 3] = [
+        None,
+        Some(b"corrupt index"),
+        Some(br#"{"version":1,"entries":{}}"#),
+    ];
+    for payload in cases {
+        let fixture = Fixture::new();
+        fixture.install("first", "default", 0, &[(SHARED, b"first")]);
+        fixture.install("second", "default", 1, &[(SHARED, b"second")]);
+        if let Some(payload) = payload {
+            fs::write(fixture.index_path(), payload).expect("index");
+        }
+
+        let report = fixture.report();
+
+        assert!(report.consistent, "{:?}", report.issues);
+        match payload {
+            Some(payload) => assert_eq!(
+                fs::read(fixture.index_path()).expect("index").as_slice(),
+                payload,
+                "a read-only health check keeps the index bytes"
+            ),
+            None => assert!(
+                !fixture.index_path().exists(),
+                "a read-only health check must not create the index"
+            ),
+        }
+    }
 }
 
 #[test]

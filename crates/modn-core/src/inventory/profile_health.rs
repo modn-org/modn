@@ -9,8 +9,8 @@
 //! Every lookup is a read. Doctor never repairs, never writes game files and
 //! never changes the archive cache.
 
-use crate::acquisition::{source_cache_url, ArchiveCache, CacheKey};
-use crate::history::package_metadata;
+use crate::acquisition::ArchiveCache;
+use crate::history::{archive_cache_for_state_root, verified_package_archive};
 use crate::profile_priority;
 use crate::state::Store;
 use anyhow::Result;
@@ -18,8 +18,6 @@ use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::fmt;
-use std::fs::File;
-use std::io;
 use std::path::{Path, PathBuf};
 
 /// Health of one installation's active profile.
@@ -115,7 +113,7 @@ pub fn health(store: &Store, game: &Path) -> Result<Option<ProfileHealth>> {
     let packages = member_count(&store.connection, &profile_id)?;
     let groups = groups(&store.connection, &game_text, &profile_id)?;
     let stored = stored_winners(&store.connection, &game_text)?;
-    let cache = ArchiveCache::new(cache_root(store));
+    let cache = archive_cache_for_state_root(&store.state_root);
     let mut archives = Archives::new(store, &cache);
     let mut issues = Vec::new();
     for group in &groups {
@@ -186,13 +184,6 @@ impl Claim {
             format!("{}/{}", self.root, self.relative_path)
         }
     }
-}
-
-fn cache_root(store: &Store) -> PathBuf {
-    if let Some(root) = std::env::var_os("MODN_CACHE").filter(|value| !value.is_empty()) {
-        return root.into();
-    }
-    store.state_root.join("cache")
 }
 
 fn active_profile(connection: &Connection, game: &str) -> Result<Option<(String, String)>> {
@@ -347,94 +338,8 @@ impl<'a> Archives<'a> {
         if let Some(path) = self.resolved.get(package_id) {
             return Ok(path.clone());
         }
-        let path = verified_archive(self.store, self.cache, package_id)?;
+        let path = verified_package_archive(self.store, self.cache, package_id)?;
         self.resolved.insert(package_id.to_owned(), path.clone());
         Ok(path)
     }
-}
-
-/// The cache entry that holds the recorded archive of `package_id`.
-///
-/// This mirrors the read-only lookup of a profile restore. A catalog package
-/// is looked up by its cache key; any other package is looked up by its pinned
-/// archive digest. Every hit is re-hashed by the cache before it is returned.
-fn verified_archive(
-    store: &Store,
-    cache: &ArchiveCache,
-    package_id: &str,
-) -> Result<Option<PathBuf>> {
-    let pin: Option<String> = store
-        .connection
-        .query_row(
-            "SELECT archive_blake3 FROM managed_packages WHERE id=?1",
-            [package_id],
-            |row| row.get(0),
-        )
-        .optional()?;
-    let Some(pin) = pin else {
-        return Ok(None);
-    };
-    let pin = pin.strip_prefix("blake3:").unwrap_or(&pin);
-    if !valid_digest(pin) {
-        return Ok(None);
-    }
-    if let Some(path) = keyed_archive(store, cache, package_id, pin)? {
-        return Ok(Some(path));
-    }
-    for entry in cache.entries(None)? {
-        if entry.retired {
-            continue;
-        }
-        let Ok(digest) = file_digest(&entry.path) else {
-            continue;
-        };
-        if digest == pin {
-            return Ok(Some(entry.path));
-        }
-    }
-    Ok(None)
-}
-
-fn keyed_archive(
-    store: &Store,
-    cache: &ArchiveCache,
-    package_id: &str,
-    pin: &str,
-) -> Result<Option<PathBuf>> {
-    let Some(metadata) = package_metadata(&store.connection, package_id)? else {
-        return Ok(None);
-    };
-    let (Some(catalog), Some(version), Some(source)) =
-        (metadata.catalog, metadata.version, metadata.source)
-    else {
-        return Ok(None);
-    };
-    let Some(url) = source_cache_url(&source)? else {
-        return Ok(None);
-    };
-    let Ok(digest) = crate::acquisition::ArchiveDigest::new(pin) else {
-        return Ok(None);
-    };
-    let key = CacheKey::new(
-        &catalog.game_id,
-        &catalog.mod_id,
-        &version,
-        &url,
-        digest.as_str(),
-    );
-    cache.cached(&key)
-}
-
-fn file_digest(path: &Path) -> Result<String> {
-    let mut input = File::open(path)?;
-    let mut hasher = blake3::Hasher::new();
-    io::copy(&mut input, &mut hasher)?;
-    Ok(hasher.finalize().to_hex().to_string())
-}
-
-fn valid_digest(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }

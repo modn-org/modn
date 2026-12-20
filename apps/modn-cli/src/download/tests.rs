@@ -207,7 +207,6 @@ fn an_undo_refetch_uses_the_core_release_routine() {
 
     let path = super::acquire_recorded(
         &cache,
-        "main",
         "test-game",
         "example",
         "1.0",

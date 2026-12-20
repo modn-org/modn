@@ -49,13 +49,28 @@ checks that every `manual` archive is supplied, then asks once for the whole sta
 
 Cache lookup can reuse verified payloads across package or source aliases with the same pinned BLAKE3 digest.
 Every hit verifies bytes again before use. Reuse creates no alias file and never deduplicates mutable game files.
+`ArchiveCache::cached` checks the keyed entry first and then searches verified entries by digest.
+`ArchiveCache::cached_by_digest` takes a typed `ArchiveDigest`.
+`ArchiveCache::cached_by_pin` accepts the raw 64-character hex digest or the `blake3:` prefix, and a malformed pin matches no entry.
+`ArchiveCache::cached_package_pin` uses the key's own digest when it has a key and otherwise searches by pin.
+All of these lookups only read.
 The cache index maps a `blake3:<hex>` pin to one entry name.
 A lookup that finds a missing or unknown index scans the cache files in memory and writes nothing.
-A successful archive download stores its entry file and records the pin in the digest index.
+Every archive store uses one bounded commit path: a unique partial file, the 4 GiB limit, the digest check, sync and atomic rename.
+Only after the rename does an archive source record the pin in the digest index.
 A Git source stores a packed `git-<commit>-blake3-<digest>.zip` entry and writes no index.
 The scan hashes each cache file with BLAKE3 and re-verifies it before use.
 An index that still holds `sha256:` entries is unknown, so Modn ignores it without rewriting it.
 A cache lookup changes no cache file.
 A cancelled or refused operation leaves every cache file unchanged.
 A preflight changes the cache only when it downloads: `install --dry-run --download`, `update --dry-run --download`, and an undo that misses the cache.
+
+`ArchiveCache::cached_recorded` looks up a release recorded in history from its `RecordedArchive` identity, serving source and recorded digest.
+It reads only, makes no network call and writes no index.
+A Git entry is a hit only when its verified digest equals the recorded digest.
+`ArchiveCache::acquire_recorded` returns a verified cache hit with no network call or cache write.
+On a miss it refetches an `https` or `github-release` source through the same source loop as `acquire_from_sources`.
+A missing `git` or `nexus` archive is refused with `UNDO_FAILED`.
+`modn undo` uses these routines.
+
 See [sources.md](sources.md) for removal behavior and provider acquisition.
