@@ -9,10 +9,11 @@
 //! winner back while the journal is pending and keeps the restored bytes once
 //! it is committed.
 
-use super::journal::{digest, JournalFile};
+use super::journal::JournalFile;
 use super::staging::{stage_members, MemberRequest};
-use crate::acquisition::{source_cache_url, ArchiveCache, CacheKey};
+use crate::acquisition::ArchiveCache;
 use crate::error::{coded, ErrorCode};
+use crate::history::{archive_cache_for_state_root, verified_package_archive};
 use crate::profile_priority;
 use crate::state::Store;
 use anyhow::Result;
@@ -60,10 +61,7 @@ pub(super) struct StagedRestore {
 /// `MODN_CACHE` replaces the profile cache for every command, as it does for
 /// downloads; an empty value keeps the profile cache.
 pub(super) fn cache(store: &Store) -> ArchiveCache {
-    if let Some(root) = std::env::var_os("MODN_CACHE").filter(|value| !value.is_empty()) {
-        return ArchiveCache::new(root.into());
-    }
-    ArchiveCache::new(store.state_root.join("cache"))
+    archive_cache_for_state_root(&store.state_root)
 }
 
 /// The highest-priority enabled claimant of `file` in the active profile,
@@ -104,75 +102,7 @@ pub(super) fn verified_archive(
     cache: &ArchiveCache,
     candidate: &RestoreCandidate,
 ) -> Result<Option<PathBuf>> {
-    let pin: String = store.connection.query_row(
-        "SELECT archive_blake3 FROM managed_packages WHERE id=?1",
-        [&candidate.package_id],
-        |row| row.get(0),
-    )?;
-    let pin = pin.strip_prefix("blake3:").unwrap_or(&pin);
-    if !valid_digest(pin) {
-        return Ok(None);
-    }
-    if let Some(path) = keyed_archive(store, cache, &candidate.package_id, pin)? {
-        return Ok(Some(path));
-    }
-    scan_by_pin(cache, pin)
-}
-
-fn keyed_archive(
-    store: &Store,
-    cache: &ArchiveCache,
-    package_id: &str,
-    pin: &str,
-) -> Result<Option<PathBuf>> {
-    let Some(metadata) = crate::history::package_metadata(&store.connection, package_id)? else {
-        return Ok(None);
-    };
-    let Some(catalog) = metadata.catalog else {
-        return Ok(None);
-    };
-    let Some(version) = metadata.version else {
-        return Ok(None);
-    };
-    let Some(source) = metadata.source else {
-        return Ok(None);
-    };
-    let Some(url) = source_cache_url(&source)? else {
-        return Ok(None);
-    };
-    let Ok(digest) = crate::acquisition::ArchiveDigest::new(pin) else {
-        return Ok(None);
-    };
-    let key = CacheKey::new(
-        &catalog.game_id,
-        &catalog.mod_id,
-        &version,
-        &url,
-        digest.as_str(),
-    );
-    cache.cached(&key)
-}
-
-fn scan_by_pin(cache: &ArchiveCache, pin: &str) -> Result<Option<PathBuf>> {
-    for entry in cache.entries(None)? {
-        if entry.retired {
-            continue;
-        }
-        let Ok(current) = digest(&entry.path) else {
-            continue;
-        };
-        if current == pin {
-            return Ok(Some(entry.path));
-        }
-    }
-    Ok(None)
-}
-
-fn valid_digest(value: &str) -> bool {
-    value.len() == 64
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+    verified_package_archive(store, cache, &candidate.package_id)
 }
 
 /// Stage and verify the bytes of every restorable file, before any disk change.
