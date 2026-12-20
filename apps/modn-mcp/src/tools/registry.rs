@@ -1,0 +1,165 @@
+use super::args;
+use super::schema::{Field, InputSchema};
+use super::{ToolAccess, ToolSpec};
+
+pub(super) const TOOLS: &[ToolSpec] = &[
+    ToolSpec {
+        name: "catalog_search",
+        access: ToolAccess::ReadOnly,
+        description: "Search the local main catalog. No fetch.",
+        input: InputSchema::object(&[("query", Field::String)], &[]),
+        arguments: args::catalog_search,
+    },
+    ToolSpec {
+        name: "registered_games",
+        access: ToolAccess::ReadOnly,
+        description: "List registered game installations.",
+        input: InputSchema::object(&[], &[]),
+        arguments: args::registered_games,
+    },
+    ToolSpec {
+        name: "list_buckets",
+        access: ToolAccess::ReadOnly,
+        description: "List the local main bucket and registered community buckets.",
+        input: InputSchema::object(&[], &[]),
+        arguments: args::list_buckets,
+    },
+    ToolSpec {
+        name: "inspect_archive",
+        access: ToolAccess::ReadOnly,
+        description: "Inspect archive metadata without extracting it.",
+        input: InputSchema::object(&[("archive", Field::String)], &["archive"]),
+        arguments: args::inspect_archive,
+    },
+    ToolSpec {
+        name: "preview_install",
+        access: ToolAccess::ReadOnly,
+        description: "Preview a local archive. No downloads or game writes.",
+        input: InputSchema::game(&[("archive", Field::String)], &["archive"]),
+        arguments: args::preview_install,
+    },
+    ToolSpec {
+        name: "preview_uninstall",
+        access: ToolAccess::ReadOnly,
+        description: "Preview managed package removal.",
+        input: InputSchema::game(&[("package", Field::String)], &["package"]),
+        arguments: args::preview_uninstall,
+    },
+    ToolSpec {
+        name: "preview_catalog_install",
+        access: ToolAccess::ReadOnly,
+        description: "Preview a bucket/game/mod release from main or an operator-allowed bucket. No downloads or game writes.",
+        input: InputSchema::game(&[("mod", Field::String)], &["mod"]),
+        arguments: args::preview_catalog_install,
+    },
+    ToolSpec {
+        name: "preview_undo",
+        access: ToolAccess::ReadOnly,
+        description: "Preview undoing one committed operation, or the newest one.",
+        input: InputSchema::game(&[("operation", Field::String)], &[]),
+        arguments: args::preview_undo,
+    },
+    ToolSpec {
+        name: "doctor",
+        access: ToolAccess::ReadOnly,
+        description: "Run the game module's diagnostics and report managed-file drift.",
+        input: InputSchema::game(&[], &[]),
+        arguments: args::doctor,
+    },
+    ToolSpec {
+        name: "scan",
+        access: ToolAccess::ReadOnly,
+        description: "Inspect mod directories; optionally match unmanaged files against local archives.",
+        input: InputSchema::game(&[("match", Field::ArchiveList)], &[]),
+        arguments: args::scan,
+    },
+    ToolSpec {
+        name: "list_packages",
+        access: ToolAccess::ReadOnly,
+        description: "List manager-owned packages.",
+        input: InputSchema::game(&[], &[]),
+        arguments: args::list_packages,
+    },
+    ToolSpec {
+        name: "history",
+        access: ToolAccess::ReadOnly,
+        description: "List committed operations, newest first.",
+        input: InputSchema::object(&[("game_id", Field::String)], &[]),
+        arguments: args::history,
+    },
+    ToolSpec {
+        name: "profile_list",
+        access: ToolAccess::ReadOnly,
+        description: "List the installation's profiles with each package's rank, priority and shadowed files.",
+        input: InputSchema::game(&[], &[]),
+        arguments: args::profile_list,
+    },
+    ToolSpec {
+        name: "conflicts",
+        access: ToolAccess::ReadOnly,
+        description: "List paths that two or more enabled packages claim, with the priority winner. Defaults to the active profile.",
+        input: InputSchema::game(&[("profile", Field::String)], &[]),
+        arguments: args::conflicts,
+    },
+    ToolSpec {
+        name: "preview_profile_switch",
+        access: ToolAccess::ReadOnly,
+        description: "Preview the files a profile switch removes and writes. No game writes.",
+        input: InputSchema::game(&[("profile", Field::String)], &["profile"]),
+        arguments: args::preview_profile_switch,
+    },
+    ToolSpec {
+        name: "install_archive",
+        access: ToolAccess::Write,
+        description: "Install a local archive only with approved=true. CLI permissions still apply.",
+        input: InputSchema::game(
+            &[
+                ("archive", Field::String),
+                ("review", Field::String),
+                ("approved", Field::Approved),
+            ],
+            &["archive", "approved"],
+        ),
+        arguments: args::install_archive,
+    },
+    ToolSpec {
+        name: "install_catalog",
+        access: ToolAccess::Write,
+        description: "Install a bucket/game/mod release from main or an operator-allowed bucket only with approved=true. It can download the verified release.",
+        input: InputSchema::game(
+            &[("mod", Field::String), ("approved", Field::Approved)],
+            &["mod", "approved"],
+        ),
+        arguments: args::install_catalog,
+    },
+    ToolSpec {
+        name: "uninstall_package",
+        access: ToolAccess::Write,
+        description: "Remove a managed package only with approved=true. Ownership checks still apply.",
+        input: InputSchema::game(
+            &[("package", Field::String), ("approved", Field::Approved)],
+            &["package", "approved"],
+        ),
+        arguments: args::uninstall_package,
+    },
+    ToolSpec {
+        name: "undo_operation",
+        access: ToolAccess::Write,
+        description: "Undo one committed operation, or the newest one, only with approved=true.",
+        input: InputSchema::game(
+            &[("operation", Field::String), ("approved", Field::Approved)],
+            &["approved"],
+        ),
+        arguments: args::undo_operation,
+    },
+    ToolSpec {
+        name: "switch_profile",
+        access: ToolAccess::Write,
+        description: "Switch to another profile in one recoverable transaction, only with approved=true.",
+        input: InputSchema::game(
+            &[("profile", Field::String), ("approved", Field::Approved)],
+            &["profile", "approved"],
+        ),
+        arguments: args::switch_profile,
+    },
+];
