@@ -4,6 +4,7 @@ use crate::config::{Config, Options};
 use crate::tools;
 use clap::Parser;
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use tempfile::TempDir;
@@ -74,6 +75,48 @@ fn strings(args: &[OsString]) -> Vec<String> {
         .collect()
 }
 
+fn listed(allow_writes: bool) -> Vec<Value> {
+    tools::list(allow_writes)["tools"]
+        .as_array()
+        .expect("tools")
+        .clone()
+}
+
+fn names(allow_writes: bool) -> Vec<String> {
+    listed(allow_writes)
+        .iter()
+        .map(|tool| tool["name"].as_str().expect("name").to_owned())
+        .collect()
+}
+
+fn sample(field: &str, fixture: &Fixture) -> Value {
+    match field {
+        "game_path" => json!(fixture.game),
+        "game_id" => json!(GAME),
+        "archive" => json!(fixture.archive),
+        "package" => json!("example"),
+        "mod" => json!("main/sample-game/example"),
+        "operation" => json!("op-1"),
+        "review" => json!("review1"),
+        "match" => json!([fixture.archive]),
+        "profile" => json!("modded"),
+        "query" => json!("example"),
+        "approved" => json!(true),
+        other => panic!("missing sample value for {other}"),
+    }
+}
+
+fn schema_input(tool: &Value, fixture: &Fixture) -> Value {
+    let properties = tool["inputSchema"]["properties"]
+        .as_object()
+        .expect("properties");
+    let mut input = serde_json::Map::new();
+    for field in properties.keys() {
+        input.insert(field.clone(), sample(field, fixture));
+    }
+    Value::Object(input)
+}
+
 #[test]
 fn every_write_needs_server_opt_in_and_approval() {
     let fixture = Fixture::new();
@@ -90,6 +133,12 @@ fn every_write_needs_server_opt_in_and_approval() {
         assert!(
             tools::arguments(&writer, name, input.clone()).is_err(),
             "{name} ran without approval"
+        );
+        let mut unapproved = input.clone();
+        unapproved["approved"] = json!(false);
+        assert!(
+            tools::arguments(&writer, name, unapproved).is_err(),
+            "{name} ran with approved=false"
         );
         let mut approved = input;
         approved["approved"] = json!(true);
@@ -184,25 +233,36 @@ fn paths_outside_the_roots_and_foreign_fields_are_refused() {
 fn catalog_tools_accept_only_main_and_allowed_buckets() {
     let fixture = Fixture::new();
     let config = fixture
-        .config(&["--allow-bucket", "community"])
+        .config(&["--allow-writes", "--allow-bucket", "community"])
         .expect("config");
-    let preview = |selector: &str| {
-        tools::arguments(
-            &config,
-            "preview_catalog_install",
-            fixture.input(json!({"mod":selector})),
-        )
-    };
-    assert!(preview("main/sample-game/example").is_ok());
-    assert!(preview("community/sample-game/example").is_ok());
-    for refused in [
-        "other/sample-game/example",
-        "community/other-game/example",
-        "example",
-        "sample-game/example",
-        "community/sample-game/example/extra",
-    ] {
-        assert!(preview(refused).is_err(), "accepted {refused}");
+    let strict = fixture.config(&["--allow-writes"]).expect("config");
+    for name in ["preview_catalog_install", "install_catalog"] {
+        let call = |config: &Config, selector: &str| {
+            let mut extra = json!({"mod": selector});
+            if name == "install_catalog" {
+                extra["approved"] = json!(true);
+            }
+            tools::arguments(config, name, fixture.input(extra))
+        };
+        assert!(call(&config, "main/sample-game/example").is_ok(), "{name}");
+        assert!(
+            call(&config, "community/sample-game/example").is_ok(),
+            "{name}"
+        );
+        assert!(
+            call(&strict, "community/sample-game/example").is_err(),
+            "{name} allowed an unlisted bucket"
+        );
+        for refused in [
+            "other/sample-game/example",
+            "community/other-game/example",
+            "main/other-game/example",
+            "example",
+            "sample-game/example",
+            "community/sample-game/example/extra",
+        ] {
+            assert!(call(&config, refused).is_err(), "{name} accepted {refused}");
+        }
     }
     for name in ["main", "a/b", "--yes"] {
         assert!(fixture.config(&["--allow-bucket", name]).is_err(), "{name}");
@@ -273,51 +333,109 @@ fn profile_tools_pass_one_profile_name_and_refuse_flags() {
     .is_err());
 }
 
-fn annotations(name: &str) -> Value {
-    let listed = tools::list(true);
-    let tool = listed["tools"]
-        .as_array()
-        .expect("tools")
+#[test]
+fn registry_access_matches_list_known_and_annotations() {
+    let all = names(true);
+    let read = names(false);
+    let read_names: Vec<&str> = read.iter().map(String::as_str).collect();
+    let write: Vec<&str> = all
         .iter()
-        .find(|tool| tool["name"] == name)
-        .unwrap_or_else(|| panic!("{name} is not listed"));
-    tool["annotations"].clone()
-}
-
-#[test]
-fn read_only_tools_advertise_read_only_annotations() {
-    for name in tools::READ_TOOLS {
-        assert_eq!(
-            annotations(name),
-            json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}),
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn write_tools_advertise_write_annotations() {
-    for name in tools::WRITE_TOOLS {
-        assert_eq!(
-            annotations(name),
-            json!({"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false}),
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn every_listed_tool_declares_its_access() {
-    let listed = tools::list(true);
-    let names: Vec<&str> = listed["tools"]
-        .as_array()
-        .expect("tools")
-        .iter()
-        .map(|tool| tool["name"].as_str().expect("name"))
+        .map(String::as_str)
+        .filter(|name| !read_names.contains(name))
         .collect();
-    assert_eq!(
-        names.len(),
-        tools::READ_TOOLS.len() + tools::WRITE_TOOLS.len()
-    );
-    assert!(names.iter().all(|name| tools::known(name, true)));
+    assert_eq!(read.len(), 15);
+    assert_eq!(write.len(), 5);
+    let mut unique = all.clone();
+    unique.sort();
+    unique.dedup();
+    assert_eq!(unique.len(), all.len());
+    for tool in listed(true) {
+        let name = tool["name"].as_str().expect("name");
+        assert!(tools::known(name, true), "{name}");
+        let expected = if read_names.contains(&name) {
+            json!({"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false})
+        } else {
+            json!({"readOnlyHint":false,"destructiveHint":true,"idempotentHint":false,"openWorldHint":false})
+        };
+        assert_eq!(tool["annotations"], expected, "{name}");
+    }
+    assert!(read_names
+        .iter()
+        .all(|name| tools::known(name, false) && tools::known(name, true)));
+    assert!(write
+        .iter()
+        .all(|name| !tools::known(name, false) && tools::known(name, true)));
+    assert!(!tools::known("unknown", true));
+}
+
+#[test]
+fn schema_properties_and_required_fields_match_validation() {
+    let fixture = Fixture::new();
+    let writer = fixture.config(&["--allow-writes"]).expect("config");
+    let tools = listed(true);
+    assert_eq!(tools.len(), 20);
+    let mut all_fields = BTreeSet::new();
+    for tool in &tools {
+        let schema = &tool["inputSchema"];
+        assert_eq!(schema["type"], "object", "{tool}");
+        assert_eq!(schema["additionalProperties"], false, "{tool}");
+        let properties = schema["properties"].as_object().expect("properties");
+        for field in schema["required"].as_array().expect("required") {
+            let field = field.as_str().expect("field");
+            assert!(properties.contains_key(field), "{tool} requires {field}");
+        }
+        all_fields.extend(properties.keys().cloned());
+    }
+    for tool in &tools {
+        let name = tool["name"].as_str().expect("name");
+        let properties = tool["inputSchema"]["properties"]
+            .as_object()
+            .expect("properties");
+        let required: Vec<&str> = tool["inputSchema"]["required"]
+            .as_array()
+            .expect("required")
+            .iter()
+            .map(|field| field.as_str().expect("field"))
+            .collect();
+        let input = schema_input(tool, &fixture);
+        assert!(
+            tools::arguments(&writer, name, input.clone()).is_ok(),
+            "{name} rejected valid schema input {input}"
+        );
+        for field in &required {
+            let mut missing = input.clone();
+            missing.as_object_mut().expect("object").remove(*field);
+            assert!(
+                tools::arguments(&writer, name, missing).is_err(),
+                "{name} accepted missing required {field}"
+            );
+        }
+        for field in properties.keys() {
+            if !required.contains(&field.as_str()) {
+                let mut missing = input.clone();
+                missing.as_object_mut().expect("object").remove(field);
+                assert!(
+                    tools::arguments(&writer, name, missing).is_ok(),
+                    "{name} rejected input without optional {field}"
+                );
+            }
+        }
+        let mut unknown = input.clone();
+        unknown["unexpected"] = json!(true);
+        assert!(
+            tools::arguments(&writer, name, unknown).is_err(),
+            "{name} accepted an unknown field"
+        );
+        for foreign in &all_fields {
+            if properties.contains_key(foreign) {
+                continue;
+            }
+            let mut extra = input.clone();
+            extra[foreign.as_str()] = sample(foreign, &fixture);
+            assert!(
+                tools::arguments(&writer, name, extra).is_err(),
+                "{name} accepted foreign field {foreign}"
+            );
+        }
+    }
 }
