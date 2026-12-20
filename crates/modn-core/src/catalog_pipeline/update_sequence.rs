@@ -1,13 +1,3 @@
-//! The consent sequencing of one catalog update.
-//!
-//! [`review_update`] runs the update's download prompt, archive acquisition and
-//! re-planning, then previews the target and resolves its capabilities from the
-//! plan evidence. [`prepare_update_consent`] refuses uncovered capabilities,
-//! runs the update confirmation through [`InstallPrompter`] and returns the
-//! separate consent value. This module never reads stdin, writes stderr or
-//! prints. The caller keeps text formatting, the writable store and commit
-//! output.
-
 use super::consent::{ApprovalResolution, Consent, ExecutableApproval};
 use super::digest::{plan_digest, ReleasePreview};
 use super::plan::{CatalogPlan, PlanKind, PlannedDependent};

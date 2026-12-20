@@ -1,5 +1,3 @@
-//! Update consent sequencing: preflight, download, approval and stale plans.
-
 use super::commit_support::{digest, manifest, package, CommitFixture, GAME};
 use super::fixtures::tree;
 use super::sequence_tests::{installed_top, installed_top_from, RecordingPrompter, TopFixture};
