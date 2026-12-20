@@ -76,7 +76,10 @@ pub(in crate::transactions) fn commit_materialize(
     Ok(())
 }
 
-/// Apply journal winner rows; an empty stored digest marks a created file.
+fn is_created_entry(file: &CommitFile) -> bool {
+    file.blake3.is_empty()
+}
+
 pub(in crate::transactions) fn apply_winners(
     tx: &rusqlite::Transaction<'_>,
     files: &[CommitFile],
@@ -86,7 +89,7 @@ pub(in crate::transactions) fn apply_winners(
 ) -> Result<()> {
     for file in files {
         if let Some(restore) = restores.get(&file.ordinal) {
-            if file.blake3.is_empty() {
+            if is_created_entry(file) {
                 tx.execute(
                     "INSERT INTO managed_files
                      (game_path,root,path_key,relative_path,package_id,blake3,bytes,profile_id,archive_entry)
