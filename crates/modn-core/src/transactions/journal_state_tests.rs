@@ -1,8 +1,7 @@
 //! Journals fail closed on states and roots that no writer records, and a
 //! profile commit refuses to overwrite a drifted winner row.
 
-use super::profile_toggle::CommitFile;
-use super::profile_toggle_apply::apply_winners;
+use super::profile_materialize::{apply_winners, CommitFile};
 use super::restore::PendingRestore;
 use crate::state::Store;
 use rusqlite::params;

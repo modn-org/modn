@@ -1,23 +1,17 @@
-//! Planning the file changes of one profile apply.
-//!
-//! The expected winner of each claimed path is the highest-priority enabled
-//! claimant. A path whose stored winner or digest differs is checked against
-//! the current bytes and the verified archive cache before it becomes an entry.
-
-use super::journal::{parse_root_kind, JournalFile};
-use super::profile_apply::ProfileApply;
-use super::profile_toggle::{
-    PreparedToggle, ProfileToggle, ToggleAction, ToggleChange, ToggleEntry,
+use super::super::journal::{parse_root_kind, JournalFile, Roots};
+use super::super::restore::{self, RestoreCandidate};
+use super::plan::{require_absent, require_current};
+use super::types::{
+    EntryEffect, MaterializeEntry, PreparedMaterialize, ProfileApply, ToggleAction, ToggleChange,
+    WriteBack,
 };
-use super::profile_toggle_plan::{require_absent, require_current};
-use super::restore::{self, RestoreCandidate};
 use crate::error::{coded, ErrorCode};
 use crate::profile_priority;
 use crate::state::{recorded_root, RootKind, Store};
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 struct Claim {
     root: RootKind,
@@ -35,14 +29,13 @@ struct Winner {
     bytes: u64,
 }
 
-pub(super) struct PreparedApply {
-    pub(super) report: ProfileApply,
-    pub(super) profile_id: String,
-    pub(super) prepared: PreparedToggle,
+pub(in crate::transactions) struct PreparedApply {
+    pub(in crate::transactions) report: ProfileApply,
+    pub(in crate::transactions) prepared: PreparedMaterialize,
 }
 
 impl Store {
-    pub(super) fn prepare_apply(
+    pub(in crate::transactions) fn prepare_apply(
         &self,
         game: &Path,
         profile: Option<&str>,
@@ -79,40 +72,29 @@ impl Store {
             ));
         };
         let active = active != 0;
+        let write_back = WriteBack::Apply {
+            profile_id: profile_id.clone(),
+            ranks: order.map(<[String]>::to_vec),
+        };
         let mut result = PreparedApply {
             report: ProfileApply {
                 profile: name,
                 active,
                 changes: Vec::new(),
             },
-            profile_id,
-            prepared: PreparedToggle {
-                toggle: ProfileToggle {
-                    profile: String::new(),
-                    package: String::new(),
-                    enabled: false,
-                    active,
-                    changes: Vec::new(),
-                },
-                profile_id: String::new(),
-                current_enabled: false,
-                roots: super::journal::Roots {
+            prepared: PreparedMaterialize {
+                roots: Roots {
                     game: game.clone(),
                     content: None,
                 },
                 entries: Vec::new(),
+                write_back,
             },
         };
-        result.prepared.profile_id.clone_from(&result.profile_id);
-        result
-            .prepared
-            .toggle
-            .profile
-            .clone_from(&result.report.profile);
         if !active {
             return Ok(result);
         }
-        let claims = self.read_claims(&game, &result.profile_id, order)?;
+        let claims = self.read_claims(&game, &profile_id, order)?;
         let winners = self.read_winners(&game)?;
         let cache = restore::cache(self);
         let mut keys: Vec<(String, String)> = winners.keys().cloned().collect();
@@ -141,20 +123,24 @@ impl Store {
                     continue;
                 }
                 (Some(claim), Some(winner)) => {
-                    let destination =
-                        self.target(&result.prepared, claim.root, &claim.relative_path)?;
+                    let destination = result
+                        .prepared
+                        .roots
+                        .target(claim.root, &claim.relative_path)?;
                     require_current(&destination, &winner.blake3)?;
                     Some(self.replace_entry(&cache, entries.len(), claim, Some(winner))?)
                 }
                 (Some(claim), None) => {
-                    let destination =
-                        self.target(&result.prepared, claim.root, &claim.relative_path)?;
+                    let destination = result
+                        .prepared
+                        .roots
+                        .target(claim.root, &claim.relative_path)?;
                     require_absent(&destination)?;
                     Some(self.replace_entry(&cache, entries.len(), claim, None)?)
                 }
                 (None, Some(winner)) => {
                     let kind = parse_root_kind(&root)?;
-                    let destination = self.target(&result.prepared, kind, &winner.relative_path)?;
+                    let destination = result.prepared.roots.target(kind, &winner.relative_path)?;
                     require_current(&destination, &winner.blake3)?;
                     Some(remove_entry(entries.len(), kind, winner))
                 }
@@ -165,13 +151,8 @@ impl Store {
                 result.report.changes.push(change);
             }
         }
-        result.prepared.toggle.changes = result.report.changes.clone();
         result.prepared.entries = entries;
         Ok(result)
-    }
-
-    fn target(&self, prepared: &PreparedToggle, root: RootKind, relative: &str) -> Result<PathBuf> {
-        prepared.roots.target(root, relative)
     }
 
     fn replace_entry(
@@ -180,7 +161,7 @@ impl Store {
         ordinal: usize,
         claim: &Claim,
         winner: Option<&Winner>,
-    ) -> Result<(ToggleEntry, ToggleChange)> {
+    ) -> Result<(MaterializeEntry, ToggleChange)> {
         let file = JournalFile {
             ordinal,
             root: claim.root,
@@ -198,23 +179,35 @@ impl Store {
         };
         let archive = restore::verified_archive(self, cache, &candidate)?
             .ok_or_else(|| restore::missing_archive(&candidate, &claim.relative_path))?;
-        let action = if winner.is_some() {
-            ToggleAction::Replace
-        } else {
-            ToggleAction::Create
+        let (action, from, effect) = match winner {
+            Some(winner) => (
+                ToggleAction::Replace,
+                Some(winner.package_id.clone()),
+                EntryEffect::Replace {
+                    new_bytes: candidate,
+                    archive,
+                },
+            ),
+            None => (
+                ToggleAction::Create,
+                None,
+                EntryEffect::Create {
+                    new_bytes: candidate,
+                    archive,
+                },
+            ),
         };
         let change = ToggleChange {
             path: claim.relative_path.clone(),
             action,
-            from: winner.map(|winner| winner.package_id.clone()),
+            from,
             to: Some(claim.package_id.clone()),
         };
         Ok((
-            ToggleEntry {
+            MaterializeEntry {
                 change: change.clone(),
                 file,
-                new_bytes: Some(candidate),
-                archive: Some(archive),
+                effect,
             },
             change,
         ))
@@ -294,7 +287,11 @@ impl Store {
     }
 }
 
-fn remove_entry(ordinal: usize, root: RootKind, winner: &Winner) -> (ToggleEntry, ToggleChange) {
+fn remove_entry(
+    ordinal: usize,
+    root: RootKind,
+    winner: &Winner,
+) -> (MaterializeEntry, ToggleChange) {
     let change = ToggleChange {
         path: winner.relative_path.clone(),
         action: ToggleAction::Remove,
@@ -302,7 +299,7 @@ fn remove_entry(ordinal: usize, root: RootKind, winner: &Winner) -> (ToggleEntry
         to: None,
     };
     (
-        ToggleEntry {
+        MaterializeEntry {
             change: change.clone(),
             file: JournalFile {
                 ordinal,
@@ -312,8 +309,7 @@ fn remove_entry(ordinal: usize, root: RootKind, winner: &Winner) -> (ToggleEntry
                 blake3: winner.blake3.clone(),
                 bytes: winner.bytes,
             },
-            new_bytes: None,
-            archive: None,
+            effect: EntryEffect::Remove,
         },
         change,
     )
