@@ -1,6 +1,8 @@
 use super::*;
+use anyhow::{bail, Result};
 use std::cell::Cell;
-use std::io::Cursor;
+use std::fs;
+use std::io::{self, Cursor, Read};
 use tempfile::tempdir;
 
 const URL: &str = "https://example.invalid/releases/v1.0/fixture-1.0.zip?raw=1";

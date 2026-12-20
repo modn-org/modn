@@ -4,8 +4,7 @@ mod error;
 
 pub use error::SourcesError;
 
-use super::digest::copy_blake3;
-use super::index::{ArchiveIndex, ArchivePin};
+use super::commit::{CommitError, CommitSpec, Destination, DigestRule, IndexUpdate};
 use super::{cancelled, Acquired, ArchiveCache, CacheKey, CacheUse, Origin, MAX_DOWNLOAD_BYTES};
 use crate::error::{coded, ErrorCode};
 use crate::progress::{DownloadReader, OperationControl};
@@ -402,42 +401,41 @@ impl ArchiveCache {
     ) -> std::result::Result<(), SourceFailure> {
         let url_key = CacheKey::new(key.game_id, key.mod_id, key.version, url, key.blake3());
         let path = self.path(&url_key);
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let mut partial = tempfile::Builder::new()
-            .prefix(&format!("{name}."))
-            .suffix(".download")
-            .tempfile_in(&self.root)
-            .map_err(|err| SourceFailure::Network(format!("cannot create partial file: {err}")))?;
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
         let body = transport.open(url, policy)?;
         let reader = DownloadReader::new(body.reader, body.total, package, control.clone())
             .map_err(|_| SourceFailure::Refused("operation cancelled".to_owned()))?;
-        let (bytes, actual) = copy_blake3(reader, partial.as_file_mut(), MAX_DOWNLOAD_BYTES)
-            .map_err(classify_read_error)?;
-        if bytes > MAX_DOWNLOAD_BYTES {
-            return Err(SourceFailure::Refused(format!(
-                "download exceeds {MAX_DOWNLOAD_BYTES} bytes"
-            )));
-        }
-        if actual != key.blake3() {
-            return Err(SourceFailure::DigestMismatch {
-                expected: key.blake3().to_owned(),
-                actual,
-            });
-        }
-        partial
-            .as_file()
-            .sync_all()
-            .map_err(|err| SourceFailure::Network(format!("cannot flush partial file: {err}")))?;
-        partial.persist(&path).map_err(|err| {
-            SourceFailure::Network(format!(
-                "cannot store cache entry {}: {}",
-                path.display(),
-                err.error
-            ))
-        })?;
-        if let (Some(pin), Some(name)) = (ArchivePin::blake3(key.blake3()), path.file_name()) {
-            ArchiveIndex::record(&self.root, pin, name.to_string_lossy().into_owned());
-        }
+        let spec = CommitSpec {
+            destination: Destination::Named(name.clone()),
+            limit: MAX_DOWNLOAD_BYTES,
+            digest: DigestRule::Expected(key.digest()),
+            index: IndexUpdate::RecordPin,
+            temp_prefix: format!("{name}."),
+        };
+        self.commit_stream(spec, reader)
+            .map_err(|error| match error {
+                CommitError::CreateTemp(error) => {
+                    SourceFailure::Network(format!("cannot create partial file: {error}"))
+                }
+                CommitError::Copy(error) => classify_read_error(error),
+                CommitError::TooLarge { limit } => {
+                    SourceFailure::Refused(format!("download exceeds {limit} bytes"))
+                }
+                CommitError::DigestMismatch { expected, actual } => {
+                    SourceFailure::DigestMismatch { expected, actual }
+                }
+                CommitError::Sync(error) => {
+                    SourceFailure::Network(format!("cannot flush partial file: {error}"))
+                }
+                CommitError::Persist { path, source } => SourceFailure::Network(format!(
+                    "cannot store cache entry {}: {source}",
+                    path.display()
+                )),
+            })?;
         Ok(())
     }
 }

@@ -2,9 +2,8 @@ use super::{
     api_headers, percent_encode, validate_file_name, validate_id, NexusApiKey, NexusDownloadGrant,
     NexusDownloadUrl, NexusFile, NexusGameDomain, NexusRequest,
 };
-use crate::acquisition::digest::{copy_blake3, file_blake3};
+use crate::acquisition::commit::{CommitError, CommitSpec, Destination, DigestRule, IndexUpdate};
 use crate::acquisition::entry_name::{component, extension};
-use crate::acquisition::index::{ArchiveIndex, ArchivePin};
 use crate::acquisition::{ArchiveCache, CacheUse, Origin, MAX_DOWNLOAD_BYTES};
 use crate::error::{code_of, coded, ErrorCode};
 use anyhow::{bail, Context, Result};
@@ -219,7 +218,7 @@ impl NexusFileRef {
             self.file_id
         );
         if cache_use == CacheUse::Reuse {
-            if let Some((path, blake3)) = cached_uncataloged(cache, &prefix, &ext, limit)? {
+            if let Some((path, blake3)) = cache.cached_prefixed(&prefix, &ext, Some(limit))? {
                 return Ok(UncatalogedNexus {
                     metadata,
                     path,
@@ -234,36 +233,44 @@ impl NexusFileRef {
             .map_err(|error| scrub_secrets(error, &secrets))?;
         fs::create_dir_all(cache.root())
             .with_context(|| format!("cannot create cache directory {}", cache.root().display()))?;
-        let mut partial = tempfile::Builder::new()
-            .prefix(&prefix)
-            .suffix(".download")
-            .tempfile_in(cache.root())?;
         let mut cdn_secrets = secrets.clone();
         cdn_secrets.push(link.as_str().to_owned());
         if let Some((_, query)) = link.as_str().split_once('?') {
             cdn_secrets.push(query.to_owned());
         }
         let body = open_cdn(&link).map_err(|error| scrub_secrets(error, &cdn_secrets))?;
-        let (bytes, actual) = copy_blake3(body, partial.as_file_mut(), limit)
-            .map_err(|error| scrub_secrets(error, &cdn_secrets))?;
-        if bytes > limit {
-            return Err(coded(
-                ErrorCode::DownloadFailed,
-                format!("download exceeds {limit} bytes"),
-            ));
-        }
-        partial.as_file().sync_all()?;
-        let path = cache.root().join(format!("{prefix}{actual}{ext}"));
-        partial
-            .persist(&path)
-            .with_context(|| format!("cannot store cache entry {}", path.display()))?;
-        if let (Some(pin), Some(name)) = (ArchivePin::blake3(&actual), path.file_name()) {
-            ArchiveIndex::record(cache.root(), pin, name.to_string_lossy().into_owned());
-        }
+        let spec = CommitSpec {
+            destination: Destination::Prefixed {
+                prefix: prefix.clone(),
+                extension: ext,
+            },
+            limit,
+            digest: DigestRule::Computed,
+            index: IndexUpdate::RecordPin,
+            temp_prefix: prefix,
+        };
+        let committed = cache
+            .commit_stream(spec, body)
+            .map_err(|error| match error {
+                CommitError::CreateTemp(error) | CommitError::Sync(error) => {
+                    anyhow::Error::new(error)
+                }
+                CommitError::Copy(error) => scrub_secrets(error, &cdn_secrets),
+                CommitError::TooLarge { limit } => coded(
+                    ErrorCode::DownloadFailed,
+                    format!("download exceeds {limit} bytes"),
+                ),
+                CommitError::DigestMismatch { expected, actual } => coded(
+                    ErrorCode::DigestMismatch,
+                    format!("BLAKE3 check failed\nExpected: {expected}\nActual:   {actual}"),
+                ),
+                CommitError::Persist { path, source } => anyhow::Error::new(source)
+                    .context(format!("cannot store cache entry {}", path.display())),
+            })?;
         Ok(UncatalogedNexus {
             metadata,
-            path,
-            blake3: actual,
+            path: committed.path,
+            blake3: committed.blake3,
             origin: Origin::Download,
         })
     }
@@ -370,38 +377,6 @@ fn validate_archive_extension(file_name: &str) -> Result<()> {
         bail!("Nexus archives must be .zip or .7z");
     }
     Ok(())
-}
-
-fn cached_uncataloged(
-    cache: &ArchiveCache,
-    prefix: &str,
-    ext: &str,
-    limit: u64,
-) -> Result<Option<(PathBuf, String)>> {
-    for entry in cache.entries(None)? {
-        if entry.bytes > limit {
-            continue;
-        }
-        let name = entry.path.file_name().unwrap_or_default().to_string_lossy();
-        let Some(digest) = name
-            .strip_prefix(prefix)
-            .and_then(|rest| rest.strip_suffix(ext))
-        else {
-            continue;
-        };
-        if digest.len() != 64
-            || !digest
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-        {
-            continue;
-        }
-        let digest = digest.to_owned();
-        if file_blake3(&entry.path)? == digest {
-            return Ok(Some((entry.path, digest)));
-        }
-    }
-    Ok(None)
 }
 
 fn api_secrets(api_key: &NexusApiKey, grant: Option<&NexusDownloadGrant>) -> Vec<String> {

@@ -5,7 +5,8 @@
 //! downloads; core then moves the file into the cache through the same digest
 //! check as any other source, so a peer can never supply other bytes.
 
-use super::{classify, ends_acquisition, observed, release_key, ReleaseAcquired, ReleaseResolver};
+use super::cache::release_key;
+use super::{classify, ends_acquisition, observed, ReleaseAcquired, ReleaseResolver};
 use crate::acquisition::{
     source_cache_url, ArchiveCache, CacheUse, ReleaseDigest, SourceAttempt, SourceFailure,
 };
