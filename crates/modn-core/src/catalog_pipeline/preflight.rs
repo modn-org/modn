@@ -1,5 +1,3 @@
-//! Plan-derived native-injector preflight.
-
 use super::plan::{CatalogPlan, PlanRefusal};
 use crate::approval::{ApprovalRefusal, Uncovered};
 use anyhow::Result;
