@@ -210,6 +210,62 @@ fn domain_enums_reject_unknown_ops_and_unknown_fields() {
 }
 
 #[test]
+fn install_fomod_accepts_optional_approvals_and_refuses_unknown_fields() {
+    let installation = json!({"gameId": "balatro", "path": "C:/game"});
+    let selections = json!({"steps": {}});
+    let omitted: CliWrite = serde_json::from_value(json!({
+        "op": "install_fomod",
+        "installation": installation,
+        "archive": "C:/mod.zip",
+        "selections": selections
+    }))
+    .expect("approvals may be omitted");
+    match omitted {
+        CliWrite::InstallFomod { approvals, .. } => {
+            assert!(!approvals.allow_native_injector);
+            assert!(approvals.allow_executables.is_empty());
+        }
+        _ => panic!("expected install_fomod"),
+    }
+    let provided: CliWrite = serde_json::from_value(json!({
+        "op": "install_fomod",
+        "installation": installation,
+        "archive": "C:/mod.zip",
+        "selections": selections,
+        "approvals": {
+            "allowNativeInjector": true,
+            "allowExecutables": ["tools/helper.exe"]
+        }
+    }))
+    .expect("approvals may be provided");
+    match provided {
+        CliWrite::InstallFomod { approvals, .. } => {
+            assert!(approvals.allow_native_injector);
+            assert_eq!(approvals.allow_executables, ["tools/helper.exe"]);
+        }
+        _ => panic!("expected install_fomod"),
+    }
+    for unknown in [
+        json!({
+            "op": "install_fomod",
+            "installation": installation,
+            "archive": "C:/mod.zip",
+            "selections": selections,
+            "extra": true
+        }),
+        json!({
+            "op": "install_fomod",
+            "installation": installation,
+            "archive": "C:/mod.zip",
+            "selections": selections,
+            "approvals": {"allowNativeInjector": false, "extra": true}
+        }),
+    ] {
+        assert!(serde_json::from_value::<CliWrite>(unknown).is_err());
+    }
+}
+
+#[test]
 fn progress_payload_uses_the_contract_shape() {
     let event = ProgressEvent::Commit {
         package: Some("main/example/mod".into()),

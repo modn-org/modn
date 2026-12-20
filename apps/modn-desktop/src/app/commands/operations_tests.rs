@@ -1,4 +1,6 @@
-use super::{ensure_plan_unchanged, ensure_review_unchanged, executable_approval};
+use super::super::reviewed_install::{
+    ensure_plan_unchanged, ensure_review_unchanged, executable_approval,
+};
 use crate::backend::PlanDocument;
 use serde_json::{Value, json};
 
