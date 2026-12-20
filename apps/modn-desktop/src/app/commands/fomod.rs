@@ -2,11 +2,11 @@
 //! installer schema and sends back the chosen options; Rust validates their
 //! shape, writes the selections file and runs the reviewed install.
 
-use super::args;
-use super::{ensure_not_cancelled, run_blocking, run_write};
+use super::reviewed_install::{self, Target};
+use super::{Approvals, args, run_blocking};
 use crate::app::error::CommandError;
 use crate::app::state::{AppState, RunGuard};
-use crate::backend::{Game, PlanDocument};
+use crate::backend::Game;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -39,28 +39,21 @@ pub(crate) async fn install_fomod(
     game: Game,
     archive: String,
     selections: Selections,
+    approvals: Approvals,
 ) -> Result<Value, CommandError> {
-    let backend = state.backend()?;
-    let archive = PathBuf::from(archive);
     let file = SelectionsFile::write(&selections)?;
-    let preview = args::fomod_archive_dry_run(&game, &archive, file.path(), false, &[])?;
-    let plan = run_blocking(&state.busy, move || {
-        PlanDocument::decode(backend.call(&preview)?)
-    })
-    .await?;
-    ensure_not_cancelled(&run)?;
-    if !plan.reviewable() {
-        return Err(CommandError::plan_blocked());
-    }
-    let commit = args::fomod_archive_commit(
-        &game,
-        &archive,
-        file.path(),
-        false,
-        &[],
-        &plan.review_identity,
-    )?;
-    run_write(app, state, run, commit).await
+    reviewed_install::execute(
+        app.clone(),
+        state,
+        run,
+        game,
+        Target::LocalFomod {
+            archive: PathBuf::from(archive),
+            selections: file,
+        },
+        approvals,
+    )
+    .await
 }
 
 /// A selections file in the temporary directory that the drop removes.

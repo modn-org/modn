@@ -176,6 +176,8 @@ pub(crate) enum CliWrite {
         installation: Installation,
         archive: String,
         selections: fomod::Selections,
+        #[serde(default)]
+        approvals: Approvals,
     },
     #[serde(rename_all = "camelCase")]
     InstallNxmDirect {

@@ -14,15 +14,14 @@ fn read(relative: &str) -> String {
     fs::read_to_string(&path).unwrap_or_else(|error| panic!("cannot read {path:?}: {error}"))
 }
 
-fn handler_body<'a>(source: &'a str, name: &str) -> &'a str {
-    let marker = format!("pub(crate) async fn {name}(");
+fn fn_body<'a>(source: &'a str, marker: &str) -> &'a str {
     let start = source
-        .find(&marker)
-        .unwrap_or_else(|| panic!("{name} is a command handler"));
+        .find(marker)
+        .unwrap_or_else(|| panic!("missing {marker}"));
     let open = source[start..]
         .find('{')
         .map(|offset| start + offset)
-        .unwrap_or_else(|| panic!("{name} has a body"));
+        .unwrap_or_else(|| panic!("{marker} has a body"));
     let mut depth = 0usize;
     for (offset, character) in source[open..].char_indices() {
         match character {
@@ -36,60 +35,77 @@ fn handler_body<'a>(source: &'a str, name: &str) -> &'a str {
             _ => {}
         }
     }
-    panic!("{name} body ends");
+    panic!("{marker} body ends");
 }
 
 #[test]
-fn install_archive_rechecks_the_plan_and_digest_before_the_write() {
-    let source = read("src/app/commands/operations.rs");
-    let body = handler_body(&source, "install_archive");
-    let recheck = body
-        .find("ensure_review_unchanged(")
-        .expect("install_archive must recheck the review");
-    let write = body
-        .find("run_write(app, state, run, commit)")
-        .expect("install_archive must write through run_write");
-    assert!(recheck < write, "the recheck must run before the write");
-    assert_eq!(
-        body.matches("= run_review(").count(),
-        2,
-        "the review must run again before the write"
-    );
+fn reviewed_install_flows_route_through_one_plan_gate() {
+    let operations = read("src/app/commands/operations.rs");
+    let archive = fn_body(&operations, "pub(crate) async fn install_archive(");
+    assert!(archive.contains("reviewed_install::execute("));
+    assert!(archive.contains("Target::Archive"));
+    assert!(!archive.contains("run_write("));
+    let direct = fn_body(&operations, "pub(crate) async fn install_nxm_direct(");
+    assert!(direct.contains("reviewed_install::execute("));
+    assert!(direct.contains("Target::NxmDirect"));
+    assert!(direct.contains("Target::NxmFomod"));
+    assert!(!direct.contains("run_write("));
+    let fomod = read("src/app/commands/fomod.rs");
+    let local = fn_body(&fomod, "pub(crate) async fn install_fomod(");
+    assert!(local.contains("reviewed_install::execute("));
+    assert!(local.contains("Target::LocalFomod"));
+    assert!(!local.contains("run_write("));
 }
 
 #[test]
-fn install_archive_offers_an_executable_approval() {
-    let source = read("src/app/commands/operations.rs");
-    let body = handler_body(&source, "install_archive");
-    assert!(
-        body.contains("executable_approval("),
-        "an executable blocker must become an approval ask"
-    );
-    let approval = body
+fn reviewed_install_vets_approvals_and_rechecks_before_the_write() {
+    let source = read("src/app/commands/reviewed_install.rs");
+    let pipeline = fn_body(&source, "async fn run_pipeline<R: Runner>(");
+    let preview = pipeline
+        .find("preview_target(")
+        .expect("the pipeline must preview the target first");
+    let approval = pipeline
+        .find("executable_approval(")
+        .expect("a blocked plan must offer executable approval");
+    let ask = pipeline
         .find("CommandError::approval_required(false, candidates)")
         .expect("the ask must carry the exact executable paths");
-    let blocked = body
-        .find("plan_blocked()")
-        .expect("a permanent blocker must stay blocked");
+    let blocked = pipeline
+        .find("CommandError::PlanBlocked")
+        .expect("an unvetted blocker must stay a typed plan block");
+    let commit = pipeline
+        .find("prepared.commit_args(")
+        .expect("the commit must pin the reviewed identity");
+    let recheck = pipeline
+        .find("fresh_check(")
+        .expect("the fresh recheck must run before the write");
+    let write = pipeline
+        .find("runner.write(commit)")
+        .expect("the pipeline must write through the runner");
+    let remove = pipeline
+        .find("nxm.remove(handle)")
+        .expect("a successful NXM install must forget the handle");
     assert!(
-        body.contains("vetted"),
-        "the ask must follow a dry run with the candidate approvals"
+        preview < approval,
+        "preview must run before approval vetting"
     );
-    let vetted = body
-        .find("let plan = archive_dry_run(")
-        .expect("the ask must re-run the dry run with the vetted candidates");
-    let rechecked = body[vetted..]
-        .find("if plan.reviewable()")
-        .map(|offset| vetted + offset)
-        .expect("the approved plan must be rechecked before the ask");
+    assert!(approval < ask, "only a vetted plan may ask for approval");
+    assert!(ask < blocked, "an unvetted plan must remain blocked");
     assert!(
-        rechecked < approval,
-        "only a reviewable vetted plan may ask for approval"
+        commit < recheck,
+        "the commit must be built before the recheck"
     );
     assert!(
-        approval < blocked,
-        "only a vetted, reviewable plan may ask for approval"
+        recheck < write,
+        "the fresh recheck must run before the write"
     );
+    assert!(
+        write < remove,
+        "the handle must be dropped only after the write"
+    );
+    let recheck_body = fn_body(&source, "async fn fresh_check<R: Runner>(");
+    assert!(recheck_body.contains("ensure_review_unchanged("));
+    assert!(recheck_body.contains("ensure_plan_unchanged("));
 }
 
 #[test]

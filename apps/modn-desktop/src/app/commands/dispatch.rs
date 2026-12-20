@@ -206,6 +206,7 @@ pub(crate) async fn cli_write(
             installation,
             archive,
             selections,
+            approvals,
         } => {
             fomod::install_fomod(
                 &app,
@@ -214,6 +215,7 @@ pub(crate) async fn cli_write(
                 installation.into_game(),
                 archive,
                 selections,
+                approvals,
             )
             .await
         }
