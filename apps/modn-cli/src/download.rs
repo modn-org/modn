@@ -16,13 +16,11 @@ use anyhow::{bail, Result};
 pub(crate) use http::{fetch, HttpTransport};
 use modn_core::acquisition::SourceTransport;
 use modn_core::acquisition::{
-    recorded_release, source_cache_url, ArchiveCache, CacheUse, FetchError, GitAcquired,
-    GitCacheKey, NexusDownloadUrl, PlannedAction, ReleaseDigest, ReleaseResolver, SourceAttempt,
-    SourceBody, SourceCandidate, SourcePolicy,
+    source_cache_url, ArchiveCache, FetchError, RecordedArchive, ReleaseDigest, SourceAttempt,
+    SourcePolicy,
 };
 use modn_core::buckets::{BucketPackage, PackageSource};
 use modn_core::manager_roots::ManagerRoots;
-use modn_core::progress::OperationControl;
 use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::PathBuf;
@@ -163,13 +161,8 @@ pub(super) fn digest(
     }
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "undo supplies the recorded release identity, source, digest and progress"
-)]
 pub(super) fn acquire_recorded(
     cache: &ArchiveCache,
-    bucket: &str,
     game_id: &str,
     mod_id: &str,
     version: &str,
@@ -177,63 +170,19 @@ pub(super) fn acquire_recorded(
     blake3: &str,
     progress: &Progress,
 ) -> Result<PathBuf> {
-    let release = recorded_release(bucket, game_id, mod_id, version, source.clone(), blake3)?;
-    let acquired = cache.acquire_release(
-        &release,
-        CacheUse::Reuse,
+    let recorded = RecordedArchive {
+        game_id,
+        mod_id,
+        version,
+        source,
+        blake3,
+    };
+    cache.acquire_recorded(
+        &recorded,
         &HttpTransport,
         SourcePolicy::default(),
-        &RecordedResolver,
+        |action| Ok(Some(fallback::resolve_candidate(action.clone()))),
         progress.control(),
-    )?;
-    if matches!(source, PackageSource::Git { .. }) && acquired.digest.as_str() != Some(blake3) {
-        return Err(cache_miss(
-            "this git release cannot be fetched again; reinstall it from the catalog",
-        ));
-    }
-    Ok(acquired.path)
-}
-
-/// The undo resolver: a recorded release may reuse its cache, but it cannot
-/// fetch a Git commit or a Nexus file again.
-struct RecordedResolver;
-
-impl ReleaseResolver for RecordedResolver {
-    fn git(
-        &self,
-        _release: &BucketPackage,
-        _cache: &ArchiveCache,
-        _source: &PackageSource,
-        _key: &GitCacheKey<'_>,
-        _cache_use: CacheUse,
-        _control: &OperationControl,
-    ) -> Result<GitAcquired> {
-        Err(cache_miss(
-            "this git release cannot be fetched again; reinstall it from the catalog",
-        ))
-    }
-
-    fn nexus(&self, _release: &BucketPackage, _source: &PackageSource) -> Result<NexusDownloadUrl> {
-        Err(cache_miss(
-            "a Nexus download needs a new nxm link; reinstall it from the catalog",
-        ))
-    }
-
-    fn open_nexus(&self, _link: &NexusDownloadUrl) -> Result<SourceBody> {
-        Err(cache_miss(
-            "a Nexus download needs a new nxm link; reinstall it from the catalog",
-        ))
-    }
-
-    fn candidate(&self, _release: &BucketPackage, action: PlannedAction) -> SourceCandidate {
-        fallback::resolve_candidate(action)
-    }
-}
-
-fn cache_miss(detail: &str) -> anyhow::Error {
-    modn_core::error::coded(
-        modn_core::error::ErrorCode::UndoFailed,
-        format!("the recorded archive is no longer cached and {detail}"),
     )
 }
 

@@ -20,6 +20,7 @@ mod lookup;
 mod nexus;
 mod plan;
 mod provider;
+mod recorded;
 mod release;
 mod release_digest;
 mod sources;
@@ -32,7 +33,8 @@ pub use nexus::{
 };
 pub use plan::{plan_sources, source_cache_url, PlannedAction, PlannedSource};
 pub use provider::GithubReleaseAsset;
-pub use release::{recorded_release, PeerFetch, ReleaseAcquired, ReleaseResolver};
+pub use recorded::RecordedArchive;
+pub use release::{PeerFetch, ReleaseAcquired, ReleaseResolver};
 pub use release_digest::{ArchiveDigest, ReleaseDigest};
 pub use sources::{
     FetchError, SourceAttempt, SourceBody, SourceCandidate, SourceFailure, SourcePolicy,

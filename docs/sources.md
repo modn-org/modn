@@ -82,8 +82,13 @@ A Ctrl-C, a `SIGTERM` or `SIGHUP` on Unix and a Ctrl-Break console event on Wind
 
 ## Verified archive reuse
 
-Use `modn_core::acquisition::{ArchiveCache, CacheKey, CacheUse}` as before.
-`ArchiveCache::cached` and `acquire` search existing cache entries by BLAKE3 digest.
+Use `modn_core::acquisition::{ArchiveCache, CacheKey, CacheUse, ArchiveDigest}` as before.
+`ArchiveCache::cached` checks the keyed entry first and then searches verified entries by BLAKE3 digest.
+`ArchiveCache::cached_by_digest` takes a typed `ArchiveDigest`.
+`ArchiveCache::cached_by_pin` accepts the raw 64-character hex digest or the `blake3:` prefix.
+A malformed pin matches no entry.
+`ArchiveCache::cached_package_pin` uses the key's own digest when it has a key and otherwise searches by pin.
+All of these lookups are read-only.
 The cache root holds a digest index in `.digest-index.json`.
 The index maps a `blake3:<hex>` archive pin to one cache entry file name.
 Two package or source aliases can return the same verified payload path.
@@ -93,7 +98,8 @@ A corrupt entry is never a hit. A subsequent download can supply verified bytes.
 Refresh still fetches explicitly and verifies the pinned digest.
 A missing, unreadable, or unknown-format index triggers a scan.
 The scan finds the verified entry in memory and writes nothing.
-A successful archive download stores its entry file and records the pin in the digest index.
+Every archive store uses one bounded commit path: a unique partial file, the 4 GiB limit, the digest check, sync and atomic rename.
+Only after the rename does an archive source record its pin in the digest index.
 A Git source stores a packed `git-<commit>-blake3-<digest>.zip` entry and writes no index.
 A cancelled or refused operation before a download leaves every cache file unchanged.
 A download that completes and verifies publishes its entry file and digest index record first,
@@ -178,7 +184,10 @@ A verified cache entry for the pin is used before any network attempt.
 `modn_core::acquisition::source_cache_url` derives one source's cache identity.
 `ArchiveCache::acquire_release` applies that order, the verified cache-hit check and the fallback loop for one release.
 `ReleaseResolver` supplies only the steps that need provider credentials, links, the Git process or GitHub metadata.
-`recorded_release` rebuilds the one-source record that an undo refetches, so undo runs the same routine.
+`RecordedArchive` names the identity, serving source and archive digest that history records, without rebuilding a manifest.
+`ArchiveCache::cached_recorded` looks up its verified entry read-only and matches a Git entry's verified digest to the recorded digest.
+`ArchiveCache::acquire_recorded` returns a cache hit with no network call or index write, refetches an `https` or `github-release` source through the same source loop, and refuses a missing `git` or `nexus` archive with `UNDO_FAILED`.
+`modn undo` uses `cached_recorded` and `acquire_recorded`.
 All of them are pure or shared core code, so install, update, stack install and undo share one order and one cache key per source.
 
 | Setting | Default | Applies to |
