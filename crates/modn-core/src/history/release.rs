@@ -1,7 +1,10 @@
 use super::{HistoryContext, ReleaseMetadata};
+use crate::acquisition::{source_cache_url, ArchiveCache, ArchiveDigest, CacheKey};
+use crate::state::Store;
 use crate::transactions::{CatalogRelease, NexusProvenance, ReleaseDeclarations};
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use std::path::{Path, PathBuf};
 
 pub(crate) fn metadata_for(
     context: &HistoryContext,
@@ -150,6 +153,54 @@ fn has_table(connection: &Connection, name: &str) -> Result<bool> {
         [name],
         |row| row.get(0),
     )?)
+}
+
+pub(crate) fn archive_cache_for_state_root(state_root: &Path) -> ArchiveCache {
+    if let Some(root) = std::env::var_os("MODN_CACHE").filter(|value| !value.is_empty()) {
+        return ArchiveCache::new(root.into());
+    }
+    ArchiveCache::new(state_root.join("cache"))
+}
+
+pub(crate) fn verified_package_archive(
+    store: &Store,
+    cache: &ArchiveCache,
+    package_id: &str,
+) -> Result<Option<PathBuf>> {
+    let pin: Option<String> = store
+        .connection
+        .query_row(
+            "SELECT archive_blake3 FROM managed_packages WHERE id=?1",
+            [package_id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let Some(pin) = pin else {
+        return Ok(None);
+    };
+    let pin = pin.strip_prefix("blake3:").unwrap_or(&pin);
+    let Ok(digest) = ArchiveDigest::new(pin) else {
+        return Ok(None);
+    };
+    let Some(metadata) = package_metadata(&store.connection, package_id)? else {
+        return cache.cached_package_pin(None, digest.as_str());
+    };
+    let (Some(catalog), Some(version), Some(source)) =
+        (metadata.catalog, metadata.version, metadata.source)
+    else {
+        return cache.cached_package_pin(None, digest.as_str());
+    };
+    let Some(url) = source_cache_url(&source)? else {
+        return cache.cached_package_pin(None, digest.as_str());
+    };
+    let key = CacheKey::new(
+        &catalog.game_id,
+        &catalog.mod_id,
+        &version,
+        &url,
+        digest.as_str(),
+    );
+    cache.cached_package_pin(Some(&key), digest.as_str())
 }
 
 fn has_column(connection: &Connection, table: &str, name: &str) -> Result<bool> {
