@@ -2,15 +2,14 @@
 //! installer schema and sends back the chosen options; Rust validates their
 //! shape, writes the selections file and runs the reviewed install.
 
-use super::args::{selected, with_path};
+use super::args;
 use super::{ensure_not_cancelled, run_blocking, run_write};
-use crate::app::error::{CommandError, plan_blocked};
+use crate::app::error::CommandError;
 use crate::app::state::{AppState, RunGuard};
 use crate::backend::{Game, PlanDocument};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -28,7 +27,7 @@ pub(crate) async fn fomod_installer(
     archive: String,
 ) -> Result<Value, CommandError> {
     let backend = state.backend()?;
-    let args = show(Path::new(&archive));
+    let args = args::fomod_show(Path::new(&archive));
     run_blocking(&state.busy, move || backend.call(&args)).await
 }
 
@@ -44,71 +43,24 @@ pub(crate) async fn install_fomod(
     let backend = state.backend()?;
     let archive = PathBuf::from(archive);
     let file = SelectionsFile::write(&selections)?;
-    let preview = install(&game, &archive, file.path(), None);
+    let preview = args::fomod_archive_dry_run(&game, &archive, file.path(), false, &[])?;
     let plan = run_blocking(&state.busy, move || {
         PlanDocument::decode(backend.call(&preview)?)
     })
     .await?;
     ensure_not_cancelled(&run)?;
     if !plan.reviewable() {
-        return Err(plan_blocked().into());
+        return Err(CommandError::plan_blocked());
     }
-    let commit = install(&game, &archive, file.path(), Some(&plan.review_identity));
+    let commit = args::fomod_archive_commit(
+        &game,
+        &archive,
+        file.path(),
+        false,
+        &[],
+        &plan.review_identity,
+    )?;
     run_write(app, state, run, commit).await
-}
-
-pub(super) fn show(archive: &Path) -> Vec<OsString> {
-    vec![
-        "fomod".into(),
-        "show".into(),
-        archive.as_os_str().to_os_string(),
-        "--if-present".into(),
-    ]
-}
-
-/// `install --dry-run` without `review`, `install --yes --review` with it.
-fn install(game: &Game, archive: &Path, file: &Path, review: Option<&str>) -> Vec<OsString> {
-    let mut args = selected(game);
-    args.push("install".into());
-    args.push(archive.as_os_str().to_os_string());
-    let mut fomod = OsString::from("--fomod=");
-    fomod.push(file.as_os_str());
-    args.push(fomod);
-    match review {
-        None => args.push("--dry-run".into()),
-        Some(identity) => {
-            args.push("--yes".into());
-            args.push("--review".into());
-            args.push(identity.into());
-        }
-    }
-    with_path(args, &game.path)
-}
-
-/// `install <link> --dry-run --download --fomod=FILE` without `review`,
-/// `install <link> --yes --review --fomod=FILE` with it.
-pub(super) fn direct_install(
-    game: &Game,
-    link: &str,
-    file: &Path,
-    review: Option<&str>,
-) -> Vec<OsString> {
-    let mut args = selected(game);
-    args.push("install".into());
-    args.push(link.into());
-    if review.is_none() {
-        args.push("--dry-run".into());
-        args.push("--download".into());
-    }
-    let mut fomod = OsString::from("--fomod=");
-    fomod.push(file.as_os_str());
-    args.push(fomod);
-    if let Some(identity) = review {
-        args.push("--yes".into());
-        args.push("--review".into());
-        args.push(identity.into());
-    }
-    with_path(args, &game.path)
 }
 
 /// A selections file in the temporary directory that the drop removes.

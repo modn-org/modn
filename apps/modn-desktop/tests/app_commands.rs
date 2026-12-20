@@ -199,7 +199,7 @@ mod game_command_errors {
             backend.call_with_inactivity_timeout(&args)
         }))
         .expect_err("the fixture refuses the registration");
-        assert_eq!(error.code, "PLAN_BLOCKED");
+        assert_eq!(error.code(), "PLAN_BLOCKED");
         let serialized = serde_json::to_string(&error).expect("serializable error");
         assert!(!serialized.contains("fixture secret"));
     }
@@ -220,7 +220,7 @@ mod game_command_errors {
             backend.call_with_inactivity_timeout(&args)
         }))
         .expect_err("a silent registration must stop");
-        assert_eq!(error.code, "BACKEND_TIMEOUT");
+        assert_eq!(error.code(), "BACKEND_TIMEOUT");
     }
 }
 

@@ -3,7 +3,7 @@
 
 use super::args::{selected, valid_id, with_path};
 use super::{ensure_not_cancelled, run_blocking, run_write};
-use crate::app::error::{CommandError, plan_blocked};
+use crate::app::error::CommandError;
 use crate::app::state::{AppState, RunGuard};
 use crate::backend::Game;
 use serde_json::Value;
@@ -26,7 +26,7 @@ pub(crate) async fn adopt_catalog(
     let plan = run_blocking(&state.busy, move || backend.call(&preview)).await?;
     ensure_not_cancelled(&run)?;
     if !adoptable(&plan) {
-        return Err(plan_blocked().into());
+        return Err(CommandError::plan_blocked());
     }
     let commit = adopt(&game, &mod_id, true);
     run_write(app, state, run, commit).await

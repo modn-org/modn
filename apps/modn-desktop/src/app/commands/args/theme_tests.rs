@@ -53,7 +53,7 @@ fn theme_select_none_names_the_explicit_default() {
 #[test]
 fn theme_select_none_refuses_an_invalid_game_id() {
     let error = theme_select_none("Night-City").expect_err("an invalid id must be refused");
-    assert_eq!(error.code, "INVALID_ID");
+    assert_eq!(error.code(), "INVALID_ID");
 }
 
 #[test]
@@ -115,6 +115,6 @@ fn every_theme_builder_refuses_an_invalid_id() {
     ];
     for result in refused {
         let error = result.expect_err("an invalid id must be refused");
-        assert_eq!(error.code, "INVALID_ID");
+        assert_eq!(error.code(), "INVALID_ID");
     }
 }
