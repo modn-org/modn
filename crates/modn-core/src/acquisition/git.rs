@@ -1,6 +1,6 @@
-use super::digest::file_blake3;
-use super::{ArchiveCache, CacheUse, Origin};
-use crate::error::{code_of, ErrorCode};
+use super::commit::{CommitError, CommitSpec, Destination, DigestRule, IndexUpdate};
+use super::{ArchiveCache, ArchiveDigest, CacheUse, Origin, MAX_DOWNLOAD_BYTES};
+use crate::error::{code_of, coded, ErrorCode};
 use crate::progress::{CancellationToken, OperationControl};
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
@@ -233,15 +233,45 @@ impl GitSource {
             }
         };
         let path = cache.git_path(key, &packed.blake3);
-        if path.exists() {
-            fs::remove_file(&path)
-                .with_context(|| format!("cannot replace cache entry {}", path.display()))?;
-        }
-        fs::rename(&packed.path, &path)
-            .with_context(|| format!("cannot store cache entry {}", path.display()))?;
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let expected = ArchiveDigest::new(&packed.blake3)?;
+        let staged = fs::File::open(&packed.path)
+            .with_context(|| format!("cannot read staged archive {}", packed.path.display()))?;
+        let spec = CommitSpec {
+            destination: Destination::Named(name.clone()),
+            limit: MAX_DOWNLOAD_BYTES,
+            digest: DigestRule::Expected(&expected),
+            index: IndexUpdate::None,
+            temp_prefix: format!("{name}."),
+        };
+        let committed = cache.commit_stream(spec, staged).map_err(|error| match error {
+            CommitError::CreateTemp(error) | CommitError::Sync(error) => {
+                anyhow::Error::new(error)
+                    .context(format!("cannot store cache entry {}", path.display()))
+            }
+            CommitError::Copy(error) => {
+                error.context(format!("cannot store cache entry {}", path.display()))
+            }
+            CommitError::TooLarge { .. } => coded(
+                ErrorCode::GitSourceUnsupportedEntry,
+                "GIT_SOURCE_UNSUPPORTED_ENTRY: packed archive exceeds 4 GiB",
+            ),
+            CommitError::DigestMismatch { expected, actual } => coded(
+                ErrorCode::DigestMismatch,
+                format!(
+                    "BLAKE3 check failed for staged Git archive\nExpected: {expected}\nActual:   {actual}"
+                ),
+            ),
+            CommitError::Persist { path, source } => anyhow::Error::new(source)
+                .context(format!("cannot store cache entry {}", path.display())),
+        })?;
         Ok(GitAcquired {
-            path,
-            blake3: packed.blake3,
+            path: committed.path,
+            blake3: committed.blake3,
             origin: Origin::Download,
         })
     }
@@ -268,45 +298,14 @@ impl ArchiveCache {
     ///
     /// A corrupt entry is never returned; the next fetch replaces it.
     pub fn git_cached(&self, key: &GitCacheKey<'_>) -> Result<Option<(PathBuf, String)>> {
-        let directory = self.entries(None)?;
         let prefix = format!(
-            "{}#{}#{}#git-v2-{}-",
+            "{}#{}#{}#git-v2-{}-blake3-",
             super::entry_name::component(key.game_id),
             super::entry_name::component(key.mod_id),
             super::entry_name::component(key.version),
             key.commit
         );
-        for entry in directory {
-            let name = entry
-                .path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy()
-                .into_owned();
-            let Some(rest) = name.strip_prefix(&prefix) else {
-                continue;
-            };
-            let Some(blake3) = rest.strip_prefix("blake3-") else {
-                continue;
-            };
-            let Some(blake3) = blake3.strip_suffix(".zip") else {
-                continue;
-            };
-            if blake3.len() != 64
-                || !blake3
-                    .bytes()
-                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-            {
-                continue;
-            }
-            if entry.bytes > super::MAX_DOWNLOAD_BYTES {
-                continue;
-            }
-            if file_blake3(&entry.path)? == blake3 {
-                return Ok(Some((entry.path, blake3.to_owned())));
-            }
-        }
-        Ok(None)
+        self.cached_prefixed(&prefix, ".zip", Some(MAX_DOWNLOAD_BYTES))
     }
 }
 
