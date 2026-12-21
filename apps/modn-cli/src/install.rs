@@ -2,7 +2,7 @@ use crate::catalog_install;
 use crate::commands::InstallArgs;
 use crate::modules::content_root_appdata;
 use crate::progress::Progress;
-use crate::state_access::{InstallationAccess, ManagerState};
+use crate::state_access::{InstallationAccess, ManagerState, SelectedState};
 use anyhow::{bail, Context, Result};
 use modn_core::buckets::PackageSource;
 use modn_core::error::{coded, ErrorCode};
@@ -11,6 +11,7 @@ use modn_core::history::{HistoryContext, StandalonePackage};
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::plan_document::{PlanDocument, ReviewIdentity};
 use modn_core::planning::{preview, preview_fomod_install, InstallPlan, PlanRequest};
+use modn_core::transactions::NexusProvenance;
 use std::path::{Path, PathBuf};
 
 mod direct;
@@ -63,10 +64,10 @@ pub(super) fn run(
     if args.download {
         bail!("--download applies only to cataloged mods, not standalone archives");
     }
-    install_archive(args, roots, requested, json, progress)
+    install_local_archive(args, roots, requested, json, progress)
 }
 
-fn install_archive(
+fn install_local_archive(
     args: &InstallArgs,
     roots: &ManagerRoots,
     requested: Option<&str>,
@@ -78,37 +79,56 @@ fn install_archive(
     } else {
         InstallationAccess::ArchiveInstall { approved: args.yes }
     };
-    let selected = ManagerState::load(roots)?
+    let mut selected = ManagerState::load(roots)?
         .for_installation(roots, args.path.clone(), requested)?
         .open(access)?;
-    let mut store = selected.store;
-    if let Some(store) = store.as_mut() {
+    if let Some(store) = selected.store.as_mut() {
         store.set_control(progress.control().clone());
     }
-    let game_id = selected.game_id;
-    let game = selected.root;
     let archive = PathBuf::from(&args.target);
+    install_reviewed_archive(args, roots, json, selected, &archive, ArchiveInput::Local)
+}
+
+enum ArchiveInput<'a> {
+    Local,
+    Nexus(&'a NexusProvenance),
+}
+
+fn install_reviewed_archive(
+    args: &InstallArgs,
+    roots: &ManagerRoots,
+    json: bool,
+    selected: SelectedState,
+    archive: &Path,
+    input: ArchiveInput<'_>,
+) -> Result<()> {
+    let SelectedState {
+        mut store,
+        game_id,
+        root: game,
+    } = selected;
     let appdata = content_root_appdata(roots, &game_id)?;
-    let mut choices = None;
-    let report = if let Some(selections) = &args.fomod {
+    let (report, choices) = if let Some(selections) = &args.fomod {
         let preview = preview_fomod_install(
             store.as_ref(),
             roots,
             &game_id,
             &game,
-            &archive,
+            archive,
             &read_selections(selections.as_deref())?,
             appdata.as_deref(),
         )?;
-        choices = Some(preview.choices);
-        preview.plan
+        (preview.plan, Some(preview.choices))
     } else {
-        preview(
-            &PlanRequest::new(roots, &game_id, &game, &archive)
-                .with_store(store.as_ref())
-                .with_appdata(appdata.as_deref())
-                .with_approved(&args.allow_executable),
-        )?
+        (
+            preview(
+                &PlanRequest::new(roots, &game_id, &game, archive)
+                    .with_store(store.as_ref())
+                    .with_appdata(appdata.as_deref())
+                    .with_approved(&args.allow_executable),
+            )?,
+            None,
+        )
     };
     if args.dry_run {
         let document = PlanDocument::new(report)?;
@@ -118,33 +138,31 @@ fn install_archive(
     if let Some(review) = &args.review {
         ensure_reviewed(review, &report)?;
     }
-    let (package, operation_id) = {
-        let filename = archive
-            .file_name()
-            .and_then(|name| name.to_str())
-            .context("archive filename must be UTF-8")?
-            .to_owned();
-        let mod_id = archive
-            .file_stem()
-            .and_then(|name| name.to_str())
-            .unwrap_or("archive")
-            .to_owned();
-        let history = HistoryContext::new(game_id.clone(), game.clone()).with_standalone(
-            StandalonePackage::new(mod_id, PackageSource::Manual { filename }),
-        );
-        let store = store
-            .as_mut()
-            .expect("approved installation opens writable state");
-        store.set_history_context(history);
-        let package = store.install_operations_zip_with_permissions(
+    let (standalone, nexus) = match input {
+        ArchiveInput::Local => (local_standalone(archive)?, None),
+        ArchiveInput::Nexus(provenance) => (nexus_standalone(provenance), Some(provenance)),
+    };
+    let history = HistoryContext::new(game_id, game.clone()).with_standalone(standalone);
+    let store = store
+        .as_mut()
+        .expect("approved installation opens writable state");
+    store.set_history_context(history);
+    let package = match nexus {
+        None => store.install_operations_zip_with_permissions(
             &game,
-            &archive,
+            archive,
             &report,
             &args.allow_executable,
-        )?;
-        let operation_id = store.committed_operation_id().map(str::to_owned);
-        (package, operation_id)
+        )?,
+        Some(provenance) => store.install_operations_zip_with_nexus(
+            &game,
+            archive,
+            &report,
+            provenance,
+            &args.allow_executable,
+        )?,
     };
+    let operation_id = store.committed_operation_id().map(str::to_owned);
     if json {
         let mut result = serde_json::to_value(&package)?;
         if let Some(operation_id) = operation_id {
@@ -159,6 +177,42 @@ fn install_archive(
         );
     }
     Ok(())
+}
+
+fn local_standalone(archive: &Path) -> Result<StandalonePackage> {
+    let filename = archive
+        .file_name()
+        .and_then(|name| name.to_str())
+        .context("archive filename must be UTF-8")?
+        .to_owned();
+    let mod_id = archive
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("archive")
+        .to_owned();
+    Ok(StandalonePackage::new(
+        mod_id,
+        PackageSource::Manual { filename },
+    ))
+}
+
+fn nexus_standalone(provenance: &NexusProvenance) -> StandalonePackage {
+    let mod_id = Path::new(&provenance.file_name)
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .unwrap_or("nexus-mod")
+        .to_owned();
+    let mut standalone = StandalonePackage::new(
+        mod_id,
+        PackageSource::Nexus {
+            game_domain: provenance.game_domain.clone(),
+            mod_id: provenance.mod_id,
+            file_id: provenance.file_id,
+            file_name: provenance.file_name.clone(),
+        },
+    );
+    standalone.version = provenance.upstream_version.clone();
+    standalone
 }
 
 fn print_dry_run(document: &PlanDocument, choices: Option<&[Choice]>, json: bool) -> Result<()> {
