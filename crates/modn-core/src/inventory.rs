@@ -4,7 +4,9 @@ use crate::content_root::{self, ContentRootHealth, ContentRootStatus};
 use crate::game_modules::{content_root_spec, hidden_modules, ModuleRegistry, ModuleSelection};
 use crate::integrity::{self, FileRoots, PathState};
 use crate::manager_roots::ManagerRoots;
-use crate::scan::{self, Diagnostic, DoctorReport, IntegrityStatus, ScanReport, ScanRoot};
+use crate::scan::{
+    self, DetectedMod, Diagnostic, DoctorReport, IntegrityStatus, ScanReport, ScanRoot,
+};
 use crate::state::{recorded_root, RootKind, Store};
 use anyhow::Result;
 use std::collections::HashMap;
@@ -16,6 +18,8 @@ pub mod clusters;
 pub(crate) mod generated;
 pub mod profile_health;
 
+#[cfg(test)]
+mod attribution_tests;
 #[cfg(test)]
 mod profile_health_tests;
 
@@ -93,66 +97,27 @@ fn scan_inner_selected(
             .then(a.relative_path.cmp(&b.relative_path))
             .then(a.package_id.cmp(&b.package_id))
     });
-    let mut matched: HashMap<(ScanRoot, String), Vec<usize>> = HashMap::new();
-    for (index, file) in report.owned_files.iter().enumerate() {
-        matched
-            .entry((file.root, ownership_key(&file.relative_path)))
-            .or_default()
-            .push(index);
-    }
-
-    let mut candidates = vec![Vec::<usize>::new(); report.owned_files.len()];
-    for (detected_index, detected) in report.mods.iter().enumerate() {
-        let relative = detected.relative_path.to_string_lossy().replace('\\', "/");
-        let Some(indices) = matched.get(&(detected.root, ownership_key(&relative))) else {
-            continue;
-        };
-        let Some(base) = scan_root_path(detected.root, &game, content) else {
-            continue;
-        };
-        for &owned_index in indices {
-            let owned = &report.owned_files[owned_index];
-            if matches!(
-                owned.status,
-                IntegrityStatus::Missing | IntegrityStatus::Unsafe
-            ) {
-                continue;
-            }
-            if owned.status == IntegrityStatus::Unreadable {
-                if relative == owned.relative_path {
-                    candidates[owned_index].push(detected_index);
-                }
-            } else if same_file::is_same_file(
-                base.join(&owned.relative_path),
-                base.join(&detected.relative_path),
-            )
-            .unwrap_or(false)
-            {
-                candidates[owned_index].push(detected_index);
-            }
-        }
-    }
-
-    for (owned_index, entries) in candidates.iter().enumerate() {
-        let owned = &report.owned_files[owned_index];
-        let exact = entries.iter().copied().find(|&index| {
-            report.mods[index]
-                .relative_path
-                .to_string_lossy()
-                .replace('\\', "/")
-                == owned.relative_path
-        });
-        let selected = exact.or_else(|| (entries.len() == 1).then(|| entries[0]));
-        if let Some(detected_index) = selected {
-            let detected = &mut report.mods[detected_index];
-            if detected.managed {
-                continue;
-            }
+    let records: Vec<RecordedEntry<'_, _>> = report
+        .owned_files
+        .iter()
+        .map(|owned| RecordedEntry {
+            record: owned,
+            root: owned.root,
+            relative_path: &owned.relative_path,
+            status: owned.status,
+        })
+        .collect();
+    attribute(
+        &mut report.mods,
+        &records,
+        &game,
+        content,
+        |detected, owned| {
             detected.managed = true;
             detected.package_id = Some(owned.package_id.clone());
             detected.integrity = Some(owned.status);
-        }
-    }
+        },
+    );
     for detected in &mut report.mods {
         if detected.managed || detected.root != ScanRoot::Game {
             continue;
@@ -192,6 +157,83 @@ fn scan_inner_selected(
         health,
         generated,
     })
+}
+
+struct RecordedEntry<'a, T> {
+    record: &'a T,
+    root: ScanRoot,
+    relative_path: &'a str,
+    status: IntegrityStatus,
+}
+
+fn attribute<T>(
+    mods: &mut [DetectedMod],
+    records: &[RecordedEntry<'_, T>],
+    game: &Path,
+    content: Option<&Path>,
+    mut mark: impl FnMut(&mut DetectedMod, &T),
+) {
+    let mut matched: HashMap<(ScanRoot, String), Vec<usize>> = HashMap::new();
+    for (index, record) in records.iter().enumerate() {
+        matched
+            .entry((record.root, ownership_key(record.relative_path)))
+            .or_default()
+            .push(index);
+    }
+
+    let mut candidates = vec![Vec::<usize>::new(); records.len()];
+    for (detected_index, detected) in mods.iter().enumerate() {
+        if detected.managed {
+            continue;
+        }
+        let relative = detected.relative_path.to_string_lossy().replace('\\', "/");
+        let Some(indices) = matched.get(&(detected.root, ownership_key(&relative))) else {
+            continue;
+        };
+        let Some(base) = scan_root_path(detected.root, game, content) else {
+            continue;
+        };
+        for &record_index in indices {
+            let record = &records[record_index];
+            if matches!(
+                record.status,
+                IntegrityStatus::Missing | IntegrityStatus::Unsafe
+            ) {
+                continue;
+            }
+            if record.status == IntegrityStatus::Unreadable {
+                if relative == record.relative_path {
+                    candidates[record_index].push(detected_index);
+                }
+            } else if same_file::is_same_file(
+                base.join(record.relative_path),
+                base.join(&detected.relative_path),
+            )
+            .unwrap_or(false)
+            {
+                candidates[record_index].push(detected_index);
+            }
+        }
+    }
+
+    for (record_index, entries) in candidates.iter().enumerate() {
+        let record = &records[record_index];
+        let exact = entries.iter().copied().find(|&index| {
+            mods[index]
+                .relative_path
+                .to_string_lossy()
+                .replace('\\', "/")
+                == record.relative_path
+        });
+        let selected = exact.or_else(|| (entries.len() == 1).then(|| entries[0]));
+        if let Some(detected_index) = selected {
+            let detected = &mut mods[detected_index];
+            if detected.managed {
+                continue;
+            }
+            mark(detected, record.record);
+        }
+    }
 }
 
 fn scan_root_path<'a>(

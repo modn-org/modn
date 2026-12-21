@@ -1,9 +1,7 @@
-use super::scan_root_path;
+use super::{attribute, RecordedEntry};
 use crate::integrity;
 use crate::scan::{Diagnostic, IntegrityStatus, ScanReport, ScanRoot};
 use crate::state::Store;
-use crate::transactions::ownership_key;
-use std::collections::HashMap;
 use std::path::Path;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,66 +77,26 @@ pub(crate) fn apply(
     if checks.is_empty() {
         return;
     }
-    let mut matched: HashMap<(ScanRoot, String), Vec<usize>> = HashMap::new();
-    for (index, check) in checks.iter().enumerate() {
-        matched
-            .entry((check.root, ownership_key(&check.relative_path)))
-            .or_default()
-            .push(index);
-    }
-
-    let mut candidates = vec![Vec::<usize>::new(); checks.len()];
-    for (detected_index, detected) in report.mods.iter().enumerate() {
-        if detected.managed {
-            continue;
-        }
-        let relative = detected.relative_path.to_string_lossy().replace('\\', "/");
-        let Some(indices) = matched.get(&(detected.root, ownership_key(&relative))) else {
-            continue;
-        };
-        let Some(base) = scan_root_path(detected.root, game, content) else {
-            continue;
-        };
-        for &check_index in indices {
-            let check = &checks[check_index];
-            if matches!(
-                check.status,
-                IntegrityStatus::Missing | IntegrityStatus::Unsafe
-            ) {
-                continue;
-            }
-            if check.status == IntegrityStatus::Unreadable {
-                if relative == check.relative_path {
-                    candidates[check_index].push(detected_index);
-                }
-            } else if same_file::is_same_file(
-                base.join(&check.relative_path),
-                base.join(&detected.relative_path),
-            )
-            .unwrap_or(false)
-            {
-                candidates[check_index].push(detected_index);
-            }
-        }
-    }
-
-    for (check_index, entries) in candidates.iter().enumerate() {
-        let check = &checks[check_index];
-        let exact = entries.iter().copied().find(|&index| {
-            report.mods[index]
-                .relative_path
-                .to_string_lossy()
-                .replace('\\', "/")
-                == check.relative_path
-        });
-        let selected = exact.or_else(|| (entries.len() == 1).then(|| entries[0]));
-        if let Some(detected_index) = selected {
-            let detected = &mut report.mods[detected_index];
+    let records: Vec<RecordedEntry<'_, _>> = checks
+        .iter()
+        .map(|check| RecordedEntry {
+            record: check,
+            root: check.root,
+            relative_path: &check.relative_path,
+            status: check.status,
+        })
+        .collect();
+    attribute(
+        &mut report.mods,
+        &records,
+        game,
+        content,
+        |detected, check| {
             detected.generated = true;
             detected.package_id = None;
             detected.integrity = Some(check.status);
-        }
-    }
+        },
+    );
 }
 
 pub(crate) fn drift_diagnostics(checks: &[GeneratedFileCheck]) -> Vec<Diagnostic> {
