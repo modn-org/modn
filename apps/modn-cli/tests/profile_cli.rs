@@ -3,6 +3,7 @@ mod profile_fixture;
 
 use profile_fixture::ProfileFixture;
 use serde_json::{json, Value};
+use std::fs;
 
 fn packages(report: &Value) -> &[Value] {
     report["profiles"][0]["packages"]
@@ -251,6 +252,60 @@ fn human_create_and_delete_name_the_profile() {
     assert!(String::from_utf8(deleted.stdout)
         .expect("utf-8 output")
         .contains("spare"));
+}
+
+#[test]
+fn a_refused_apply_creates_no_state_database_or_schema_lock() {
+    let fixture = ProfileFixture::new();
+    let database = fixture.state().join("state.sqlite");
+    let lock = fixture.state().join(".schema.lock");
+    fs::remove_file(&database).expect("state database");
+    fs::remove_file(&lock).expect("schema lock");
+
+    let output = fixture.run(&[
+        "profile",
+        "apply",
+        "--path",
+        fixture.game().to_str().expect("game path"),
+    ]);
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("no registered game database for preview"),
+        "{stderr}"
+    );
+    assert!(!database.exists());
+    assert!(!lock.exists());
+}
+
+#[test]
+fn a_refused_priority_apply_creates_no_state_database_or_schema_lock() {
+    let fixture = ProfileFixture::new();
+    let database = fixture.state().join("state.sqlite");
+    let lock = fixture.state().join(".schema.lock");
+    fs::remove_file(&database).expect("state database");
+    fs::remove_file(&lock).expect("schema lock");
+
+    let output = fixture.run(&[
+        "profile",
+        "priority",
+        "missing",
+        "--rank",
+        "1",
+        "--apply",
+        "--path",
+        fixture.game().to_str().expect("game path"),
+    ]);
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("no registered game database for preview"),
+        "{stderr}"
+    );
+    assert!(!database.exists());
+    assert!(!lock.exists());
 }
 
 #[test]

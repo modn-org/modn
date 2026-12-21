@@ -4,6 +4,7 @@ mod apply;
 mod enable;
 mod lifecycle;
 mod list;
+mod mutation;
 mod priority;
 mod switch;
 
