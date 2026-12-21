@@ -1,8 +1,7 @@
-use super::{open_installation, print_json, SwitchArgs};
+use super::mutation::{preview_first, MutationMode, Planned, PreOpenGate};
+use super::{print_json, SwitchArgs};
 use crate::progress::Progress;
-use crate::state_access::InstallationAccess;
 use anyhow::Result;
-use modn_core::error::{coded, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::transactions::{
     plan_profile_switch, profile_switch, PathAction, ProfileSwitchOptions, ProfileSwitchOutcome,
@@ -18,41 +17,41 @@ pub(super) fn run(
     progress: &Progress,
 ) -> Result<()> {
     progress.begin()?;
-    if progress.enabled() && !args.yes && !args.dry_run {
-        return Err(coded(
-            ErrorCode::ApprovalRequired,
-            "profile switch writes game files; pass --yes with --progress json",
-        ));
-    }
-    if !args.yes && !args.dry_run {
-        return Err(coded(
-            ErrorCode::ApprovalRequired,
-            format!(
-                "profile switch to {:?} changes game files; rerun with --yes, or --dry-run to preview",
-                args.name
-            ),
-        ));
-    }
-    let access = if args.dry_run {
-        InstallationAccess::Preview
+    let message = if progress.enabled() {
+        "profile switch writes game files; pass --yes with --progress json".to_owned()
     } else {
-        InstallationAccess::Write
+        format!(
+            "profile switch to {:?} changes game files; rerun with --yes, or --dry-run to preview",
+            args.name
+        )
     };
-    let selected = open_installation(roots, args.path.clone(), game, access)?;
-    let mut store = selected
-        .store
-        .expect("the selected installation has manager state");
-    let plan = plan_profile_switch(&store, &selected.root, &args.name)?;
-    if args.dry_run {
-        return print_plan(&plan, json);
-    }
-    let outcome = profile_switch(
-        &mut store,
-        &selected.root,
-        &args.name,
-        ProfileSwitchOptions::new(progress.control().clone()),
-    )?;
-    print_outcome(&outcome, json)
+    preview_first(
+        roots,
+        args.path.clone(),
+        game,
+        MutationMode {
+            dry_run: args.dry_run,
+            yes: args.yes,
+        },
+        PreOpenGate::RefuseBeforeOpen { message },
+        |store, root| {
+            let plan = plan_profile_switch(store, root, &args.name)?;
+            if args.dry_run {
+                print_plan(&plan, json)?;
+                return Ok(Planned::Finished);
+            }
+            Ok(Planned::Write(()))
+        },
+        |store, root, ()| {
+            let outcome = profile_switch(
+                store,
+                root,
+                &args.name,
+                ProfileSwitchOptions::new(progress.control().clone()),
+            )?;
+            print_outcome(&outcome, json)
+        },
+    )
 }
 
 fn print_plan(plan: &ProfileSwitchPlan, json: bool) -> Result<()> {

@@ -262,3 +262,111 @@ fn profile_apply_recover_rolls_back_an_interrupted_apply() {
     assert!(!temp.exists());
     assert!(!restore.exists());
 }
+
+#[test]
+fn refused_profile_apply_never_opens_writable_state() {
+    let fixture = ToggleFixture::new();
+    let first = package_id(&fixture.install("first"));
+    fixture.install("second");
+    fixture.json(&["profile", "priority", &first, "--rank", "1"]);
+    let tree = fixture.tree();
+    let list = fixture.profile_list();
+    let lock = fixture
+        .cache()
+        .parent()
+        .expect("state directory")
+        .join(".schema.lock");
+    let original = fs::metadata(&lock)
+        .expect("schema lock metadata")
+        .permissions();
+    let mut readonly = original.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(&lock, readonly).expect("read-only schema lock");
+
+    let (code, _) = fixture.error(&["profile", "apply"]);
+
+    fs::set_permissions(&lock, original).expect("writable schema lock");
+    assert_eq!(code, "APPROVAL_REQUIRED");
+    assert_eq!(fixture.tree(), tree);
+    assert_eq!(fixture.profile_list(), list);
+}
+
+#[test]
+fn refused_priority_apply_never_opens_writable_state() {
+    let fixture = ToggleFixture::new();
+    let first = package_id(&fixture.install("first"));
+    fixture.install("second");
+    let tree = fixture.tree();
+    let list = fixture.profile_list();
+    let lock = fixture
+        .cache()
+        .parent()
+        .expect("state directory")
+        .join(".schema.lock");
+    let original = fs::metadata(&lock)
+        .expect("schema lock metadata")
+        .permissions();
+    let mut readonly = original.clone();
+    readonly.set_readonly(true);
+    fs::set_permissions(&lock, readonly).expect("read-only schema lock");
+
+    let (code, _) = fixture.error(&["profile", "priority", &first, "--rank", "1", "--apply"]);
+
+    fs::set_permissions(&lock, original).expect("writable schema lock");
+    assert_eq!(code, "APPROVAL_REQUIRED");
+    assert_eq!(fixture.tree(), tree);
+    assert_eq!(fixture.profile_list(), list);
+}
+
+#[test]
+fn refused_profile_apply_does_not_recreate_a_removed_schema_lock() {
+    let fixture = ToggleFixture::new();
+    let first = package_id(&fixture.install("first"));
+    fixture.install("second");
+    fixture.json(&["profile", "priority", &first, "--rank", "1"]);
+    let state = fixture
+        .cache()
+        .parent()
+        .expect("state directory")
+        .to_path_buf();
+    let database = state.join("state.sqlite");
+    let lock = state.join(".schema.lock");
+    let tree = fixture.tree();
+    let before = fs::read(&database).expect("state database");
+    fs::remove_file(&lock).expect("schema lock");
+
+    let output = fixture.run(&["profile", "apply"]);
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("schema lock is missing"), "{stderr}");
+    assert!(!lock.exists());
+    assert_eq!(fs::read(&database).expect("state database"), before);
+    assert_eq!(fixture.tree(), tree);
+}
+
+#[test]
+fn refused_priority_apply_does_not_recreate_a_removed_schema_lock() {
+    let fixture = ToggleFixture::new();
+    let first = package_id(&fixture.install("first"));
+    fixture.install("second");
+    let state = fixture
+        .cache()
+        .parent()
+        .expect("state directory")
+        .to_path_buf();
+    let database = state.join("state.sqlite");
+    let lock = state.join(".schema.lock");
+    let tree = fixture.tree();
+    let before = fs::read(&database).expect("state database");
+    fs::remove_file(&lock).expect("schema lock");
+
+    let output = fixture.run(&["profile", "priority", &first, "--rank", "1", "--apply"]);
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("schema lock is missing"), "{stderr}");
+    assert!(!lock.exists());
+    assert_eq!(fs::read(&database).expect("state database"), before);
+    assert_eq!(fixture.tree(), tree);
+}
