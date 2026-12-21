@@ -89,9 +89,9 @@ fn install_local_archive(
     install_reviewed_archive(args, roots, json, selected, &archive, ArchiveInput::Local)
 }
 
-enum ArchiveInput<'a> {
+enum ArchiveInput<'provenance> {
     Local,
-    Nexus(&'a NexusProvenance),
+    Nexus(&'provenance NexusProvenance),
 }
 
 fn install_reviewed_archive(

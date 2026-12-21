@@ -190,6 +190,38 @@ fn direct_dry_run_download_emits_a_reviewable_plan_and_the_review_installs() {
     );
     assert_no_secrets(&combined(&commit));
     let commit_stdout = String::from_utf8_lossy(&commit.stdout);
+    let installed: Value = serde_json::from_str(between(
+        &commit_stdout,
+        "INSTALL_JSON_BEGIN",
+        "INSTALL_JSON_END",
+    ))
+    .expect("install JSON");
+    let operation_id = installed["operation_id"]
+        .as_str()
+        .expect("direct install names its committed operation");
+    assert!(!operation_id.is_empty());
+    let history: Value = serde_json::from_str(between(
+        &commit_stdout,
+        "HISTORY_JSON_BEGIN",
+        "HISTORY_JSON_END",
+    ))
+    .expect("history JSON");
+    let operation = &history.as_array().expect("history array")[0];
+    assert_eq!(operation["id"], operation_id);
+    assert_eq!(operation["kind"], "install");
+    let package = &operation["packages"][0];
+    assert_eq!(package["mod_id"], "DirectMod");
+    let release = &package["release_after"];
+    assert_eq!(release["version"], UPSTREAM_VERSION);
+    assert_eq!(release["source"]["kind"], "nexus");
+    assert_eq!(release["source"]["game_domain"], "cyberpunk2077");
+    assert_eq!(release["source"]["mod_id"], MOD_ID);
+    assert_eq!(release["source"]["file_id"], DIRECT_FILE);
+    assert_eq!(release["source"]["file_name"], "DirectMod.zip");
+    assert_eq!(release["nexus"]["game_domain"], "cyberpunk2077");
+    assert_eq!(release["nexus"]["mod_id"], MOD_ID);
+    assert_eq!(release["nexus"]["file_id"], DIRECT_FILE);
+    assert_eq!(release["nexus"]["file_name"], "DirectMod.zip");
     let listed: Value =
         serde_json::from_str(between(&commit_stdout, "LIST_JSON_BEGIN", "LIST_JSON_END"))
             .expect("list JSON");
@@ -258,8 +290,10 @@ fn commit_child() {
         DIRECT_CDN,
         &body,
     ));
+    println!("INSTALL_JSON_BEGIN");
     with_api_key(|| {
         fixture.nexus_run(&[
+            "--json",
             "install",
             &nxm_link(DIRECT_FILE, expires()),
             "--path",
@@ -270,6 +304,10 @@ fn commit_child() {
         ])
     })
     .expect("reviewed direct install");
+    println!("INSTALL_JSON_END");
+    println!("HISTORY_JSON_BEGIN");
+    fixture.nexus_run(&["--json", "history"]).expect("history");
+    println!("HISTORY_JSON_END");
     println!("LIST_JSON_BEGIN");
     fixture
         .nexus_run(&[
