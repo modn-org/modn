@@ -289,10 +289,6 @@ fn read_winners(
     Ok(winners)
 }
 
-/// Refuse when a written path has no verified archive member.
-///
-/// Every package that cannot supply its bytes is named once, so the user sees
-/// the whole reacquisition list before any write.
 fn refuse_archives(store: &Store, writes: &[Write]) -> Result<()> {
     let mut members = VerifiedMembers::new(store);
     let control = OperationControl::default();

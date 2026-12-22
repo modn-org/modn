@@ -417,13 +417,20 @@ fn member_digests_and_digest_checks_preserve_cancellation() {
     }
     let package_fixture = Fixture::new();
     package_fixture.package_zip("pack", "zip", b"good");
+    package_fixture.package_7z("pack7z", &[(ENTRY, b"good")]);
     let expected = digest(b"good");
     let mut members = VerifiedMembers::new(&package_fixture.store);
     let pack = member("pack", ENTRY, 4, &expected);
-    let error = members
-        .check(pack, MemberCheck::Digest, &cancelled)
-        .expect_err("cancelled check");
-    assert_cancelled(&error);
+    for package in ["pack", "pack7z"] {
+        let error = members
+            .check(
+                member(package, ENTRY, 4, &expected),
+                MemberCheck::Digest,
+                &cancelled,
+            )
+            .expect_err("cancelled check");
+        assert_cancelled(&error);
+    }
     let staging = tempdir().expect("staging");
     let error = members
         .stage_member(pack, staging.path(), 0, &cancelled)
