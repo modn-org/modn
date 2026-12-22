@@ -10,6 +10,7 @@
 //! rolls back through the normal recovery path, so the old profile stays
 //! active and every game byte is unchanged.
 
+use super::super::verified_members::{Member, VerifiedMembers};
 use super::super::witness::PlaceFailure;
 use super::plan::{prepare, PreparedSwitch, Remove, Write};
 use super::ProfileSwitchPlan;
@@ -195,21 +196,17 @@ fn stage_writes(
     staging: &Path,
     control: &OperationControl,
 ) -> Result<()> {
-    let cache = super::super::restore::cache(store);
+    let mut members = VerifiedMembers::new(store);
     for write in &prepared.writes {
         control.checkpoint()?;
-        let candidate = super::super::restore::RestoreCandidate {
-            package_id: write.package_id.clone(),
-            destination: write.relative_path.clone(),
-            archive_entry: write.archive_entry.clone(),
-            blake3: write.blake3.clone(),
+        let member = Member {
+            package_id: &write.package_id,
+            destination: &write.relative_path,
+            archive_entry: &write.archive_entry,
             bytes: write.bytes,
+            blake3: &write.blake3,
         };
-        let archive = super::super::restore::verified_archive(store, &cache, &candidate)?
-            .ok_or_else(|| {
-                super::super::restore::missing_archive(&candidate, &write.relative_path)
-            })?;
-        super::super::restore::stage_member(store, &archive, &candidate, staging, write.ordinal)?;
+        members.stage_member(member, staging, write.ordinal, control)?;
         control.checkpoint()?;
     }
     Ok(())

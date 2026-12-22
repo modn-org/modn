@@ -28,7 +28,7 @@ pub(super) struct StagedMember {
     pub(super) bytes: u64,
 }
 
-fn decoder_order(mut archive: sevenz_rust2::Archive) -> Result<sevenz_rust2::Archive> {
+pub(super) fn decoder_order(mut archive: sevenz_rust2::Archive) -> Result<sevenz_rust2::Archive> {
     let mut groups = vec![Vec::new(); archive.blocks.len()];
     let mut streamless = Vec::new();
     let original_map = std::mem::take(&mut archive.stream_map.file_block_index);
@@ -82,18 +82,6 @@ pub(super) fn stage_members(
     }
 }
 
-/// Hash one ZIP member in memory without extracting it to disk.
-pub(super) fn hash_zip_member(
-    archive: &Path,
-    inspection: &Inspection,
-    source: &str,
-    expected_bytes: u64,
-    control: &OperationControl,
-) -> Result<String> {
-    let mut digests = hash_zip_members(archive, inspection, &[(source, expected_bytes)], control)?;
-    Ok(digests.pop().expect("one request produces one digest"))
-}
-
 /// Hash requested ZIP members in memory from a single archive open.
 pub(super) fn hash_zip_members(
     archive: &Path,
@@ -128,7 +116,7 @@ pub(super) fn hash_zip_members(
     Ok(digests)
 }
 
-fn hash_reader(
+pub(super) fn hash_reader(
     input: &mut impl Read,
     expected_bytes: u64,
     control: &OperationControl,
@@ -350,7 +338,10 @@ pub(super) fn stage_plan(
 ///
 /// The decoder callback can only return a `sevenz_rust2::Error`, so a
 /// cancellation stops the walk and `stage_7z_members` reports it after the walk.
-fn stop(error: anyhow::Error, cancelled: &mut bool) -> Result<bool, sevenz_rust2::Error> {
+pub(super) fn stop(
+    error: anyhow::Error,
+    cancelled: &mut bool,
+) -> Result<bool, sevenz_rust2::Error> {
     if error.downcast_ref::<Cancelled>().is_some() {
         *cancelled = true;
         return Ok(false);

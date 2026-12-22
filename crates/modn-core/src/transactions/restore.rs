@@ -10,10 +10,8 @@
 //! it is committed.
 
 use super::journal::JournalFile;
-use super::staging::{stage_members, MemberRequest};
+use super::verified_members::{self, Member, VerifiedMembers};
 use crate::acquisition::ArchiveCache;
-use crate::error::{coded, ErrorCode};
-use crate::history::{archive_cache_for_state_root, verified_package_archive};
 use crate::profile_priority;
 use crate::state::Store;
 use anyhow::Result;
@@ -61,7 +59,7 @@ pub(super) struct StagedRestore {
 /// `MODN_CACHE` replaces the profile cache for every command, as it does for
 /// downloads; an empty value keeps the profile cache.
 pub(super) fn cache(store: &Store) -> ArchiveCache {
-    archive_cache_for_state_root(&store.state_root)
+    verified_members::cache(store)
 }
 
 /// The highest-priority enabled claimant of `file` in the active profile,
@@ -102,7 +100,7 @@ pub(super) fn verified_archive(
     cache: &ArchiveCache,
     candidate: &RestoreCandidate,
 ) -> Result<Option<PathBuf>> {
-    verified_package_archive(store, cache, &candidate.package_id)
+    VerifiedMembers::with_cache(store, cache.clone()).archive(&candidate.package_id)
 }
 
 /// Stage and verify the bytes of every restorable file, before any disk change.
@@ -117,18 +115,26 @@ pub(super) fn stage_restores(
     staging: &Path,
     excluding: &BTreeSet<String>,
 ) -> Result<BTreeMap<usize, StagedRestore>> {
-    let cache = cache(store);
+    let mut members = VerifiedMembers::new(store);
     let restore_staging = staging.join("restore");
     let mut restores = BTreeMap::new();
     for file in files {
         let Some(candidate) = next_claim(store, game, file, excluding)? else {
             continue;
         };
-        let Some(archive) = verified_archive(store, &cache, &candidate)? else {
+        if members.archive(&candidate.package_id)?.is_none() {
             return Err(missing_archive(&candidate, &file.destination));
-        };
+        }
         fs::create_dir_all(&restore_staging)?;
-        let staged = stage_member(store, &archive, &candidate, &restore_staging, file.ordinal)?;
+        let member = Member {
+            package_id: &candidate.package_id,
+            destination: &candidate.destination,
+            archive_entry: &candidate.archive_entry,
+            bytes: candidate.bytes,
+            blake3: &candidate.blake3,
+        };
+        let staged =
+            members.stage_member(member, &restore_staging, file.ordinal, &store.control)?;
         restores.insert(file.ordinal, StagedRestore { candidate, staged });
     }
     Ok(restores)
@@ -141,55 +147,18 @@ pub(super) fn stage_member(
     staging: &Path,
     ordinal: usize,
 ) -> Result<PathBuf> {
-    let inspection = crate::archive::inspect(archive)?;
-    if !inspection.format.is_installable() {
-        return Err(missing_entry(
-            candidate,
-            "archive format cannot be installed",
-        ));
-    }
-    let request = MemberRequest {
-        ordinal,
-        source: candidate.archive_entry.as_str(),
+    let member = Member {
+        package_id: &candidate.package_id,
+        destination: &candidate.destination,
+        archive_entry: &candidate.archive_entry,
         bytes: candidate.bytes,
+        blake3: &candidate.blake3,
     };
-    let staged = stage_members(archive, &inspection, &[request], staging, &store.control).map_err(
-        |error| {
-            if crate::error::code_of(&error) == Some(ErrorCode::Cancelled) {
-                error
-            } else {
-                missing_entry(candidate, &format!("{error:#}"))
-            }
-        },
-    )?;
-    let member = staged
-        .into_iter()
-        .next()
-        .ok_or_else(|| missing_entry(candidate, "archive entry is missing"))?;
-    if member.bytes != candidate.bytes || member.blake3 != candidate.blake3 {
-        return Err(missing_entry(candidate, "archive entry changed"));
-    }
-    Ok(member.path)
+    verified_members::stage_member(archive, member, staging, ordinal, &store.control)
 }
 
 pub(super) fn missing_archive(candidate: &RestoreCandidate, destination: &str) -> anyhow::Error {
-    coded(
-        ErrorCode::ProfileArchiveMissing,
-        format!(
-            "PROFILE_ARCHIVE_MISSING: package {} has no verified archive in the cache to restore {}; run 'modn cache show' or reacquire the package",
-            candidate.package_id, destination
-        ),
-    )
-}
-
-fn missing_entry(candidate: &RestoreCandidate, reason: &str) -> anyhow::Error {
-    coded(
-        ErrorCode::ProfileArchiveMissing,
-        format!(
-            "PROFILE_ARCHIVE_MISSING: package {} cannot restore {} from archive entry {}: {reason}; run 'modn cache show' or reacquire the package",
-            candidate.package_id, candidate.destination, candidate.archive_entry
-        ),
-    )
+    verified_members::missing_archive_error(&candidate.package_id, destination)
 }
 
 /// Write the journal rows of the restores that will be placed.

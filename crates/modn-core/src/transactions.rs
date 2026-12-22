@@ -81,6 +81,9 @@ mod update;
 #[cfg(test)]
 mod update_tests;
 mod validation;
+pub(crate) mod verified_members;
+#[cfg(test)]
+mod verified_members_tests;
 mod withdrawal;
 #[cfg(test)]
 mod withdrawal_tests;
