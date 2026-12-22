@@ -6,12 +6,14 @@
 //! equal needs no write, whatever package owns the row.
 
 use super::super::journal::parse_root_kind;
-use super::super::restore::{self, RestoreCandidate};
+use super::super::verified_members::{
+    missing_switch_error, Member, MemberCheck, MemberStatus, VerifiedMembers,
+};
 use super::refuse::{self, ProfileRef};
 use super::{PathAction, PlannedPath, ProfileSwitchPlan, UnchangedPath};
-use crate::archive::{ArchiveFormat, Inspection};
 use crate::error::{coded, ErrorCode};
 use crate::profile_priority;
+use crate::progress::OperationControl;
 use crate::state::{RootKind, Store};
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
@@ -290,85 +292,33 @@ fn read_winners(
 /// Refuse when a written path has no verified archive member.
 ///
 /// Every package that cannot supply its bytes is named once, so the user sees
-/// the whole reacquisition list before any write. A ZIP member is read through
-/// a hasher to compare its digest; a 7z member is checked by entry and size,
-/// because extraction to disk is an execution step.
+/// the whole reacquisition list before any write.
 fn refuse_archives(store: &Store, writes: &[Write]) -> Result<()> {
-    let cache = restore::cache(store);
-    let mut archives: BTreeMap<String, Option<PathBuf>> = BTreeMap::new();
-    let mut inspections: BTreeMap<PathBuf, Inspection> = BTreeMap::new();
+    let mut members = VerifiedMembers::new(store);
+    let control = OperationControl::default();
     let mut missing: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for write in writes {
-        if !archives.contains_key(&write.package_id) {
-            let candidate = RestoreCandidate {
-                package_id: write.package_id.clone(),
-                destination: write.relative_path.clone(),
-                archive_entry: write.archive_entry.clone(),
-                blake3: write.blake3.clone(),
-                bytes: write.bytes,
-            };
-            let archive = restore::verified_archive(store, &cache, &candidate)?;
-            archives.insert(write.package_id.clone(), archive);
-        }
-        let archive = archives.get(&write.package_id).and_then(Option::as_ref);
-        let present = match archive {
-            Some(archive) => {
-                if !inspections.contains_key(archive) {
-                    inspections.insert(archive.clone(), crate::archive::inspect(archive)?);
-                }
-                let inspection = inspections.get(archive).expect("archive inspected above");
-                entry_matches(archive, inspection, write)?
-            }
-            None => false,
+        let member = Member {
+            package_id: &write.package_id,
+            destination: &write.relative_path,
+            archive_entry: &write.archive_entry,
+            bytes: write.bytes,
+            blake3: &write.blake3,
         };
-        if !present {
-            missing
-                .entry(write.package_id.clone())
-                .or_default()
-                .push(write.relative_path.clone());
+        match members.check(member, MemberCheck::Digest, &control)? {
+            MemberStatus::Verified { .. } => {}
+            MemberStatus::Unavailable(_) => {
+                missing
+                    .entry(write.package_id.clone())
+                    .or_default()
+                    .push(write.relative_path.clone());
+            }
         }
     }
     if missing.is_empty() {
         return Ok(());
     }
-    let lines: Vec<String> = missing
-        .iter()
-        .map(|(package, paths)| {
-            let first = paths.first().map_or("", String::as_str);
-            let more = match paths.len() {
-                0 | 1 => String::new(),
-                count => format!(" and {} more path(s)", count - 1),
-            };
-            format!(
-                "PROFILE_ARCHIVE_MISSING: package {package} has no verified archive member for {first}{more}; run 'modn cache show' or reacquire the package"
-            )
-        })
-        .collect();
-    Err(coded(ErrorCode::ProfileArchiveMissing, lines.join("\n")))
-}
-
-fn entry_matches(archive: &Path, inspection: &Inspection, write: &Write) -> Result<bool> {
-    let Some(entry) = inspection
-        .files
-        .iter()
-        .find(|entry| entry.entry == write.archive_entry)
-    else {
-        return Ok(false);
-    };
-    if entry.bytes != write.bytes {
-        return Ok(false);
-    }
-    if inspection.format != ArchiveFormat::Zip {
-        return Ok(true);
-    }
-    Ok(super::super::staging::hash_zip_member(
-        archive,
-        inspection,
-        &write.archive_entry,
-        entry.bytes,
-        &crate::progress::OperationControl::default(),
-    )
-    .is_ok_and(|digest| digest == write.blake3))
+    Err(missing_switch_error(&missing))
 }
 
 /// Refuse to overwrite a file that no managed row owns.

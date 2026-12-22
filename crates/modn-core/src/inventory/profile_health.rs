@@ -9,16 +9,16 @@
 //! Every lookup is a read. Doctor never repairs, never writes game files and
 //! never changes the archive cache.
 
-use crate::acquisition::ArchiveCache;
-use crate::history::{archive_cache_for_state_root, verified_package_archive};
 use crate::profile_priority;
+use crate::progress::OperationControl;
 use crate::state::Store;
+use crate::transactions::verified_members::{Member, MemberCheck, MemberStatus, VerifiedMembers};
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::fmt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 /// Health of one installation's active profile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -113,8 +113,7 @@ pub fn health(store: &Store, game: &Path) -> Result<Option<ProfileHealth>> {
     let packages = member_count(&store.connection, &profile_id)?;
     let groups = groups(&store.connection, &game_text, &profile_id)?;
     let stored = stored_winners(&store.connection, &game_text)?;
-    let cache = archive_cache_for_state_root(&store.state_root);
-    let mut archives = Archives::new(store, &cache);
+    let mut members = VerifiedMembers::new(store);
     let mut issues = Vec::new();
     for group in &groups {
         let winner = &group[0];
@@ -132,7 +131,7 @@ pub fn health(store: &Store, game: &Path) -> Result<Option<ProfileHealth>> {
             )),
         }
         for shadowed in &group[1..] {
-            if let Some(detail) = archives.problem(shadowed)? {
+            if let Some(detail) = problem(&mut members, shadowed)? {
                 issues.push(issue(
                     IssueKind::ShadowedClaimUnrecoverable,
                     shadowed,
@@ -141,7 +140,7 @@ pub fn health(store: &Store, game: &Path) -> Result<Option<ProfileHealth>> {
             }
         }
     }
-    issues.extend(other_profile_issues(store, &game_text, &mut archives)?);
+    issues.extend(other_profile_issues(store, &game_text, &mut members)?);
     issues.sort();
     Ok(Some(ProfileHealth {
         name,
@@ -171,6 +170,7 @@ struct Claim {
     relative_path: String,
     package: String,
     archive_entry: String,
+    blake3: String,
     bytes: u64,
 }
 
@@ -220,6 +220,7 @@ fn groups(connection: &Connection, game: &str, profile_id: &str) -> Result<Vec<V
                         relative_path: claim.relative_path,
                         package: claim.package_id,
                         archive_entry: claim.archive_entry,
+                        blake3: claim.blake3,
                         bytes: claim.bytes,
                     })
                     .collect()
@@ -249,7 +250,7 @@ fn stored_winners(
 fn other_profile_issues(
     store: &Store,
     game: &str,
-    archives: &mut Archives<'_>,
+    members: &mut VerifiedMembers<'_>,
 ) -> Result<Vec<ProfileIssue>> {
     let mut statement = store.connection.prepare(
         "SELECT id, name FROM profiles WHERE game_path=?1 AND active=0 ORDER BY name, id",
@@ -263,7 +264,7 @@ fn other_profile_issues(
     for (profile_id, name) in profiles {
         for group in groups(&store.connection, game, &profile_id)? {
             let winner = &group[0];
-            if let Some(detail) = archives.problem(winner)? {
+            if let Some(detail) = problem(members, winner)? {
                 issues.push(issue(
                     IssueKind::OtherProfileArchiveMissing,
                     winner,
@@ -275,71 +276,17 @@ fn other_profile_issues(
     Ok(issues)
 }
 
-/// Verified archive lookups for one report, cached per package and per archive.
-struct Archives<'a> {
-    store: &'a Store,
-    cache: &'a ArchiveCache,
-    resolved: HashMap<String, Option<PathBuf>>,
-    inspected: HashMap<PathBuf, Option<Vec<(String, u64)>>>,
-}
-
-impl<'a> Archives<'a> {
-    fn new(store: &'a Store, cache: &'a ArchiveCache) -> Self {
-        Self {
-            store,
-            cache,
-            resolved: HashMap::new(),
-            inspected: HashMap::new(),
-        }
-    }
-
-    /// Why `claim` cannot be restored, or `None` when its bytes are available.
-    ///
-    /// The verified cache re-hashes the whole archive before it answers, so a
-    /// changed entry digest also fails the archive digest and is reported here.
-    fn problem(&mut self, claim: &Claim) -> Result<Option<String>> {
-        let Some(archive) = self.archive(&claim.package)? else {
-            return Ok(Some(
-                "the verified archive cache holds no archive with this package's recorded \
-                 digest"
-                    .into(),
-            ));
-        };
-        if !self.inspected.contains_key(&archive) {
-            let files = crate::archive::inspect(&archive).ok().map(|inspection| {
-                inspection
-                    .files
-                    .into_iter()
-                    .map(|file| (file.entry, file.bytes))
-                    .collect::<Vec<_>>()
-            });
-            self.inspected.insert(archive.clone(), files);
-        }
-        let entries = self
-            .inspected
-            .get(&archive)
-            .expect("the archive was just inspected");
-        let matches = entries.as_ref().is_some_and(|entries| {
-            entries
-                .iter()
-                .any(|(entry, bytes)| *entry == claim.archive_entry && *bytes == claim.bytes)
-        });
-        if matches {
-            Ok(None)
-        } else {
-            Ok(Some(format!(
-                "the verified archive has no entry {:?} with the recorded size",
-                claim.archive_entry
-            )))
-        }
-    }
-
-    fn archive(&mut self, package_id: &str) -> Result<Option<PathBuf>> {
-        if let Some(path) = self.resolved.get(package_id) {
-            return Ok(path.clone());
-        }
-        let path = verified_package_archive(self.store, self.cache, package_id)?;
-        self.resolved.insert(package_id.to_owned(), path.clone());
-        Ok(path)
+fn problem(members: &mut VerifiedMembers<'_>, claim: &Claim) -> Result<Option<String>> {
+    let member = Member {
+        package_id: &claim.package,
+        destination: &claim.relative_path,
+        archive_entry: &claim.archive_entry,
+        bytes: claim.bytes,
+        blake3: &claim.blake3,
+    };
+    let control = OperationControl::default();
+    match members.check(member, MemberCheck::Metadata, &control)? {
+        MemberStatus::Verified { .. } => Ok(None),
+        MemberStatus::Unavailable(problem) => Ok(Some(problem.health_detail(&claim.archive_entry))),
     }
 }
