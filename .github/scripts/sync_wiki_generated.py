@@ -237,7 +237,7 @@ def table(header, rows):
 
 def ledger(title, intro, records):
     rows = [(r["created_at"][:10], f"`{r['id']}`", cell(r["title"])) for r in reversed(records)]
-    return page(title, "the project memory records", intro, [table(("Date", "Record", "Title"), rows)])
+    return page(title, "the project memory records", intro, [table(("Recorded", "Record", "Title"), rows)])
 
 
 def architecture_page(manifest, records, superseded):
@@ -309,14 +309,14 @@ def build_pages(manifest, records, superseded, error_text, hooks_text):
 
 def scan(name, text, patterns, superseded):
     """Return one problem for each line with forbidden text or a superseded ID."""
-    problems = []
-    for number, line in enumerate(text.splitlines(), 1):
-        for pattern in patterns:
-            if pattern.search(line):
-                problems.append(f"{name}:{number}: forbidden text matches {pattern.pattern}")
-        for record_id in sorted(set(ANY_RECORD_ID.findall(line)) & superseded):
-            problems.append(f"{name}:{number}: names superseded record {record_id}")
-    return problems
+    found = []
+    for pattern in patterns:
+        found += [(m.start(), f"forbidden text matches {pattern.pattern}") for m in pattern.finditer(text)]
+    for match in ANY_RECORD_ID.finditer(text):
+        if match[0] in superseded:
+            found.append((match.start(), f"names superseded record {match[0]}"))
+    lines = {(text.count("\n", 0, start) + 1, problem) for start, problem in found}
+    return [f"{name}:{number}: {problem}" for number, problem in sorted(lines)]
 
 
 class Repository:

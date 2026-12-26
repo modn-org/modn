@@ -10,6 +10,7 @@ import json
 import re
 import tempfile
 import unittest
+from unittest import mock
 
 import sync_wiki_generated as sync
 
@@ -97,7 +98,9 @@ class SyncCase(unittest.TestCase):
             },
             "release_history": [RELEASE],
             "milestone_ledger": [MILESTONE],
-            "forbidden_patterns": [r"[A-Za-z]:[\\/]+Users[\\/]", "MINISIGN_SECRET_KEY"],
+            "forbidden_patterns": [
+                r"(?i)\b[a-z]:[\\/]+users[\\/]", r"(?i)\bruns?\W{1,3}\d{9,}", "MINISIGN_SECRET_KEY",
+            ],
         }
         self.write(sync.ERROR_CODES, ERROR_CODES)
         self.write(sync.THEME_HOOKS, HOOKS)
@@ -148,6 +151,7 @@ class ContractTests(SyncCase):
             ("        Self::IoError,\n", "", "IoError"),
             ('"APPROVAL_REQUIRED"', '"IO_ERROR"', "twice"),
             ("    /// A write needs `--yes` | a prompt.\n", "", "no doc comment"),
+            ("        Self::IoError,\n", "        Self::IoError,\n        Self::IoError,\n", "twice"),
             ("    IoError,\n}", "    IoError,\n    /// New.\n    New,\n}", "differ: New"),
             ("    IoError,\n}", "    IoError(u8),\n}", "unexpected line"),
         ):
@@ -182,6 +186,24 @@ class MemoryTests(SyncCase):
         self.assertIn(f"| 2026-01-04 | `{MILESTONE}` | Milestone 1 closed |", pages["Milestone-Ledger.md"])
         self.assertNotIn("BODY", "".join(pages.values()))
 
+    def test_ledgers_and_decisions_have_a_fixed_order(self):
+        self.manifest["release_history"] = [RELEASE, MILESTONE, NEW]
+        self.manifest["architecture_decisions"]["Game Modules"] = [DECISIONS[1], NEW]
+        pages = self.pages()
+        rows = re.findall(r"^\| 2026-\d\d-\d\d \| `([^`]+)`", pages["Release-History.md"], re.M)
+        self.assertEqual(rows, [MILESTONE, RELEASE, NEW])
+        page = pages["Architecture-Decisions.md"]
+        self.assertLess(page.index(f"`{NEW}`"), page.index(f"`{DECISIONS[1]}`"))
+
+    def test_check_compares_two_input_orders(self):
+        built = iter([{"a": "1"}, {"a": "2"}])
+        with mock.patch.object(sync, "build_pages", lambda *_: next(built)):
+            self.assert_refused("depend on the order")
+
+    def test_an_allowlist_cannot_repeat_a_record(self):
+        self.manifest["release_history"] = [RELEASE, RELEASE]
+        self.assert_refused("repeats an ID")
+
     def test_allowlists_fail_closed(self):
         for record_id, message in (
             (OLD, f"superseded by {NEW}"),
@@ -206,6 +228,8 @@ class MemoryTests(SyncCase):
             (record("PM-20260101-v080rel0"), "invalid record ID"),
             (record(NEW), "file name does not match"),
             ("no frontmatter", "no frontmatter"),
+            (record(NEW).replace("kind: decision\n", ""), "exactly one `kind`"),
+            (record(NEW).replace("title: Title", "title: A\ntitle: B"), "exactly one `title`"),
         ):
             with self.subTest(message):
                 self.write(name, text)
@@ -214,6 +238,9 @@ class MemoryTests(SyncCase):
         self.write(sync.EVENTS / f"copy-{NEW}.md", record(NEW))
         self.assert_refused("duplicate record ID")
         (self.root / sync.EVENTS / f"copy-{NEW}.md").unlink()
+        self.write(sync.EVENTS / f"x-{NEW}.md", record(NEW).replace("T10:00:00Z", ""))
+        self.assert_refused("invalid created_at")
+        (self.root / sync.EVENTS / f"x-{NEW}.md").unlink()
         self.add(NEW, supersedes="PM-20260101-0000ffff")
         self.assert_refused("superseded records are missing")
 
@@ -246,7 +273,10 @@ class MemoryTests(SyncCase):
     def test_forbidden_text_fails(self):
         for body, message in (
             (r"In C:\Users\me\x.", "forbidden text"),
-            (r'"C:\\Users\\me\\x"', "forbidden text"),
+            (r'"c:\\users\\me\\x"', "forbidden text"),
+            ("Actions run `49699936409`.", "forbidden text"),
+            ("See actions/runs/49699936409.", "forbidden text"),
+            ("From run\n49699936409.", "Decisions.md:16: forbidden text"),
             ("Set MINISIGN_SECRET_KEY.", "forbidden text"),
             (f"Replaces {OLD}.", f"names superseded record {OLD}"),
             ("See PM-20260101-0000ffff.", "unknown record"),
@@ -293,11 +323,13 @@ class LintTests(SyncCase):
         wiki.mkdir(exist_ok=True)
         files = {"Home": "[[Getting Started]]", "_Sidebar": "[[Home]]", "Getting_Started": "# Setup"}
         files.update(pages)
-        for old in wiki.glob("*.md"):
+        for old in wiki.rglob("*.md"):
             old.unlink()
         for name, text in files.items():
             if text is not None:
-                (wiki / f"{name.replace('Getting_', 'Getting-')}.md").write_text(text, encoding="utf-8")
+                path = wiki / f"{name.replace('Getting_', 'Getting-')}.md"
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(text, encoding="utf-8")
         return self.run_main("--lint-wiki", wiki)
 
     def test_a_valid_wiki_passes(self):
@@ -305,9 +337,12 @@ class LintTests(SyncCase):
             Home=(
                 "[[Install it|Getting Started]] [a](Getting-Started#first-run-1) [top](#home)\n"
                 "[web](https://example.com/../x) ![art](art.png)\n\n# Home\n\n"
+                "[^1]: A note\n\n\\[x](Missing)\n\n<!-- [[Hidden]] -->\n\n    [[Indented]]\n\n"
+                "[u](https://github.com/modn-org/modn/wiki/Getting-Started#own) [e](#caf%C3%A9)\n"
+                "[s](#some-words) [[art.png|alt=Art]]\n\n## Café\n\n## _Some_ words\n\n"
                 "`[[Code]]` ``[x](Missing)``\n\n```md\n[[Fenced]]\n[x](../up)\n```\n\n[r]: Getting-Started\n"
             ),
-            Getting_Started="# First run\n\nFirst run\n---\n\n[[Deep]]",
+            Getting_Started="# First run\n\nFirst run\n---\n\n<a id=\"own\"></a>\n\n[[Deep]]",
             Deep="Reached through another page.",
         )
         self.assertIn("broken link: art.png", stderr)
@@ -328,6 +363,12 @@ class LintTests(SyncCase):
             ({"_Footer": "[a](../README.md)"}, "link leaves the wiki"),
             ({"_Footer": "[a](%2e%2e/README.md)"}, "link leaves the wiki"),
             ({"_Footer": "[a]: Nowhere"}, "broken link: Nowhere"),
+            ({"_Footer": '<a href="Nowhere">x</a>'}, "broken link: Nowhere"),
+            ({"_Footer": '<img src="gone.png">'}, "broken link: gone.png"),
+            ({"_Footer": "[a](https://github.com/modn-org/modn/wiki/Nowhere)"}, "broken link: Nowhere"),
+            ({"_Footer": "- item\n\n    [[Nowhere]]"}, "broken link: Nowhere"),
+            ({"_Footer": "[a](/Home)"}, "link leaves the wiki"),
+            ({"sub/Home": "x"}, "page name also used by"),
             ({"_Footer": "```\nC:\\Users\\me\n```"}, "_Footer.md:2: forbidden text"),
             ({"_Footer": f"See {OLD}."}, "names superseded record"),
         ):

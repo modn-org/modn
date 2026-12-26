@@ -14,10 +14,14 @@ HTML_COMMENT = re.compile(r"<!--.*?-->", re.S)
 INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`)((?:(?!\n\s*\n).)+?)(?<!`)\1(?!`)", re.S)
 WIKI_LINK = re.compile(r"\[\[([^\[\]\n]+)\]\]")
 INLINE_LINK = re.compile(r"\]\(\s*(?:<([^<>\n]*)>|([^\s()]*(?:\([^\s()]*\)[^\s()]*)*))")
-REFERENCE_LINK = re.compile(r"^ {0,3}\[[^\]\n]+\]:\s*<?([^\s>]+)>?", re.M)
+REFERENCE_LINK = re.compile(r"^ {0,3}\[(?!\^)[^\]\n]+\]:\s*<?([^\s>]+)>?", re.M)
 ATX_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 SETEXT_UNDERLINE = re.compile(r"^ {0,3}(?:=+|-{2,})\s*$")
 HTML_ANCHOR = re.compile(r"<[a-z]\w*\b[^>]*?\b(?:id|name)=[\"']([^\"']+)[\"']", re.I)
+HTML_LINK = re.compile(r"<(?:a|img)\b[^>]*?\s(?:href|src)=[\"']([^\"']+)[\"']", re.I)
+ESCAPED = re.compile(r"\\\[[^\]\n]*\]|\\[\[\]()!]")
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+OWN_URL = re.compile(r"^https?://github\.com/modn-org/modn/wiki(?:/|$)", re.I)
 SCHEME = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//)", re.I)
 
 
@@ -39,10 +43,28 @@ def strip_fences(text):
     return HTML_COMMENT.sub("", "\n".join(kept))
 
 
+def strip_indented_code(text):
+    """Return the text with indented code blocks blanked, except inside lists."""
+    kept, in_list, after_blank = [], False, True
+    for line in text.splitlines():
+        indented = re.match(r"(?: {4}|\t)\s*\S", line)
+        if indented and after_blank and not in_list:
+            kept.append("")
+            continue
+        kept.append(line)
+        after_blank = not line.strip()
+        if LIST_ITEM.match(line):
+            in_list = True
+        elif line.strip() and not line[0].isspace():
+            in_list = False
+    return "\n".join(kept)
+
+
 def slug(heading):
     """Return the anchor that GitHub gives a heading."""
     text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", heading)
     text = re.sub(r"<[^>]+>", "", text) if "`" not in text else text
+    text = re.sub(r"(?<!\w)(_{1,2})(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", text)
     text = re.sub(r"[^\w\- ]", "", text.strip().lower())
     return text.replace(" ", "-")
 
@@ -69,7 +91,7 @@ def anchors(text):
 
 def links(text):
     """Return ``(target, is_wiki_link)`` for each link outside code."""
-    prose = INLINE_CODE.sub("", text)
+    prose = ESCAPED.sub("", INLINE_CODE.sub("", strip_indented_code(text)))
     found = []
     for body in WIKI_LINK.findall(prose):
         parts = [part.strip() for part in body.split("|")]
@@ -77,6 +99,7 @@ def links(text):
         found.append((parts[0] if is_image else parts[-1], True))
     found += [(a or b, False) for a, b in INLINE_LINK.findall(prose)]
     found += [(target, False) for target in REFERENCE_LINK.findall(prose)]
+    found += [(target, False) for target in HTML_LINK.findall(prose)]
     return found
 
 
@@ -102,6 +125,8 @@ class Wiki:
 
     def resolve(self, name, target, is_wiki_link):
         """Return the page that a link names, or None. Record a broken link."""
+        if OWN_URL.match(target):
+            target = OWN_URL.sub("", target) or "Home"
         if SCHEME.match(target):
             return None
         page, _, anchor = target.partition("#")
