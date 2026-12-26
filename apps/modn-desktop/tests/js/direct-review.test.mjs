@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { openDirectReview } from '../../ui/js/details/plan.js';
+import { openNxmDirect } from '../../ui/js/library/nxm-direct.js';
 import { messageFor } from '../../ui/js/messages.js';
 import {
   deferred,
@@ -173,4 +174,40 @@ test('closing the review during a write still completes it', async () => {
   await flush();
   assert.equal(done, 1);
   assert.equal(lastToast().textContent, 'Install done');
+});
+
+test('a commit whose result is cut off still forgets the link', async () => {
+  const document = installDom();
+  const calls = [];
+  installWindow({
+    raw: true,
+    invoke: async (_command, { request }) => {
+      calls.push([request.op, request.handle]);
+      if (request.op === 'plan_direct') {
+        return { ...PLAN, fomod: null };
+      }
+      if (request.op === 'install_nxm_direct') {
+        throw { code: 'BACKEND_OUTPUT_TRUNCATED_AFTER_COMMIT' };
+      }
+      return null;
+    },
+  });
+  await openNxmDirect('nxm-5', {
+    ctx: { gameId: 'demo', path: 'C:/game' },
+    host: document.createElement('div'),
+    hooks: {},
+    launchUndo: null,
+    onSettled: async () => {},
+    onError: (message) => assert.fail(message),
+  });
+  const prompt = findByTestId(document.body, 'prompt');
+  findByTestId(prompt, 'nxm-direct-install').click();
+  await flush();
+  await flush();
+  assert.equal(prompt.open, false);
+  assert.deepEqual(
+    calls.filter(([op]) => op === 'dismiss'),
+    [['dismiss', 'nxm-5']],
+    'Rust keeps the link when the install result is an error',
+  );
 });

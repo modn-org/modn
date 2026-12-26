@@ -112,6 +112,7 @@ export async function openNxmDirect(handle, deps) {
     },
     onDone: async () => {
       removeAbort();
+      await dismissQuietly(handle);
       await deps.onSettled();
     },
   });
