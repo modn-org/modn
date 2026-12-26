@@ -110,7 +110,6 @@ pub struct CatalogSync {
 
 pub(super) struct FetchedCatalog {
     pub(super) tree: PathBuf,
-    /// The fetched commit. A catalog without one is identified by its digest.
     pub(super) commit: Option<String>,
 }
 

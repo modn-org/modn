@@ -283,12 +283,8 @@ fn staging_failure_leaves_the_previous_release_active() {
         catalog.sync(&store);
         catalog.write_module("fixture-game", "2.0.0", 3, "this is not lua", None);
         catalog.sign_and_commit("broken v2");
-        let error = format!(
-            "{:#}",
-            store
-                .sync_git("community", None)
-                .expect_err("staging failure")
-        );
+        let failure = store.sync_git("community", None);
+        let error = format!("{:#}", failure.expect_err("staging failure"));
         assert!(error.contains("failed staging validation"), "{error}");
         let release = active(data, "fixture-game").expect("active release");
         assert_eq!(release.module.version, "1.0.0");

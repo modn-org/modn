@@ -218,7 +218,7 @@ fn catalog_refresh(store: &BucketStore, name: &str, kind: &str, json: bool) -> R
             let changed = previous.is_none_or(|previous| previous.id() != synced.revision.id());
             let mut refresh = Refresh::new(
                 name,
-                kind,
+                synced.revision.host().kind_name(),
                 Ok(Detail::Catalog {
                     changed,
                     revision: Box::new(synced.revision),

@@ -7,13 +7,15 @@ They do not change the official `main` release source.
 
 Use `modn_core::buckets::{BucketStore, CatalogHost, CatalogSyncRequest, CatalogSyncSource}`.
 Call `BucketStore::sync(name, &request, open_zip)` for Git and ZIP catalogs.
-Set `request.source` to `CatalogSyncSource::Host(&host)` to register a community catalog.
+Construct the request with `CatalogSyncRequest::new(source, expected, followed)`.
+Use `CatalogSyncSource::Host(&host)` as its source to register a community catalog.
 Construct a Git host with `CatalogHost::git(remote, revision)`.
 `open_zip` opens the body of a ZIP host; a Git catalog never calls it.
 Use an HTTPS remote or an absolute local Git repository path.
 Use a branch, tag, or commit reference. Remote branch names can use `origin/<branch>`.
 Use `CatalogSyncSource::Registered` only after an explicit update request.
-Call `catalog_revision(name)` to read the selected source and full commit without fetching.
+Call `catalog_revision(name)` to read the selected source without fetching.
+The revision also holds the full commit of a Git catalog, or the digest of a ZIP catalog.
 
 CLI commands:
 

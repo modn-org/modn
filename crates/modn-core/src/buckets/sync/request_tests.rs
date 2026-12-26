@@ -1,7 +1,10 @@
 use super::fixtures::no_zip;
 use super::{CatalogSyncRequest, CatalogSyncSource};
-use crate::buckets::{BucketStore, CatalogHost, CatalogRevision, CatalogSigner};
+use crate::buckets::{
+    BucketStore, CatalogHost, CatalogPublicKey, CatalogRevision, CatalogSigner, FollowedCatalog,
+};
 use crate::manager_roots::ManagerRoots;
+use minisign::KeyPair;
 use serde_json::json;
 use std::fs;
 
@@ -41,26 +44,27 @@ fn a_revision_serializes_the_fields_of_its_source_kind() {
 }
 
 #[test]
-fn record_hosts_need_a_signer_expectation() {
+fn followed_state_and_record_hosts_need_a_signer_expectation() {
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let hosts = [CatalogHost::zip("https://example.com/c.zip".to_owned())];
+    let pair = KeyPair::generate_unencrypted_keypair().expect("key pair");
+    let public = pair.pk.to_box().expect("public key").into_string();
+    let followed = FollowedCatalog::new(CatalogPublicKey::parse(&public).expect("catalog key"));
 
-    let error = store
-        .sync(
-            "community",
-            &CatalogSyncRequest {
-                source: CatalogSyncSource::RecordHosts(&hosts),
-                ..CatalogSyncRequest::default()
-            },
-            no_zip,
-        )
-        .expect_err("no expectation");
+    for request in [
+        CatalogSyncRequest::new(CatalogSyncSource::RecordHosts(&hosts), None, None),
+        CatalogSyncRequest::new(CatalogSyncSource::Host(&hosts[0]), None, Some(&followed)),
+    ] {
+        let error = store
+            .sync("community", &request, no_zip)
+            .expect_err("no expectation");
 
-    assert_eq!(
-        error.to_string(),
-        "a followed catalog sync needs a signer key expectation"
-    );
+        assert_eq!(
+            error.to_string(),
+            "a followed catalog sync needs a signer key expectation"
+        );
+    }
     assert!(!state.path().join("buckets").exists());
 }
 
