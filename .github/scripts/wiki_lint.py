@@ -5,6 +5,7 @@
 
 from collections import Counter, deque
 from pathlib import Path
+import html
 import re
 import urllib.parse
 
@@ -19,9 +20,9 @@ ATX_HEADING = re.compile(r"^ {0,3}#{1,6}[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$")
 SETEXT_UNDERLINE = re.compile(r"^ {0,3}(?:=+|-{2,})\s*$")
 HTML_ANCHOR = re.compile(r"<[a-z]\w*\b[^>]*?\b(?:id|name)=[\"']([^\"']+)[\"']", re.I)
 HTML_LINK = re.compile(r"<(?:a|img)\b[^>]*?\s(?:href|src)=[\"']([^\"']+)[\"']", re.I)
-ESCAPED = re.compile(r"\\\[[^\]\n]*\]|\\[\[\]()!]")
+ESCAPED = re.compile(r"\\\\|\\\[[^\]\n]*\]|\\[\[\]()!]")
 LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
-OWN_URL = re.compile(r"^https?://github\.com/modn-org/modn/wiki(?:/|$)", re.I)
+OWN_URL = re.compile(r"^https?://github\.com/modn-org/modn/wiki(?:/|(?=#)|$)", re.I)
 SCHEME = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//)", re.I)
 
 
@@ -62,11 +63,11 @@ def strip_indented_code(text):
 
 def slug(heading):
     """Return the anchor that GitHub gives a heading."""
-    text = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", heading)
-    text = re.sub(r"<[^>]+>", "", text) if "`" not in text else text
-    text = re.sub(r"(?<!\w)(_{1,2})(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", text)
-    text = re.sub(r"[^\w\- ]", "", text.strip().lower())
-    return text.replace(" ", "-")
+    parts = re.split(r"(`[^`]*`)", re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", heading))
+    for index in range(0, len(parts), 2):
+        text = html.unescape(re.sub(r"<[^>]+>", "", parts[index]))
+        parts[index] = re.sub(r"(?<!\w)(_{1,2})(?=\S)(.+?)(?<=\S)\1(?!\w)", r"\2", text)
+    return re.sub(r"[^\w\- ]", "", "".join(parts).strip().lower()).replace(" ", "-")
 
 
 def anchors(text):
@@ -126,7 +127,11 @@ class Wiki:
     def resolve(self, name, target, is_wiki_link):
         """Return the page that a link names, or None. Record a broken link."""
         if OWN_URL.match(target):
-            target = OWN_URL.sub("", target) or "Home"
+            target = OWN_URL.sub("", target)
+            if target.startswith("_"):
+                return None
+            if not target or target.startswith("#"):
+                target = f"Home{target}"
         if SCHEME.match(target):
             return None
         page, _, anchor = target.partition("#")

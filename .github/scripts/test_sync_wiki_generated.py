@@ -99,7 +99,7 @@ class SyncCase(unittest.TestCase):
             "release_history": [RELEASE],
             "milestone_ledger": [MILESTONE],
             "forbidden_patterns": [
-                r"(?i)\b[a-z]:[\\/]+users[\\/]", r"(?i)\bruns?\W{1,3}\d{9,}", "MINISIGN_SECRET_KEY",
+                r"(?i)\b[a-z]:[\\/]+users[\\/]", r"(?i)\b(?:runs?|jobs?)(?: id)?\W{1,3}\d{9,}", "MINISIGN_SECRET_KEY",
             ],
         }
         self.write(sync.ERROR_CODES, ERROR_CODES)
@@ -276,6 +276,7 @@ class MemoryTests(SyncCase):
             (r'"c:\\users\\me\\x"', "forbidden text"),
             ("Actions run `49699936409`.", "forbidden text"),
             ("See actions/runs/49699936409.", "forbidden text"),
+            ("Actions run ID 49699936409.", "forbidden text"),
             ("From run\n49699936409.", "Decisions.md:16: forbidden text"),
             ("Set MINISIGN_SECRET_KEY.", "forbidden text"),
             (f"Replaces {OLD}.", f"names superseded record {OLD}"),
@@ -339,7 +340,8 @@ class LintTests(SyncCase):
                 "[web](https://example.com/../x) ![art](art.png)\n\n# Home\n\n"
                 "[^1]: A note\n\n\\[x](Missing)\n\n<!-- [[Hidden]] -->\n\n    [[Indented]]\n\n"
                 "[u](https://github.com/modn-org/modn/wiki/Getting-Started#own) [e](#caf%C3%A9)\n"
-                "[s](#some-words) [[art.png|alt=Art]]\n\n## Café\n\n## _Some_ words\n\n"
+                "[s](#some-words) [[art.png|alt=Art]]\n[i](#__init__-file) [n](#a--b) [l](https://github.com/modn-org/modn/wiki/_history)\n\n"
+                "## `__init__` file\n\n## A &amp; B\n\n## Café\n\n## _Some_ words\n\n"
                 "`[[Code]]` ``[x](Missing)``\n\n```md\n[[Fenced]]\n[x](../up)\n```\n\n[r]: Getting-Started\n"
             ),
             Getting_Started="# First run\n\nFirst run\n---\n\n<a id=\"own\"></a>\n\n[[Deep]]",
@@ -367,6 +369,8 @@ class LintTests(SyncCase):
             ({"_Footer": '<img src="gone.png">'}, "broken link: gone.png"),
             ({"_Footer": "[a](https://github.com/modn-org/modn/wiki/Nowhere)"}, "broken link: Nowhere"),
             ({"_Footer": "- item\n\n    [[Nowhere]]"}, "broken link: Nowhere"),
+            ({"_Footer": "[a](https://github.com/modn-org/modn/wiki#gone)"}, "missing anchor: Home#gone"),
+            ({"_Footer": "\\\\[a](Nowhere)"}, "broken link: Nowhere"),
             ({"_Footer": "[a](/Home)"}, "link leaves the wiki"),
             ({"sub/Home": "x"}, "page name also used by"),
             ({"_Footer": "```\nC:\\Users\\me\n```"}, "_Footer.md:2: forbidden text"),
