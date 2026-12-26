@@ -1,28 +1,10 @@
-use super::Store;
+use crate::state::Store;
 use crate::transactions::ownership_key;
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::path::Path;
-
-pub(super) const REQUIRED_COLUMNS: [(&str, &[&str]); 2] = [
-    (
-        "generated_files",
-        &[
-            "game_path",
-            "root",
-            "path_key",
-            "relative_path",
-            "deploy_id",
-            "blake3",
-            "bytes",
-        ],
-    ),
-    (
-        "pending_deploys",
-        &["transaction_id", "snapshot", "tool", "args", "outputs"],
-    ),
-];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct GeneratedFileRecord {
@@ -42,7 +24,7 @@ pub(crate) struct PendingDeployRecord {
     pub(crate) outputs: Vec<String>,
 }
 
-pub(crate) fn list_generated_files(
+fn list_generated_files(
     connection: &Connection,
     installation: &Path,
 ) -> Result<Vec<GeneratedFileRecord>> {
@@ -111,7 +93,7 @@ pub(crate) fn insert_pending_deploy(
     Ok(())
 }
 
-pub(crate) fn read_pending_deploy(
+pub(super) fn read_pending_deploy(
     connection: &Connection,
     transaction_id: &str,
 ) -> Result<Option<PendingDeployRecord>> {
@@ -145,7 +127,7 @@ pub(crate) fn read_pending_deploy(
     .transpose()
 }
 
-pub(crate) fn delete_pending_deploy(connection: &Connection, transaction_id: &str) -> Result<()> {
+pub(super) fn delete_pending_deploy(connection: &Connection, transaction_id: &str) -> Result<()> {
     connection.execute(
         "DELETE FROM pending_deploys WHERE transaction_id=?1",
         [transaction_id],
@@ -153,18 +135,17 @@ pub(crate) fn delete_pending_deploy(connection: &Connection, transaction_id: &st
     Ok(())
 }
 
-pub(crate) fn list_managed_keys(
+pub(crate) fn managed_file_keys(
     connection: &Connection,
     installation: &Path,
-) -> Result<Vec<(String, String)>> {
-    let mut statement = connection.prepare(
-        "SELECT root, path_key FROM managed_files WHERE game_path=?1 ORDER BY root, path_key",
-    )?;
+) -> Result<BTreeSet<(String, String)>> {
+    let mut statement =
+        connection.prepare("SELECT root, path_key FROM managed_files WHERE game_path=?1")?;
     let keys = statement
         .query_map([installation.to_string_lossy().as_ref()], |row| {
             Ok((row.get(0)?, row.get(1)?))
         })?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
+        .collect::<rusqlite::Result<_>>()?;
     Ok(keys)
 }
 
@@ -172,34 +153,8 @@ impl Store {
     pub(crate) fn generated_files(&self, installation: &Path) -> Result<Vec<GeneratedFileRecord>> {
         list_generated_files(&self.connection, installation)
     }
-
-    pub(crate) fn replace_generated_files(
-        &self,
-        installation: &Path,
-        records: &[GeneratedFileRecord],
-    ) -> Result<()> {
-        let transaction = self.connection.unchecked_transaction()?;
-        replace_generated_files(&transaction, installation, records)?;
-        transaction.commit()?;
-        Ok(())
-    }
-
-    pub(crate) fn insert_pending_deploy(&self, record: &PendingDeployRecord) -> Result<()> {
-        insert_pending_deploy(&self.connection, record)
-    }
-
-    pub(crate) fn read_pending_deploy(
-        &self,
-        transaction_id: &str,
-    ) -> Result<Option<PendingDeployRecord>> {
-        read_pending_deploy(&self.connection, transaction_id)
-    }
-
-    pub(crate) fn delete_pending_deploy(&self, transaction_id: &str) -> Result<()> {
-        delete_pending_deploy(&self.connection, transaction_id)
-    }
-
-    pub(crate) fn managed_file_keys(&self, installation: &Path) -> Result<Vec<(String, String)>> {
-        list_managed_keys(&self.connection, installation)
-    }
 }
+
+#[cfg(test)]
+#[path = "records_tests.rs"]
+mod tests;

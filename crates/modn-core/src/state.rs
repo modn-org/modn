@@ -344,14 +344,6 @@ fn ensure_history_undoes(connection: &Connection) -> Result<()> {
 }
 
 mod ddl;
-#[cfg_attr(
-    not(test),
-    allow(
-        dead_code,
-        reason = "the deploy transaction of issue #97 calls these helpers"
-    )
-)]
-pub(crate) mod generated;
 pub(crate) mod profiles;
 mod roots;
 mod schema;

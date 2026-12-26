@@ -1,5 +1,5 @@
+use super::GeneratedFileRecord;
 use crate::error::{coded, ErrorCode};
-use crate::state::generated::GeneratedFileRecord;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;

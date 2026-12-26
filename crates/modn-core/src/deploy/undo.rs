@@ -1,19 +1,15 @@
-use super::commit::prune_deploy_snapshots;
 use super::manifest::{snapshot_file, DeployChangeAction, DeployFileChange, SnapshotManifest};
+use super::operation::{self, BeginDeploy, DeployAction, DeployOperation};
 use super::snapshot;
+use super::GeneratedFileRecord;
 use crate::error::{code_of, coded, ErrorCode};
-use crate::history::{self, HistoryFile, HistoryKind, HistoryOperation, HistoryPackage};
-use crate::state::generated::{
-    delete_pending_deploy, insert_pending_deploy, list_generated_files, replace_generated_files,
-    GeneratedFileRecord, PendingDeployRecord,
-};
+use crate::history::{HistoryKind, HistoryOperation};
 use crate::state::Store;
 use crate::transactions::undo::ensure_undo_target;
 use crate::transactions::{lock_store, ownership_key};
 use anyhow::Result;
 use serde::Serialize;
-use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// What `modn undo` restores for one committed deploy.
@@ -77,57 +73,45 @@ impl Store {
         self.ensure_idle()?;
         let (manifest, changes) = load_target(self, target)?;
         refuse_managed_overlap(self, target, &changes)?;
-        let generated_before = self.generated_files(&target.installation)?;
-        let before_dir = snapshot::take(
-            &self.state_root,
-            "",
-            &target.game_id,
-            &target.installation,
-            &manifest.outputs,
-            generated_before,
-        )?;
-        let before_id = snapshot::adopt_directory_id(&before_dir)?;
-        if let Err(error) = record_pending(self, &before_id, &manifest) {
-            let _ = remove_snapshot(&before_dir);
-            return Err(error);
-        }
         let target_dir = self.state_root.join(&target.id);
-        if let Err(error) = snapshot::restore_undo(&target_dir, &target.installation) {
-            return Err(abort_undo(
-                self,
-                &before_id,
-                &before_dir,
-                &target.installation,
-                error,
-            ));
-        }
-        let undo_changed = match invert_changes(&manifest, &changes) {
-            Ok(changed) => changed,
-            Err(error) => {
-                return Err(abort_undo(
-                    self,
-                    &before_id,
-                    &before_dir,
-                    &target.installation,
-                    error,
-                ));
+        let mut operation = DeployOperation::begin(
+            self,
+            &BeginDeploy {
+                action: DeployAction::Restore,
+                game_id: &target.game_id,
+                installation: &target.installation,
+                tool: "undo",
+                args: &[],
+                outputs: &manifest.outputs,
+            },
+        )?;
+        match restore_and_commit(&mut operation, &target_dir, target, &manifest, &changes) {
+            Ok(undo_changed) => {
+                let undo_id = operation.into_manifest().id;
+                self.committed_operation = Some(undo_id);
+                Ok(undo_changed)
             }
-        };
-        let committed = snapshot::record_changed(&before_dir, &undo_changed)
-            .and_then(|()| commit_undo(self, target, &before_id, &undo_changed, &manifest));
-        if let Err(error) = committed {
-            return Err(abort_undo(
-                self,
-                &before_id,
-                &before_dir,
-                &target.installation,
-                error,
-            ));
+            Err(error) => Err(abort_undo(operation, error)),
         }
-        self.committed_operation = Some(before_id);
-        let _ = prune_deploy_snapshots(self, &target.installation);
-        Ok(undo_changed)
     }
+}
+
+fn restore_and_commit(
+    operation: &mut DeployOperation<'_>,
+    target_dir: &Path,
+    target: &HistoryOperation,
+    manifest: &SnapshotManifest,
+    changes: &[DeployFileChange],
+) -> Result<Vec<DeployFileChange>> {
+    snapshot::restore_undo(target_dir, &target.installation)?;
+    let undo_changed = invert_changes(manifest, changes)?;
+    let generated = undo_generated_rows(
+        &operation.manifest().generated_before,
+        &manifest.generated_before,
+        &undo_changed,
+    );
+    operation.commit(&undo_changed, &generated, Some(&target.id))?;
+    Ok(undo_changed)
 }
 
 fn load_target(
@@ -165,10 +149,7 @@ fn refuse_managed_overlap(
     target: &HistoryOperation,
     changes: &[DeployFileChange],
 ) -> Result<()> {
-    let managed: BTreeSet<(String, String)> = store
-        .managed_file_keys(&target.installation)?
-        .into_iter()
-        .collect();
+    let managed = operation::managed_file_keys(&store.connection, &target.installation)?;
     for change in changes {
         let key = (change.root.clone(), ownership_key(&change.path));
         if managed.contains(&key) {
@@ -182,26 +163,6 @@ fn refuse_managed_overlap(
             ));
         }
     }
-    Ok(())
-}
-
-fn record_pending(store: &Store, before_id: &str, manifest: &SnapshotManifest) -> Result<()> {
-    let pending = PendingDeployRecord {
-        transaction_id: before_id.to_owned(),
-        snapshot: before_id.to_owned(),
-        tool: "undo".to_owned(),
-        args: Vec::new(),
-        outputs: manifest.outputs.clone(),
-    };
-    let tx = store.connection.unchecked_transaction()?;
-    tx.execute(
-        "INSERT INTO pending_transactions
-             (id, action, status, game_path, package_id, archive_blake3)
-         VALUES (?1, 'deploy_restore', 'pending', ?2, 'deploy', NULL)",
-        rusqlite::params![before_id, manifest.installation],
-    )?;
-    insert_pending_deploy(&tx, &pending)?;
-    tx.commit()?;
     Ok(())
 }
 
@@ -243,42 +204,25 @@ fn invert_changes(
     Ok(inverted)
 }
 
-fn commit_undo(
-    store: &Store,
-    target: &HistoryOperation,
-    before_id: &str,
-    changed: &[DeployFileChange],
-    manifest: &SnapshotManifest,
-) -> Result<()> {
-    let operation = history_operation(target, before_id, changed);
-    let tx = store.connection.unchecked_transaction()?;
-    let next_rows = undo_generated_rows(&tx, target, changed, manifest)?;
-    replace_generated_files(&tx, &target.installation, &next_rows)?;
-    history::insert(&tx, &operation)?;
-    delete_pending_deploy(&tx, before_id)?;
-    tx.execute("DELETE FROM pending_transactions WHERE id=?1", [before_id])?;
-    tx.commit()?;
-    Ok(())
-}
-
 fn undo_generated_rows(
-    connection: &rusqlite::Connection,
-    target: &HistoryOperation,
+    current: &[GeneratedFileRecord],
+    before_target: &[GeneratedFileRecord],
     changed: &[DeployFileChange],
-    manifest: &SnapshotManifest,
-) -> Result<Vec<GeneratedFileRecord>> {
-    let key_of =
-        |record: &GeneratedFileRecord| (record.root.clone(), ownership_key(&record.relative_path));
-    let mut next: BTreeMap<(String, String), GeneratedFileRecord> =
-        list_generated_files(connection, &target.installation)?
-            .into_iter()
-            .map(|record| (key_of(&record), record))
-            .collect();
-    let before: BTreeMap<(String, String), GeneratedFileRecord> = manifest
-        .generated_before
-        .iter()
-        .map(|record| (key_of(record), record.clone()))
-        .collect();
+) -> Vec<GeneratedFileRecord> {
+    let by_key =
+        |records: &[GeneratedFileRecord]| -> BTreeMap<(String, String), GeneratedFileRecord> {
+            records
+                .iter()
+                .map(|record| {
+                    (
+                        (record.root.clone(), ownership_key(&record.relative_path)),
+                        record.clone(),
+                    )
+                })
+                .collect()
+        };
+    let mut next = by_key(current);
+    let before = by_key(before_target);
     for change in changed {
         let key = (change.root.clone(), ownership_key(&change.path));
         match change.action {
@@ -294,60 +238,18 @@ fn undo_generated_rows(
             }
         }
     }
-    Ok(next.into_values().collect())
+    next.into_values().collect()
 }
 
-fn history_operation(
-    target: &HistoryOperation,
-    before_id: &str,
-    changed: &[DeployFileChange],
-) -> HistoryOperation {
-    let files = changed
-        .iter()
-        .map(|change| HistoryFile {
-            root: change.root.clone(),
-            destination: change.path.clone(),
-            digest_before: change.blake3_before.clone(),
-            digest_after: change.blake3_after.clone(),
-        })
-        .collect();
-    HistoryOperation {
-        id: before_id.to_owned(),
-        kind: HistoryKind::Deploy,
-        game_id: target.game_id.clone(),
-        installation: target.installation.clone(),
-        recorded_at: String::new(),
-        packages: vec![HistoryPackage {
-            mod_id: "deploy".to_owned(),
-            package_id_before: None,
-            package_id_after: None,
-            release_before: None,
-            release_after: None,
-            files,
-        }],
-        undoes: Some(target.id.clone()),
-    }
-}
-
-fn abort_undo(
-    store: &Store,
-    before_id: &str,
-    before_dir: &Path,
-    installation: &Path,
-    error: anyhow::Error,
-) -> anyhow::Error {
-    match snapshot::restore_full(before_dir, installation) {
-        Ok(_) => {
-            let cleanup =
-                discard_pending(store, before_id).and_then(|()| remove_snapshot(before_dir));
-            match cleanup {
-                Ok(()) => error,
-                Err(cleanup) => coded(
-                    code_of(&error).unwrap_or(ErrorCode::DeployFailed),
-                    format!("{error:#}; undo cleanup failed: {cleanup:#}"),
-                ),
-            }
-        }
+fn abort_undo(operation: DeployOperation<'_>, error: anyhow::Error) -> anyhow::Error {
+    match operation.roll_back() {
+        Ok(rollback) => match rollback.cleanup {
+            Ok(()) => error,
+            Err(cleanup) => coded(
+                code_of(&error).unwrap_or(ErrorCode::DeployFailed),
+                format!("{error:#}; undo cleanup failed: {cleanup:#}"),
+            ),
+        },
         Err(rollback) => coded(
             ErrorCode::DeployFailed,
             format!(
@@ -355,21 +257,5 @@ fn abort_undo(
                  the snapshot and pending journal are kept for 'modn recover'"
             ),
         ),
-    }
-}
-
-fn discard_pending(store: &Store, before_id: &str) -> Result<()> {
-    let tx = store.connection.unchecked_transaction()?;
-    delete_pending_deploy(&tx, before_id)?;
-    tx.execute("DELETE FROM pending_transactions WHERE id=?1", [before_id])?;
-    tx.commit()?;
-    Ok(())
-}
-
-fn remove_snapshot(snapshot_dir: &Path) -> Result<()> {
-    match fs::remove_dir_all(snapshot_dir) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(error.into()),
     }
 }

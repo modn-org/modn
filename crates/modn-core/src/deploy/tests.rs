@@ -127,7 +127,7 @@ fn deploy(outputs: &[&str], timeout_seconds: u64) -> Value {
     })
 }
 
-fn run(fixture: &Fixture, store: &Store) -> Result<DeployResult> {
+fn run(fixture: &Fixture, store: &mut Store) -> Result<DeployResult> {
     super::run_deploy_default(&fixture.roots(), store, GAME_ID, &fixture.game, None)
 }
 
@@ -296,10 +296,10 @@ const SUCCESS_SCRIPT: &str = "mkdir -p mods r6/cache/modded\nprintf hello > mods
 fn successful_deploy_records_generated_files_and_history() {
     let fixture = Fixture::new(deploy(&["mods", "r6/cache/modded"], 60));
     fixture.install_tool(SUCCESS_SCRIPT);
-    let store = fixture.store();
+    let mut store = fixture.store();
     let installation = fixture.installation();
 
-    let result = run(&fixture, &store).expect("deploy");
+    let result = run(&fixture, &mut store).expect("deploy");
 
     assert_eq!(result.exit.code, Some(0));
     assert_eq!(result.changed.len(), 2);
@@ -340,9 +340,9 @@ fn non_zero_exit_restores_outputs_and_clears_pending() {
     #[cfg(not(windows))]
     let script = "printf broken > mods/broken.txt\necho boom >&2\nexit 3";
     fixture.install_tool(script);
-    let store = fixture.store();
+    let mut store = fixture.store();
 
-    let error = run(&fixture, &store).expect_err("non-zero exit");
+    let error = run(&fixture, &mut store).expect_err("non-zero exit");
 
     assert_eq!(code(&error), ErrorCode::DeployFailed);
     let message = format!("{error:#}");
@@ -366,9 +366,9 @@ fn timeout_restores_outputs_and_clears_pending() {
     #[cfg(not(windows))]
     let script = "printf late > mods/late.txt\nsleep 30";
     fixture.install_tool(script);
-    let store = fixture.store();
+    let mut store = fixture.store();
 
-    let error = run(&fixture, &store).expect_err("timeout");
+    let error = run(&fixture, &mut store).expect_err("timeout");
 
     assert_eq!(code(&error), ErrorCode::DeployFailed);
     let message = format!("{error:#}");
@@ -391,7 +391,7 @@ fn cancellation_stops_the_child_and_restores_outputs() {
     #[cfg(not(windows))]
     let script = "printf late > mods/late.txt\nsleep 30";
     fixture.install_tool(script);
-    let store = fixture.store();
+    let mut store = fixture.store();
     let control = OperationControl::default();
     let token = control.token().clone();
     let cancel = std::thread::spawn(move || {
@@ -401,7 +401,7 @@ fn cancellation_stops_the_child_and_restores_outputs() {
 
     let error = run_deploy(
         &fixture.roots(),
-        &store,
+        &mut store,
         GAME_ID,
         &fixture.game,
         None,
@@ -425,7 +425,7 @@ fn refuses_an_output_that_overlaps_a_managed_file() {
     let fixture = Fixture::new(deploy(&["mods"], 60));
     fixture.write("mods/managed.txt", b"mine");
     fixture.install_tool(SUCCESS_SCRIPT);
-    let store = fixture.store();
+    let mut store = fixture.store();
     let installation = fixture.installation();
     store
         .connection
@@ -448,7 +448,7 @@ fn refuses_an_output_that_overlaps_a_managed_file() {
         )
         .expect("managed file");
 
-    let error = run(&fixture, &store).expect_err("managed overlap");
+    let error = run(&fixture, &mut store).expect_err("managed overlap");
 
     assert_eq!(code(&error), ErrorCode::DeployOutputUnsafe);
     assert_eq!(
@@ -469,11 +469,11 @@ fn refuses_an_output_that_overlaps_a_managed_file() {
 fn prunes_snapshots_beyond_the_newest_three() {
     let fixture = Fixture::new(deploy(&["mods", "r6/cache/modded"], 60));
     fixture.install_tool(SUCCESS_SCRIPT);
-    let store = fixture.store();
+    let mut store = fixture.store();
 
     let mut operations = Vec::new();
     for _ in 0..4 {
-        let result = run(&fixture, &store).expect("deploy");
+        let result = run(&fixture, &mut store).expect("deploy");
         operations.push(result.operation_id);
     }
 
