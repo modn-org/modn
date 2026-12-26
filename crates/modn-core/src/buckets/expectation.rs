@@ -7,11 +7,9 @@
 //! before any registration, snapshot, cache or retired-key file is written.
 
 use super::signature::{CatalogKeyId, CatalogPublicKey};
-use super::{BucketStore, GitCatalogSource, GitCatalogSync, ZipCatalogSource, ZipCatalogSync};
 use crate::bucket_digest::catalog_digest;
 use crate::error::{coded, ErrorCode};
 use anyhow::Result;
-use std::io::Read;
 use std::path::Path;
 
 /// The signer and content that a sync requires.
@@ -85,40 +83,5 @@ impl CatalogExpectation {
             }
         }
         Ok(())
-    }
-}
-
-impl BucketStore {
-    /// Same as [`Self::sync_git_with_expected_fingerprint`], with any
-    /// expectation.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ErrorCode::BucketFingerprintMismatch`] for another signer
-    /// and [`ErrorCode::DigestMismatch`] for another catalog digest.
-    pub fn sync_git_expecting(
-        &self,
-        name: &str,
-        source: Option<GitCatalogSource>,
-        expected: &CatalogExpectation,
-    ) -> Result<GitCatalogSync> {
-        self.sync_git_bounded(name, source, Some(expected))
-    }
-
-    /// Same as [`Self::sync_zip_with_expected_fingerprint`], with any
-    /// expectation.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`ErrorCode::BucketFingerprintMismatch`] for another signer
-    /// and [`ErrorCode::DigestMismatch`] for another catalog digest.
-    pub fn sync_zip_expecting(
-        &self,
-        name: &str,
-        source: Option<ZipCatalogSource>,
-        expected: &CatalogExpectation,
-        open: impl FnMut(&ZipCatalogSource) -> Result<Box<dyn Read>>,
-    ) -> Result<ZipCatalogSync> {
-        self.sync_zip_bounded(name, source, Some(expected), open)
     }
 }

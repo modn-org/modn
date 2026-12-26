@@ -8,6 +8,7 @@
 //! A trust failure during signature verification stops the sync.
 
 use super::git::GitCatalogSource;
+use super::revision::CatalogKind;
 use super::store::{bounded_json, BucketStore, Registration};
 use super::zip_source::ZipCatalogSource;
 use anyhow::{bail, Context, Result};
@@ -70,6 +71,13 @@ impl CatalogHost {
         match self {
             Self::Git { .. } => "git",
             Self::Zip { .. } => "zip",
+        }
+    }
+
+    pub(super) const fn kind(&self) -> CatalogKind {
+        match self {
+            Self::Git { .. } => CatalogKind::Git,
+            Self::Zip { .. } => CatalogKind::Zip,
         }
     }
 

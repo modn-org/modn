@@ -1,9 +1,12 @@
+#[path = "support/catalog_sync.rs"]
+mod catalog_sync;
 #[path = "support/catalog_git.rs"]
 mod support;
 
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
+use catalog_sync::SyncGit;
 use modn_core::buckets::{BucketStore, ModuleTrustAck, ModuleTrustState};
 use std::fs;
 use support::{package, registration, signed_remote, write_module_files};
@@ -31,7 +34,7 @@ fn trust_refuses_an_invalid_trusted_games_layout_and_records_no_trust() {
             let store =
                 BucketStore::new(&main_bucket::roots_with_profile(roots.data(), state.path()));
             store
-                .sync_git_with_signer("community", Some(remote.source()))
+                .sync_git("community", Some(remote.source()))
                 .expect("first sync ignores untrusted games");
             let registration_path = registration(state.path());
             let before = fs::read(&registration_path).expect("registration");
@@ -76,7 +79,7 @@ fn trust_accepts_a_valid_games_layout() {
         let state = tempfile::tempdir().expect("state");
         let store = BucketStore::new(&main_bucket::roots_with_profile(roots.data(), state.path()));
         store
-            .sync_git_with_signer("community", Some(remote.source()))
+            .sync_git("community", Some(remote.source()))
             .expect("first sync");
         let outcome = store
             .trust_modules(
@@ -114,7 +117,7 @@ fn trusted_catalogs_refuse_a_package_manifest_under_games() {
             let remote = signed_remote(|_| {});
             let store = BucketStore::new(&main_bucket::roots_with_profile(data, profile));
             store
-                .sync_git_with_signer("community", Some(remote.source()))
+                .sync_git("community", Some(remote.source()))
                 .expect("first sync");
             store
                 .trust_modules(
@@ -140,7 +143,7 @@ fn trusted_catalogs_refuse_a_package_manifest_under_games() {
         let remote = signed_remote(|_| {});
         let store = BucketStore::new(&main_bucket::roots_with_profile(data, profile));
         store
-            .sync_git_with_signer("community", Some(remote.source()))
+            .sync_git("community", Some(remote.source()))
             .expect("first sync");
         store
             .trust_modules(
@@ -183,7 +186,7 @@ fn untrusted_catalogs_ignore_games_and_stay_untrusted() {
         let state = tempfile::tempdir().expect("state");
         let store = BucketStore::new(&main_bucket::roots_with_profile(roots.data(), state.path()));
         let synced = store
-            .sync_git_with_signer("community", Some(remote.source()))
+            .sync_git("community", Some(remote.source()))
             .expect("untrusted games folder is not executed");
         assert_eq!(synced.modules.ignored.len(), 1);
         assert_eq!(synced.modules.ignored[0].game_id, "test-game");

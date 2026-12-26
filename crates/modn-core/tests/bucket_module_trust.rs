@@ -1,11 +1,14 @@
+#[path = "support/catalog_sync.rs"]
+mod catalog_sync;
 #[path = "support/catalog_git.rs"]
 mod support;
 
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
+use catalog_sync::SyncGit;
 use minisign::KeyPair;
 use modn_core::buckets::{
-    BucketStore, CatalogPublicKey, GitCatalogRevision, GitCatalogSource, ModuleSourceTrustReason,
+    BucketStore, CatalogPublicKey, CatalogRevision, GitCatalogSource, ModuleSourceTrustReason,
     ModuleTrustAck, ModuleTrustState,
 };
 use modn_core::game_modules::ModuleSource;
@@ -48,20 +51,15 @@ impl TestRemote {
         )
     }
 
-    fn sync(&self, store: &BucketStore) -> GitCatalogRevision {
+    fn sync(&self, store: &BucketStore) -> CatalogRevision {
         store
-            .sync_git_with_signer("community", Some(self.source()))
+            .sync_git("community", Some(self.source()))
             .expect("sync")
             .revision
     }
 }
 
-fn fixture() -> (
-    tempfile::TempDir,
-    BucketStore,
-    TestRemote,
-    GitCatalogRevision,
-) {
+fn fixture() -> (tempfile::TempDir, BucketStore, TestRemote, CatalogRevision) {
     let remote = TestRemote::new();
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&modn_core::manager_roots::ManagerRoots::new(
@@ -106,18 +104,18 @@ fn acknowledged_trust_records_the_pinned_signer() {
         .trust_modules(
             "community",
             ModuleTrustAck::Acknowledged {
-                expected_fingerprint: Some(&revision.signer.key_id),
+                expected_fingerprint: Some(&revision.signer().key_id),
             },
         )
         .expect("trust");
     assert_eq!(outcome.bucket, "community");
-    assert_eq!(outcome.signer_key_id, revision.signer.key_id);
+    assert_eq!(outcome.signer_key_id, revision.signer().key_id);
     assert_eq!(
         store.module_trust("community").expect("trust state"),
         ModuleTrustState::Trusted
     );
     let decision = store
-        .module_source_trust(&source("community", Some(&revision.signer.key_id)))
+        .module_source_trust(&source("community", Some(&revision.signer().key_id)))
         .expect("decision");
     assert!(decision.is_trusted());
     let ModuleSourceTrustReason::AuthorizedReleaseSigner { bucket, signer } = decision.reason()
@@ -125,13 +123,13 @@ fn acknowledged_trust_records_the_pinned_signer() {
         panic!("unexpected trust reason: {}", decision.reason());
     };
     assert_eq!(bucket, "community");
-    assert_eq!(signer, &revision.signer.key_id);
+    assert_eq!(signer, &revision.signer().key_id);
     let registration: Value =
         serde_json::from_slice(&fs::read(registration(state.path())).expect("registration"))
             .expect("JSON");
     assert_eq!(
         registration["module_trust"]["signer_key_id"].as_str(),
-        Some(revision.signer.key_id.as_str())
+        Some(revision.signer().key_id.as_str())
     );
 }
 
@@ -163,10 +161,10 @@ fn unacknowledged_or_mismatched_trust_writes_nothing() {
         .expect_err("refuse fingerprint mismatch")
         .to_string();
     assert!(error.contains("fingerprint mismatch"), "{error}");
-    assert!(error.contains(&revision.signer.key_id), "{error}");
+    assert!(error.contains(&revision.signer().key_id), "{error}");
     assert_eq!(fs::read(&path).expect("registration"), before);
     assert!(!store
-        .module_source_trust(&source("community", Some(&revision.signer.key_id)))
+        .module_source_trust(&source("community", Some(&revision.signer().key_id)))
         .expect("decision")
         .is_trusted());
 }
@@ -314,7 +312,7 @@ fn untrust_removes_only_the_trust_record() {
         ModuleTrustState::Untrusted
     );
     assert!(!store
-        .module_source_trust(&source("community", Some(&revision.signer.key_id)))
+        .module_source_trust(&source("community", Some(&revision.signer().key_id)))
         .expect("decision")
         .is_trusted());
     let registration: Value =
@@ -323,7 +321,10 @@ fn untrust_removes_only_the_trust_record() {
     assert!(registration.get("module_trust").is_none());
     assert!(registration.get("git").is_some());
     assert!(registration.get("path").is_some());
-    assert!(store.git_revision("community").expect("revision").is_some());
+    assert!(store
+        .catalog_revision("community")
+        .expect("revision")
+        .is_some());
     store
         .untrust_modules("community")
         .expect("idempotent untrust");
@@ -350,7 +351,7 @@ fn changed_pinned_signer_ends_trust() {
         ModuleTrustState::Untrusted
     );
     assert!(!store
-        .module_source_trust(&source("community", Some(&revision.signer.key_id)))
+        .module_source_trust(&source("community", Some(&revision.signer().key_id)))
         .expect("decision")
         .is_trusted());
 }
@@ -394,13 +395,13 @@ fn later_sync_keeps_trust_for_the_same_pinned_signer() {
         )
         .expect("trust");
     let synced = store.sync_git("community", None).expect("resync");
-    assert_eq!(synced.signer.key_id, revision.signer.key_id);
+    assert_eq!(synced.revision.signer().key_id, revision.signer().key_id);
     assert_eq!(
         store.module_trust("community").expect("trust state"),
         ModuleTrustState::Trusted
     );
     assert!(store
-        .module_source_trust(&source("community", Some(&revision.signer.key_id)))
+        .module_source_trust(&source("community", Some(&revision.signer().key_id)))
         .expect("decision")
         .is_trusted());
 }

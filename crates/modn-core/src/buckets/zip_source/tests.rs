@@ -1,4 +1,8 @@
-use crate::buckets::{BucketStore, CatalogExpectation, CatalogHost, ZipCatalogSource};
+use crate::buckets::sync::fixtures::SyncFixture;
+use crate::buckets::{
+    BucketStore, CatalogExpectation, CatalogHost, CatalogSyncRequest, CatalogSyncSource,
+    ZipCatalogSource,
+};
 use crate::error::{code_of, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
 use std::cell::Cell;
@@ -38,7 +42,7 @@ fn injected_download_failure_keeps_state_and_removes_staging() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let zip = state.path().join("catalog.zip");
     let error = store
-        .sync_zip_with_signer("community", Some(source(&zip)), |_| {
+        .sync_zip("community", Some(source(&zip)), |_| {
             anyhow::bail!("injected download failure")
         })
         .expect_err("download must fail");
@@ -59,7 +63,7 @@ fn truncated_download_is_refused_without_state() {
     let bytes = writer.finish().expect("ZIP").into_inner();
     let truncated = bytes[..bytes.len() / 2].to_vec();
     let error = store
-        .sync_zip_with_signer("community", Some(source(&zip)), move |_| {
+        .sync_zip("community", Some(source(&zip)), move |_| {
             Ok(Box::new(Cursor::new(truncated.clone())) as Box<dyn Read>)
         })
         .expect_err("truncated ZIP must fail");
@@ -73,7 +77,7 @@ fn oversized_download_is_refused_without_state() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let zip = state.path().join("catalog.zip");
     let error = store
-        .sync_zip_with_signer("community", Some(source(&zip)), |_| {
+        .sync_zip("community", Some(source(&zip)), |_| {
             Ok(Box::new(io::repeat(0).take(super::MAX_CATALOG_ZIP_BYTES + 1)) as Box<dyn Read>)
         })
         .expect_err("oversized body must fail");
@@ -87,7 +91,7 @@ fn plain_http_is_refused_before_the_source_is_opened() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let opened = Cell::new(false);
     let error = store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(
                 "http://example.org/catalog.zip".to_owned(),
@@ -264,7 +268,7 @@ fn rotation_is_accepted_when_a_mirror_serves_the_revision() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let first_bytes = first.clone();
     let synced = store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(primary.to_owned())),
             move |_| Ok(Box::new(Cursor::new(first_bytes.clone())) as Box<dyn Read>),
@@ -296,7 +300,7 @@ fn rotation_is_accepted_when_a_mirror_serves_the_revision() {
     let rotated = pack_catalog(catalog.path());
 
     let synced = store
-        .sync_zip_with_signer("community", None, move |source| {
+        .sync_zip("community", None, move |source| {
             if source.url == primary {
                 anyhow::bail!("primary is offline");
             }
@@ -307,9 +311,9 @@ fn rotation_is_accepted_when_a_mirror_serves_the_revision() {
     assert_eq!(change.kind, crate::buckets::KeyChangeKind::Rotated);
     assert_eq!(change.from, old.public.key_id().to_string());
     assert_eq!(change.to, new.public.key_id().to_string());
-    assert_eq!(synced.revision.signer.key_id, change.to);
+    assert_eq!(synced.revision.signer().key_id, change.to);
     assert_eq!(
-        synced.revision.signer.previous_signers,
+        synced.revision.signer().previous_signers,
         vec![change.from.clone()]
     );
     assert_eq!(synced.trace.served_by.label(), format!("zip {mirror}"));
@@ -341,7 +345,7 @@ fn mirror_rotation_with_a_swapped_catalog_public_key_is_refused() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let first_bytes = first.clone();
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(primary.to_owned())),
             move |_| Ok(Box::new(Cursor::new(first_bytes.clone())) as Box<dyn Read>),
@@ -359,7 +363,7 @@ fn mirror_rotation_with_a_swapped_catalog_public_key_is_refused() {
     let rotated = pack_catalog(catalog.path());
 
     let error = store
-        .sync_zip_with_signer("community", None, move |source| {
+        .sync_zip("community", None, move |source| {
             if source.url == primary {
                 anyhow::bail!("primary is offline");
             }
@@ -385,7 +389,7 @@ fn an_invalid_stored_mirror_is_never_opened() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let first_bytes = bytes.clone();
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(
                 "https://primary.example/catalog.zip".to_owned(),
@@ -405,7 +409,7 @@ fn an_invalid_stored_mirror_is_never_opened() {
 
     let mut opened = Vec::new();
     let error = store
-        .sync_zip_with_signer("community", None, |source| {
+        .sync_zip("community", None, |source| {
             opened.push(source.url.clone());
             anyhow::bail!("injected unreachable primary")
         })
@@ -431,7 +435,7 @@ fn a_followed_sync_keeps_the_live_registration_until_the_catalog_verifies() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let first_bytes = bytes.clone();
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(
                 "https://old.example/catalog.zip".to_owned(),
@@ -450,10 +454,18 @@ fn a_followed_sync_keeps_the_live_registration_until_the_catalog_verifies() {
 
     let mut opened = None;
     let error = store
-        .sync_zip_from_hosts("community", &hosts, &expected, |source| {
-            opened = Some((source.url.clone(), registration_bytes(state.path())));
-            Ok(Box::new(Cursor::new(bytes.clone())) as Box<dyn Read>)
-        })
+        .sync(
+            "community",
+            &CatalogSyncRequest {
+                source: CatalogSyncSource::RecordHosts(&hosts),
+                expected: Some(&expected),
+                followed: None,
+            },
+            |source| {
+                opened = Some((source.url.clone(), registration_bytes(state.path())));
+                Ok(Box::new(Cursor::new(bytes.clone())) as Box<dyn Read>)
+            },
+        )
         .expect_err("the record digest differs");
 
     assert_eq!(code_of(&error), Some(ErrorCode::DigestMismatch));

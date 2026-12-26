@@ -15,6 +15,7 @@ mod pack;
 mod pack_endpoint;
 mod pack_trust;
 mod retire;
+mod revision;
 mod rotation;
 mod sequence;
 mod signature;
@@ -41,7 +42,7 @@ pub use dependencies::{install_order, install_order_with};
 pub use dht_endpoint::{catalog_dht_bootstrap, test_dht_request_timeout};
 pub use expectation::CatalogExpectation;
 pub use followed::{FollowedCatalog, OriginSource};
-pub use git::{CatalogSigner, GitCatalogRevision, GitCatalogSource, GitCatalogSync};
+pub use git::{CatalogSigner, GitCatalogRevision, GitCatalogSource};
 pub use known::{KnownBucket, KnownBuckets, KnownSourceKind};
 pub use manifest::{
     ArchiveFormat, Media, PackageManifest, PackageSource, MEDIA_COUNT_LIMIT, MEDIA_FILE_LIMIT,
@@ -55,6 +56,7 @@ pub use pack::{
 };
 pub use pack_endpoint::{pack_github_api, pack_github_redirected, pack_peer_local};
 pub use pack_trust::{PackTrust, SignerCheck, PACK_TRUST_FILE};
+pub use revision::CatalogRevision;
 pub use rotation::{
     key_statement_bytes, revocation_statement, revocation_statement_with_sequence,
     rotation_statement, rotation_statement_with_sequence, CatalogKeyChange, KeyChangeKind,
@@ -72,6 +74,7 @@ pub use store::{validate_bucket_metadata, BucketInfo, BucketPackage, BucketStore
 pub use suggestion::{
     AnsweredSuggestion, SuggestionAnswer, SuggestionAnswers, SUGGESTION_ANSWERS_FILE,
 };
+pub use sync::{CatalogSync, CatalogSyncRequest, CatalogSyncSource};
 pub use test_hooks::main_release_list_override;
 pub use trust::{
     local_bucket_module_refusal, ModuleSourceTrust, ModuleTrustAck, ModuleTrustState,
@@ -82,4 +85,4 @@ pub use trust_decision::{
     ModuleSourceTrustDecision, ModuleSourceTrustReason, ModuleSourceTrustRemedy,
 };
 pub use version::VersionReq;
-pub use zip_source::{ZipCatalogRevision, ZipCatalogSource, ZipCatalogSync};
+pub use zip_source::{ZipCatalogRevision, ZipCatalogSource};

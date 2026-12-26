@@ -6,6 +6,7 @@
 
 use crate::acquisition::ForcedUnconfirmed;
 use crate::buckets::git::tests as fixtures;
+use crate::buckets::sync::fixtures::SyncFixture;
 use crate::buckets::BucketStore;
 use crate::error::{code_of, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
@@ -84,7 +85,7 @@ fn an_unconfirmed_tree_stop_ends_the_sync_and_keeps_staging() {
     let _program = Program::install(&program);
     let _forced = ForcedUnconfirmed::install();
     let error = store
-        .sync_git_with_signer("community", None)
+        .sync_git("community", None)
         .expect_err("an unconfirmed tree stop must end the sync");
     assert_eq!(
         code_of(&error),

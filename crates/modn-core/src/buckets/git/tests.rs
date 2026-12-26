@@ -1,4 +1,5 @@
 use super::{git, BucketStore, GitCatalogSource};
+use crate::buckets::sync::fixtures::SyncFixture;
 use crate::buckets::{catalog_statement, CatalogPublicKey};
 use fs2::FileExt;
 use minisign::KeyPair;
@@ -147,14 +148,14 @@ fn signed_sync_pins_signer_and_tracks_later_pinned_revisions() {
     let first_source = source(&remote);
 
     let first = store
-        .sync_git_with_signer("community", Some(first_source.clone()))
+        .sync_git("community", Some(first_source.clone()))
         .unwrap();
     assert!(first.pinned);
-    assert_eq!(first.revision.signer.key_id, key_id);
-    assert_eq!(first.revision.signer.public_key, remote.key.text);
+    assert_eq!(first.revision.signer().key_id, key_id);
+    assert_eq!(first.revision.signer().public_key, remote.key.text);
     assert_eq!(
-        store.git_revision("community").unwrap().unwrap().commit,
-        first.revision.commit
+        store.catalog_revision("community").unwrap().unwrap().id(),
+        first.revision.id()
     );
     let pointer: serde_json::Value =
         serde_json::from_slice(&fs::read(registration(state.path())).unwrap()).unwrap();
@@ -183,11 +184,11 @@ fn signed_sync_pins_signer_and_tracks_later_pinned_revisions() {
         git(remote.directory.path(), &["rev-parse", "HEAD"]).unwrap()
     };
 
-    let synced = store.sync_git_with_signer("community", None).unwrap();
+    let synced = store.sync_git("community", None).unwrap();
     assert!(!synced.pinned);
-    assert_eq!(synced.revision.commit, second);
-    assert_ne!(synced.revision.commit, first.revision.commit);
-    assert_eq!(synced.revision.signer.key_id, key_id);
+    assert_eq!(synced.revision.id(), second);
+    assert_ne!(synced.revision.id(), first.revision.id());
+    assert_eq!(synced.revision.signer().key_id, key_id);
     assert!(published(state.path())
         .join("mods/test-game/mod.json")
         .is_file());
@@ -197,10 +198,17 @@ fn signed_sync_pins_signer_and_tracks_later_pinned_revisions() {
             .contains("\"2\"")
     );
     assert_eq!(
-        store.git_revision("community").unwrap().unwrap().signer,
-        first.revision.signer
+        store
+            .catalog_revision("community")
+            .unwrap()
+            .unwrap()
+            .signer(),
+        first.revision.signer()
     );
-    assert_eq!(store.sync_git("community", None).unwrap().commit, second);
+    assert_eq!(
+        store.sync_git("community", None).unwrap().revision.id(),
+        second
+    );
 }
 
 #[test]
@@ -209,9 +217,7 @@ fn changed_signer_key_is_refused_and_preserves_the_published_copy() {
     let new_key = test_key();
     let state = tempfile::tempdir().unwrap();
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
-    let first = store
-        .sync_git_with_signer("community", Some(source(&remote)))
-        .unwrap();
+    let first = store.sync_git("community", Some(source(&remote))).unwrap();
     let before_registration = fs::read(registration(state.path())).unwrap();
     let before_package = fs::read(published(state.path()).join("mods/test-game/mod.json")).unwrap();
 
@@ -219,10 +225,7 @@ fn changed_signer_key_is_refused_and_preserves_the_published_copy() {
     write_signature(remote.directory.path(), &new_key);
     commit(remote.directory.path(), "new signer");
 
-    let error = store
-        .sync_git_with_signer("community", None)
-        .unwrap_err()
-        .to_string();
+    let error = store.sync_git("community", None).unwrap_err().to_string();
     assert!(
         error.contains(&format!(
             "Signer key changed from {} to {} for bucket community.",
@@ -248,8 +251,8 @@ fn changed_signer_key_is_refused_and_preserves_the_published_copy() {
         before_package
     );
     assert_eq!(
-        store.git_revision("community").unwrap().unwrap().commit,
-        first.revision.commit
+        store.catalog_revision("community").unwrap().unwrap().id(),
+        first.revision.id()
     );
 }
 
@@ -264,7 +267,7 @@ fn unsigned_first_sync_is_refused_without_a_registration() {
     let remote_source = source(&remote);
     let label = crate::buckets::CatalogHost::from(&remote_source).label();
     let error = store
-        .sync_git_with_signer("community", Some(remote_source))
+        .sync_git("community", Some(remote_source))
         .unwrap_err()
         .to_string();
     assert_eq!(
@@ -274,7 +277,7 @@ fn unsigned_first_sync_is_refused_without_a_registration() {
         )
     );
     assert!(!registration(state.path()).exists());
-    assert!(store.git_revision("community").unwrap().is_none());
+    assert!(store.catalog_revision("community").unwrap().is_none());
 }
 
 #[test]
@@ -285,7 +288,7 @@ fn first_sync_requires_both_signature_and_public_key() {
     let state = tempfile::tempdir().unwrap();
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let error = store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .unwrap_err()
         .to_string();
     assert!(error.contains("is unsigned"), "{error}");
@@ -295,7 +298,7 @@ fn first_sync_requires_both_signature_and_public_key() {
     fs::remove_file(remote.directory.path().join("catalog.pub")).unwrap();
     commit(remote.directory.path(), "signature only");
     let error = store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .unwrap_err()
         .to_string();
     assert!(error.contains("is unsigned"), "{error}");
@@ -314,7 +317,7 @@ fn invalid_signature_is_refused_at_first_and_later_sync() {
     let state = tempfile::tempdir().unwrap();
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let error = store
-        .sync_git_with_signer("community", Some(source(&tampered)))
+        .sync_git("community", Some(source(&tampered)))
         .unwrap_err()
         .to_string();
     assert!(
@@ -324,9 +327,7 @@ fn invalid_signature_is_refused_at_first_and_later_sync() {
     assert!(!registration(state.path()).exists());
 
     let valid = remote("1", test_key());
-    let first = store
-        .sync_git_with_signer("community", Some(source(&valid)))
-        .unwrap();
+    let first = store.sync_git("community", Some(source(&valid))).unwrap();
     let before_registration = fs::read(registration(state.path())).unwrap();
     let before_package = fs::read(published(state.path()).join("mods/test-game/mod.json")).unwrap();
     fs::write(
@@ -335,10 +336,7 @@ fn invalid_signature_is_refused_at_first_and_later_sync() {
     )
     .unwrap();
     commit(valid.directory.path(), "tampered after first sync");
-    let error = store
-        .sync_git_with_signer("community", None)
-        .unwrap_err()
-        .to_string();
+    let error = store.sync_git("community", None).unwrap_err().to_string();
     assert!(
         error.contains("catalog signature verification failed"),
         "{error}"
@@ -352,8 +350,8 @@ fn invalid_signature_is_refused_at_first_and_later_sync() {
         before_package
     );
     assert_eq!(
-        store.git_revision("community").unwrap().unwrap().commit,
-        first.revision.commit
+        store.catalog_revision("community").unwrap().unwrap().id(),
+        first.revision.id()
     );
 }
 
@@ -362,19 +360,14 @@ fn unsigned_later_revision_is_refused_and_preserves_the_published_copy() {
     let remote = remote("1", test_key());
     let state = tempfile::tempdir().unwrap();
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
-    let first = store
-        .sync_git_with_signer("community", Some(source(&remote)))
-        .unwrap();
+    let first = store.sync_git("community", Some(source(&remote))).unwrap();
     let before_registration = fs::read(registration(state.path())).unwrap();
     let before_package = fs::read(published(state.path()).join("mods/test-game/mod.json")).unwrap();
 
     seed_catalog(remote.directory.path(), "2");
     fs::remove_file(remote.directory.path().join("catalog.sig")).unwrap();
     commit(remote.directory.path(), "missing signature");
-    let error = store
-        .sync_git_with_signer("community", None)
-        .unwrap_err()
-        .to_string();
+    let error = store.sync_git("community", None).unwrap_err().to_string();
     assert!(error.contains("is unsigned"), "{error}");
     assert_eq!(
         fs::read(registration(state.path())).unwrap(),
@@ -387,10 +380,7 @@ fn unsigned_later_revision_is_refused_and_preserves_the_published_copy() {
 
     fs::remove_file(remote.directory.path().join("catalog.pub")).unwrap();
     commit(remote.directory.path(), "missing public key");
-    let error = store
-        .sync_git_with_signer("community", None)
-        .unwrap_err()
-        .to_string();
+    let error = store.sync_git("community", None).unwrap_err().to_string();
     assert!(error.contains("is unsigned"), "{error}");
     assert_eq!(
         fs::read(registration(state.path())).unwrap(),
@@ -401,8 +391,8 @@ fn unsigned_later_revision_is_refused_and_preserves_the_published_copy() {
         before_package
     );
     assert_eq!(
-        store.git_revision("community").unwrap().unwrap().commit,
-        first.revision.commit
+        store.catalog_revision("community").unwrap().unwrap().id(),
+        first.revision.id()
     );
 }
 
@@ -413,7 +403,7 @@ fn registration_without_a_signer_pin_is_refused() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let first_source = source(&remote);
     store
-        .sync_git_with_signer("community", Some(first_source.clone()))
+        .sync_git("community", Some(first_source.clone()))
         .unwrap();
     let path = registration(state.path());
     let mut pointer: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
@@ -423,21 +413,16 @@ fn registration_without_a_signer_pin_is_refused() {
         "Bucket community was registered before catalog signing; remove it and sync it again.";
 
     assert_eq!(
-        store.git_revision("community").unwrap_err().to_string(),
+        store.catalog_revision("community").unwrap_err().to_string(),
         message
     );
     assert_eq!(
-        store
-            .sync_git_with_signer("community", None)
-            .unwrap_err()
-            .to_string(),
+        store.sync_git("community", None).unwrap_err().to_string(),
         message
     );
 
     store.remove("community").unwrap();
-    let synced = store
-        .sync_git_with_signer("community", Some(first_source))
-        .unwrap();
+    let synced = store.sync_git("community", Some(first_source)).unwrap();
     assert!(synced.pinned);
 }
 
@@ -457,8 +442,7 @@ fn sync_waits_for_a_short_held_lock() {
     let first_source = source(&remote);
 
     thread::scope(|scope| {
-        let sync =
-            scope.spawn(|| store.sync_git_with_signer("community", Some(first_source.clone())));
+        let sync = scope.spawn(|| store.sync_git("community", Some(first_source.clone())));
         thread::sleep(Duration::from_millis(200));
         drop(lock);
         assert!(sync.join().unwrap().is_ok());
@@ -470,9 +454,7 @@ fn an_invalid_stored_mirror_is_not_cloned() {
     let remote = remote("1", test_key());
     let state = tempfile::tempdir().unwrap();
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
-    store
-        .sync_git_with_signer("community", Some(source(&remote)))
-        .unwrap();
+    store.sync_git("community", Some(source(&remote))).unwrap();
 
     // Point the registration at a missing primary and a mirror whose revision
     // is an option. Only the primary may be cloned.
@@ -491,7 +473,7 @@ fn an_invalid_stored_mirror_is_not_cloned() {
     fs::write(&path, value.to_string()).unwrap();
 
     let error = store
-        .sync_git_with_signer("community", None)
+        .sync_git("community", None)
         .expect_err("the primary is missing");
     assert_eq!(
         crate::error::code_of(&error),
@@ -519,7 +501,7 @@ fn sync_reports_already_running_while_the_lock_stays_held() {
     FileExt::lock_exclusive(&lock).unwrap();
 
     let error = store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .unwrap_err()
         .to_string();
     assert_eq!(error, "Git catalog sync already running");

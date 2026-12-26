@@ -1,6 +1,7 @@
 //! Git catalog snapshot reuse for an unchanged commit.
 
 use super::tests::{registration, remote, source, test_key};
+use crate::buckets::sync::fixtures::SyncFixture;
 use crate::buckets::BucketStore;
 use crate::manager_roots::ManagerRoots;
 use std::fs;
@@ -34,13 +35,13 @@ fn an_unchanged_commit_reuses_the_published_tree() {
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("first sync");
     let before = registered_path(state.path());
     assert_eq!(snapshots(state.path()), 1);
 
     store
-        .sync_git_with_signer("community", None)
+        .sync_git("community", None)
         .expect("a repeated commit is accepted");
 
     assert_eq!(registered_path(state.path()), before);

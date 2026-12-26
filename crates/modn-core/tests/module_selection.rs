@@ -5,12 +5,15 @@
 //! `MODN_GAME_MODULES_DIR`, because process environment variables are global
 //! and the test runs beside other tests in the same process.
 
+#[path = "support/catalog_sync.rs"]
+mod catalog_sync;
 #[path = "support/catalog_git.rs"]
 mod support;
 
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
+use catalog_sync::SyncGit;
 use modn_core::buckets::{BucketStore, ModuleSourceTrustReason, ModuleTrustAck};
 use modn_core::game_modules::{ModuleOrigin, ModuleSelection, ModuleSelectionError};
 use modn_core::manager_roots::ManagerRoots;
@@ -116,7 +119,7 @@ fn trusted_retained_release(roots: &ManagerRoots) {
     let remote = signed_remote(|root| write_module_files(root, MODULE_GAME, 3));
     let store = BucketStore::new(roots);
     store
-        .sync_git_with_signer("community", Some(remote.source()))
+        .sync_git("community", Some(remote.source()))
         .expect("sync trusted catalog");
     store
         .trust_modules(

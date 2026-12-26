@@ -1,12 +1,15 @@
+#[path = "support/catalog_sync.rs"]
+mod catalog_sync;
 #[path = "support/git_command.rs"]
 mod git_command;
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
+use catalog_sync::SyncGit;
 use minisign::KeyPair;
 use modn_core::buckets::{
-    catalog_statement, BucketStore, CatalogPublicKey, GitCatalogSource, GitCatalogSync,
-    IgnoredModule, ModuleIgnoreReason, ModuleTrustAck, ModuleTrustState, TrustModulesOutcome,
+    catalog_statement, BucketStore, CatalogPublicKey, CatalogSync, GitCatalogSource, IgnoredModule,
+    ModuleIgnoreReason, ModuleTrustAck, ModuleTrustState, TrustModulesOutcome,
 };
 use modn_core::game_modules::{hidden_modules, ModuleRegistry, ModuleTrust, ReleaseOutcome};
 use serde_json::json;
@@ -137,9 +140,9 @@ impl Catalog {
         )
     }
 
-    fn sync(&self, store: &BucketStore) -> GitCatalogSync {
+    fn sync(&self, store: &BucketStore) -> CatalogSync {
         store
-            .sync_git_with_signer("community", Some(self.source()))
+            .sync_git("community", Some(self.source()))
             .expect("sync")
     }
 
@@ -283,7 +286,7 @@ fn staging_failure_leaves_the_previous_release_active() {
         let error = format!(
             "{:#}",
             store
-                .sync_git_with_signer("community", None)
+                .sync_git("community", None)
                 .expect_err("staging failure")
         );
         assert!(error.contains("failed staging validation"), "{error}");

@@ -4,8 +4,9 @@ use super::tests::{
     commit, registration, remote, source, test_key, write_signature, Remote, TestKey,
 };
 use super::BucketStore;
+use crate::buckets::sync::fixtures::SyncFixture;
 use crate::buckets::{
-    key_statement_bytes, revocation_statement, rotation_statement, GitCatalogSync, KeyChangeKind,
+    key_statement_bytes, revocation_statement, rotation_statement, CatalogSync, KeyChangeKind,
 };
 use modn_core::manager_roots::ManagerRoots;
 use std::fs;
@@ -60,8 +61,8 @@ fn pin_revocation_key(remote: &Remote, revocation: &TestKey) {
     commit(remote.directory.path(), "revocation key");
 }
 
-fn sync(store: &BucketStore, name: &str) -> anyhow::Result<GitCatalogSync> {
-    store.sync_git_with_signer(name, None)
+fn sync(store: &BucketStore, name: &str) -> anyhow::Result<CatalogSync> {
+    store.sync_git(name, None)
 }
 
 fn registration_json(state: &Path) -> serde_json::Value {
@@ -98,11 +99,11 @@ fn first_sync_pins_catalog_pub_and_ignores_a_published_rotation() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
 
     let synced = store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("a rotated catalog registers");
     assert!(synced.pinned);
     assert_eq!(
-        synced.revision.signer.key_id,
+        synced.revision.signer().key_id,
         remote.key.public.key_id().to_string()
     );
     assert_eq!(
@@ -112,10 +113,10 @@ fn first_sync_pins_catalog_pub_and_ignores_a_published_rotation() {
     );
     assert_eq!(
         store
-            .git_revision("community")
+            .catalog_revision("community")
             .expect("revision")
             .expect("registered")
-            .signer
+            .signer()
             .public_key,
         remote.key.text
     );
@@ -139,7 +140,7 @@ fn first_sync_refuses_a_malformed_published_statement() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
 
     let error = store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect_err("an unknown statement version must be refused")
         .to_string();
     assert!(error.contains("schema_version 2"), "{error}");
@@ -155,7 +156,7 @@ fn first_sync_refuses_a_malformed_published_statement() {
     write_signature(remote.directory.path(), &current);
     commit(remote.directory.path(), "unknown kind");
     let error = store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect_err("an unknown statement kind must be refused")
         .to_string();
     assert!(error.contains("expected \"rotation\""), "{error}");
@@ -174,12 +175,12 @@ fn promised_rotation_is_history_when_the_pinned_key_is_its_successor() {
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("first sync");
 
     let synced = sync(&store, "community").expect("the historical statement is ignored");
     assert_eq!(
-        synced.revision.signer.key_id,
+        synced.revision.signer().key_id,
         pinned.public.key_id().to_string()
     );
     assert_eq!(synced.ignored_key_statements, vec!["rotation".to_owned()]);
@@ -196,7 +197,7 @@ fn a_revocation_applies_after_an_accepted_rotation_is_kept_published() {
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("first sync");
     set_trusted(state.path(), &pinned.public.key_id().to_string());
 
@@ -211,7 +212,7 @@ fn a_revocation_applies_after_an_accepted_rotation_is_kept_published() {
     assert_eq!(change.from, pinned.public.key_id().to_string());
     assert_eq!(change.to, replacement.public.key_id().to_string());
     assert_eq!(
-        synced.revision.signer.key_id,
+        synced.revision.signer().key_id,
         replacement.public.key_id().to_string()
     );
     assert_eq!(synced.ignored_key_statements, vec!["rotation".to_owned()]);
@@ -229,7 +230,7 @@ fn a_rotation_applies_after_an_accepted_revocation_is_kept_published() {
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("first sync");
     set_trusted(state.path(), &pinned.public.key_id().to_string());
 
@@ -244,7 +245,7 @@ fn a_rotation_applies_after_an_accepted_revocation_is_kept_published() {
     assert_eq!(change.from, pinned.public.key_id().to_string());
     assert_eq!(change.to, replacement.public.key_id().to_string());
     assert_eq!(
-        synced.revision.signer.key_id,
+        synced.revision.signer().key_id,
         replacement.public.key_id().to_string()
     );
     assert_eq!(synced.ignored_key_statements, vec!["revocation".to_owned()]);
@@ -263,7 +264,7 @@ fn a_rotation_back_to_a_previous_key_keeps_the_pinned_key_current() {
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("first sync");
 
     write_rotation_files(remote.directory.path(), &original, &middle);
@@ -271,7 +272,7 @@ fn a_rotation_back_to_a_previous_key_keeps_the_pinned_key_current() {
     commit(remote.directory.path(), "rotate to the middle key");
     let rotated = sync(&store, "community").expect("rotation applies");
     assert_eq!(
-        rotated.revision.signer.key_id,
+        rotated.revision.signer().key_id,
         middle.public.key_id().to_string()
     );
 
@@ -280,19 +281,19 @@ fn a_rotation_back_to_a_previous_key_keeps_the_pinned_key_current() {
     commit(remote.directory.path(), "rotate back");
     let back = sync(&store, "community").expect("a rotation back to a previous key applies");
     assert_eq!(
-        back.revision.signer.key_id,
+        back.revision.signer().key_id,
         original.public.key_id().to_string()
     );
     assert_eq!(
-        back.revision.signer.previous_signers,
+        back.revision.signer().previous_signers,
         vec![middle.public.key_id().to_string()],
         "the old current key is retired, the new current key is not"
     );
-    assert!(back.revision.signer.revoked_signers.is_empty());
+    assert!(back.revision.signer().revoked_signers.is_empty());
 
     let again = sync(&store, "community").expect("the retained rotation is history");
     assert_eq!(
-        again.revision.signer.key_id,
+        again.revision.signer().key_id,
         original.public.key_id().to_string(),
         "the pinned key is never retired by its own rotation history"
     );
@@ -308,7 +309,7 @@ fn a_rotation_naming_a_revoked_key_is_refused() {
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("first sync");
     write_revocation_files(remote.directory.path(), &revocation, &pinned, &replacement);
     write_signature(remote.directory.path(), &replacement);
@@ -342,7 +343,7 @@ fn a_revocation_can_reauthorize_a_previous_key() {
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("first sync");
     write_rotation_files(remote.directory.path(), &original, &current);
     write_signature(remote.directory.path(), &current);
@@ -354,21 +355,21 @@ fn a_revocation_can_reauthorize_a_previous_key() {
     commit(remote.directory.path(), "revoke the current key");
     let reauthorized = sync(&store, "community").expect("a revocation may re-authorize a key");
     assert_eq!(
-        reauthorized.revision.signer.key_id,
+        reauthorized.revision.signer().key_id,
         original.public.key_id().to_string()
     );
     assert!(
-        reauthorized.revision.signer.previous_signers.is_empty(),
+        reauthorized.revision.signer().previous_signers.is_empty(),
         "the re-authorized key is current, not previous"
     );
     assert_eq!(
-        reauthorized.revision.signer.revoked_signers,
+        reauthorized.revision.signer().revoked_signers,
         vec![current.public.key_id().to_string()]
     );
 
     let again = sync(&store, "community").expect("the retained statements are history");
     assert_eq!(
-        again.revision.signer.key_id,
+        again.revision.signer().key_id,
         original.public.key_id().to_string()
     );
 }
@@ -381,7 +382,7 @@ fn a_rotated_away_key_refuses_an_unaccompanied_revision() {
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("first sync");
     write_rotation_files(remote.directory.path(), &original, &current);
     write_signature(remote.directory.path(), &current);
@@ -409,7 +410,7 @@ fn two_statements_that_apply_to_the_pinned_key_are_refused() {
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("first sync");
     let before = fs::read(registration(state.path())).expect("registration");
 
@@ -443,7 +444,7 @@ fn a_two_hop_change_from_the_pinned_key_is_refused() {
     let state = tempfile::tempdir().expect("state");
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("first sync");
 
     write_rotation_files(remote.directory.path(), &pinned, &middle);

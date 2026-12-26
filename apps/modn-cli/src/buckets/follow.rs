@@ -9,11 +9,12 @@
 //! interrupted sync keeps the previous state and never leaves a registration
 //! without its key.
 
-use super::{classify_source, emit_report, sync_value, CatalogKind};
+use super::{classify_source, emit_report, sync_value};
 use crate::catalog_dht::CatalogDht;
 use anyhow::{bail, Context, Result};
 use modn_core::buckets::{
-    BucketStore, CatalogExpectation, CatalogPublicKey, CatalogRecord, FollowedCatalog, OriginSource,
+    BucketStore, CatalogExpectation, CatalogPublicKey, CatalogRecord, CatalogSyncRequest,
+    CatalogSyncSource, FollowedCatalog, OriginSource,
 };
 use modn_core::error::{code_of, coded, ErrorCode};
 use serde_json::Value;
@@ -32,7 +33,7 @@ pub(super) struct Request<'a> {
 pub(super) fn sync(store: &BucketStore, request: &Request<'_>, json: bool) -> Result<Value> {
     let name = request.name;
     let previous = store.followed_catalog(name)?;
-    let registered = store.zip_revision(name)?.is_some() || store.git_revision(name)?.is_some();
+    let registered = store.catalog_revision(name)?.is_some();
     let mut followed = followed_state(previous.as_ref(), registered, name, request.key)?;
     if let Some(republish) = request.republish {
         followed.republish = republish;
@@ -52,7 +53,7 @@ fn sync_followed(
     let mut dht = None;
     let mut value = None;
     if registered || request.source.is_some() {
-        let kind = classify_source(store, name, request.source, request.revision)?.kind;
+        let classified = classify_source(store, name, request.source, request.revision)?;
         let expected = CatalogExpectation::FollowedKey {
             key: key.clone(),
             digest: None,
@@ -61,7 +62,9 @@ fn sync_followed(
         if request.source.is_some() {
             next.origin_source = OriginSource::Registration;
         }
-        match sync_value(store, name, kind, Some(&expected), None, Some(&next), json) {
+        let sync_request =
+            CatalogSyncRequest::new(classified.source(), Some(&expected), Some(&next));
+        match sync_value(store, name, &sync_request, json) {
             Ok(synced) => {
                 *followed = next;
                 value = Some(synced);
@@ -187,25 +190,22 @@ fn sync_from_record(
     };
     let origins = record.origins();
     if registered {
-        let kind = registered_kind(store, name)?;
-        let zip = matches!(kind, CatalogKind::Zip(_));
+        let current = store
+            .catalog_revision(name)?
+            .with_context(|| format!("bucket is not registered: {name}"))?
+            .host();
         let primary = origins
             .iter()
-            .find(|host| {
-                if zip {
-                    host.zip_source().is_some()
-                } else {
-                    host.git_source().is_some()
-                }
-            })
+            .find(|host| host.same_kind(&current))
             .context("the signed record names no host of the registered source kind")?;
         let value = sync_value(
             store,
             name,
-            kind,
-            Some(&expected),
-            Some(origins),
-            Some(followed),
+            &CatalogSyncRequest::new(
+                CatalogSyncSource::RecordHosts(origins),
+                Some(&expected),
+                Some(followed),
+            ),
             json,
         )?;
         emit_report(
@@ -220,18 +220,14 @@ fn sync_from_record(
     }
     let mut failures = Vec::new();
     for host in origins {
-        let kind = match (host.zip_source(), host.git_source()) {
-            (Some(source), _) => CatalogKind::Zip(Some(source)),
-            (None, Some(source)) => CatalogKind::Git(Some(source)),
-            (None, None) => continue,
-        };
         match sync_value(
             store,
             name,
-            kind,
-            Some(&expected),
-            None,
-            Some(followed),
+            &CatalogSyncRequest::new(
+                CatalogSyncSource::Host(host),
+                Some(&expected),
+                Some(followed),
+            ),
             json,
         ) {
             Ok(value) => return Ok(value),
@@ -252,17 +248,6 @@ fn sync_from_record(
             )
         ),
     ))
-}
-
-/// The source kind of the registered catalog `name`.
-fn registered_kind(store: &BucketStore, name: &str) -> Result<CatalogKind> {
-    if store.zip_revision(name)?.is_some() {
-        return Ok(CatalogKind::Zip(None));
-    }
-    if store.git_revision(name)?.is_some() {
-        return Ok(CatalogKind::Git(None));
-    }
-    bail!("bucket is not registered: {name}")
 }
 
 /// Store the signed record of the followed key on the DHT again, unchanged.

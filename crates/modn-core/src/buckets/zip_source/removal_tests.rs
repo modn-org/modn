@@ -1,6 +1,7 @@
 //! Catalog tree removal when a bucket ends.
 use super::snapshot_tests::{fetch, first_sync, packed_revision, snapshot_of};
 use super::tests::{pack_catalog, published_snapshot, signing_key, write_catalog, RECORD};
+use crate::buckets::sync::fixtures::SyncFixture;
 use crate::buckets::{BucketStore, FollowedCatalog, ZipCatalogSource};
 use modn_core::manager_roots::ManagerRoots;
 use std::fs;
@@ -54,7 +55,7 @@ fn sequence_remove_clears_the_record_so_a_readd_accepts_an_older_number() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let source = ZipCatalogSource::new("https://primary.example/one.zip".to_owned());
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(source.clone()),
             fetch(pack_catalog(catalog.path())),
@@ -69,13 +70,13 @@ fn sequence_remove_clears_the_record_so_a_readd_accepts_an_older_number() {
 
     write_sequence(catalog.path(), &key, 1);
     let synced = store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(source),
             fetch(pack_catalog(catalog.path())),
         )
         .expect("a re-add is a first sync and accepts a lower number");
-    assert_eq!(synced.revision.digest.len(), 71);
+    assert_eq!(synced.revision.id().len(), 71);
     let registration: serde_json::Value = serde_json::from_slice(
         &fs::read(state.path().join("buckets/registrations/community.json")).expect("registration"),
     )
@@ -91,7 +92,7 @@ fn removing_a_bucket_removes_only_its_own_snapshot() {
     write_catalog(first.path(), "https://mirror.example/one.zip", &key);
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(
                 "https://primary.example/one.zip".to_owned(),
@@ -117,7 +118,7 @@ fn removing_a_bucket_removes_only_its_own_snapshot() {
     )
     .expect("signature");
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "second",
             Some(ZipCatalogSource::new(
                 "https://primary.example/two.zip".to_owned(),
@@ -160,7 +161,7 @@ fn a_failed_registration_removal_keeps_the_snapshot() {
     write_catalog(catalog.path(), "https://mirror.example/one.zip", &key);
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(
                 "https://primary.example/one.zip".to_owned(),
@@ -199,7 +200,7 @@ fn a_failed_registration_removal_keeps_the_followed_key() {
     write_catalog(catalog.path(), "https://mirror.example/one.zip", &key);
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(
                 "https://primary.example/one.zip".to_owned(),
@@ -241,7 +242,7 @@ fn a_failed_followed_key_removal_restores_the_registration() {
     write_catalog(catalog.path(), "https://mirror.example/one.zip", &key);
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(
                 "https://primary.example/one.zip".to_owned(),
@@ -282,7 +283,7 @@ fn removing_a_bucket_removes_its_live_and_retired_snapshots() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let changed = packed_revision(catalog.path(), &key, "second revision");
     store
-        .sync_zip_with_signer("community", None, fetch(changed))
+        .sync_zip("community", None, fetch(changed))
         .expect("a changed digest sync");
     let live = snapshot_of(state.path(), &published_snapshot(state.path()).0);
     assert!(retired.is_dir() && live.is_dir());
@@ -306,7 +307,7 @@ fn removing_a_bucket_keeps_a_retired_tree_another_registration_names() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let changed = packed_revision(catalog.path(), &key, "second revision");
     store
-        .sync_zip_with_signer("community", None, fetch(changed))
+        .sync_zip("community", None, fetch(changed))
         .expect("a changed digest sync");
     let live = snapshot_of(state.path(), &published_snapshot(state.path()).0);
 

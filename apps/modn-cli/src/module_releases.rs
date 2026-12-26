@@ -1,6 +1,8 @@
 use crate::commands::ModuleCommand;
 use anyhow::{bail, Context, Result};
-use modn_core::buckets::{local_bucket_module_refusal, BucketStore, ModuleSourceTrustReason};
+use modn_core::buckets::{
+    local_bucket_module_refusal, BucketStore, CatalogSyncRequest, ModuleSourceTrustReason,
+};
 use modn_core::game_modules::{ModuleRegistry, ModuleSource, ReleaseOutcome};
 use modn_core::manager_roots::ManagerRoots;
 use serde_json::{json, Value};
@@ -83,15 +85,14 @@ fn update(
         );
     }
     let pinned = registry.pin_status(game)?.is_some();
-    let modules = if store.zip_revision(&bucket)?.is_some() {
-        crate::buckets::sync_zip_catalog(&store, &bucket, None, None, None, json_output)?.modules
-    } else if store.git_revision(&bucket)?.is_some() {
-        crate::buckets::sync_catalog(&store, &bucket, None, None, None, json_output)?.modules
-    } else {
+    if store.catalog_revision(&bucket)?.is_none() {
         bail!(
             "bucket {bucket} is neither a Git nor a ZIP catalog; cannot update game module {game}"
         );
-    };
+    }
+    let modules =
+        crate::buckets::sync_catalog(&store, &bucket, &CatalogSyncRequest::default(), json_output)?
+            .modules;
     let report = modules
         .imported
         .iter()

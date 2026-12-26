@@ -147,7 +147,7 @@ fn git_sync_reports_revision_and_preserves_catalog_on_invalid_update() {
     let store =
         modn_core::buckets::BucketStore::new(&ManagerRoots::new(&temp.path().join("modn"), None));
     assert_eq!(
-        store.git_revision("community").unwrap().unwrap().commit,
+        store.catalog_revision("community").unwrap().unwrap().id(),
         commit
     );
     assert!(cli(temp.path(), &["bucket", "list"]).status.success());

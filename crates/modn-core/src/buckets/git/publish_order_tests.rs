@@ -2,6 +2,7 @@
 
 use super::tests::{commit, remote, seed_catalog, source, test_key, write_signature};
 use super::BucketStore;
+use crate::buckets::sync::fixtures::SyncFixture;
 use crate::buckets::ModuleTrustAck;
 use crate::game_modules::{ModuleRegistry, ReleaseOutcome};
 use crate::manager_roots::ManagerRoots;
@@ -58,10 +59,11 @@ fn retained_versions(state: &Path, game: &str) -> Vec<String> {
 
 fn registered_commit(store: &BucketStore) -> String {
     store
-        .git_revision("community")
+        .catalog_revision("community")
         .expect("registration")
         .expect("registered Git catalog")
-        .commit
+        .id()
+        .to_owned()
 }
 
 fn trust_modules(store: &BucketStore, key_id: &str) {
@@ -77,10 +79,10 @@ fn trust_modules(store: &BucketStore, key_id: &str) {
 
 fn first_sync(store: &BucketStore, remote: &super::tests::Remote) -> String {
     let first = store
-        .sync_git_with_signer("community", Some(source(remote)))
+        .sync_git("community", Some(source(remote)))
         .expect("first sync");
     assert!(first.modules.imported.is_empty(), "untrusted modules wait");
-    first.revision.commit
+    first.revision.id().to_owned()
 }
 
 fn second_revision(remote: &super::tests::Remote) {
@@ -112,7 +114,7 @@ fn a_failed_module_commit_keeps_both_sides_on_the_previous_revision() {
         .expect("seam")
         .insert(state.path().join("game-modules"));
     let error = store
-        .sync_git_with_signer("community", None)
+        .sync_git("community", None)
         .expect_err("module commit fails");
     let error = format!("{error:#}");
     assert!(
@@ -131,12 +133,12 @@ fn a_failed_module_commit_keeps_both_sides_on_the_previous_revision() {
     );
 
     let synced = store
-        .sync_git_with_signer("community", None)
+        .sync_git("community", None)
         .expect("the next sync repairs both sides");
-    assert_ne!(synced.revision.commit, first);
+    assert_ne!(synced.revision.id(), first);
     assert_eq!(synced.modules.imported.len(), 1);
     assert_eq!(synced.modules.imported[0].outcome, ReleaseOutcome::Imported);
-    assert_eq!(registered_commit(&store), synced.revision.commit);
+    assert_eq!(registered_commit(&store), synced.revision.id());
     assert_eq!(
         active_version(state.path(), "alpha-game").as_deref(),
         Some("2.0.0")
@@ -160,7 +162,7 @@ fn a_failed_publish_after_the_module_commit_converges_on_the_next_sync() {
         .fail_next_registration_write
         .store(true, Ordering::SeqCst);
     let error = store
-        .sync_git_with_signer("community", None)
+        .sync_git("community", None)
         .expect_err("the registration write fails");
     let error = format!("{error:#}");
     assert!(
@@ -175,15 +177,15 @@ fn a_failed_publish_after_the_module_commit_converges_on_the_next_sync() {
     );
 
     let synced = store
-        .sync_git_with_signer("community", None)
+        .sync_git("community", None)
         .expect("the next sync publishes the revision");
-    assert_ne!(synced.revision.commit, first);
+    assert_ne!(synced.revision.id(), first);
     assert_eq!(synced.modules.imported.len(), 1);
     assert_eq!(
         synced.modules.imported[0].outcome,
         ReleaseOutcome::Unchanged
     );
-    assert_eq!(registered_commit(&store), synced.revision.commit);
+    assert_eq!(registered_commit(&store), synced.revision.id());
     assert_eq!(
         active_version(state.path(), "alpha-game").as_deref(),
         Some("2.0.0")
@@ -204,9 +206,9 @@ fn an_unchanged_catalog_revision_still_imports_modules() {
 
     fs::remove_dir_all(state.path().join("game-modules")).expect("drop the module registry");
     let synced = store
-        .sync_git_with_signer("community", None)
+        .sync_git("community", None)
         .expect("an unchanged revision still runs the module step");
-    assert_eq!(synced.revision.commit, first);
+    assert_eq!(synced.revision.id(), first);
     assert_eq!(synced.modules.imported.len(), 1);
     assert_eq!(synced.modules.imported[0].outcome, ReleaseOutcome::Imported);
     assert_eq!(

@@ -5,14 +5,15 @@ They do not change the official `main` release source.
 
 ## Git catalogs
 
-Use `modn_core::buckets::{BucketStore, GitCatalogSource, GitCatalogRevision}`.
-Call `BucketStore::sync_git(name, Some(source))` to register a community catalog.
-The source contains `remote` and `reference` strings.
-Construct it with `GitCatalogSource::new(remote, reference)`.
+Use `modn_core::buckets::{BucketStore, CatalogHost, CatalogSyncRequest, CatalogSyncSource}`.
+Call `BucketStore::sync(name, &request, open_zip)` for Git and ZIP catalogs.
+Set `request.source` to `CatalogSyncSource::Host(&host)` to register a community catalog.
+Construct a Git host with `CatalogHost::git(remote, revision)`.
+`open_zip` opens the body of a ZIP host; a Git catalog never calls it.
 Use an HTTPS remote or an absolute local Git repository path.
 Use a branch, tag, or commit reference. Remote branch names can use `origin/<branch>`.
-Call `sync_git(name, None)` only after an explicit update request.
-Call `git_revision(name)` to read the selected source and full commit without fetching.
+Use `CatalogSyncSource::Registered` only after an explicit update request.
+Call `catalog_revision(name)` to read the selected source and full commit without fetching.
 
 CLI commands:
 
@@ -25,7 +26,7 @@ modn bucket list --json
 Keep existing `bucket add <name> <path>` mapped to `BucketStore::add`.
 Keep unnamed `bucket update` mapped to the official main release updater.
 Show the Git source, commit and pinned key ID in the named catalog's output.
-Do not call `sync_git` from search, resolution, installation, or listing.
+Do not call `sync` from search, resolution, installation, or listing.
 
 Sync clones into a private staging directory without shell interpolation.
 It checks out the selected revision and removes Git administrative files.
