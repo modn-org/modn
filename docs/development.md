@@ -27,6 +27,25 @@ repository root (use `python3` on Linux). Do not grant sensitive roots to
 untrusted modules: confinement is not atomic against external concurrent path
 replacement, and the Lua VM is not a formal security boundary.
 
+## Generated wiki pages
+
+`.github/scripts/sync_wiki_generated.py` generates five wiki pages: architecture decisions, release history, milestone ledger, CLI error codes and theme hooks.
+The sources are `memory/events/`, `crates/modn-core/src/error/code.rs` and `crates/modn-core/src/themes/hooks.rs`.
+CI runs the first two commands:
+
+```sh
+python3 .github/scripts/test_sync_wiki_generated.py
+python3 .github/scripts/sync_wiki_generated.py --check
+python3 .github/scripts/sync_wiki_generated.py --out <folder>
+python3 .github/scripts/sync_wiki_generated.py --lint-wiki <wiki-folder>
+```
+
+`--out` writes only the five generated pages. `--lint-wiki` checks the links, anchors and reachability of every page, and that no page holds private text.
+
+`.github/wiki/manifest.json` lists each memory record that a page may publish.
+Add a release or milestone record there to publish its title and date. An architecture decision publishes its full body, so read it first.
+When you supersede a listed record, replace its ID in the manifest in the same commit. Otherwise `--check` fails.
+
 ## Cyberpunk archive benchmark
 
 For an optional, **read-only** local benchmark of downloaded ZIP archives,
