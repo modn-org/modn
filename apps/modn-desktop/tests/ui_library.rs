@@ -75,7 +75,8 @@ fn library_composes_the_shared_modules() {
 
 #[test]
 fn op_button_handles_progress_cancel_and_approval() {
-    let op = read("ui/js/op-button.js");
+    let dom = read("ui/js/op-button.js");
+    let op = read("ui/js/operation-runtime.js");
     let view = read("ui/js/op-button-view.js");
     let source = format!("{op}\n{view}");
     for fragment in [
@@ -87,19 +88,18 @@ fn op_button_handles_progress_cancel_and_approval() {
         "cancelRun({ runId",
         "onProgress(id",
         "newRunId(",
-        "toast-undo",
-        "renderAsk(",
+        "openAsk(",
         "approvalsFrom(",
     ] {
         assert!(source.contains(fragment), "must handle {fragment}");
     }
-    assert!(op.contains("button.dataset.state = state.name"), "state");
+    assert!(dom.contains("button.dataset.state = state.name"), "state");
     for state in ["idle", "running", "finishing", "blocked"] {
         assert!(op.contains(&format!("name: '{state}'")), "defines {state}");
     }
     assert!(
         op.contains("from './library/approvals.js'") && op.contains("from './library/ask.js'"),
-        "op-button.js must read approvals and build the ask in its helper modules"
+        "operation-runtime.js must read approvals and build the ask in its helper modules"
     );
     let approvals = read("ui/js/library/approvals.js");
     assert!(
@@ -129,10 +129,10 @@ fn op_button_handles_progress_cancel_and_approval() {
 
 #[test]
 fn op_button_binds_undo_to_the_operation_it_committed() {
-    let op = read("ui/js/op-button.js");
+    let op = read("ui/js/operation-runtime.js");
     assert!(
         op.contains("const committedId = operationIdOf(result)"),
-        "op-button.js must bind the toast to the result's own operation ID"
+        "operation-runtime.js must bind the toast to the result's own operation ID"
     );
     assert!(
         !op.contains("newestOperation"),
@@ -183,7 +183,7 @@ fn undo_paths_send_the_approvals_the_ask_collected() {
         approvals.contains("if (plan)") && approvals.contains("await plan()"),
         "the plan fills in every capability an incomplete refusal leaves out"
     );
-    let op = read("ui/js/op-button.js");
+    let op = read("ui/js/operation-runtime.js");
     assert!(
         op.contains("ask && !active.operationId ? plan : null"),
         "Undo must use only the refusal's approval, never the install plan"
@@ -241,7 +241,8 @@ fn library_filter_tabs_support_keyboard_navigation() {
 
 #[test]
 fn op_button_reserves_its_operation_before_the_first_await() {
-    let op = read("ui/js/op-button.js");
+    let dom = read("ui/js/op-button.js");
+    let op = read("ui/js/operation-runtime.js");
     let view = read("ui/js/op-button-view.js");
     let start = op.find("async function start(").expect("start function");
     let body = &op[start..];
@@ -253,7 +254,7 @@ fn op_button_reserves_its_operation_before_the_first_await() {
         head.contains("transition({ type: 'START', runId: id, active })"),
         "the reserved operation must exist before prepare runs"
     );
-    assert!(op.contains("button.disabled = view.disabled"), "disabled");
+    assert!(dom.contains("button.disabled = view.disabled"), "disabled");
     let preparing = view.find("case 'preparing':").expect("preparing view");
     let running = view[preparing..].find("case 'running':").expect("running");
     let preparing_view = &view[preparing..preparing + running];
@@ -262,7 +263,7 @@ fn op_button_reserves_its_operation_before_the_first_await() {
 
 #[test]
 fn op_button_stops_a_destroyed_run_before_the_write() {
-    let op = read("ui/js/op-button.js");
+    let op = read("ui/js/operation-runtime.js");
     let listen = op.find("await onProgress(").expect("progress subscription");
     let write = op[listen..].find("await active.run(").expect("write call") + listen;
     let between = &op[listen..write];
@@ -302,7 +303,7 @@ fn after_commit_failures_are_completed_operations() {
             .contains("BACKEND_OUTPUT_TRUNCATED_AFTER_COMMIT: 'Done. Refresh to see the result.'"),
         "the after-commit code must tell the user to refresh"
     );
-    let op = read("ui/js/op-button.js");
+    let op = read("ui/js/operation-runtime.js");
     let branch = op
         .find("code === 'BACKEND_OUTPUT_TRUNCATED_AFTER_COMMIT'")
         .expect("the completed branch");
@@ -465,7 +466,7 @@ fn grid_refresh_keeps_running_buttons_and_live_toast_undo() {
             "tile.js must reattach a running operation via {fragment}"
         );
     }
-    let op = read("ui/js/op-button.js");
+    let op = read("ui/js/operation-runtime.js");
     assert!(op.contains("launchUndo(committedId)"), "toast runner");
     let launcher = tile.find("createUndoLauncher").expect("launcher");
     let runner = &tile[launcher..];
@@ -482,6 +483,7 @@ fn edited_files_stay_within_the_size_limit() {
     let mut files = vec![
         Path::new(ROOT).join("ui/js/library.js"),
         Path::new(ROOT).join("ui/js/op-button.js"),
+        Path::new(ROOT).join("ui/js/operation-runtime.js"),
         Path::new(ROOT).join("ui/css/library.css"),
         Path::new(ROOT).join("tests/ui_library.rs"),
     ];
