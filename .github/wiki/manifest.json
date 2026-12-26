@@ -9,7 +9,7 @@
   "architecture_decisions": {
     "Buckets & Signing": [
       "PM-20261107-e6046e1d",
-      "PM-20261226-2e70c8e8",
+      "PM-20261226-4b719b95",
       "PM-20261114-38c9d0b1",
       "PM-20261226-3cd57be4",
       "PM-20261114-bbccd1f8",
@@ -45,12 +45,11 @@
       "PM-20261120-e1bd7b95",
       "PM-20261124-e2c672ea",
       "PM-20261226-a3d0d957",
-      "PM-20261201-49da61bb",
-      "PM-20261214-b4347cb8"
+      "PM-20261201-49da61bb"
     ],
     "Profiles, MCP & CLI": [
       "PM-20261104-8733bd89",
-      "PM-20261226-23bdccdf",
+      "PM-20261226-490dff5a",
       "PM-20261127-9268260c",
       "PM-20261127-f7b2a200",
       "PM-20261127-f869b1c6",
@@ -116,6 +115,6 @@
     "\\.t3[\\\\/]",
     "MINISIGN_SECRET_KEY",
     "MINISIGN_PASSWORD",
-    "(?i)\\b(?:runs?|jobs?)(?: id)?\\W{1,3}\\d{9,}"
+    "(?i)\\b(?:runs?|jobs?)(?:[ _-]ids?)?\\W{1,3}\\d{9,}"
   ]
 }

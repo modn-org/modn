@@ -99,7 +99,7 @@ class SyncCase(unittest.TestCase):
             "release_history": [RELEASE],
             "milestone_ledger": [MILESTONE],
             "forbidden_patterns": [
-                r"(?i)\b[a-z]:[\\/]+users[\\/]", r"(?i)\b(?:runs?|jobs?)(?: id)?\W{1,3}\d{9,}", "MINISIGN_SECRET_KEY",
+                r"(?i)\b[a-z]:[\\/]+users[\\/]", r"(?i)\b(?:runs?|jobs?)(?:[ _-]ids?)?\W{1,3}\d{9,}", "MINISIGN_SECRET_KEY",
             ],
         }
         self.write(sync.ERROR_CODES, ERROR_CODES)
@@ -276,7 +276,8 @@ class MemoryTests(SyncCase):
             (r'"c:\\users\\me\\x"', "forbidden text"),
             ("Actions run `49699936409`.", "forbidden text"),
             ("See actions/runs/49699936409.", "forbidden text"),
-            ("Actions run ID 49699936409.", "forbidden text"),
+            ("Actions run IDs 49699936409.", "forbidden text"),
+            ("job run_id=49699936409", "forbidden text"),
             ("From run\n49699936409.", "Decisions.md:16: forbidden text"),
             ("Set MINISIGN_SECRET_KEY.", "forbidden text"),
             (f"Replaces {OLD}.", f"names superseded record {OLD}"),
