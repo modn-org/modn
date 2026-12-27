@@ -76,12 +76,6 @@ fn fetch_with_command(
     bail!("GIT_SOURCE_FETCH_FAILED: fetching {url} commit {commit} failed: {details}")
 }
 
-/// Run one Git child and map its failure for the source error codes.
-///
-/// A cancel returns [`ErrorCode::Cancelled`]. A tree that Modn could not
-/// confirm stopped returns [`ErrorCode::GitProcessTreeNotStopped`], which ends
-/// the acquisition instead of falling over to another source. A hard-deadline
-/// expiry keeps the [`FetchError::Timeout`] class.
 fn run_git(
     command: Command,
     token: &CancellationToken,

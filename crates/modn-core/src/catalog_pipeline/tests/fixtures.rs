@@ -1,9 +1,3 @@
-//! A temporary manager profile, bucket and archive fixture.
-//!
-//! Every test builds its own data and profile directories, so no test reads or
-//! writes the user's real Modn state. Roots are explicit, so no fixture reads
-//! app data from the environment.
-
 use crate::acquisition::ArchiveCache;
 use crate::approval::Capabilities;
 use crate::archive;
@@ -118,7 +112,6 @@ impl Fixture {
     }
 }
 
-/// A minimal reviewable plan that copies each archive entry into `addons/`.
 pub(super) fn install_plan(game: &Path, archive_path: &Path) -> InstallPlan {
     let checked = archive::inspect(archive_path).expect("archive inspection");
     InstallPlan {
@@ -192,7 +185,6 @@ pub(super) fn plan_for(
     plan_install(&input).expect("plan")
 }
 
-/// A stable short label for one refusal, in the order the install checks them.
 pub(super) fn refusal_label(refusal: &crate::catalog_pipeline::PlanRefusal) -> String {
     use crate::catalog_pipeline::PlanRefusal;
     match refusal {
@@ -209,7 +201,6 @@ pub(super) fn refusal_label(refusal: &crate::catalog_pipeline::PlanRefusal) -> S
     }
 }
 
-/// Every file under `root` with its bytes, keyed by its path relative to `root`.
 pub(super) fn tree(root: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
     fn walk(root: &Path, directory: &Path, found: &mut BTreeMap<PathBuf, Vec<u8>>) {
         for entry in fs::read_dir(directory).expect("directory") {

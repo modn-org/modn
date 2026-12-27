@@ -1,6 +1,3 @@
-//! `modn collection install` installs the missing mods of a collection as
-//! one stack: one transaction and one undo.
-
 #[path = "support/catalog.rs"]
 mod catalog;
 #[path = "support/main_bucket.rs"]

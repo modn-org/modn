@@ -1,7 +1,3 @@
-//! `modn module update` must refuse a release whose recorded signer the
-//! bucket's trusted signer no longer authorizes, and the recovery it names must
-//! restore updates.
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 #[path = "support/module_catalog.rs"]
@@ -108,13 +104,10 @@ fn module_update_refuses_a_release_signer_the_bucket_no_longer_authorizes() {
     fixture.sync(&catalog);
     fixture.trust(&first_signer);
 
-    // Control: while the trusted signer matches the active release, update runs.
     let updated = fixture.success(&["--json", "module", "update", "fixture-game"]);
     assert_eq!(updated["from"], "1.0.0");
     assert_eq!(updated["to"], "1.0.0");
 
-    // A plain signer change: remove and re-register the bucket, publish the new
-    // key, then trust it. The retained release still records the first signer.
     fixture.success(&["--json", "bucket", "remove", "third"]);
     catalog.change_signer();
     catalog.sign_and_commit("module under the second signer");
@@ -128,7 +121,6 @@ fn module_update_refuses_a_release_signer_the_bucket_no_longer_authorizes() {
     assert_eq!(retained["source"]["bucket"], "third");
     assert_eq!(retained["source"]["signer_key_id"], first_signer);
 
-    // The refusal names the bucket and both recovery commands.
     let refused = fixture.run(&["module", "update", "fixture-game"]);
     let message = String::from_utf8_lossy(&refused.stderr);
     assert!(
@@ -162,7 +154,6 @@ fn module_update_refuses_a_release_signer_the_bucket_no_longer_authorizes() {
         "after a signer change the refusal must remove the module first: {message}"
     );
 
-    // `module list` carries the same reason, order and commands as a warning.
     let listed_text = fixture.run(&["module", "list"]);
     let warning = String::from_utf8_lossy(&listed_text.stdout);
     assert!(
@@ -185,8 +176,6 @@ fn module_update_refuses_a_release_signer_the_bucket_no_longer_authorizes() {
         "list warning must remove the module before trusting the bucket: {warning}"
     );
 
-    // The recovery the refusal names: remove the retained release, then trust
-    // the bucket again so the catalog module is imported under the new signer.
     let removed = fixture.success(&["--json", "module", "remove", "fixture-game"]);
     assert_eq!(removed["removed"], "fixture-game");
     let reimported = fixture.trust(&second_signer);
@@ -211,7 +200,6 @@ fn module_update_and_list_never_trust_an_unregistered_bucket() {
     fixture.sync(&catalog);
     fixture.trust(catalog.key_id());
 
-    // The retained release keeps naming bucket third after the bucket is gone.
     fixture.success(&["--json", "bucket", "remove", "third"]);
 
     let listed_text = fixture.run(&["module", "list"]);

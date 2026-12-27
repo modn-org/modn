@@ -1,5 +1,3 @@
-//! The official `main` sequence record survives a failed swap.
-
 use crate::buckets::BucketStore;
 use crate::error::{code_of, ErrorCode};
 use crate::manager_roots::ManagerRoots;
@@ -10,11 +8,8 @@ use std::io::{self, Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// Official bucket roots whose next swap fails after the sequence is recorded.
 static FAIL_NEXT_SWAP: Mutex<BTreeSet<PathBuf>> = Mutex::new(BTreeSet::new());
 
-/// Fail once for `root` when a test armed it. The set is keyed by root, so
-/// parallel tests never see each other's failure.
 pub(super) fn fail_point(root: &Path) -> anyhow::Result<()> {
     let armed = FAIL_NEXT_SWAP.lock().expect("fail point lock").remove(root);
     if armed {

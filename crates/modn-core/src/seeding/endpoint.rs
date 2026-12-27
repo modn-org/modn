@@ -1,13 +1,5 @@
-//! Test hooks of `modn serve`.
-//!
-//! Only a build with the `test-seed` feature reads `MODN_TEST_SEED_STOP_FILE`,
-//! so a test can stop a seeder the way a signal does on any platform, and
-//! `MODN_TEST_SEED_REFRESH_MS`, so a test can watch a refresh. Release builds
-//! never read them.
-
 use std::time::Duration;
 
-/// How often a running seeder announces its archives again.
 const REFRESH_INTERVAL: Duration = Duration::from_secs(30 * 60);
 
 #[cfg(feature = "test-seed")]

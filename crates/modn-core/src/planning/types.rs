@@ -1,4 +1,3 @@
-//! Plan values shared by the resolvers, previews and callers.
 use crate::archive::Inspection;
 use crate::manager_roots::ManagerRoots;
 use crate::state::Store;

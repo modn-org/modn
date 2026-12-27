@@ -1,5 +1,3 @@
-//! Module-source trust records for registered buckets.
-
 use super::lock::{acquire_lock, LOCK_WAIT};
 use super::manifest::valid_id;
 use super::signature::{verify_catalog_directory, CatalogPublicKey};
@@ -214,7 +212,6 @@ impl BucketStore {
         Ok(ModuleSourceRegistrationFacts::from_registration(&registration).bucket_trust_state())
     }
 
-    /// List trusted module catalogs with their published directory.
     pub(crate) fn trusted_module_catalogs(&self) -> Result<Vec<(String, PathBuf)>> {
         let mut catalogs = Vec::new();
         for (bucket, registration) in self.registrations()? {

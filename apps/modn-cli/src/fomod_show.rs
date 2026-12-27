@@ -1,5 +1,3 @@
-//! `modn fomod show`: describe a FOMOD installer for an option wizard.
-
 use anyhow::Result;
 use clap::Subcommand;
 use modn_core::fomod::{find_installer_schema, installer_schema, ConditionSchema};

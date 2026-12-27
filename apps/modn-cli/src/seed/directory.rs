@@ -17,24 +17,18 @@ use modn_core::buckets::{catalog_dht_bootstrap, test_dht_request_timeout};
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::Duration;
 
-/// How long an announcement counts after its last refresh.
 pub(crate) const ANNOUNCE_TTL: Duration = Duration::from_secs(60 * 60);
 const DERIVE_CONTEXT: &str = "modn 2026-11 seeders of a BLAKE3 archive pin v1";
 const ENTRY_LEN: usize = 32 + 8 + 6;
-/// The most entries that fit in the 1000-byte value of a mutable item.
+// A mutable DHT item holds at most 1000 bytes.
 const MAX_ENTRIES: usize = 20;
-/// The clock skew that an announcement may run ahead of this PC.
 const CLOCK_SKEW_SECONDS: u64 = 60;
 const PUT_ATTEMPTS: usize = 3;
 
-/// One seeder of one archive.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Seeder {
-    /// The iroh endpoint ID.
     pub(crate) endpoint: [u8; 32],
-    /// Seconds since the Unix epoch of the last announcement.
     pub(crate) announced: u64,
-    /// A direct address, when the seeder knows one.
     pub(crate) addr: Option<SocketAddrV4>,
 }
 
@@ -45,13 +39,11 @@ impl Seeder {
     }
 }
 
-/// A Mainline DHT client for seeder lists.
 pub(crate) struct PinDirectory {
     dht: AsyncDht,
 }
 
 impl PinDirectory {
-    /// A client on the public DHT, or on the test DHT of a test build.
     pub(crate) async fn new() -> Result<Self> {
         Self::with_bootstrap(catalog_dht_bootstrap()).await
     }
@@ -73,7 +65,6 @@ impl PinDirectory {
         Ok(Self { dht })
     }
 
-    /// The live seeders of `pin` at `now`.
     pub(crate) async fn lookup(&self, pin: &str, now: u64) -> Result<Vec<Seeder>> {
         let key = signing_key(pin)?;
         Ok(self
@@ -87,7 +78,6 @@ impl PinDirectory {
             .collect())
     }
 
-    /// Add or refresh `seeder` in the list of `pin`, dropping stale entries.
     pub(crate) async fn announce(&self, pin: &str, seeder: &Seeder) -> Result<()> {
         self.update(pin, |list| {
             list.retain(|entry| entry.endpoint != seeder.endpoint && entry.live(seeder.announced));
@@ -97,7 +87,6 @@ impl PinDirectory {
         .await
     }
 
-    /// Remove `endpoint` from the list of `pin`.
     pub(crate) async fn withdraw(&self, pin: &str, endpoint: &[u8; 32]) -> Result<()> {
         self.update(pin, |list| list.retain(|entry| entry.endpoint != *endpoint))
             .await

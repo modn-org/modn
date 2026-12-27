@@ -105,8 +105,6 @@ fn observe(base: &Path, relative: &Path, root: ScanRoot) -> Option<ClusterFile> 
     })
 }
 
-/// Split one folder's files wherever the gap between neighbours in time
-/// exceeds the window.
 fn split_by_time(mut files: Vec<ClusterFile>) -> Vec<Vec<ClusterFile>> {
     files.sort_by(|a, b| {
         a.modified
@@ -129,7 +127,6 @@ fn split_by_time(mut files: Vec<ClusterFile>) -> Vec<Vec<ClusterFile>> {
     groups
 }
 
-/// Join groups whose time spans overlap or lie within the window.
 fn merge_touching(mut groups: Vec<Vec<ClusterFile>>) -> Vec<Vec<ClusterFile>> {
     let span = |group: &[ClusterFile]| {
         let first = group.iter().map(|file| file.modified).min().unwrap_or(0);

@@ -39,7 +39,6 @@ pub struct PlanOverride {
     pub replaced_blake3: String,
 }
 
-/// One destination of an installation plan with its source entry and size.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct ClaimedPath<'a> {
     pub(crate) destination: &'a str,
@@ -47,7 +46,6 @@ pub(crate) struct ClaimedPath<'a> {
     pub(crate) bytes: u64,
 }
 
-/// A file that an installed package owns on disk.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Reservation {
     pub(crate) destination: String,
@@ -56,8 +54,6 @@ pub(crate) struct Reservation {
 }
 
 impl Store {
-    /// Destination keys (`root:ownership_key`) of files the active profile's
-    /// packages own on disk, excluding the package `replaced` names.
     pub(crate) fn managed_claim_keys(
         &self,
         game: &Path,
@@ -84,8 +80,6 @@ impl Store {
         Ok(keys)
     }
 
-    /// Files of `root` that installed packages own on disk, by ownership key,
-    /// excluding the package `replaced` names.
     pub(crate) fn file_reservations(
         &self,
         game: &Path,
@@ -120,10 +114,6 @@ impl Store {
             .collect())
     }
 
-    /// A path where `package_id` holds a claim that another package wins.
-    ///
-    /// Uninstalling such a package would leave the winner's file on disk, so an
-    /// interim refusal names the path until restore is implemented.
     pub(crate) fn shadowed_claim_path(&self, package_id: &str) -> Result<Option<String>> {
         self.connection
             .query_row(
@@ -142,7 +132,6 @@ impl Store {
             .map_err(Into::into)
     }
 
-    /// A path where `package_id` wins while another package keeps a claim.
     pub(crate) fn shadowing_claim_path(&self, package_id: &str) -> Result<Option<String>> {
         self.connection
             .query_row(
@@ -161,7 +150,6 @@ impl Store {
             .map_err(Into::into)
     }
 
-    /// Whether `game` holds a managed package installed from `reference`.
     pub(crate) fn installed_from(
         &self,
         game: &Path,
@@ -186,10 +174,6 @@ impl Store {
         )?)
     }
 
-    /// Whether `game` holds a managed package installed from that archive.
-    ///
-    /// A standalone archive has no catalog reference, so its BLAKE3 digest is
-    /// the only identity that a second install can match.
     pub(crate) fn installed_archive(&self, game: &Path, archive_blake3: &str) -> Result<bool> {
         Ok(self.connection.query_row(
             "SELECT EXISTS(
@@ -200,7 +184,6 @@ impl Store {
         )?)
     }
 
-    /// Whether `package_id` belongs to the active profile of `game`.
     pub(crate) fn claims_in_active_profile(&self, game: &Path, package_id: &str) -> Result<bool> {
         Ok(self
             .connection

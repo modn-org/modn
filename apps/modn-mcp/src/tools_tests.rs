@@ -1,5 +1,3 @@
-//! Approval, root and bucket-trust boundaries of the expanded tools (#251).
-
 use crate::config::{Config, Options};
 use crate::tools;
 use clap::Parser;

@@ -1,12 +1,3 @@
-//! Signed catalog sequence numbers and expiry.
-//!
-//! A signed catalog may carry a root `sequence.json` file. The catalog digest
-//! covers it, so `catalog.sig` binds the number and expiry exactly as it binds
-//! every other catalog file. Modn stores the highest accepted number and its
-//! digest per bucket, so a publisher increase is accepted, an equal number with
-//! the same digest is an idempotent re-sync, and a lower, dropped or conflicting
-//! number is refused.
-
 use crate::error::{coded, ErrorCode};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -172,11 +163,6 @@ pub fn read_sequence(root: &Path) -> Result<Option<SignedSequence>> {
     }))
 }
 
-/// Compare a served signed sequence with the stored record.
-///
-/// Returns the record to store and any non-fatal warnings. A lower number or a
-/// dropped number is [`ErrorCode::CatalogRollback`]; an equal number with a
-/// different digest is [`ErrorCode::CatalogSequenceConflict`].
 pub(in crate::buckets) fn accept_sequence(
     name: &str,
     stored: Option<&StoredSequence>,
@@ -296,7 +282,6 @@ fn days_in_month(year: u32, month: u32) -> u32 {
     }
 }
 
-/// Days since 1970-01-01 for a Gregorian date (Howard Hinnant's algorithm).
 fn days_from_civil(year: i64, month: u32, day: u32) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = if year >= 0 { year } else { year - 399 } / 400;

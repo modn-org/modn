@@ -1,6 +1,3 @@
-//! `modn collection suggest` and `decline`: the collection that Modn offers
-//! once on a game's first install, and the remembered answer.
-
 use super::install::installed_members;
 use super::{details, resolve};
 use crate::selection::selected_installation;
@@ -12,9 +9,6 @@ use modn_core::manager_roots::ManagerRoots;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
-/// Print the suggestion for the selected game, or `null`. Modn suggests a
-/// `main` collection only while the installation has no managed package and
-/// no answer is remembered for the game.
 pub(super) fn suggest(
     path: Option<PathBuf>,
     game: Option<&str>,
@@ -87,7 +81,6 @@ fn suggestion(
     Ok(value)
 }
 
-/// Remember that the user declined the suggested collection `target`.
 pub(super) fn decline(
     target: &str,
     catalog: &BucketSnapshot,

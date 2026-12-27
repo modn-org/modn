@@ -1,10 +1,3 @@
-//! Table test for the one governing game module of a command.
-//!
-//! The development-override rows select the override through
-//! `ManagerRoots::with_development_modules`. This test never sets
-//! `MODN_GAME_MODULES_DIR`, because process environment variables are global
-//! and the test runs beside other tests in the same process.
-
 #[path = "support/catalog_sync.rs"]
 mod catalog_sync;
 #[path = "support/catalog_git.rs"]

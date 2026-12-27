@@ -1,12 +1,3 @@
-//! Profile priority: which enabled package of a profile wins a managed path.
-//!
-//! Every enabled package of a profile may claim a path in `file_claims`. For
-//! each `(root, path_key)` the claim of the package with the highest
-//! `profile_packages.priority` wins. Priority is unique per profile; the
-//! `package_id` order only keeps the result deterministic. This module is the only reader that applies that rule, so
-//! conflicts, doctor, profile apply, profile switch and restore agree on the
-//! winner. It only reads; `managed_files` stays the stored winner table.
-
 use anyhow::Result;
 use rusqlite::{params, Connection, OptionalExtension};
 
@@ -18,7 +9,6 @@ const CLAIMS_IN_PRIORITY_ORDER: &str = "SELECT claim.root, claim.path_key, claim
        AND (?3 IS NULL OR (claim.root=?3 AND claim.path_key=?4))
      ORDER BY claim.root, claim.path_key, member.priority DESC, claim.package_id";
 
-/// One enabled package's claim on a path, with its profile priority.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PriorityClaim {
     pub(crate) root: String,
@@ -31,7 +21,6 @@ pub(crate) struct PriorityClaim {
     pub(crate) priority: i64,
 }
 
-/// Every enabled claim on one `(root, path_key)`, winner first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct PathClaims {
     pub(crate) root: String,
@@ -40,7 +29,6 @@ pub(crate) struct PathClaims {
 }
 
 impl PathClaims {
-    /// The claim that wins this path.
     pub(crate) fn winner(&self) -> &PriorityClaim {
         self.claims
             .first()
@@ -48,8 +36,6 @@ impl PathClaims {
     }
 }
 
-/// Every path the enabled packages of `profile_id` claim, sorted by root and
-/// ownership key, each with its claims in priority order.
 pub(crate) fn profile_paths(
     connection: &Connection,
     game_path: &str,
@@ -72,9 +58,6 @@ pub(crate) fn profile_paths(
     Ok(paths)
 }
 
-/// The enabled claims of the active profile on one path, winner first.
-///
-/// An installation without an active profile has no claims.
 pub(crate) fn active_path_claims(
     connection: &Connection,
     game_path: &str,

@@ -1,11 +1,3 @@
-//! Optional `module-catalogs.json` in the official `main` bucket root.
-//!
-//! The file names the known community buckets that publish game modules, and
-//! the games of those modules. It lets a user find a module source for a game.
-//! Like `known-buckets.json`, it is metadata only: it never registers, fetches
-//! or trusts a bucket. Module trust stays `modn bucket trust-modules`, tied to
-//! the pinned signer key.
-
 use super::known::{read_root, KnownBucket};
 use super::manifest::valid_id;
 use super::store::{bounded_json, BucketStore};
@@ -15,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;
 
-/// File name of the optional module catalog list in the `main` root.
 pub(super) const MODULE_CATALOGS_FILE: &str = "module-catalogs.json";
 const SCHEMA_VERSION: u32 = 1;
 const MAX_GAMES: usize = 64;
@@ -43,8 +34,6 @@ pub struct ModuleCatalog {
     pub games: Vec<String>,
 }
 
-/// Validate the optional file of a staged `main` tree against its
-/// `known-buckets.json`.
 pub(super) fn validate_root(root: &Path) -> Result<()> {
     read(root).map(|_| ())
 }

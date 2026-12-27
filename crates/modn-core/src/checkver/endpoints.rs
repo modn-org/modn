@@ -1,5 +1,3 @@
-//! Endpoint construction and the test-only origin overrides.
-
 use anyhow::{bail, Result};
 
 const GITHUB_API: &str = "https://api.github.com";

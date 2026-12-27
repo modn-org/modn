@@ -1,5 +1,3 @@
-//! Signed sequence rollback and conflict cases for ZIP catalogs.
-
 use super::*;
 
 #[test]
@@ -52,7 +50,6 @@ fn sequence_mirror_serving_an_older_signed_zip_is_a_rollback() {
     assert!(message.contains("accepted sequence 2"), "{message}");
     assert_eq!(before, state_snapshot(&state));
 
-    // The same number with the same bytes is an idempotent re-sync.
     let opener = Opener::new(vec![(PRIMARY, Some(first))]);
     store
         .sync_zip("community", None, |source| opener.open(source))

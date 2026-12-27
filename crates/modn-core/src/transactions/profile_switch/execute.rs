@@ -1,15 +1,3 @@
-//! Execute a checked profile switch as one recoverable transaction.
-//!
-//! The plan is re-run under the transaction lock. Every written or replaced
-//! path is staged and verified from its package archive before the journal
-//! appears. Execution then quarantines each path it removes or replaces with
-//! a hard-link `.old` witness, moves the staged bytes into place through a
-//! `.tmp` witness, checks cancellation once more before the commit point, and
-//! commits the active profile, the winner rows, the history record and the
-//! journal status in one SQLite transaction. A failure before that commit
-//! rolls back through the normal recovery path, so the old profile stays
-//! active and every game byte is unchanged.
-
 use super::super::verified_members::{Member, VerifiedMembers};
 use super::super::witness::PlaceFailure;
 use super::plan::{prepare, PreparedSwitch, Remove, Write};
@@ -60,18 +48,12 @@ pub struct ProfileSwitchOutcome {
     pub unchanged: usize,
 }
 
-/// A crash point that a test injects to prove recovery.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum SwitchFault {
-    /// The journal exists, but no game file moved.
     AfterJournal,
-    /// This many paths are quarantined.
     AfterQuarantines(usize),
-    /// Every destination holds its new bytes, but nothing committed.
     AfterMoves,
-    /// The SQLite commit succeeded, but cleanup did not start.
     AfterCommit,
-    /// Every destination moved, then the caller cancels before the commit.
     CancelAfterMoves,
 }
 
@@ -97,7 +79,6 @@ pub fn profile_switch(
     switch_locked(store, game, target, options, None)
 }
 
-/// [`profile_switch`] with an injected crash point for recovery tests.
 #[cfg(test)]
 pub(super) fn switch_with_fault(
     store: &mut Store,
@@ -171,8 +152,6 @@ fn outcome(prepared: PreparedSwitch, transaction_id: String) -> ProfileSwitchOut
     }
 }
 
-/// Report `error`, rolling back a pending journal unless a test injected a
-/// crash. A cancellation keeps its error type, so it reports `CANCELLED`.
 fn rollback(
     store: &mut Store,
     error: anyhow::Error,
@@ -189,7 +168,6 @@ fn rollback(
     Err(error)
 }
 
-/// Stage and verify every written member before the journal appears.
 fn stage_writes(
     store: &Store,
     prepared: &PreparedSwitch,
@@ -212,7 +190,6 @@ fn stage_writes(
     Ok(())
 }
 
-/// Record the pending journal in one SQLite transaction.
 fn insert_journal(store: &mut Store, id: &str, prepared: &PreparedSwitch) -> Result<()> {
     let game = prepared.game.to_string_lossy();
     let tx = store.connection.transaction()?;
@@ -260,7 +237,6 @@ fn insert_journal(store: &mut Store, id: &str, prepared: &PreparedSwitch) -> Res
     Ok(())
 }
 
-/// One path whose current bytes leave their place: a removal or a replacement.
 struct Override<'a> {
     ordinal: usize,
     root: crate::state::RootKind,
@@ -271,7 +247,6 @@ struct Override<'a> {
     target: &'a Path,
 }
 
-/// Every removed or replaced path, in execution order.
 fn overrides(prepared: &PreparedSwitch) -> impl Iterator<Item = Override<'_>> {
     let replaced = prepared.writes.iter().filter_map(|write| {
         Some(Override {
@@ -296,7 +271,6 @@ fn overrides(prepared: &PreparedSwitch) -> impl Iterator<Item = Override<'_>> {
     replaced.chain(removed)
 }
 
-/// Quarantine every removed or replaced path, then place every staged write.
 fn place(
     store: &mut Store,
     prepared: &PreparedSwitch,
@@ -319,7 +293,6 @@ fn place(
     simulate(fault, SwitchFault::AfterMoves)
 }
 
-/// Keep the current bytes of `dest` in a hard-link witness and remove it.
 fn quarantine(dest: &Path, id: &str, ordinal: usize, blake3: &str) -> Result<()> {
     let metadata = fs::symlink_metadata(dest).with_context(|| {
         format!(
@@ -350,7 +323,6 @@ fn quarantine(dest: &Path, id: &str, ordinal: usize, blake3: &str) -> Result<()>
     Ok(())
 }
 
-/// Move one staged member into place through a `.tmp` witness.
 fn place_write(
     store: &mut Store,
     roots: &super::super::journal::Roots,
@@ -382,7 +354,6 @@ fn place_write(
     }
 }
 
-/// Fail the way a crash would when `fault` names `point`.
 fn simulate(fault: Option<SwitchFault>, point: SwitchFault) -> Result<()> {
     if fault.is_some_and(|fault| fault == point) {
         bail!("injected profile switch stop at {point:?}");

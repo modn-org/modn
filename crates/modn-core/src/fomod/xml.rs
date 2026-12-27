@@ -1,5 +1,3 @@
-//! A small bounded element tree read from untrusted FOMOD XML.
-
 use anyhow::{anyhow, bail, Context, Result};
 use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::{BytesStart, Event};
@@ -8,7 +6,6 @@ use quick_xml::{Reader, XmlVersion};
 const MAX_DEPTH: usize = 64;
 const MAX_ELEMENTS: usize = 50_000;
 
-/// One XML element with its attributes, child elements and direct text.
 #[derive(Debug, Default)]
 pub(super) struct Element {
     pub(super) name: String,
@@ -18,7 +15,6 @@ pub(super) struct Element {
 }
 
 impl Element {
-    /// The value of attribute `name`, matched without regard to case.
     pub(super) fn attribute(&self, name: &str) -> Option<&str> {
         self.attributes
             .iter()
@@ -26,14 +22,12 @@ impl Element {
             .map(|(_, value)| value.as_str())
     }
 
-    /// The first child element called `name`, matched without regard to case.
     pub(super) fn child(&self, name: &str) -> Option<&Element> {
         self.children
             .iter()
             .find(|child| child.name.eq_ignore_ascii_case(name))
     }
 
-    /// Every child element called `name`, in document order.
     pub(super) fn children_named<'a>(
         &'a self,
         name: &'a str,
@@ -43,13 +37,11 @@ impl Element {
             .filter(move |child| child.name.eq_ignore_ascii_case(name))
     }
 
-    /// The direct text of the element without surrounding white space.
     pub(super) fn text(&self) -> &str {
         self.text.trim()
     }
 }
 
-/// Decode `bytes` as UTF-8 or as UTF-16 with a byte order mark.
 pub(super) fn decode(bytes: &[u8]) -> Result<String> {
     let utf16 = |big_endian: bool, body: &[u8]| -> Result<String> {
         if !body.len().is_multiple_of(2) {
@@ -78,9 +70,6 @@ pub(super) fn decode(bytes: &[u8]) -> Result<String> {
     }
 }
 
-/// Parse `text` into its root element.
-///
-/// A document type declaration is refused, so no entity can expand.
 pub(super) fn parse(text: &str) -> Result<Element> {
     let mut reader = Reader::from_str(text);
     let mut stack: Vec<Element> = Vec::new();

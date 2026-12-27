@@ -1,5 +1,3 @@
-//! Catalog sync helpers shared by `modn bucket sync` and `modn update`.
-
 use anyhow::Result;
 use modn_core::buckets::{
     BucketStore, CatalogKeyChange, CatalogModuleReport, CatalogSigner, CatalogSync,

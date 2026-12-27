@@ -1,5 +1,3 @@
-//! Version comparison for a GitHub release check.
-
 use semver::Version;
 
 /// Remove exactly one leading `v` from a release tag.

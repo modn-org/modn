@@ -184,7 +184,6 @@ impl SeedStore {
         write_json(&self.root.join(LIST_FILE), &list)
     }
 
-    /// Make every later list save fail, for the rollback test.
     #[cfg(test)]
     pub(crate) fn fail_saves(&self) {
         self.fail_save

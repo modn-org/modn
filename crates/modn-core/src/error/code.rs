@@ -1,5 +1,3 @@
-//! The stable error codes that `--json` output reports.
-
 use serde::{Serialize, Serializer};
 use std::fmt;
 

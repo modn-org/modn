@@ -1,5 +1,3 @@
-//! `modn media`: download the pinned media of a cataloged mod into the cache.
-
 use crate::catalog_install;
 use crate::download::HttpTransport;
 use anyhow::Result;

@@ -1,9 +1,3 @@
-//! A release archive digest and how Modn knows it.
-//!
-//! A bucket manifest may pin an archive digest. A Git release has no pin
-//! until Modn fetches the commit and hashes the packed archive. Keeping those
-//! cases distinct prevents an empty string from standing in for a digest.
-
 use anyhow::{bail, Result};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fmt;
@@ -113,7 +107,6 @@ impl ReleaseDigest {
         matches!(self, Self::Unknown)
     }
 
-    /// The storage form: hexadecimal text, or empty for an unknown digest.
     pub(crate) fn stored(&self) -> &str {
         match self {
             Self::Pinned(digest) | Self::Computed(digest) => digest.as_str(),

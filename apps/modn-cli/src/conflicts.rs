@@ -1,5 +1,3 @@
-//! `modn conflicts`: overlapping file claims between managed packages.
-
 use crate::state_access::{InstallationAccess, ManagerState};
 use anyhow::Result;
 use clap::Args;
@@ -19,7 +17,6 @@ pub(crate) struct ConflictsArgs {
     pub(crate) path: Option<PathBuf>,
 }
 
-/// The `modn conflicts --json` document.
 #[derive(Serialize)]
 struct ConflictsDocument<'a> {
     game: &'a str,

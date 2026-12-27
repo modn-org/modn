@@ -185,7 +185,6 @@ fn save_key(store: &dyn SecretStore, reader: impl BufRead) -> Result<()> {
     store.set(key.expose_secret())
 }
 
-/// Sign in with SSO and replace the stored key with the key it gives.
 fn login(
     store: &dyn SecretStore,
     sign_in: &crate::nexus_sso::SignIn<'_>,

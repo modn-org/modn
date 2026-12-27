@@ -1,13 +1,3 @@
-//! The followed signer key of a catalog, and the sync that a key record names.
-//!
-//! A catalog that the user follows by signer key may change every host. The
-//! record that names the new hosts carries the signature of the followed
-//! key, so it has the trust of a signed `relocation.json`. The CLI verifies
-//! the record and then syncs from its hosts with a
-//! [`super::CatalogExpectation::FollowedKey`] expectation. The registration
-//! moves only after that sync verifies, so a failed or interrupted sync keeps
-//! the previous registration and catalog.
-
 use super::expectation::CatalogExpectation;
 use super::lock::{acquire_lock, LOCK_WAIT};
 use super::manifest::valid_id;

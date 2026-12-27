@@ -1,14 +1,3 @@
-//! Disposable stub Git trees.
-//!
-//! Each stub is this test binary, re-run with [`STUB_TEST`] as the test filter
-//! and [`STUB_ROLE`] as its role. A parent starts a child, and the child starts
-//! a grandchild, so the tree has the shape of Git plus a remote helper. Every
-//! member blocks until the runner stops it. The pids are written to one file,
-//! so a test can check that every process is dead after the runner returns.
-//!
-//! The test binary is used instead of a batch script because a batch stub
-//! needs `cmd.exe` and a `ping` grandchild to hold inherited pipes. The binary
-//! keeps the tree and its exit codes identical on Windows and Unix.
 #![cfg_attr(
     windows,
     expect(
@@ -27,24 +16,16 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-/// The environment variable that names the role of a re-run stub process.
 const STUB_ROLE: &str = "MODN_TEST_TREE_STUB";
-/// The environment variable that names the pid file shared by a stub tree.
 const STUB_PIDS: &str = "MODN_TEST_TREE_PIDS";
-/// The test filter that turns a re-run of this binary into a stub.
 const STUB_TEST: &str = "tree::tests::stub_entry";
 
-/// A deadline that is long enough for the stub tree to form on a slow CI
-/// machine, and short enough that the test is quick.
 const STUB_DEADLINE: Duration = Duration::from_secs(3);
 
-/// A deadline that only guards against a broken test that never finishes.
 const NO_DEADLINE: Duration = Duration::from_secs(120);
 
-/// The bounded wait for a stub tree to report its pids.
 const PID_WAIT: Duration = Duration::from_secs(30);
 
-/// The test program seam for this thread, removed when the test ends.
 struct Program(Option<std::ffi::OsString>);
 
 impl Program {
@@ -61,8 +42,6 @@ impl Drop for Program {
     }
 }
 
-/// The stub entry point. A normal test run has no role and returns at once;
-/// a re-run with [`STUB_ROLE`] becomes the requested tree member.
 #[test]
 fn stub_entry() {
     let Ok(role) = std::env::var(STUB_ROLE) else {
@@ -72,7 +51,6 @@ fn stub_entry() {
     act_as_stub(&role, &pids);
 }
 
-/// Run the role of one stub process. Only `exit` returns out of this.
 fn act_as_stub(role: &str, pids: &Path) -> ! {
     match role {
         "parent" => {
@@ -89,8 +67,6 @@ fn act_as_stub(role: &str, pids: &Path) -> ! {
             block_forever();
         }
         "leaving-grandchild" => {
-            // The grandchild inherits the runner's stderr pipe, so the
-            // reader joins only after the tree stop reaches it.
             spawn_stub("grandchild", pids);
             wait_for_pid_file(pids);
             std::process::exit(1);
@@ -151,8 +127,6 @@ fn has_pid_line(pids: &Path) -> bool {
     })
 }
 
-/// Write the shim that the runner starts as Git. It re-runs this test binary
-/// with the requested stub role.
 fn stub_program(root: &Path, role: &str, pids: &Path) -> PathBuf {
     let directory = root.join("stub-git");
     fs::create_dir_all(&directory).expect("stub program directory");
@@ -189,7 +163,6 @@ fn stub_program(root: &Path, role: &str, pids: &Path) -> PathBuf {
     program
 }
 
-/// Run the shared Git command against the installed stub program.
 fn run_stub(token: &CancellationToken, deadline: Duration) -> Result<GitOutput, RunError> {
     let directory = tempfile::tempdir().expect("stub working directory");
     let hooks = git::empty_hooks().expect("empty hooks");
@@ -207,8 +180,6 @@ fn run_stub(token: &CancellationToken, deadline: Duration) -> Result<GitOutput, 
     run::run(command, token, deadline)
 }
 
-/// Read the pids that the stub tree reported, and fail clearly when it did not
-/// report at least `minimum` members.
 fn stub_pids(pids: &Path, minimum: usize) -> Vec<u32> {
     let contents = fs::read_to_string(pids).unwrap_or_default();
     let pids: Vec<u32> = contents
@@ -223,8 +194,6 @@ fn stub_pids(pids: &Path, minimum: usize) -> Vec<u32> {
     pids
 }
 
-/// Poll until the stub tree reported both descendants, or the bounded wait
-/// elapses.
 fn wait_for_pids(pids: &Path) -> bool {
     let deadline = Instant::now() + PID_WAIT;
     loop {
@@ -244,7 +213,6 @@ fn wait_for_pids(pids: &Path) -> bool {
     }
 }
 
-/// Check that every pid of the stub tree is gone.
 fn assert_tree_dead(pids: &Path, minimum: usize) {
     for pid in stub_pids(pids, minimum) {
         assert!(
@@ -332,10 +300,8 @@ fn a_cancel_stops_the_whole_stub_tree() {
     assert_tree_dead(&pids, 2);
 }
 
-/// Marks the re-run of this test that owns the process-wide interrupt token.
 const INTERRUPT_CHILD: &str = "MODN_TEST_INTERRUPT_CHILD";
 
-/// The filter that selects the interrupt test alone in its child process.
 const INTERRUPT_TEST: &str = "cancelling_the_interrupt_token_stops_the_whole_stub_tree";
 
 #[test]
@@ -366,12 +332,6 @@ fn cancelling_the_interrupt_token_stops_the_whole_stub_tree() {
     assert_tree_dead(&pids, 2);
 }
 
-/// Tell whether this process runs the interrupt test body.
-///
-/// The interrupt token is process-wide, so a cancel in the shared test process
-/// would stop a Git tree that another test runs at the same time. When `marker`
-/// is absent, this re-runs the test in its own process and returns `false`.
-/// That child owns the token and exits after the test, so no state leaks.
 fn in_interrupt_child(marker: &str) -> bool {
     if std::env::var_os(marker).is_some() {
         return true;

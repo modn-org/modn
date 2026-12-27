@@ -9,7 +9,6 @@ fn token() -> CancellationToken {
     CancellationToken::new()
 }
 
-/// The most bytes an error message may add to the kept tail.
 const MESSAGE_OVERHEAD: usize = 1024;
 
 fn environment<'a>(directory: &'a Path, hooks: &'a Path) -> GitEnvironment<'a> {
@@ -20,7 +19,6 @@ fn environment<'a>(directory: &'a Path, hooks: &'a Path) -> GitEnvironment<'a> {
     }
 }
 
-/// The test program seam for this thread, removed when the test ends.
 struct Program(Option<std::ffi::OsString>);
 
 impl Program {
@@ -37,8 +35,6 @@ impl Drop for Program {
     }
 }
 
-/// Write a stand-in Git program that prints the preamble, then `megabytes` of
-/// `remote:` messages to its error stream, then one last line, and exits 1.
 fn flooding_program(root: &Path, preamble: &[&str], megabytes: usize) -> std::path::PathBuf {
     let flood = root.join("flood.txt");
     let line =
@@ -253,12 +249,6 @@ fn a_truncated_low_speed_abort_keeps_the_timeout_class() {
     );
 }
 
-/// A stand-in Git program that blocks on one matching command and forwards
-/// every other command to the real Git.
-///
-/// The blocking branch runs inside this process and starts no child, so
-/// stopping it closes its pipes. It writes `started` before it blocks and
-/// appends to `heartbeat` while it blocks.
 struct BlockingStub {
     program: std::path::PathBuf,
     started: std::path::PathBuf,
@@ -305,7 +295,6 @@ impl BlockingStub {
         }
     }
 
-    /// Whether the stub added to its heartbeat during a short observation.
     fn still_running(&self) -> bool {
         let before = std::fs::metadata(&self.heartbeat).map_or(0, |metadata| metadata.len());
         std::thread::sleep(std::time::Duration::from_millis(200));
@@ -356,7 +345,6 @@ fn cache_snapshot(cache: &ArchiveCache) -> Vec<(String, Vec<u8>)> {
     snapshot
 }
 
-/// A cache with one previous Git entry and the commit each test pins.
 fn cached_fixture(root: &Path) -> (ArchiveCache, String) {
     let cache = ArchiveCache::new(root.join("cache"));
     std::fs::create_dir_all(cache.root()).expect("cache directory");
@@ -417,8 +405,6 @@ fn a_cancel_during_a_slow_fetch_stops_the_git_child_and_keeps_the_cache() {
 #[test]
 fn a_cancel_before_the_spawn_starts_no_git_child() {
     let root = tempfile::tempdir().expect("temp directory");
-    // A program that cannot be spawned proves that no child started: a spawn
-    // attempt fails with the missing-program error, not with CANCELLED.
     let absent = root
         .path()
         .join("absent-git")

@@ -1,5 +1,3 @@
-//! Signed sequence cases for Git catalogs.
-
 use super::*;
 
 fn sequence_file(sequence: u64) -> String {

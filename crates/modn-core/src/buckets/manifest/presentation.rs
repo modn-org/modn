@@ -1,9 +1,3 @@
-//! Optional presentation metadata of a package manifest: the summary,
-//! description, authors, tags and pinned media that a catalog browser shows.
-//!
-//! The metadata never changes what Modn installs. Validation only bounds it,
-//! so a catalog cannot make a front end read unbounded text or bytes.
-
 use super::{valid_id, PackageManifest};
 use anyhow::{bail, Result};
 use serde::{Deserialize, Serialize};

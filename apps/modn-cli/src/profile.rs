@@ -1,5 +1,3 @@
-//! `modn profile`: named profiles and the priority of their packages.
-
 mod apply;
 mod enable;
 mod lifecycle;
@@ -177,11 +175,6 @@ pub(crate) fn run(
     }
 }
 
-/// Opens the selected game installation through the shared state access path.
-///
-/// `access` decides whether the command may write manager state. The writable
-/// path is the same store opener that other commands use, including its schema
-/// validation.
 pub(super) fn open_installation(
     roots: &ManagerRoots,
     path: Option<PathBuf>,
@@ -193,31 +186,20 @@ pub(super) fn open_installation(
         .open(access)
 }
 
-/// One package in a profile, in rank order.
 #[derive(Serialize)]
 pub(super) struct PackageView<'a> {
-    /// Managed package identifier.
     pub(super) package: &'a str,
-    /// One-based position in priority order; rank 1 wins.
     pub(super) rank: usize,
-    /// Stored priority; a higher value wins.
     pub(super) priority: i64,
-    /// Whether the profile considers the package.
     pub(super) enabled: bool,
-    /// Claimed files that another member wins.
     pub(super) shadowed_files: usize,
 }
 
-/// One profile as `--json` prints it.
 #[derive(Serialize)]
 pub(super) struct ProfileView<'a> {
-    /// User-facing profile name.
     pub(super) name: &'a str,
-    /// Whether this profile decides the files on disk.
     pub(super) active: bool,
-    /// Stored creation time, as SQLite wrote it.
     pub(super) created_at: &'a str,
-    /// Memberships in rank order.
     pub(super) packages: Vec<PackageView<'a>>,
 }
 
@@ -243,7 +225,6 @@ impl<'a> ProfileView<'a> {
     }
 }
 
-/// Prints `value` as one pretty JSON document.
 pub(super) fn print_json(value: &impl Serialize) -> Result<()> {
     println!("{}", serde_json::to_string_pretty(value)?);
     Ok(())

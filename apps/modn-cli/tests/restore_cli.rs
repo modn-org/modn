@@ -1,5 +1,3 @@
-//! CLI contract for uninstalling a winner and restoring the next claimant.
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
@@ -357,8 +355,6 @@ struct Interrupted {
 }
 
 impl Interrupted {
-    /// Leave the state of a crash after the claimant's bytes were placed but
-    /// before the manager commit.
     fn placed(world: &World, first_id: &str, second_id: &str) -> Self {
         let id = "txn-restore-crashed";
         let dest = world.path();

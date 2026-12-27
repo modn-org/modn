@@ -50,15 +50,10 @@ impl FileChanges {
     }
 }
 
-/// The dependent label that the update prompt names.
 pub(super) fn dependent_label(dependent: &PlannedDependent) -> String {
     format!("{} {}", dependent.package_id, dependent.package)
 }
 
-/// The blocker lines that the plan reports before it may write.
-///
-/// Only the order, dependency and dependent refusals are blockers in the
-/// update report; the caller reports the remaining refusals separately.
 pub(super) fn blockers(plan: &CatalogPlan) -> Vec<String> {
     let mut blockers = Vec::new();
     for refusal in &plan.refusals {

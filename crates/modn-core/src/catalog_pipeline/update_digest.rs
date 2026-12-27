@@ -1,14 +1,7 @@
-//! Canonical digest fields of one update plan.
-//!
-//! The fields name the installed package, the paths the update replaces, the
-//! up-to-date flag and every dependent with its requirement. They join the
-//! `target` input group of [`super::digest::plan_digest`].
-
 use super::digest::GroupHasher;
 use super::plan::{DependentRequirement, InstalledPackage, PlannedDependent, UpdatePlan};
 use crate::buckets::PackageSource;
 
-/// Encode the installed facts of one update plan.
 pub(super) fn update_input(hasher: &mut GroupHasher, update: &UpdatePlan) {
     installed(hasher, &update.installed);
     match &update.installed_version {

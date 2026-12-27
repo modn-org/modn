@@ -1,5 +1,3 @@
-//! Recovery of an interrupted profile enable or disable.
-
 use super::install::Fault;
 use super::journal::{lock_store, restore_path, temp_path};
 use super::profile_materialize::{active_profile_id, commit_materialize, WriteBack};

@@ -1,6 +1,3 @@
-//! `modn module update` updates game modules from trusted ZIP catalogs
-//! and enforces any followed signer key during the update sync.
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 #[path = "support/module_catalog.rs"]

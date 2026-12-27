@@ -112,8 +112,6 @@ pub(super) fn run(
     flow::install_mod(package, &catalog, args, roots, json, progress)
 }
 
-/// Install a release that the caller already resolved, with any
-/// `args.companions` in the same stack.
 pub(super) fn install_resolved(
     selected: BucketPackage,
     catalog: &BucketSnapshot,

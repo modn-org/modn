@@ -1,5 +1,3 @@
-//! The archive dry run prints the plan document, and `--review` pins it (#241).
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 

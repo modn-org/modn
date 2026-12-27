@@ -1,7 +1,3 @@
-//! Recovery of an uninstall that restores the next claimant's bytes.
-//!
-//! Delegates the witnessed `.tmp` / `.restore` state machine to `witness.rs`.
-
 use super::journal::JournalFile;
 use super::restore::PendingRestore;
 use super::witness::{recover_replace, WitnessSlots};
@@ -9,7 +5,6 @@ use anyhow::{bail, Result};
 use rusqlite::{params, OptionalExtension, Transaction};
 use std::path::Path;
 
-/// Recover one restored file of an interrupted uninstall.
 pub(super) fn recover_restore(
     id: &str,
     status: &str,
@@ -29,10 +24,6 @@ pub(super) fn recover_restore(
     )
 }
 
-/// Move each restored path's winner row to its claimant at commit.
-///
-/// The row keeps its profile, so the winner stays in the active profile. The
-/// restored claimant must already hold a claim with the journalled bytes.
 pub(super) fn move_winners(
     tx: &Transaction<'_>,
     journal_id: &str,

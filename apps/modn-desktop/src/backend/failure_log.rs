@@ -1,11 +1,3 @@
-//! The desktop's writer for the diagnostics log, `log.txt`, in the manager
-//! profile.
-//!
-//! The desktop links no `modn-core`, so this mirrors the CLI's JSON-line
-//! format, size limit, rotation and redaction. The CLI logs every failure it
-//! reports with an error envelope; the desktop logs the failures the CLI
-//! cannot report, such as a timeout, a crash or malformed output.
-
 use serde::Serialize;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
@@ -35,13 +27,10 @@ struct Entry<'a> {
     details: String,
 }
 
-/// The log path inside `profile`.
 pub(crate) fn path(profile: &Path) -> PathBuf {
     profile.join(LOG_FILE)
 }
 
-/// Append one desktop entry to an existing profile. A write failure is
-/// ignored: the log must never hide the failure it records.
 pub(crate) fn record(profile: &Path, code: &str, operation: &str, details: &str) {
     let _ = append(profile, code, operation, details);
 }
@@ -79,7 +68,6 @@ fn rotated(profile: &Path, index: usize) -> PathBuf {
     profile.join(format!("log.{index}.txt"))
 }
 
-/// Whether `path` is a real entry of the wanted kind, not a link or junction.
 fn plain(path: &Path, directory: bool) -> bool {
     fs::symlink_metadata(path).is_ok_and(|metadata| {
         !metadata.file_type().is_symlink()
@@ -91,8 +79,6 @@ fn plain(path: &Path, directory: bool) -> bool {
     })
 }
 
-/// Whether the log may be written: the profile is a real folder, and each log
-/// file that exists is a real file. Modn never writes through a link.
 fn writable(profile: &Path) -> bool {
     plain(profile, true)
         && std::iter::once(path(profile))
@@ -125,8 +111,6 @@ fn bounded(details: &str) -> String {
     format!("{} [truncated]", &details[..end])
 }
 
-/// Replace each secret value: the text after a secret name, its `=` or `:`,
-/// an optional quote and an optional HTTP authentication scheme.
 fn redact(text: &str) -> String {
     let lower = text.to_ascii_lowercase();
     let bytes = text.as_bytes();
@@ -231,7 +215,6 @@ fn format_utc(seconds: u64) -> String {
     )
 }
 
-/// Howard Hinnant's `civil_from_days` for the proleptic Gregorian calendar.
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);

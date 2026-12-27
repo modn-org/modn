@@ -1,5 +1,3 @@
-//! Applying a profile's priority order to the game files.
-
 use super::install::Fault;
 use super::journal::lock_store;
 use super::restore_tests::{Fixture, SHARED, UNMANAGED};

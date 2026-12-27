@@ -1,9 +1,3 @@
-//! The diff of a profile switch: removals, writes, winners and properties.
-//!
-//! Every test uses a disposable game tree, manager state and cache. A helper
-//! writes the rows an install would commit, so the plan can be checked without
-//! running an archive transaction.
-
 use super::{plan_profile_switch, PathAction, ProfileSwitchPlan};
 use crate::state::Store;
 use crate::transactions::ownership_key;
@@ -143,7 +137,6 @@ impl Fixture {
         path
     }
 
-    /// Commit the winner rows and the game bytes of one package.
     fn materialize(&self, profile: &str, package: &str, files: &[(&str, &[u8])]) {
         let profile_id = format!("profile-{profile}");
         for (relative, bytes) in files {
@@ -190,7 +183,6 @@ impl Fixture {
         fs::remove_dir_all(self.store.state_root.join("cache")).expect("remove cache");
     }
 
-    /// Change a claim digest so its verified archive member cannot match.
     pub(super) fn tamper_claim(&self, package: &str, relative: &str) {
         self.store
             .connection

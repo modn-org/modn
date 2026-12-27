@@ -2,7 +2,6 @@
     dead_code,
     reason = "each integration test module uses a different subset of this fixture"
 )]
-//! A mocked GitHub releases API for pack publish and import tests.
 
 use serde_json::json;
 use std::collections::BTreeMap;
@@ -13,7 +12,6 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-/// The assets of each release, keyed by `owner/repo@tag`.
 pub type Releases = Arc<Mutex<BTreeMap<String, BTreeMap<String, Vec<u8>>>>>;
 
 pub struct GitHubMock {

@@ -4,7 +4,6 @@ use std::io::{self, Read};
 
 const LARGE: usize = 32 * CHUNK_BYTES;
 
-/// A large member whose reader cancels the operation after its first chunk.
 struct CancelAfterFirstRead {
     token: CancellationToken,
     remaining: usize,

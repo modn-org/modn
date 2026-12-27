@@ -1,10 +1,3 @@
-//! `modn pack share` serves a signed pack with its archive from one process,
-//! and `modn pack import <ticket>` installs it in another, after the
-//! signature check and the trust-on-first-use signer check pass.
-//!
-//! The test build reads `MODN_TEST_PACK_PEER_LOCAL`, so both processes dial
-//! direct local addresses without relays or discovery.
-
 #[path = "support/catalog.rs"]
 mod catalog;
 #[path = "support/github_mock.rs"]
@@ -38,7 +31,6 @@ fn command(setup: &Setup, args: &[&str]) -> SeededCommand {
     command
 }
 
-/// A running `modn pack share`, killed on drop.
 struct Share {
     child: Child,
     report: Value,

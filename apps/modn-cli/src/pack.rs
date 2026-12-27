@@ -1,6 +1,3 @@
-//! `modn pack`: export the catalog packages of an installation as a pack
-//! lockfile, publish or share it, and import a pack lockfile as one stack.
-
 mod content;
 mod github;
 mod import;
@@ -80,12 +77,9 @@ pub(super) fn run(
     }
 }
 
-/// The catalog packages of one installation, as pack entries.
 struct Installed {
     game: String,
-    /// Each pack entry with the source that its install recorded.
     entries: Vec<(PackPackage, Option<PackageSource>)>,
-    /// The managed packages without a catalog release.
     left_out: Vec<String>,
 }
 

@@ -169,8 +169,6 @@ pub(super) fn select() -> Result<Selection> {
             continue;
         };
         let Some(requires) = asset_url(&release, REQUIRES_ASSET) else {
-            // A legacy release carries no requirement asset. The install
-            // checks still refuse a bucket that this build cannot read.
             return selected(&release, zip, newer);
         };
         let Some(requirement) = read_requirement(requires, tag)? else {

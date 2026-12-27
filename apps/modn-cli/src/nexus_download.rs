@@ -49,9 +49,6 @@ pub(super) fn resolve(
     file.resolve(api_key, link.map(|link| &link.grant), fetch_api)
 }
 
-/// Fetch one uncataloged Nexus file into the verified cache. The API key
-/// goes only to `api.nexusmods.com`; the grant values go only to the
-/// download-link query. Neither appears in the result or an error.
 pub(crate) fn acquire_uncataloged(
     cache: &ArchiveCache,
     file_ref: &NexusFileRef,

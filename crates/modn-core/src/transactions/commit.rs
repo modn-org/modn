@@ -1,4 +1,3 @@
-//! SQLite commit phase for install and uninstall transactions.
 use super::journal::{JournalDirectory, JournalFile};
 use super::profile_switch::{PreparedSwitch, Remove, Write};
 use crate::state::{record_root, RootKind, Store};
@@ -233,8 +232,6 @@ impl Store {
         Ok(())
     }
 
-    /// Commit one profile switch: the active profile, the winner rows, the
-    /// history record and the journal status in one SQLite transaction.
     pub(super) fn commit_profile_switch(
         &mut self,
         id: &str,
@@ -300,7 +297,6 @@ impl Store {
     }
 }
 
-/// Build the history record of one profile switch.
 fn switch_operation(
     connection: &Connection,
     id: &str,
@@ -337,7 +333,6 @@ fn switch_operation(
     })
 }
 
-/// One package whose files a switch removes, writes or both.
 #[derive(Default)]
 struct Changed {
     before: bool,

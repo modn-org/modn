@@ -87,7 +87,6 @@ fn approval(
 #[derive(Clone, Copy)]
 pub(super) enum RestoreCheck {
     Here,
-    /// The core preflight of the real undo hashes them once (#177).
     InCore,
 }
 

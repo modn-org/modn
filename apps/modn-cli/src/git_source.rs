@@ -29,7 +29,6 @@ fn entry_names(cache: &ArchiveCache, key: &GitCacheKey<'_>) -> Result<Vec<String
         .collect())
 }
 
-/// Fetch the planned Git commit, or reuse its verified cache entry.
 pub(super) fn acquire(
     cache: &ArchiveCache,
     release: &BucketPackage,

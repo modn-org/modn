@@ -50,17 +50,13 @@ pub struct Choice {
     pub plugins: Vec<String>,
 }
 
-/// One archive file and the destination the installer gives it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ResolvedFile {
-    /// The real archive entry.
     pub(crate) source: String,
-    /// The installer destination, relative to the mod's install root.
     pub(crate) destination: String,
     pub(crate) bytes: u64,
 }
 
-/// The evaluated installer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Resolution {
     pub(crate) choices: Vec<Choice>,
@@ -68,8 +64,6 @@ pub(crate) struct Resolution {
 }
 
 impl Resolution {
-    /// An inspection whose entries are the installer destinations, so the game
-    /// module plans the installer output as it plans any archive layout.
     pub(crate) fn virtual_inspection(&self, real: &Inspection) -> Inspection {
         let mut files: Vec<ArchiveFile> = self
             .files
@@ -91,7 +85,6 @@ impl Resolution {
         }
     }
 
-    /// The real archive entry behind each installer destination.
     pub(crate) fn sources(&self) -> HashMap<&str, &str> {
         self.files
             .iter()
@@ -100,9 +93,6 @@ impl Resolution {
     }
 }
 
-/// The installer config entry of `inspection`, if the archive has one.
-///
-/// More than one installer is refused, because the choice would be a guess.
 pub(crate) fn locate(inspection: &Inspection) -> Result<Option<&ArchiveFile>> {
     let mut found = inspection.files.iter().filter(|file| {
         let lower = file.entry.to_lowercase();
@@ -118,7 +108,6 @@ pub(crate) fn locate(inspection: &Inspection) -> Result<Option<&ArchiveFile>> {
     Ok(first)
 }
 
-/// Read the installer config bytes from `archive`.
 pub(crate) fn read_config(
     archive: &Path,
     inspection: &Inspection,
@@ -202,7 +191,6 @@ fn schema_of(
     })
 }
 
-/// Evaluate the installer `config` of `inspection` with `selections`.
 pub(crate) fn resolve(
     inspection: &Inspection,
     config_entry: &ArchiveFile,
@@ -234,8 +222,6 @@ pub(crate) fn resolve(
     })
 }
 
-/// Map install items to archive files. A later item, or one with a higher
-/// `priority`, replaces an earlier item at the same destination.
 fn expand(
     inspection: &Inspection,
     base: &str,
@@ -314,7 +300,6 @@ fn resolved(file: &ArchiveFile, destination: String) -> Result<ResolvedFile> {
     })
 }
 
-/// A FOMOD path with `/` separators, without `.` or empty segments.
 fn relative(path: &str) -> Result<String> {
     let mut segments = Vec::new();
     for segment in path.split(['/', '\\']) {
@@ -327,7 +312,6 @@ fn relative(path: &str) -> Result<String> {
     Ok(segments.join("/"))
 }
 
-/// Lower-case path segments, compared without regard to case.
 fn segments(path: &str) -> Vec<String> {
     path.split('/')
         .filter(|segment| !segment.is_empty())

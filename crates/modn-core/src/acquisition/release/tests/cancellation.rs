@@ -9,9 +9,6 @@ use serde_json::json;
 
 #[test]
 fn a_cancelled_control_stops_before_any_source_call() {
-    // Mirrors `a_cancel_before_an_https_attempt_stops_before_the_second_source`
-    // in `apps/modn-cli/src/download/acquire/tests.rs`: a cancelled control
-    // stops acquisition before any source is opened.
     let temporary = tempfile::tempdir().expect("fixture");
     let cache = ArchiveCache::new(temporary.path().join("cache"));
     let digest = pin(b"unused payload");
@@ -35,9 +32,6 @@ fn a_cancelled_control_stops_before_any_source_call() {
 
 #[test]
 fn a_cancel_during_a_nexus_attempt_stops_before_the_https_fallback() {
-    // Mirrors `a_cancel_during_a_nexus_attempt_stops_before_the_cached_https_fallback`
-    // in `apps/modn-cli/src/download/acquire/tests.rs`: a cancellation inside
-    // the Nexus body stops before the https source and leaves no partial file.
     let temporary = tempfile::tempdir().expect("fixture");
     let cache = ArchiveCache::new(temporary.path().join("cache"));
     let bytes = b"Nexus payload".to_vec();

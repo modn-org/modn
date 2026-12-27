@@ -1,15 +1,3 @@
-//! Plain-data consent for one catalog install plan.
-//!
-//! A [`Consent`] records what the user approved and the digest of the plan
-//! they saw. It is not authorization by itself: a plan holds no consent, and
-//! nothing here derives a grant from a plan. There is no
-//! `From<&CatalogPlan>`, no `From<CatalogPlan>` and no default that grants a
-//! capability. [`Consent::new`] takes every grant and the reviewed digest
-//! explicitly and reads no plan. [`Consent::reviewed`] takes a plan only to
-//! fingerprint it and read its native-injector policy; the approvals stay the
-//! caller's explicit grants. The commit routine checks the consent and
-//! repeats the capability checks on the plan's `needed` capabilities.
-
 use super::digest::{plan_digest, PlanDigest, ReleasePreview};
 use super::plan::{CatalogPlan, PlannedRelease};
 use crate::approval::{ApprovalRefusal, Capabilities, Uncovered};
@@ -137,7 +125,6 @@ impl Consent {
         Ok(())
     }
 
-    /// The capabilities this consent grants for one release.
     fn approval_for(&self, reference: &CatalogReference) -> Capabilities {
         let executables: Vec<String> = self
             .executables
@@ -323,7 +310,6 @@ impl ConfirmedStack {
         ))
     }
 
-    /// The first difference between this confirmation and a fresh plan.
     fn difference(&self, found: &Self) -> Option<String> {
         if self.native_injector != found.native_injector {
             return Some("the native-injector policy changed".to_owned());
@@ -435,10 +421,6 @@ impl fmt::Display for StalePlan {
 
 impl std::error::Error for StalePlan {}
 
-/// Whether this release would be placed by the plan.
-///
-/// The planner installs the selected release and every missing dependency.
-/// Ready, damaged and other-release dependencies are not placed.
 pub(crate) fn installs(planned: &PlannedRelease) -> bool {
     matches!(&planned.state, None | Some(DependencyState::Missing))
 }

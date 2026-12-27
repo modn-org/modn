@@ -1,8 +1,3 @@
-//! Remembered answers to collection suggestions.
-//!
-//! The desktop offers a game's suggested collection once. The answer lives in
-//! `collection-answers.json` in the manager profile, one entry per game.
-
 use super::store::bounded_json;
 use crate::manager_roots::ManagerRoots;
 use anyhow::{bail, Context, Result};

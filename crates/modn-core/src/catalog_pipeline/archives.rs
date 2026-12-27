@@ -1,9 +1,3 @@
-//! Resolve the archives that an install order already has.
-//!
-//! Resolution reads supplied files, the manager profile archive cache and each
-//! release's planned sources. It is pure with respect to the game and the
-//! network: no download, no cache write, no game write.
-
 use super::order::OrderedRelease;
 use super::plan::{PendingDownload, ServedArchive, ServedOrigin};
 use crate::acquisition::{plan_sources, ArchiveCache, CacheUse, ReleaseDigest};
@@ -13,34 +7,19 @@ use anyhow::{bail, Result};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// The digest and archive that one ordered release already has.
 #[derive(Debug)]
 pub(super) struct ResolvedArchive {
-    /// The digest Modn has for the release.
     pub(super) digest: ReleaseDigest,
-    /// A supplied or verified cached archive, when one exists.
     pub(super) served: Option<ServedArchive>,
 }
 
-/// The archive resolution of one install order.
 #[derive(Debug)]
 pub(super) struct ResolvedArchives {
-    /// One entry per release in the order, in the same order.
     pub(super) releases: Vec<ResolvedArchive>,
-    /// Releases with no supplied or verified cached archive, in order order.
     pub(super) pending: Vec<PendingDownload>,
-    /// Supplied paths whose BLAKE3 matches no release, in `--file` order.
     pub(super) unmatched: Vec<PathBuf>,
 }
 
-/// Resolve the archive of every release in `order`.
-///
-/// A supplied file must be a regular archive whose format matches the release
-/// it names; the wrong format is an error. A file whose BLAKE3 matches no
-/// release is returned in [`ResolvedArchives::unmatched`] for the caller to
-/// refuse. With [`CacheUse::Reuse`], a release that has no supplied archive may
-/// be served by a verified cache entry. Every other release is listed as a
-/// pending download.
 pub(super) fn resolve(
     order: &[OrderedRelease],
     supplied: &[PathBuf],
@@ -50,12 +29,6 @@ pub(super) fn resolve(
     resolve_with(order, supplied, cache, cache_use, SuppliedMatch::PinOnly)
 }
 
-/// Resolve the archives of one update plan.
-///
-/// An update may accept a supplied archive for a release whose manifest
-/// publishes no pin, such as a Git release, when the archive's BLAKE3 equals
-/// the digest that the verified cache records for that release. An install
-/// keeps matching supplied archives by manifest pin only.
 pub(super) fn resolve_update(
     order: &[OrderedRelease],
     supplied: &[PathBuf],
@@ -65,12 +38,9 @@ pub(super) fn resolve_update(
     resolve_with(order, supplied, cache, cache_use, SuppliedMatch::PinOrCache)
 }
 
-/// How supplied archives are matched to releases.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SuppliedMatch {
-    /// Match a supplied archive only by a manifest pin.
     PinOnly,
-    /// Also match a release without a pin by its verified cache digest.
     PinOrCache,
 }
 
@@ -118,15 +88,6 @@ fn resolve_with(
     })
 }
 
-/// Return the indexes of `installing` that one stack installation may place,
-/// followed by the selected release.
-///
-/// The indexes are positions in `order`, and `installing` must not contain the
-/// selected release, which is the last position. Releases that share one
-/// archive are placed once when they declare the same dependencies and
-/// conflicts. Two releases that share one archive but declare different
-/// requirements, and a selected release that shares its pinned archive with an
-/// installing release, are errors.
 pub(super) fn one_archive_per_digest(
     order: &[OrderedRelease],
     archives: &ResolvedArchives,
@@ -220,8 +181,6 @@ fn pinned_matches(order: &[OrderedRelease], blake3: &str) -> Vec<usize> {
         .collect()
 }
 
-/// Match a supplied archive by the digest Modn already verified for a release
-/// whose manifest publishes no pin, such as a Git release.
 fn cached_matches(
     order: &[OrderedRelease],
     cache: &ArchiveCache,

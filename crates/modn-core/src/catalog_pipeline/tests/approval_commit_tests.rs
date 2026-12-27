@@ -1,5 +1,3 @@
-//! The stored approval commits in the transaction of its ownership change (#173).
-
 use super::commit_support::{digest, manifest, package, CommitFixture, FakeTransport, GAME};
 use super::fixtures::tree;
 use super::update_support::{commit, install, release};

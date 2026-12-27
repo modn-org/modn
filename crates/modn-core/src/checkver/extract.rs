@@ -1,9 +1,3 @@
-//! Version extraction rules: a JSON path and a regular expression.
-//!
-//! A rule turns one upstream record, such as a GitHub release object, into a
-//! package version. The path picks a text field; the regular expression picks
-//! the version out of that text.
-
 use anyhow::{bail, Context, Result};
 use regex::{Regex, RegexBuilder};
 use serde_json::Value;
@@ -118,8 +112,6 @@ enum Segment<'a> {
     Index(usize),
 }
 
-/// Parse `$.a.b[0]`, `a.b[0]` or `$`; keys hold ASCII letters, digits, `_`
-/// and `-`.
 fn segments(path: &str) -> Result<Vec<Segment<'_>>> {
     let malformed = || {
         anyhow::anyhow!(

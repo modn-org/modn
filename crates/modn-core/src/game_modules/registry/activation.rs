@@ -1,12 +1,3 @@
-//! Transactional activation of admitted game-module releases.
-//!
-//! Registration and catalog sync admit and stage every release first. These
-//! functions then write one activation intent, move the version directories,
-//! write the `current` pointers and remove the intent. The intent lets the next
-//! open complete a set that a process death interrupted, or roll it back when
-//! retained bytes do not match the recorded digest. An undo removes the intent
-//! last, so a death during the undo also leaves the set repairable.
-
 use super::super::loader::VerifiedModule;
 use super::admission::AdmittedRelease;
 use super::layout;
@@ -18,12 +9,10 @@ use std::path::{Path, PathBuf};
 pub(in crate::game_modules) const ACTIVATION: &str = "activation.json";
 pub(super) const SCHEMA_VERSION: u32 = 1;
 
-/// Unit tests arm one registry root to fail its next `current` restore.
 #[cfg(test)]
 static FAIL_NEXT_POINTER_RESTORE: std::sync::Mutex<std::collections::BTreeSet<PathBuf>> =
     std::sync::Mutex::new(std::collections::BTreeSet::new());
 
-/// Make the next undo of `root` fail one `current` restore.
 #[cfg(test)]
 pub(in crate::game_modules) fn fail_next_pointer_restore(root: &Path) {
     let mut armed = FAIL_NEXT_POINTER_RESTORE.lock().expect("seam lock");
@@ -36,18 +25,15 @@ fn injected_pointer_restore_failure(root: &Path) -> bool {
     armed.remove(root)
 }
 
-/// One admitted release in an activation set.
 pub(in crate::game_modules) struct ActivationRelease {
     pub(in crate::game_modules) game_id: String,
     pub(in crate::game_modules) version: String,
     pub(in crate::game_modules) blake3: String,
     pub(in crate::game_modules) previous: Option<String>,
-    /// Staged directory relative to the registry root.
     pub(in crate::game_modules) staged: PathBuf,
     pub(in crate::game_modules) newer: bool,
 }
 
-/// Changes one activation made before it either finished or was undone.
 #[derive(Debug, Default)]
 pub(in crate::game_modules) struct ActivationProgress {
     moved: Vec<MovedRelease>,
@@ -90,9 +76,6 @@ pub(super) struct IntentRelease {
     pub(super) created_directory: bool,
 }
 
-/// Write one intent for the releases that this activation will make active.
-///
-/// The intent is written atomically before the first directory move.
 pub(in crate::game_modules) fn write_intent(
     root: &Path,
     releases: &[ActivationRelease],
@@ -144,7 +127,6 @@ fn mark_rolling_back(root: &Path) -> Result<()> {
     persist_intent(root, &intent)
 }
 
-/// Move every staged release into its version directory.
 pub(in crate::game_modules) fn move_releases(
     root: &Path,
     releases: &[ActivationRelease],
@@ -169,7 +151,6 @@ pub(in crate::game_modules) fn move_releases(
     Ok(())
 }
 
-/// Write the `current` pointer of every release that sorts above its previous one.
 pub(in crate::game_modules) fn write_current_pointers(
     root: &Path,
     releases: &[ActivationRelease],
@@ -208,12 +189,10 @@ pub(super) fn remove_current(directory: &Path) -> Result<()> {
     }
 }
 
-/// Remove the intent after the last pointer is written.
 pub(in crate::game_modules) fn finish_activation(root: &Path) -> Result<()> {
     remove_intent(root)
 }
 
-/// Activate one set, including the intent and pointer writes.
 pub(in crate::game_modules) fn activate(
     root: &Path,
     releases: &[ActivationRelease],
@@ -225,7 +204,6 @@ pub(in crate::game_modules) fn activate(
     finish_activation(root)
 }
 
-/// Activate the one release that a single registration admitted.
 pub(in crate::game_modules) fn activate_admitted(
     root: &Path,
     manifest: &VerifiedModule,
@@ -304,7 +282,6 @@ pub(in crate::game_modules) fn undo_activation(
     }
 }
 
-/// Restore one `current` pointer, subject to the test failure seam.
 fn restore_current(root: &Path, directory: &Path, previous: Option<&str>) -> Result<()> {
     #[cfg(test)]
     if injected_pointer_restore_failure(root) {

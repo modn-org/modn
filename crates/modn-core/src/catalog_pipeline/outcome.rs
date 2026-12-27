@@ -1,5 +1,3 @@
-//! The result of one committed catalog plan.
-
 use super::plan::{CatalogPlan, PlanRefusal};
 use crate::acquisition::SourceAttempt;
 use crate::buckets::PackageSource;
@@ -25,7 +23,6 @@ pub struct CommitOutcome {
 }
 
 impl CommitOutcome {
-    /// The outcome of an update plan that needed no commit.
     #[must_use]
     pub(super) fn up_to_date() -> Self {
         Self {
@@ -38,11 +35,6 @@ impl CommitOutcome {
     }
 }
 
-/// The first refusal that a consent cannot repair, as a coded error.
-///
-/// Capability refusals are not blocking: the consent repeats the
-/// native-injector and executable checks itself. Every other refusal means the
-/// plan cannot be committed as it stands.
 pub(crate) fn blocking_refusal(plan: &CatalogPlan) -> Option<anyhow::Error> {
     plan.refusals.iter().find_map(|refusal| match refusal {
         PlanRefusal::NativeInjector { .. } | PlanRefusal::ApprovalRequired { .. } => None,

@@ -1,13 +1,3 @@
-//! The consent-to-commit sequencing of one catalog install or stack.
-//!
-//! [`prepare_release_consent`] and [`prepare_stack_consent`] run the steps the
-//! command used to sequence itself: the download prompt, archive acquisition
-//! and re-planning, the speculative executable preview, the capability
-//! resolution, the install confirmation, and the digest consent. Every prompt
-//! goes through the caller-supplied [`InstallPrompter`]; this module never
-//! reads stdin, writes stderr or prints. The caller keeps only its text
-//! formatting, the writable store and the output of the commit.
-
 use super::acquire::{acquire_pending, archives_of, AcquiredArchives};
 use super::consent::{
     executable_approvals, ApprovalResolution, ConfirmedStack, Consent, ExecutableApproval,
@@ -430,7 +420,6 @@ pub fn prepare_stack_consent(
     Ok(PreparedConsent { consent, attempts })
 }
 
-/// The capability resolution of every stack member, in install order.
 fn stack_resolutions(members: &[&PlannedRelease], flags: &Capabilities) -> Vec<ApprovalResolution> {
     members
         .iter()
@@ -445,7 +434,6 @@ fn stack_resolutions(members: &[&PlannedRelease], flags: &Capabilities) -> Vec<A
         .collect()
 }
 
-/// The selected release, which the plan keeps last.
 fn selected_release(plan: &CatalogPlan) -> &PlannedRelease {
     plan.order
         .last()

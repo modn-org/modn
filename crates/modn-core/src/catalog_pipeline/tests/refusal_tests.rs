@@ -1,5 +1,3 @@
-//! Refusals of one catalog install plan, as data in today's check order.
-
 use super::fixtures::{
     self, plan_for, readonly_store, reference_of, refusal_label, release, Fixture,
 };

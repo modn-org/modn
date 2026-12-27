@@ -1,5 +1,3 @@
-//! Profile switch, its dry run and the extra profile's install for the ownership model.
-
 use super::snapshot::{files, json, path_key, snapshot, stderr, Snapshot};
 use super::{check_install, lua_string, payload, source, Case, Observed, World};
 use proptest::prelude::*;
@@ -13,7 +11,6 @@ use zip::write::SimpleFileOptions;
 
 const SECOND: &str = "second";
 
-/// Uninstall `id`, expecting exactly `owned` to leave and `restored` to replace bytes.
 pub(crate) fn check_uninstall(
     world: &World,
     id: &str,
@@ -109,7 +106,6 @@ impl World {
         self.modn(&args)
     }
 
-    /// Add a third package whose members are `destinations` to the loaded module and scratch folder.
     fn add_extra_package(&self, destinations: &[String]) -> Result<(), TestCaseError> {
         let module = self.modules.join("cyberpunk-2077/module.lua");
         let mut code = fs::read_to_string(&module)?;
@@ -140,7 +136,6 @@ impl World {
     }
 }
 
-/// Report the overlapping claims before the switch changes which profile is active.
 fn check_conflicts(
     world: &World,
     first_id: &str,
@@ -228,7 +223,6 @@ fn check_conflicts(
     Ok(())
 }
 
-/// Switch to an empty second profile, install one extra package there, and switch back.
 pub(crate) fn check_switch_round_trip(
     world: &World,
     case: &Case,
@@ -323,7 +317,6 @@ pub(crate) fn check_switch_round_trip(
     Ok(Some(extra_id))
 }
 
-/// Dry run and then perform the switch back, checking that the dry run wrote nothing.
 fn switch_back(world: &World, active: &str, before: &Snapshot) -> Result<(), TestCaseError> {
     let mid = snapshot(&world.root)?;
     let state_before = (world.state.exists(), snapshot(&world.state)?);
@@ -367,7 +360,6 @@ fn switch_back(world: &World, active: &str, before: &Snapshot) -> Result<(), Tes
     Ok(())
 }
 
-/// Uninstall a package left in the inactive profile after the active packages are gone.
 pub(crate) fn finish(
     world: &World,
     extra: Option<String>,

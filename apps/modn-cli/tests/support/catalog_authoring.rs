@@ -75,7 +75,6 @@ pub fn prepare_catalog(root: &Path, name: &str) -> PathBuf {
     target
 }
 
-/// A snapshot of a manager profile without its diagnostics log.
 pub fn state_snapshot(root: &Path) -> Vec<(String, Vec<u8>)> {
     let mut files = snapshot(root);
     files

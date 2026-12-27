@@ -1,8 +1,3 @@
-//! Download and unpack one catalog ZIP into staging.
-//!
-//! The body and each entry are bounded before extraction, so a hostile archive
-//! cannot fill the disk or expand without limit.
-
 use super::{
     MAX_CATALOG_ENTRY_BYTES, MAX_CATALOG_EXPANSION_RATIO, MAX_CATALOG_UNCOMPRESSED_BYTES,
     MAX_CATALOG_ZIP_BYTES,
@@ -13,7 +8,6 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read};
 use std::path::Path;
 
-/// Copy one catalog ZIP body into `path` within the size limit.
 pub(super) fn download_to(path: &Path, mut reader: impl Read) -> Result<()> {
     let mut file = OpenOptions::new().write(true).create_new(true).open(path)?;
     let copied = io::copy(
@@ -59,7 +53,6 @@ fn check_entry_limits(path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Extract one bounded catalog ZIP into `stage`.
 pub(super) fn extract_catalog(path: &Path, stage: &Path) -> Result<()> {
     check_entry_limits(path)?;
     let inspection = archive::inspect(path)?;

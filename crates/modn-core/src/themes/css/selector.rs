@@ -7,19 +7,14 @@ use crate::themes::problem::Rule;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SelectorInfo {
-    /// The selector contains a bare `:root` or `html` compound.
     pub root_only: bool,
-    /// The selector names a protected hook.
     pub protected: bool,
-    /// The subject compound names a hook that holds a protected region.
     pub context: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SelectorViolation {
-    /// Stable diagnostic id.
     pub rule: Rule,
-    /// Explanation that names the selector or hook.
     pub message: String,
 }
 

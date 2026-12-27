@@ -1,5 +1,3 @@
-//! A small `*` and `?` glob matcher for upstream asset and file names.
-
 /// Match `name` against `pattern`.
 ///
 /// `*` matches any sequence of zero or more characters and `?` matches

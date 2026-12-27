@@ -398,7 +398,6 @@ fn an_invalid_stored_mirror_is_never_opened() {
         )
         .expect("first sync");
 
-    // A stored mirror that a current Modn would never accept as a source.
     let path = state.path().join("buckets/registrations/community.json");
     let mut registration: serde_json::Value =
         serde_json::from_slice(&fs::read(&path).expect("registration")).expect("registration JSON");

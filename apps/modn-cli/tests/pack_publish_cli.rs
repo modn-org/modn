@@ -1,7 +1,3 @@
-//! `modn pack publish` signs a pack and uploads it as a GitHub release, and
-//! `modn pack import github:<owner>/<repo>@<tag>` installs it only after the
-//! signature check and the trust-on-first-use signer check pass.
-
 #[path = "support/catalog.rs"]
 mod catalog;
 #[path = "support/github_mock.rs"]

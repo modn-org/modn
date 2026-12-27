@@ -1,9 +1,3 @@
-//! Hard-link witness steps and recovery shared by every managed file transition.
-//!
-//! A witness is a second hard link (or a verified copy) beside a destination.
-//! `modn recover` reads it to roll an interrupted move back or forward, so a
-//! witness is removed only after its journal step is final.
-//!
 //! The slot names come from `journal.rs` and keep their per-kind meaning,
 //! because pending journals on disk use them (issue #243):
 //!
@@ -19,12 +13,9 @@ use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
-/// Witness slot naming for one transaction kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum WitnessSlots {
-    /// Install overrides and profile switches: `.old` (backup) and `.tmp` (new).
     Override,
-    /// Uninstalls and profile toggles/applies: `.tmp` (backup) and `.restore` (new).
     Restore,
 }
 
@@ -49,7 +40,6 @@ enum WitnessState {
     Verified,
 }
 
-/// Remove a witness; a witness that is already gone counts as removed.
 pub(super) fn remove_witness(path: &Path) -> Result<()> {
     match fs::remove_file(path) {
         Ok(()) => Ok(()),
@@ -58,7 +48,6 @@ pub(super) fn remove_witness(path: &Path) -> Result<()> {
     }
 }
 
-/// Whether `path` is a regular file, not a link, with the BLAKE3 `expected`.
 pub(super) fn file_matches(path: &Path, expected: &str) -> Result<bool> {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_file() && !meta.file_type().is_symlink() => {
@@ -70,32 +59,18 @@ pub(super) fn file_matches(path: &Path, expected: &str) -> Result<bool> {
     }
 }
 
-/// Hard-link `dest` to `witness` and report whether the witness is the same
-/// file with the BLAKE3 `blake3`.
-///
-/// The caller removes `dest` only after this returns `true`; on `false` it
-/// refuses with its own error and keeps both files.
 pub(super) fn keep(dest: &Path, witness: &Path, blake3: &str) -> Result<bool> {
     fs::hard_link(dest, witness)?;
     Ok(same_file::is_same_file(dest, witness)? && digest(witness)? == blake3)
 }
 
-/// The check that failed while placing staged bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PlaceFailure {
-    /// The staged copy did not hold the expected byte count.
     StagedSize,
-    /// The staged copy did not hash to the expected digest.
     StagedDigest,
-    /// The destination did not hash to the expected digest after the link.
     DestinationDigest,
 }
 
-/// Copy `staged` to a new `witness`, verify its size and digest, then
-/// hard-link it to `dest` and verify the destination.
-///
-/// The outer `Result` carries I/O errors. The inner one names the check that
-/// failed, so the caller can refuse in its own words.
 pub(super) fn place(
     staged: &Path,
     witness: &Path,
@@ -123,8 +98,6 @@ pub(super) fn place(
     Ok(Ok(()))
 }
 
-/// [`place`] for a restored claimant's bytes, refusing in the words that
-/// uninstall and profile toggle share.
 pub(super) fn place_restore(
     staged: &Path,
     witness: &Path,
@@ -142,13 +115,6 @@ pub(super) fn place_restore(
     }
 }
 
-/// Recover one witnessed `Replace` or `Remove` transition.
-///
-/// When `new_blake3` is `None`, the transition is a pure removal (no new bytes
-/// were placed). On `committed`, both witnesses are removed. On `pending`,
-/// the destination is restored to `old_blake3` from the backup witness, and
-/// any destination or witness that is a symlink or holds unexpected bytes
-/// returns `ErrorCode::Conflict` without modifying it.
 #[expect(
     clippy::too_many_arguments,
     reason = "recovery names the journal, slot layout, label, destination and both digests explicitly"
@@ -233,14 +199,6 @@ pub(super) fn recover_replace(
     Ok(())
 }
 
-/// Recover one witnessed `Create` transition (no previous owner).
-///
-/// On `committed`, the staged witness is removed. On `pending`:
-/// - when `dest` is present, it and any staged witness must match `new_blake3`
-///   before removing `dest` and cleaning up the witness;
-/// - when `dest` is absent, a regular non-symlink staged file is removed as an
-///   unfinished copy from an interrupted placement, while symlinks or
-///   non-regular witnesses return `ErrorCode::Conflict` without modification.
 pub(super) fn recover_create(
     id: &str,
     status: &str,

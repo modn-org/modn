@@ -121,7 +121,6 @@ fn decode_error(error: &serde_json::Error) -> ThemeProblem {
     .with_path(MANIFEST_FILE)
 }
 
-/// Extract the field name from serde's `unknown field \`name\`...` message.
 fn unknown_field(message: &str) -> Option<&str> {
     const MARKER: &str = "unknown field `";
     let start = message.find(MARKER)? + MARKER.len();

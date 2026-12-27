@@ -1,10 +1,3 @@
-//! `modn nxm resolve`: match a Nexus Mods link to catalog releases (#247).
-//!
-//! A link with no catalog release still resolves: it reports an empty
-//! `matches` list and the game whose module declares the link's Nexus
-//! domain, when exactly one does. The output never names the link's key
-//! or expiry.
-
 use super::{games_for_domain, parse};
 use anyhow::{Context, Result};
 use clap::Subcommand;
@@ -24,17 +17,14 @@ pub(crate) enum NxmCommand {
     },
 }
 
-/// One catalog release whose Nexus source names the linked file.
 #[derive(Debug, PartialEq, Eq, Serialize)]
 struct Release {
-    /// The qualified `bucket/game/mod` selector to install.
     selector: String,
     bucket: String,
     game: String,
     #[serde(rename = "mod")]
     mod_id: String,
     version: String,
-    /// Whether this is the bucket's current release, which `modn install` installs.
     current: bool,
 }
 
@@ -111,7 +101,6 @@ fn matched_game(declared: &[String], matches: &[Release]) -> Option<String> {
     }
 }
 
-/// Releases with a Nexus source for `file`, current releases first.
 fn matching<'a>(
     current: &[BucketPackage],
     releases: impl Iterator<Item = &'a BucketPackage>,

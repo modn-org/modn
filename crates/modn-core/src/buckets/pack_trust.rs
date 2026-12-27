@@ -1,13 +1,3 @@
-//! Trust decisions about published packs.
-//!
-//! `pack-trust.json` in the manager profile records two things:
-//!
-//! - The signer key of each GitHub repository that the user imported a
-//!   pack from. The first import records the key; a later import from the
-//!   same repository must carry the same key (trust on first use).
-//! - Each repository for which the user confirmed the right to redistribute
-//!   the archives that a pack publish uploads.
-
 use super::signature::CatalogPublicKey;
 use super::store::bounded_json;
 use crate::manager_roots::ManagerRoots;

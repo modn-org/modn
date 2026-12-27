@@ -1,10 +1,3 @@
-//! Register Modn Desktop as the per-user `nxm://` handler, or give the scheme
-//! back to the previous handler (#247).
-//!
-//! The registration lives under `HKCU\Software\Classes\nxm`. Modn records the
-//! command it wrote and the command it replaced, so unregistering restores the
-//! previous handler and never removes another program's registration.
-
 use crate::backend::{Backend, NXM_HANDLER_FLAGS};
 use anyhow::{Context, Result, bail};
 use std::ffi::OsString;
@@ -17,14 +10,12 @@ const MODN_COMMAND: &str = "ModnCommand";
 const PREVIOUS_COMMAND: &str = "ModnPreviousCommand";
 const CREATED: &str = "ModnCreated";
 
-/// The handler change that a launch flag asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Register,
     Unregister,
 }
 
-/// The result of a handler change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Outcome {
     Registered,
@@ -50,7 +41,6 @@ impl Outcome {
     }
 }
 
-/// The program that opens `nxm://` links now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Status {
@@ -59,7 +49,6 @@ pub(crate) enum Status {
     Unset,
 }
 
-/// The handler flag in the launch arguments, if any.
 pub(crate) fn action_in(args: &[OsString]) -> Option<Action> {
     let [register, unregister] = NXM_HANDLER_FLAGS;
     args.iter().find_map(|arg| match arg.to_str() {
@@ -69,8 +58,6 @@ pub(crate) fn action_in(args: &[OsString]) -> Option<Action> {
     })
 }
 
-/// The command that Windows runs for a clicked link: this executable with the
-/// current backend configuration and the link as the last argument.
 pub(crate) fn command_line(exe: &Path, backend: &Backend) -> Result<String> {
     let mut parts = vec![quote(exe)?];
     let options = [
@@ -100,14 +87,12 @@ fn quote(path: &Path) -> Result<String> {
     Ok(format!("\"{text}\""))
 }
 
-/// The registry key that holds an `nxm` URL scheme registration.
 pub(crate) struct Handler<'a> {
     root: &'a Key,
     path: String,
 }
 
 impl Handler<'static> {
-    /// The current user's `nxm` registration.
     pub(crate) fn current_user() -> Self {
         Self {
             root: CURRENT_USER,
@@ -122,8 +107,6 @@ impl<'a> Handler<'a> {
         Self { root, path }
     }
 
-    /// Who opens `nxm://` links: Modn when the current command is the one
-    /// Modn wrote.
     pub(crate) fn status(&self) -> Status {
         let Ok(key) = self.root.open(&self.path) else {
             return Status::Unset;
@@ -138,7 +121,6 @@ impl<'a> Handler<'a> {
         }
     }
 
-    /// Run `action`; registration writes `command`.
     pub(crate) fn apply(&self, action: Action, command: &str) -> Result<Outcome> {
         match action {
             Action::Register => self.register(command),

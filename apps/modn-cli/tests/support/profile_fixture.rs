@@ -1,15 +1,3 @@
-//! Disposable game installation, manager profile and local archives for the
-//! `modn profile` CLI tests.
-//!
-//! [`ProfileFixture::new`] registers `cyberpunk-2077` with the official `main`
-//! bucket seeded inside a temporary `--state-dir`. Every child process points
-//! `LOCALAPPDATA`, `APPDATA` and `MODN_APPDATA` at the same temporary folder and
-//! passes the standard `--game` and `--state-dir` flags. [`install`] adds one
-//! real managed package to the active profile, so later commands see the same
-//! memberships as a user installation.
-//!
-//! [`install`]: ProfileFixture::install
-
 #[path = "main_bucket.rs"]
 mod main_bucket;
 
@@ -21,7 +9,6 @@ use std::process::{Command, Output};
 use tempfile::TempDir;
 use zip::write::SimpleFileOptions;
 
-/// One temporary game installation with a registered `default` profile.
 pub struct ProfileFixture {
     _root: TempDir,
     game: PathBuf,
@@ -31,7 +18,6 @@ pub struct ProfileFixture {
 }
 
 impl ProfileFixture {
-    /// Creates the fixture and registers `cyberpunk-2077` with `modn game add`.
     pub fn new() -> Self {
         let root = tempfile::tempdir().expect("fixture");
         let game = root.path().join("game");
@@ -66,17 +52,14 @@ impl ProfileFixture {
         fixture
     }
 
-    /// The canonical installation directory.
     pub fn game(&self) -> &Path {
         &self.game
     }
 
-    /// The temporary manager profile that holds `state.sqlite`.
     pub fn state(&self) -> &Path {
         &self.state
     }
 
-    /// A command with the standard game, state and data locations set.
     pub fn command(&self) -> Command {
         let mut command = Command::new(main_bucket::modn_binary());
         command
@@ -94,7 +77,6 @@ impl ProfileFixture {
         command
     }
 
-    /// Runs one command without `--json` and returns its captured output.
     pub fn run(&self, args: &[&str]) -> Output {
         self.command()
             .args(args)
@@ -102,7 +84,6 @@ impl ProfileFixture {
             .expect("run the modn binary")
     }
 
-    /// Runs one command with `--json` and parses its successful stdout.
     pub fn json(&self, args: &[&str]) -> Value {
         let output = self.command().arg("--json").args(args).output();
         let output = output.expect("run the modn binary");
@@ -114,7 +95,6 @@ impl ProfileFixture {
         serde_json::from_slice(&output.stdout).expect("JSON output")
     }
 
-    /// Runs one command with `--json` and returns its error code and message.
     pub fn error(&self, args: &[&str]) -> (String, String) {
         let output = self
             .command()
@@ -133,7 +113,6 @@ impl ProfileFixture {
         )
     }
 
-    /// Installs one local archive as a managed package and returns its report.
     pub fn install(&self, name: &str) -> Value {
         let archive = self.archives.join(format!("{name}.zip"));
         let file = File::create(&archive).expect("archive");
@@ -154,7 +133,6 @@ impl ProfileFixture {
         ])
     }
 
-    /// Reads `profile list --json` for the registered installation.
     pub fn profile_list(&self) -> Value {
         self.json(&["profile", "list"])
     }

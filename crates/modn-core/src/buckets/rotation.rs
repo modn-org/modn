@@ -1,27 +1,13 @@
-//! Signed catalog key rotations and offline revocations.
-//!
-//! `rotation.json` and `revocation.json` hold the statement body. The matching
-//! `.sig` file holds a minisign signature over a domain-separated statement that
-//! binds the catalog name. `revocation.pub` names the offline revocation key.
-//! All of these files are inside the catalog digest, so `catalog.sig` covers the
-//! exact bytes that a sync reads. A sync applies a statement only when it names
-//! the pinned key and the matching key signed it.
-
 use super::signature::CatalogPublicKey;
 use anyhow::{anyhow, bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-/// Root file naming the optional offline revocation public key.
 pub const REVOCATION_KEY_FILE: &str = "revocation.pub";
-/// Root file holding a rotation statement.
 pub const ROTATION_FILE: &str = "rotation.json";
-/// Root file holding the signature over `rotation.json`.
 pub const ROTATION_SIGNATURE_FILE: &str = "rotation.sig";
-/// Root file holding a revocation statement.
 pub const REVOCATION_FILE: &str = "revocation.json";
-/// Root file holding the signature over `revocation.json`.
 pub const REVOCATION_SIGNATURE_FILE: &str = "revocation.sig";
 
 const ROTATION_DOMAIN: &[u8] = b"modn-rotation-v1\0";
@@ -174,17 +160,12 @@ struct RevocationBody {
     sequence: Option<u64>,
 }
 
-/// Keys pinned by the previous registration.
 pub(super) struct PinnedKeys<'a> {
-    /// The signing key that verified the previous revision.
     pub(super) signer: &'a CatalogPublicKey,
-    /// The offline revocation key pinned at first sync, when the catalog named one.
     pub(super) revocation: Option<&'a CatalogPublicKey>,
-    /// BLAKE3 digests of the statements this pin already applied.
     pub(super) applied: Vec<&'a str>,
 }
 
-/// An accepted statement and the key that this revision must be signed by.
 #[derive(Debug)]
 pub(super) struct VerifiedKeyChange {
     pub(super) kind: KeyChangeKind,
@@ -192,7 +173,6 @@ pub(super) struct VerifiedKeyChange {
     pub(super) to: String,
     pub(super) body_digest: String,
     pub(super) new_key: CatalogPublicKey,
-    /// The public key text carried by the signed statement.
     pub(super) new_key_text: String,
 }
 
@@ -206,16 +186,12 @@ impl VerifiedKeyChange {
     }
 }
 
-/// What this revision's published statements mean for the pinned key.
 #[derive(Debug)]
 pub(super) struct KeyStatementOutcome {
-    /// The one statement that applies to the pinned key, when present.
     pub(super) change: Option<VerifiedKeyChange>,
-    /// Published statement kinds that add no trust to this pin.
     pub(super) ignored: Vec<String>,
 }
 
-/// Read `revocation.pub`, if the catalog publishes one.
 pub(super) fn read_revocation_public_key(
     root: &Path,
 ) -> Result<Option<(CatalogPublicKey, String)>> {
@@ -228,7 +204,6 @@ pub(super) fn read_revocation_public_key(
     Ok(Some((key, text)))
 }
 
-/// Refuse a revision that changes or removes the pinned revocation key, or adds one later.
 pub(super) fn check_revocation_key(
     name: &str,
     pinned: Option<&CatalogPublicKey>,
@@ -276,7 +251,6 @@ fn read_bounded(path: &Path, limit: u64) -> Result<Option<Vec<u8>>> {
     })?))
 }
 
-/// The key identifier text that a statement names in `from` or `revoked`.
 fn key_id_text(catalog_name: &str, kind: &str, field: &str, value: &str) -> Result<String> {
     let value = value.trim();
     if value.len() != 16 || !value.bytes().all(|byte| byte.is_ascii_hexdigit()) {

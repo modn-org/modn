@@ -25,10 +25,6 @@ const NEW_VERSION: &str = "2.0.0";
 const API_VERSION: u32 = 3;
 const ISOLATED_VARIABLES: [&str; 3] = ["LOCALAPPDATA", "APPDATA", "MODN_APPDATA"];
 
-/// Point every manager app-data variable at a temporary directory.
-///
-/// The test builds `ManagerRoots` explicitly, but no entry point may fall back
-/// to the user's real Modn state.
 struct IsolatedEnvironment {
     previous: Vec<(&'static str, Option<OsString>)>,
 }
@@ -229,10 +225,6 @@ fn retained_file(roots: &ManagerRoots, name: &str) -> Vec<u8> {
     .expect("retained release file")
 }
 
-/// Build the registry state that a process death leaves between the version
-/// moves and the `current` pointer: every version directory is moved, the
-/// activation intent is still present, and `current` is still the old release.
-/// Returns the published manifest and script bytes.
 fn leave_release_moved_but_inactive(
     roots: &ManagerRoots,
     catalog: &Catalog,

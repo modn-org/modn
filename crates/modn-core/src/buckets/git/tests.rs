@@ -456,8 +456,6 @@ fn an_invalid_stored_mirror_is_not_cloned() {
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store.sync_git("community", Some(source(&remote))).unwrap();
 
-    // Point the registration at a missing primary and a mirror whose revision
-    // is an option. Only the primary may be cloned.
     let path = registration(state.path());
     let mut value: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     value["git"]["source"]["remote"] = serde_json::json!(state

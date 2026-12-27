@@ -1,20 +1,8 @@
-//! Typed domain operation enums for Modn Desktop's Tauri command boundary.
-//!
-//! All webview calls enter through five closed, `deny_unknown_fields` commands:
-//! `cli_query`, `cli_write`, `theme`, `nxm`, and `host`. Every write operation
-//! enters through `cli_write`, which registers cancellation via
-//! `state.runs.start(&run_id)` once before any preflight or backend call.
-//!
-//! Serde applies `deny_unknown_fields` to struct variants only, so an operation
-//! that takes no arguments uses an empty struct variant (`ListGames {}`) and not
-//! a unit variant, which would silently accept extra fields.
-
 use super::fomod;
 use crate::backend::Game;
 use serde::Deserialize;
 use std::path::PathBuf;
 
-/// Game installation identity shared across desktop operations.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Installation {
@@ -31,7 +19,6 @@ impl Installation {
     }
 }
 
-/// Explicit per-operation native-injector and tool-executable approvals.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Approvals {
@@ -41,7 +28,8 @@ pub(crate) struct Approvals {
     pub(crate) allow_executables: Vec<String>,
 }
 
-/// Closed set of read-only and non-cancellable CLI operations.
+// Serde applies `deny_unknown_fields` to struct variants only. An operation with
+// no arguments is therefore `ListGames {}`: a unit variant accepts extra fields.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum CliQuery {
@@ -117,7 +105,6 @@ pub(crate) enum CliQuery {
     Diagnostics {},
 }
 
-/// Closed set of cancellable CLI write operations.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum CliWrite {
@@ -195,7 +182,6 @@ pub(crate) enum CliWrite {
     },
 }
 
-/// Closed set of theme operations.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum ThemeOp {
@@ -216,7 +202,6 @@ pub(crate) enum ThemeOp {
     Import {},
 }
 
-/// Closed set of `nxm://` link and handler operations.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum NxmOp {
@@ -238,7 +223,6 @@ pub(crate) enum NxmOp {
     },
 }
 
-/// Closed set of host-native dialog, clipboard, appearance, and run-control operations.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum HostOp {

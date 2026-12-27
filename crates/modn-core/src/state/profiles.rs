@@ -1,15 +1,7 @@
-//! Profile, file-claim and profile-work tables of the state database.
-//!
-//! `Store::open` runs [`DDL`] in the fresh-database schema batch, after the
-//! ownership tables. There is no migration: an existing database at an earlier
-//! schema version is refused before any of these tables is read. Profile
-//! lifecycle, claim and switch SQL belongs in this module.
-
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
 
-/// The tables that schema version 8 adds, for layout validation.
 pub(super) const TABLES: [&str; 7] = [
     "profiles",
     "profile_packages",
@@ -20,12 +12,6 @@ pub(super) const TABLES: [&str; 7] = [
     "history_profile_switches",
 ];
 
-/// Every table and index that schema version 8 adds.
-///
-/// `managed_files` gains `profile_id` and `archive_entry` in the batch in
-/// `state.rs`, because its `CREATE TABLE` lives there. Deleting a profile
-/// removes its memberships through `ON DELETE CASCADE`; the later profile code
-/// still deletes them explicitly, because Modn does not enable foreign keys.
 pub(super) const DDL: &str = "\
 CREATE TABLE IF NOT EXISTS profiles (
     id TEXT PRIMARY KEY,
@@ -97,14 +83,11 @@ CREATE TABLE IF NOT EXISTS history_profile_switches (
 );
 ";
 
-/// The profile that owns new mainstream installs for one installation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ActiveProfile {
     pub(crate) id: String,
 }
 
-/// The active profile of `game`, creating `default` when the installation has
-/// no profile yet.
 pub(crate) fn ensure_profile(connection: &Connection, game: &Path) -> Result<ActiveProfile> {
     let game_text = game.to_string_lossy();
     let active: Option<String> = connection
@@ -136,13 +119,11 @@ pub(crate) fn ensure_profile(connection: &Connection, game: &Path) -> Result<Act
     Ok(ActiveProfile { id })
 }
 
-/// A stable profile identifier derived from the installation path and name.
 pub(crate) fn profile_id(game_path: &str, name: &str) -> String {
     let digest = blake3::hash(format!("{game_path}\0{name}").as_bytes());
     format!("profile-{}", digest.to_hex())
 }
 
-/// Append `package_id` to `profile_id` at the next priority and enable it.
 pub(crate) fn append_package(
     connection: &Connection,
     profile_id: &str,
@@ -163,8 +144,6 @@ pub(crate) fn append_package(
         .context("appended profile membership is missing")
 }
 
-/// Move every membership of `from_package` to `to_package`, keeping priorities
-/// and enabled flags. An update uses this so it does not append a new rank.
 pub(crate) fn transfer_memberships(
     connection: &Connection,
     from_package: &str,
@@ -176,7 +155,6 @@ pub(crate) fn transfer_memberships(
     )?)
 }
 
-/// Delete every row that names `package_id`, except the package row itself.
 pub(crate) fn delete_package_records(connection: &Connection, package_id: &str) -> Result<()> {
     for statement in [
         "DELETE FROM profile_packages WHERE package_id=?1",

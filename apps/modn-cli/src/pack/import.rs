@@ -1,6 +1,3 @@
-//! `modn pack import`: install the pinned releases of a pack lockfile as one
-//! stack: one transaction, newest-first rollback and one undo.
-
 use crate::collections::installed_members;
 use crate::commands::InstallArgs;
 use crate::progress::Progress;
@@ -13,11 +10,9 @@ use modn_core::manager_roots::ManagerRoots;
 use std::io::Read;
 use std::path::Path;
 
-/// The trust choices of one import.
 pub(super) struct Trust {
     pub(super) allow_unsigned: bool,
     pub(super) trust_modules: bool,
-    /// The relays that dial a peer ticket.
     pub(super) relays: Vec<String>,
 }
 
@@ -132,8 +127,6 @@ fn read_bounded(file: &Path) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// The bucket release that a pack entry pins. A bucket release without a
-/// pin takes the pack pin, so the install verifies the archive against it.
 fn release(catalog: &BucketSnapshot, game: &str, entry: &PackPackage) -> Result<BucketPackage> {
     let name = format!("{}/{game}/{}", entry.bucket, entry.mod_id);
     let Ok(releases) = catalog.releases(&entry.bucket, game, &entry.mod_id) else {
@@ -170,8 +163,6 @@ fn release(catalog: &BucketSnapshot, game: &str, entry: &PackPackage) -> Result<
     Ok(release)
 }
 
-/// The releases with each one after the pack releases that it depends on,
-/// otherwise in pack order.
 fn dependency_order(mut pending: Vec<BucketPackage>) -> Result<Vec<BucketPackage>> {
     let mut ordered: Vec<BucketPackage> = Vec::with_capacity(pending.len());
     while !pending.is_empty() {
@@ -196,8 +187,6 @@ fn dependency_order(mut pending: Vec<BucketPackage>) -> Result<Vec<BucketPackage
     Ok(ordered)
 }
 
-/// Refuse a stack that would install another release of a pack package than
-/// the one the pack pins.
 fn check_pins(order: &[BucketPackage], absent: &[BucketPackage]) -> Result<()> {
     for planned in order {
         let Some(pinned) = absent

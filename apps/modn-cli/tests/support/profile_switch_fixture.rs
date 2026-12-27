@@ -1,8 +1,3 @@
-//! Helpers for the `modn profile switch` CLI tests.
-//!
-//! Every install copies its archive into the fixture cache, so a later switch
-//! can restore the bytes that the recorded claim names.
-
 use super::profile_fixture::ProfileFixture;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -14,7 +9,6 @@ pub const ALPHA: &str = "archive/pc/mod/alpha.archive";
 pub const BETA: &str = "archive/pc/mod/beta.archive";
 pub const USER: &str = "archive/pc/mod/user.cfg";
 
-/// Installs one local archive into the active profile and caches its bytes.
 pub fn install(fixture: &ProfileFixture, name: &str) -> String {
     let report = fixture.install(name);
     let root = fixture.state().parent().expect("fixture root");
@@ -28,12 +22,10 @@ pub fn install(fixture: &ProfileFixture, name: &str) -> String {
     report["id"].as_str().expect("package id").to_owned()
 }
 
-/// Creates an inactive empty `second` profile.
 pub fn create_second(fixture: &ProfileFixture) {
     fixture.json(&["profile", "create", "second"]);
 }
 
-/// Installs `beta` into an inactive `second` profile and returns to `default`.
 pub fn second_with_beta(fixture: &ProfileFixture, alpha: &str) -> String {
     create_second(fixture);
     fixture.json(&["profile", "switch", "second", "--yes"]);
@@ -43,7 +35,6 @@ pub fn second_with_beta(fixture: &ProfileFixture, alpha: &str) -> String {
     beta
 }
 
-/// The last error code on a progress-mode stderr stream.
 pub fn progress_error_code(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr)
         .lines()
@@ -53,7 +44,6 @@ pub fn progress_error_code(output: &Output) -> String {
         .expect("error code")
 }
 
-/// Every file and directory below the game installation.
 pub fn snapshot(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
     let mut entries = BTreeMap::new();
     let mut pending = vec![root.to_path_buf()];
@@ -75,7 +65,6 @@ pub fn snapshot(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
     entries
 }
 
-/// The name of the profile that `profile list` marks active.
 pub fn active_profile(fixture: &ProfileFixture) -> String {
     let list = fixture.profile_list();
     list["profiles"]

@@ -1,5 +1,3 @@
-//! Catalog installs over a file another managed package owns.
-
 use super::commit_support::{digest, manifest, CommitFixture, FakeTransport, FetchResolver};
 use crate::acquisition::{CacheUse, SourcePolicy};
 use crate::catalog_pipeline::{commit_plan, CatalogPlan, CommitOutcome, CommitRequest, Consent};

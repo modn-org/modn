@@ -1,9 +1,3 @@
-//! Seven-zip archives in uninstall restore, profile toggle and profile apply.
-//!
-//! Uninstall, toggle and apply stage every needed archive member into one
-//! transaction directory and place it by ordinal. These tests use real 7z
-//! archives so several members share that directory.
-
 use super::journal::digest;
 use crate::profiles::Placement;
 use crate::state::Store;
@@ -55,10 +49,6 @@ impl Fixture {
         self.game.to_string_lossy().into_owned()
     }
 
-    /// Add package `name` to the active profile with a 7z archive in the cache.
-    ///
-    /// With `winner` set, the package also holds the current bytes and winner
-    /// rows of every file, as a committed install would.
     pub(super) fn package(
         &mut self,
         name: &str,
@@ -128,7 +118,6 @@ impl Fixture {
         }
     }
 
-    /// Write a 7z archive of `files` into the manager cache.
     fn sevenz(&self, name: &str, files: &[(&str, &[u8])]) -> PathBuf {
         let cache = self.store.state_root.join("cache");
         fs::create_dir_all(&cache).expect("cache");

@@ -305,8 +305,6 @@ fn fixture_game(state: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Spawn a descendant that inherits the current stdout and stderr handles and
-/// holds them open until the test writes `holder-release`.
 fn spawn_short_pipe_holder(state: &Path) -> anyhow::Result<()> {
     std::process::Command::new(std::env::current_exe()?)
         .arg("--fixture-hold-pipes")
@@ -327,8 +325,6 @@ fn hold_pipes(state: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Spawn a descendant that inherits the current stdout and stderr handles. It
-/// holds them open until the test writes `game-release`.
 fn spawn_pipe_holder(state: &Path) -> anyhow::Result<()> {
     std::process::Command::new(std::env::current_exe()?)
         .arg("--fixture-grandchild")

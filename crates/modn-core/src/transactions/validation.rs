@@ -182,11 +182,6 @@ pub(super) fn validate_plan(
 }
 
 impl Store {
-    /// Destinations of `plan` that replace another package's managed file.
-    ///
-    /// Each returned entry names the package that owns the file now. The
-    /// installation root overlap, exclusive directory, duplicate destination
-    /// and active-profile membership rules still refuse.
     pub(crate) fn claim_overrides(
         &self,
         game: &Path,

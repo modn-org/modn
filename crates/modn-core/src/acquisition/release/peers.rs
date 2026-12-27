@@ -1,10 +1,3 @@
-//! Peers as the last artifact source of a redistributable release.
-//!
-//! Core asks the resolver for a peer copy only after every manifest source
-//! failed. The resolver verifies each chunk against the BLAKE3 pin while it
-//! downloads; core then moves the file into the cache through the same digest
-//! check as any other source, so a peer can never supply other bytes.
-
 use super::cache::release_key;
 use super::{classify, ends_acquisition, observed, ReleaseAcquired, ReleaseResolver};
 use crate::acquisition::{
@@ -34,8 +27,6 @@ impl PeerFetch {
     }
 }
 
-/// The cache URL under which a peer copy is stored: the first manifest
-/// source with a cache identity, so a later install finds it, or the pin.
 fn peer_cache_url(release: &BucketPackage, pin: &str) -> String {
     release
         .package
@@ -45,7 +36,6 @@ fn peer_cache_url(release: &BucketPackage, pin: &str) -> String {
         .unwrap_or_else(|| format!("peer:blake3:{pin}"))
 }
 
-/// Try the peers that hold the archive of a redistributable `release`.
 pub(super) fn acquire_from_peers(
     cache: &ArchiveCache,
     release: &BucketPackage,

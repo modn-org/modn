@@ -1,4 +1,3 @@
-//! Execution of a locked install: staging, file placement and journal steps.
 use super::super::catalog::{CatalogInstall, CatalogRecord};
 use super::super::directory::exclusive_roots;
 use super::super::journal::{

@@ -1,11 +1,3 @@
-//! Direct pack transfers between two PCs over iroh.
-//!
-//! The sharing PC serves the pack assets as one iroh-blobs collection, named
-//! as the assets of a GitHub release. iroh-blobs verifies every blob against
-//! its BLAKE3 hash while it streams. The BLAKE3 pin of a pack archive is
-//! that hash, so the importer compares the collection entry with the pack
-//! pin before it downloads the archive; the ticket hash is never a pin.
-
 use super::content::AssetData;
 use super::remote::AssetSource;
 use crate::cancellation::bounded;
@@ -32,27 +24,18 @@ use std::time::Duration;
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 
-/// The file in the Modn profile folder that holds the endpoint secret key.
 const SECRET_KEY_FILE: &str = "peer-secret.key";
-/// How long a share waits for its home relay before it prints the ticket.
 const ONLINE_TIMEOUT: Duration = Duration::from_secs(30);
-/// How long an import waits for the publisher to answer and describe its pack.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(60);
-/// How long one asset transfer may take before Modn gives up on it.
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(30 * 60);
-/// The largest `HashSeq` index or collection metadata blob Modn accepts.
 const MAX_METADATA_BYTES: u64 = 1024 * 1024;
 
-/// How an endpoint reaches other endpoints.
 pub(crate) struct Network {
     relays: Vec<RelayUrl>,
-    /// A test build without relays or discovery, which dials direct
-    /// addresses only.
     local: bool,
 }
 
 impl Network {
-    /// The n0 relays and discovery, or the given relay list.
     pub(crate) fn new(relays: &[String]) -> Result<Self> {
         let relays = relays
             .iter()
@@ -72,7 +55,6 @@ impl Network {
         self.local
     }
 
-    /// A test network on this PC: no relays and no discovery.
     #[cfg(test)]
     pub(crate) fn local_only() -> Self {
         Self {
@@ -97,9 +79,6 @@ impl Network {
             .map_err(|error| anyhow!("cannot open the peer endpoint: {error}"))
     }
 
-    /// The address that a ticket carries: the endpoint ID and its relay
-    /// URL. Peers find direct addresses through discovery, so stale ones
-    /// never enter a ticket. A local test build keeps the direct addresses.
     fn ticket_addr(&self, addr: EndpointAddr) -> EndpointAddr {
         if self.local {
             return addr;
@@ -117,14 +96,10 @@ pub(crate) fn runtime() -> Result<Runtime> {
         .context("cannot start the peer runtime")
 }
 
-/// The saved endpoint secret key, so the endpoint ID stays the same after a
-/// restart. The first call creates it atomically; a concurrent first call
-/// reads the key that won the creation instead of overwriting it.
 pub(super) fn secret_key(roots: &ManagerRoots) -> Result<SecretKey> {
     key_at(&roots.profile().join(SECRET_KEY_FILE))
 }
 
-/// The endpoint secret key saved in `file`. Created atomically with Unix 0600.
 pub(crate) fn key_at(file: &Path) -> Result<SecretKey> {
     if let Some(folder) = file.parent() {
         std::fs::create_dir_all(folder)?;
@@ -177,7 +152,6 @@ fn decode_hex(text: &str) -> Option<Vec<u8>> {
         .collect()
 }
 
-/// A running share. Dropping it stops serving.
 pub(super) struct Serving {
     pub(super) router: Router,
     pub(super) ticket: BlobTicket,
@@ -186,7 +160,6 @@ pub(super) struct Serving {
     _folder: TempDir,
 }
 
-/// Serve `assets` as one collection and return its ticket.
 pub(super) async fn serve(
     network: &Network,
     secret: SecretKey,
@@ -243,7 +216,6 @@ pub(super) async fn serve(
     })
 }
 
-/// The assets of a shared pack on another PC.
 pub(super) struct PeerAssets {
     runtime: Runtime,
     endpoint: Endpoint,
@@ -256,7 +228,6 @@ pub(super) struct PeerAssets {
 }
 
 impl PeerAssets {
-    /// Dial the publisher of `ticket` and read the asset names.
     pub(super) fn connect(
         ticket: &BlobTicket,
         network: &Network,
@@ -312,7 +283,6 @@ impl PeerAssets {
     }
 }
 
-/// Fetch and read the collection of `root`, bounding its metadata first.
 async fn connect_assets(
     endpoint: &Endpoint,
     store: &FsStore,
@@ -342,7 +312,6 @@ async fn connect_assets(
     Ok(collection.iter().cloned().collect())
 }
 
-/// Ask the publisher for the verified size of `hash` before any transfer.
 async fn probe_size(
     endpoint: &Endpoint,
     addr: &EndpointAddr,

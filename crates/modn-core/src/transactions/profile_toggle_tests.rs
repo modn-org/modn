@@ -1,9 +1,3 @@
-//! Enable and disable of profile memberships with real archive restores.
-//!
-//! Each test uses the disposable game tree and seeded archive cache of the
-//! uninstall restore tests. A winning package's bytes come back from the
-//! verified archive cache; a toggled package keeps its claims and priority.
-
 use super::profile_materialize::{ProfileToggle, ToggleAction};
 use super::restore_tests::{Fixture, SHARED};
 use crate::error::{code_of, ErrorCode};

@@ -1,11 +1,3 @@
-//! The content that leaves this PC with a pack: the pack, its signature, the
-//! uploaded archives and the game module. `modn pack publish` sends it to a
-//! GitHub release, and `modn pack share` serves it to peers.
-//!
-//! The publisher is responsible for the right to redistribute what they
-//! upload. Modn does not vet licences; on the first upload to a destination
-//! it asks the user to confirm that right.
-
 use super::publish::{PACK_ASSET, PUBLIC_KEY_ASSET, SIGNATURE_ASSET};
 use super::{installed, Installed};
 use crate::catalog::{decrypt_secret, encoded_public, fingerprint};
@@ -43,19 +35,16 @@ pub(crate) struct ContentArgs {
     path: Option<PathBuf>,
 }
 
-/// One archive that goes out beside the pack.
 pub(super) struct Upload {
     pub(super) asset: String,
     pub(super) archive: PathBuf,
 }
 
-/// The bytes or the file of one named asset.
 pub(super) enum AssetData {
     Bytes(Vec<u8>),
     File(PathBuf),
 }
 
-/// A pack with everything that goes out beside it.
 pub(super) struct Content {
     pub(super) pack: Pack,
     pub(super) uploads: Vec<Upload>,
@@ -63,7 +52,6 @@ pub(super) struct Content {
     pub(super) left_out: Vec<String>,
 }
 
-/// The minisign key that signs a pack.
 pub(super) struct Signer {
     secret: SecretKey,
     public: PublicKey,
@@ -83,8 +71,6 @@ impl Signer {
         fingerprint(&self.public)
     }
 
-    /// The minisign signature of `text`, with `destination` in the trusted
-    /// comment.
     fn sign(&self, text: &str, destination: &str) -> Result<String> {
         Ok(minisign::sign(
             Some(&self.public),
@@ -98,7 +84,6 @@ impl Signer {
     }
 }
 
-/// The pack of the selected installation and the files that go with it.
 pub(super) fn collect(
     args: &ContentArgs,
     roots: &ManagerRoots,
@@ -170,13 +155,10 @@ pub(super) fn collect(
 }
 
 impl Content {
-    /// The number of uploaded archives and modules.
     fn upload_count(&self) -> usize {
         self.uploads.len() + usize::from(self.module.is_some())
     }
 
-    /// Every asset in upload order: the pack, its signature and public key
-    /// when `signer` is set, the module files, then the archives.
     pub(super) fn assets(
         &self,
         signer: Option<&Signer>,
@@ -214,8 +196,6 @@ impl Content {
         Ok(assets)
     }
 
-    /// Ask once per destination for the right to redistribute the uploads.
-    /// `refusal` names the action for the message without a terminal.
     pub(super) fn confirm_redistribution(
         &self,
         destination: &str,
@@ -257,7 +237,6 @@ fn ask(count: usize, destination: &str, refusal: &str) -> Result<()> {
     Ok(())
 }
 
-/// The files of the active module of `game`, which must not be official.
 fn module_files(roots: &ManagerRoots, game: &str) -> Result<ReleaseFiles> {
     if BucketStore::new(roots)
         .official_games()?
@@ -285,8 +264,6 @@ fn supplied_digests(files: &[PathBuf]) -> Result<Vec<(String, PathBuf)>> {
         .collect()
 }
 
-/// The archive of `entry`: a supplied file or a verified cache entry with
-/// its pin.
 fn archive_for(
     roots: &ManagerRoots,
     game: &str,

@@ -1,8 +1,3 @@
-//! Synthetic plans, previews and consents for digest and consent tests.
-//!
-//! Every value is built in memory. These tests read no manager profile and
-//! touch no real Modn state.
-
 use super::fixtures;
 use crate::acquisition::ReleaseDigest;
 use crate::approval::Capabilities;

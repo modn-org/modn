@@ -95,7 +95,6 @@ impl MediaCache {
         self.root.join(&media.blake3)
     }
 
-    /// The cache path of `media`, when its pin and size can name one entry.
     fn checked_path(&self, media: &Media) -> Option<PathBuf> {
         if !valid_pin(&media.blake3) || media.size == 0 || media.size > MEDIA_FILE_LIMIT {
             return None;

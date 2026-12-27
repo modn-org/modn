@@ -1,5 +1,3 @@
-//! Shared helpers for the update pipeline tests.
-
 use super::commit_support::{package, CommitFixture, FakeTransport, FetchResolver, GAME};
 use super::fixtures;
 use crate::acquisition::{CacheUse, SourcePolicy};

@@ -17,20 +17,15 @@ use std::time::{Duration, Instant};
 use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
-/// The Nexus Mods SSO service.
 pub(super) const SSO_ENDPOINT: &str = "wss://sso.nexusmods.com";
 const AUTHORIZE_PAGE: &str = "https://www.nexusmods.com/sso";
 const PROTOCOL: u32 = 2;
 const RECONNECTS: u32 = 3;
 const POLL: Duration = Duration::from_millis(250);
 
-/// One SSO sign-in request.
 pub(super) struct SignIn<'a> {
-    /// The SSO service, `SSO_ENDPOINT` outside tests.
     pub(super) endpoint: &'a str,
-    /// The application slug that Nexus Mods registered for the client.
     pub(super) application: &'a str,
-    /// How long the user has to approve the request.
     pub(super) timeout: Duration,
 }
 
@@ -54,8 +49,6 @@ struct ReplyData {
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
 impl SignIn<'_> {
-    /// Run the sign-in. `open` gets the approval page once, after the
-    /// service accepts the request.
     pub(super) fn run(&self, open: &mut dyn FnMut(&str)) -> Result<NexusApiKey> {
         validate_application(self.application)?;
         let id = uuid::Uuid::new_v4().to_string();
@@ -97,8 +90,6 @@ impl SignIn<'_> {
         Ok(socket)
     }
 
-    /// Read replies until the API key arrives (`Some`) or the connection
-    /// closes (`None`).
     fn listen(
         &self,
         socket: &mut Socket,
@@ -188,7 +179,6 @@ fn unavailable(error: impl std::fmt::Display) -> anyhow::Error {
     )
 }
 
-/// The first 200 printable characters of a service message.
 fn printable(text: &str) -> String {
     text.chars()
         .filter(|character| !character.is_control())
@@ -210,8 +200,6 @@ fn validate_application(slug: &str) -> Result<()> {
     Ok(())
 }
 
-/// Open `url` in the default browser. A failure leaves the printed URL for
-/// the user to open.
 pub(super) fn open_in_browser(url: &str) {
     #[cfg(windows)]
     let result = std::process::Command::new("rundll32")

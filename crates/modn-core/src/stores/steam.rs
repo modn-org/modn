@@ -63,9 +63,6 @@ fn value(text: &str, key: &str) -> Option<String> {
         .map(|(_, value)| value)
 }
 
-/// Key and value pairs of a Valve KeyValues text file, one pair per line.
-///
-/// Section names and braces stand on their own lines and are skipped.
 fn pairs(text: &str) -> impl Iterator<Item = (String, String)> + '_ {
     text.lines()
         .filter_map(|line| match quoted(line).as_slice() {

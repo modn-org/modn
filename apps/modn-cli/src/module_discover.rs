@@ -1,9 +1,3 @@
-//! `modn module discover`: the community catalogs that the official `main`
-//! bucket names as game module sources.
-//!
-//! The command reads the installed `main` copy only. It never fetches,
-//! registers or trusts a catalog; it prints the commands that do.
-
 use anyhow::{Context, Result};
 use modn_core::buckets::{BucketInfo, BucketStore, CatalogHost, KnownBucket, ModuleCatalog};
 use modn_core::manager_roots::ManagerRoots;
@@ -48,9 +42,6 @@ fn entry(catalog: &ModuleCatalog, registered: &[BucketInfo], official: &[String]
     let info = registered.iter().find(|info| info.name == *name);
     let mismatch = info.and_then(|info| mismatch(bucket, info));
     let mismatched = mismatch.is_some();
-    // `module_trusted` is true only when the stored trust record names the
-    // bucket's pinned signer, so this also requires main's signer to be the
-    // one trusted for modules.
     let trusted = !mismatched && info.is_some_and(|info| info.module_trusted);
     let commands = commands(name, info.is_some(), mismatched, trusted, &fingerprint);
     let games: Vec<_> = catalog
@@ -76,10 +67,6 @@ fn entry(catalog: &ModuleCatalog, registered: &[BucketInfo], official: &[String]
     entry
 }
 
-/// The commands that register, trust and sync the catalog that `main` names.
-///
-/// A registration that does not match `main` gets no sync command: syncing
-/// would overwrite a bucket the user registered for another source.
 fn commands(
     name: &str,
     registered: bool,
@@ -107,8 +94,6 @@ fn commands(
     commands
 }
 
-/// Explain why an existing registration does not name the catalog that `main`
-/// lists under the same name, or return `None` when source and signer agree.
 fn mismatch(bucket: &KnownBucket, info: &BucketInfo) -> Option<String> {
     let expected_signer = bucket.fingerprint.to_string();
     let mut conflicts = Vec::new();
@@ -148,7 +133,6 @@ fn mismatch(bucket: &KnownBucket, info: &BucketInfo) -> Option<String> {
     ))
 }
 
-/// The source URL of one registered catalog host.
 fn host_source(host: &CatalogHost) -> String {
     if let Some(git) = host.git_source() {
         return git.remote;

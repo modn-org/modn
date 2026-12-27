@@ -243,7 +243,6 @@ fn print_dry_run(document: &PlanDocument, choices: Option<&[Choice]>, json: bool
     Ok(())
 }
 
-/// Read FOMOD selections; without a file, take the installer defaults.
 fn read_selections(path: Option<&Path>) -> Result<Selections> {
     let Some(path) = path else {
         return Ok(Selections::default());
@@ -269,7 +268,6 @@ fn print_choices(choices: &[Choice]) {
     }
 }
 
-/// Refuse the install when the fresh plan no longer has the reviewed identity.
 fn ensure_reviewed(review: &str, report: &InstallPlan) -> Result<()> {
     let reviewed: ReviewIdentity = review
         .parse()

@@ -76,8 +76,6 @@ pub(crate) fn run() {
     }
 }
 
-/// A second launch, such as a clicked `nxm://` link, hands its arguments to
-/// this instance and exits. The link stays in Rust; the webview gets an event.
 fn forward_launch(app: &tauri::AppHandle, args: Vec<String>, _cwd: String) {
     if let Some(link) = nxm_links::link_in(&args)
         && app.state::<AppState>().nxm.receive(link).is_some()
@@ -102,8 +100,6 @@ fn run_silent_nxm_handler(action: nxm_handler::Action) {
     }
 }
 
-/// Run a `--register-nxm-handler` or `--unregister-nxm-handler` launch: change
-/// the handler, report the result in a dialog and exit without a window.
 fn change_nxm_handler(action: nxm_handler::Action, context: tauri::Context) {
     let result = nxm_handler_command(action)
         .and_then(|command| nxm_handler::Handler::current_user().apply(action, &command));

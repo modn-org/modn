@@ -1,12 +1,6 @@
-//! The main window, built from `tauri.conf.json` at startup.
-//!
-//! The configuration sets `create: false`, so Tauri does not open the window
-//! itself. A verification build may then place it off-screen and inactive.
-
 use super::appearance::AppearanceMode;
 use tauri::{App, WebviewWindowBuilder};
 
-/// Build the configured main window.
 pub(super) fn create(app: &App, appearance: AppearanceMode) -> tauri::Result<()> {
     let config = app
         .config()
@@ -37,9 +31,6 @@ fn boot_script(appearance: AppearanceMode) -> String {
     )
 }
 
-/// In a verification build, `MODN_VERIFY_OFFSCREEN=1` opens the window
-/// off-screen, without activation and without a taskbar button, so the
-/// verifier never takes the user's foreground or focus.
 #[cfg(feature = "verification")]
 fn offscreen() -> bool {
     std::env::var_os("MODN_VERIFY_OFFSCREEN").is_some_and(|value| value == "1")

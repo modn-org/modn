@@ -1,4 +1,3 @@
-//! Catalog tree removal when a bucket ends.
 use super::snapshot_tests::{fetch, first_sync, packed_revision, snapshot_of};
 use super::tests::{pack_catalog, published_snapshot, signing_key, write_catalog, RECORD};
 use crate::buckets::sync::fixtures::SyncFixture;
@@ -50,7 +49,6 @@ fn sequence_remove_clears_the_record_so_a_readd_accepts_an_older_number() {
     let catalog = tempfile::tempdir().expect("catalog");
     let key = signing_key();
     write_catalog(catalog.path(), "https://mirror.example/one.zip", &key);
-    // Sign again so the digest covers sequence.json.
     write_sequence(catalog.path(), &key, 2);
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let source = ZipCatalogSource::new("https://primary.example/one.zip".to_owned());
@@ -254,7 +252,6 @@ fn a_failed_followed_key_removal_restores_the_registration() {
     let before = fs::read(&reg_path).expect("registration bytes");
     let snapshot = snapshot_of(state.path(), &published_snapshot(state.path()).0);
 
-    // Replace the followed-key file with a directory so unlinking it fails.
     let followed = state.path().join("buckets/followed/community.json");
     fs::create_dir_all(&followed).expect("blocking directory");
     let _error = store

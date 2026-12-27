@@ -1,5 +1,3 @@
-//! The refusals that a switch checks before it plans any file change.
-
 use super::super::journal::{parse_root_kind, Roots};
 use super::super::profile_materialize::require_current;
 use crate::error::{code_of, coded, ErrorCode};
@@ -8,13 +6,11 @@ use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
 use std::path::{Path, PathBuf};
 
-/// The identity of one profile of an installation.
 pub(crate) struct ProfileRef {
     pub(crate) id: String,
     pub(crate) name: String,
 }
 
-/// The facts every later phase of a switch reuses.
 pub(super) struct SwitchContext {
     pub(super) game: PathBuf,
     pub(super) from: ProfileRef,
@@ -22,11 +18,6 @@ pub(super) struct SwitchContext {
     pub(super) roots: Roots,
 }
 
-/// Run the refusal checks that need no file diff.
-///
-/// Checks, in order: no pending transaction or stack, the target profile
-/// exists and is not active, and every managed file of the active profile is
-/// current on disk.
 pub(super) fn switchable(store: &Store, game: &Path, target: &str) -> Result<SwitchContext> {
     idle(store)?;
     let game = store.transaction_root(game)?;

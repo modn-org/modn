@@ -1,6 +1,3 @@
-//! `modn collection`: list, show, suggest and install the curated mod lists
-//! of the buckets.
-
 mod install;
 mod suggest;
 
@@ -110,7 +107,6 @@ pub(super) fn run(
     Ok(())
 }
 
-/// The collection that `target` names, refused when none or several match.
 pub(super) fn resolve<'a>(
     catalog: &'a BucketSnapshot,
     target: &str,

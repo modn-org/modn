@@ -101,7 +101,6 @@ fn transport_io(error: &std::io::Error) -> Option<FetchError> {
     }
 }
 
-/// The HTTP transport that release acquisition uses.
 pub(super) fn transport() -> &'static dyn SourceTransport {
     &HttpTransport
 }

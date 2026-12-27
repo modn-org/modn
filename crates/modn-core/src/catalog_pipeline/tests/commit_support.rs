@@ -1,9 +1,3 @@
-//! A temporary manager profile, catalog and fake acquisition for commit tests.
-//!
-//! Every test builds its own data and profile directories, so no test reads or
-//! writes the user's real Modn state. The app-data variables point at one
-//! temporary directory for the whole test binary.
-
 use super::fixtures;
 use crate::acquisition::{
     CacheUse, GitAcquired, GitCacheKey, NexusDownloadUrl, PlannedAction, ReleaseResolver,
@@ -107,8 +101,6 @@ impl CommitFixture {
         self.zip(name, &format!("package/plugins/{name}.plugin"))
     }
 
-    /// A plugin archive at `file` with fixed `payload`, so two versions of one
-    /// mod differ in bytes while they share the entry name.
     pub(super) fn versioned_plugin(&self, file: &str, id: &str, payload: &str) -> PathBuf {
         self.plugin_archive(file, &[(id, payload)])
     }
@@ -230,7 +222,6 @@ impl CommitFixture {
     }
 }
 
-/// Point every manager app-data variable at one temporary directory.
 fn isolate_environment() {
     static ROOT: OnceLock<PathBuf> = OnceLock::new();
     let root = ROOT.get_or_init(|| tempfile::tempdir().expect("appdata directory").keep());
@@ -253,7 +244,6 @@ fn copy_tree(source: &Path, target: &Path) {
     }
 }
 
-/// A transport that answers one queued body per URL and records every call.
 #[derive(Default)]
 pub(super) struct FakeTransport {
     replies: RefCell<BTreeMap<String, VecDeque<Vec<u8>>>>,
@@ -290,7 +280,6 @@ impl SourceTransport for FakeTransport {
     }
 }
 
-/// A resolver that supports only plain fetch sources.
 pub(super) struct FetchResolver;
 
 impl ReleaseResolver for FetchResolver {

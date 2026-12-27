@@ -1,5 +1,3 @@
-//! Human and JSON reports of `modn catalog checkver`.
-
 use super::checkver::{Marker, Report, Status, Summary};
 use serde_json::{json, Value};
 

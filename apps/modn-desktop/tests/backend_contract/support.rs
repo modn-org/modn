@@ -21,9 +21,6 @@ pub(super) struct Fixture {
 
 impl Fixture {
     pub(super) fn new() -> Self {
-        // Cargo owns this directory and creates it under the target directory,
-        // so the caller's TEMP/TMP cannot move fixture state outside the
-        // worktree or into the machine-global drive-root temp directory.
         let state = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!(
             "modn-desktop-contract-{}-{}",
             std::process::id(),

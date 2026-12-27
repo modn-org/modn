@@ -365,8 +365,6 @@ fn remedy_text_orders_commands_by_refusal_reason() {
         "Run `modn module remove test-game` first, then `modn bucket trust-modules community` to trust the bucket's current signer and import the module again."
     );
 
-    // The release-signer mismatch left by a plain signer change needs the same
-    // order: re-trusting does not rewrite the retained release's signer.
     let unauthorized_signer = decide_module_source_trust(
         &source(Some("community"), Some("C5C5C5C5C5C5C5C5")),
         Some(&facts(

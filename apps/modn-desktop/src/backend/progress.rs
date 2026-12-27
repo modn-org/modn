@@ -50,9 +50,7 @@ pub(super) struct ProgressSink<'a> {
 pub(super) struct ExecPolicy<'a> {
     pub(super) deadline: Deadline,
     pub(super) commit: CommitPolicy,
-    /// After the child exits, wait at most this long for inherited pipe handles
-    /// held by descendants to close. Without a bound, `exec` could wedge and
-    /// keep `Busy > 0`, blocking window close.
+    // Descendants that inherit the pipe handles can hold them open after the child exits.
     pub(super) eof_grace: Duration,
     pub(super) progress: Option<ProgressSink<'a>>,
 }
@@ -138,9 +136,6 @@ pub(super) fn exec(
     let mut exited_at = None;
 
     let status = loop {
-        // Drain both streams before any deadline check. The readers touch
-        // activity before they send a chunk, so a chunk that commits this
-        // execution is observed before the inactivity deadline can fire.
         while let Ok(item) = stderr_rx.try_recv() {
             match item {
                 StderrItem::Event(event) => {
@@ -241,10 +236,6 @@ pub(super) fn exec(
                 if phase.deadline_due(Instant::now()) {
                     kill_if_running(&mut child, &mut phase, KillReason::Timeout);
                 }
-                // The readers keep draining after an oversized stream, so this
-                // kill is what stops an unbounded or unreadable writer before
-                // the commit. Never kill after the commit event: the files are
-                // installed and the result is recoverable.
                 if phase.may_kill()
                     && (stdout_truncated || stderr_truncated || stdout_failed || stderr_failed)
                 {
@@ -306,8 +297,6 @@ pub(super) fn exec(
         }
         None => {}
     }
-    // A timeout cancel is not a timeout when the child finished on its own
-    // with exit status 0 before the kill deadline: the operation succeeded.
     if phase.reports_timeout_without_kill(status.success()) {
         return Err(if phase.user_cancelled() {
             BackendError::cancelled()
@@ -340,8 +329,6 @@ pub(super) fn exec(
 }
 
 fn kill_if_running(child: &mut std::process::Child, phase: &mut ExecPhase, reason: KillReason) {
-    // Re-check just before the kill so an exit that landed between the poll and
-    // the deadline is observed as an exit, not overridden as a timeout.
     match child.try_wait() {
         Ok(Some(_)) => {}
         _ => {

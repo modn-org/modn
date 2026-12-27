@@ -1,6 +1,3 @@
-//! `modn pack export` writes a pack lockfile of exact releases, and
-//! `modn pack import` installs it as one stack or changes nothing.
-
 #[path = "support/catalog.rs"]
 mod catalog;
 #[path = "support/main_bucket.rs"]
@@ -53,7 +50,6 @@ struct Kit {
     old_extra: String,
 }
 
-/// `base`, `loader` (needs `base`) and `extra` at 1.0, and `extra` 0.9.
 fn kit() -> Kit {
     let fixture = Fixture::new();
     let (base, base_hash) = plugin_archive(&fixture, "base");
@@ -72,7 +68,6 @@ fn kit() -> Kit {
     }
 }
 
-/// Run `args` with the archives at `files`, as indexes into `kit.files`.
 fn with_files(kit: &Kit, mut args: Vec<String>, files: &[usize]) -> Output {
     for file in files.iter().map(|index| &kit.files[*index]) {
         args.push("--file".into());
@@ -90,7 +85,6 @@ fn import(kit: &Kit, pack: &Path, files: &[usize]) -> Output {
     with_files(kit, args, files)
 }
 
-/// The managed packages as `mod version`, sorted.
 fn managed(fixture: &Fixture) -> Vec<String> {
     let output = fixture.run(&["--json", "list"]);
     assert!(output.status.success(), "{}", error(&output));

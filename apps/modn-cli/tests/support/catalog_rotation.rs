@@ -114,11 +114,6 @@ pub fn public_text(path: &Path) -> String {
         .to_owned()
 }
 
-/// Sign a catalog tree with a key without `modn catalog sign`.
-///
-/// The authoring command refuses to sign a revision older than a published key
-/// statement. A test uses this helper to build such a tree and prove that sync
-/// refuses it.
 pub fn sign_catalog_direct(catalog: &Path, key: &Path) {
     let text = fs::read_to_string(key).expect("secret key");
     let boxed = SecretKeyBox::from_string(&text).expect("secret key box");

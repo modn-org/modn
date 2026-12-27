@@ -1,5 +1,3 @@
-//! The plan input constructors a caller outside `modn-core` uses.
-
 use super::fixtures::{self, package, Fixture, GAME};
 use crate::acquisition::CacheUse;
 use crate::approval::Capabilities;

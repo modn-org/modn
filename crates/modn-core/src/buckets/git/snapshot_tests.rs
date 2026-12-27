@@ -1,5 +1,3 @@
-//! Git catalog snapshot reuse for an unchanged commit.
-
 use super::tests::{registration, remote, source, test_key};
 use crate::buckets::sync::fixtures::SyncFixture;
 use crate::buckets::BucketStore;

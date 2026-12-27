@@ -72,7 +72,6 @@ export function openPrompt(content, { label, onDismiss = null }) {
   };
 }
 
-/** Closes the shown prompt without running its dismiss callback. */
 export function closePrompt() {
   current = null;
   if (!layer) {

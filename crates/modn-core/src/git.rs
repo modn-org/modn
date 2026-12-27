@@ -4,8 +4,6 @@ use std::process::{Command, Output};
 
 use crate::acquisition::{CONNECT_TIMEOUT, READ_INACTIVITY_TIMEOUT};
 
-/// Lowest transfer rate, in bytes per second, that Git accepts before it
-/// aborts an HTTP or HTTPS transfer after the low-speed time.
 const LOW_SPEED_LIMIT: u64 = 1;
 
 pub(crate) fn default_low_speed_time_seconds() -> u64 {

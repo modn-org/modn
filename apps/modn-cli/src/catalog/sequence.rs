@@ -1,10 +1,3 @@
-//! Reading and writing the signed `sequence.json` catalog file.
-//!
-//! The catalog digest covers this root file, so `catalog.sig` binds the number
-//! and the optional expiry. Modn core validates the same file when it syncs a
-//! catalog; the authoring commands read and write it here so a publisher can
-//! see and control the signed number.
-
 use anyhow::{bail, Context, Result};
 use modn_core::buckets::{parse_sequence_expiry, read_sequence};
 use serde::Serialize;
@@ -13,20 +6,16 @@ use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) const SEQUENCE_FILE: &str = "sequence.json";
-/// Root file that carries a rotation statement.
 pub(crate) const ROTATION_FILE: &str = "rotation.json";
-/// Root file that carries a revocation statement.
 pub(crate) const REVOCATION_FILE: &str = "revocation.json";
 const MAX_STATEMENT_BYTES: u64 = 32 * 1024;
 
-/// One parsed `sequence.json`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SequenceFile {
     pub(crate) sequence: u64,
     pub(crate) expires: Option<String>,
 }
 
-/// The values a sign run writes to `sequence.json`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SequencePlan {
     pub(crate) sequence: u64,
@@ -41,7 +30,6 @@ struct SequenceOutput<'a> {
     expires: Option<&'a str>,
 }
 
-/// Read and validate `<root>/sequence.json`, or report that it is absent.
 pub(crate) fn read(root: &Path) -> Result<Option<SequenceFile>> {
     Ok(read_sequence(root)?.map(|signed| SequenceFile {
         sequence: signed.sequence(),
@@ -49,13 +37,6 @@ pub(crate) fn read(root: &Path) -> Result<Option<SequenceFile>> {
     }))
 }
 
-/// Decide the number and expiry that `modn catalog sign` writes.
-///
-/// A published rotation or revocation statement names the revision that must
-/// carry it, so its number is a floor: `sign` never signs a revision older than
-/// a statement in the tree. `None` means the run leaves `sequence.json`
-/// untouched. A numbered file that already exists may stay, rise, or keep its
-/// number with a new expiry; it never drops.
 pub(crate) fn plan(
     existing: Option<&SequenceFile>,
     statement: Option<u64>,
@@ -115,8 +96,6 @@ pub(crate) fn plan(
             .map(str::to_owned)
             .or_else(|| existing.and_then(|file| file.expires.clone())),
     };
-    // An inherited `existing.expires` is signed again, so it must be in the
-    // future exactly as an explicit `--expires` value must be.
     if let Some(expires) = &written_expires {
         require_future(expires)?;
     }
@@ -133,12 +112,6 @@ fn highest(left: Option<u64>, right: Option<u64>) -> Option<u64> {
     }
 }
 
-/// The highest sequence that a published key statement names, if any.
-///
-/// `sign` treats it as a floor, because a revision must never be older than a
-/// statement inside it. A statement without a number, or no statement at all,
-/// adds no floor. The file is read as data only; sync still validates the
-/// statement itself.
 pub(crate) fn published_statement_sequence(root: &Path) -> Result<Option<u64>> {
     let mut highest = None;
     for file in [ROTATION_FILE, REVOCATION_FILE] {
@@ -176,14 +149,6 @@ fn read_statement(root: &Path, file: &str) -> Result<Option<serde_json::Value>> 
     Ok(Some(value))
 }
 
-/// The statement sequence for `rotate` or `revoke`.
-///
-/// A statement describes the revision that will carry it, so a numbered catalog
-/// names the next number: the file's number plus one. This command never writes
-/// `sequence.json`; the following `sign` signs that number and writes it. An
-/// explicit number must be at least the next number. An unnumbered catalog
-/// yields no number unless `--sequence` names one, which numbers the catalog at
-/// the following `sign`.
 pub(crate) fn statement_sequence(root: &Path, explicit: Option<u64>) -> Result<Option<u64>> {
     let existing = read(root)?;
     match (explicit, existing) {
@@ -214,7 +179,6 @@ fn next_number(number: u64) -> Result<u64> {
         .ok_or_else(|| anyhow::anyhow!("{SEQUENCE_FILE} sequence cannot rise above u64"))
 }
 
-/// Write `<root>/sequence.json` atomically from the plan.
 pub(crate) fn write(root: &Path, plan: &SequencePlan) -> Result<()> {
     let body = serde_json::to_vec(&SequenceOutput {
         schema_version: 1,
@@ -238,7 +202,6 @@ fn parse_number(text: &str) -> Result<u64> {
     Ok(number)
 }
 
-/// Refuse an expiry that is not strictly after the current UTC time.
 pub(crate) fn require_future(expires: &str) -> Result<()> {
     let at = parse_sequence_expiry(expires)?;
     let now = SystemTime::now()
@@ -267,8 +230,6 @@ mod tests {
 
     #[test]
     fn a_rewrite_inherits_and_refuses_an_expired_expiry() {
-        // The statement raises the number, so the run rewrites sequence.json
-        // and would otherwise copy the expired expiry into the new revision.
         let error = plan(Some(&existing(4, Some(EXPIRED))), Some(5), None, None)
             .expect_err("expired inherited expiry")
             .to_string();

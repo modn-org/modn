@@ -1,6 +1,3 @@
-//! `modn seed` and `modn serve`: keep redistributable archives available to
-//! peers after their HTTP origins are gone.
-
 mod directory;
 pub(crate) mod fetch;
 mod serve;
@@ -22,7 +19,6 @@ use std::time::SystemTime;
 
 pub(crate) use serve::run as serve;
 
-/// What a peer learns from a seeder. Modn shows it before the first seed.
 const DISCLOSURE: &str = "\
 Seeding shares archives with anyone who asks for them.
 - Peers and DHT nodes can see this PC's IP address and its seeding endpoint ID.

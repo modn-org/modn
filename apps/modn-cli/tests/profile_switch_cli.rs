@@ -1,8 +1,3 @@
-//! CLI contract for `modn profile switch`.
-//!
-//! Every test uses a disposable game tree and manager state. Installs copy
-//! their archive into the fixture cache so a later switch can restore them.
-
 #[path = "support/profile_fixture.rs"]
 mod profile_fixture;
 #[path = "support/profile_switch_fixture.rs"]

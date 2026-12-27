@@ -1,5 +1,3 @@
-//! Committing planned catalog installs through the one core routine.
-
 use super::commit_support::{
     digest, manifest, reference_of, CommitFixture, FakeTransport, FetchResolver, GAME,
 };
@@ -327,8 +325,6 @@ fn a_consent_for_another_plan_is_refused_without_a_write() {
     fixture.add(&manifest("other", Some(&digest(&other))));
     let snapshot = fixture.snapshot();
     let other_plan = fixture.plan(&snapshot, "other", None, std::slice::from_ref(&other));
-    // A consent is plain data: it is built from explicit grants and a digest of
-    // another plan. There is no conversion from a `CatalogPlan` to a `Consent`.
     let other_previews =
         fixture.preview(&other_plan, &fixture.local_archives(&[("other", &other)]));
     let consent = Consent::new(
@@ -356,7 +352,6 @@ fn a_consent_for_another_plan_is_refused_without_a_write() {
     assert_eq!(fixture.count("pending_transactions"), 0);
 }
 
-/// Point the test module at `stale/` instead of `addons/`.
 fn rewrite_module_output(module: &Path) {
     let script = fs::read_to_string(module.join("main.lua")).expect("module script");
     fs::write(

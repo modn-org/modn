@@ -1,5 +1,3 @@
-//! A failed command appends one redacted entry to log.txt (#189).
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 

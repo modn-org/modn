@@ -1,5 +1,3 @@
-//! Evaluation of published rotation and revocation statements against a pin.
-
 use super::{
     key_id_text, key_statement_bytes, read_bounded, read_revocation_public_key, KeyChangeKind,
     KeyStatementOutcome, PinnedKeys, RevocationBody, RotationBody, VerifiedKeyChange,
@@ -20,12 +18,6 @@ struct Statement {
     signature: String,
 }
 
-/// Evaluate each published statement against the pinned key.
-///
-/// A statement applies only when its `from` or `revoked` key identifier names
-/// the pinned signing key and the matching pinned key signed it. Every other
-/// statement is history and adds no trust. Two statements that both apply, or a
-/// chain that needs more than one change, refuse the revision.
 pub(in crate::buckets) fn apply_key_statements(
     root: &Path,
     catalog_name: &str,
@@ -73,8 +65,6 @@ pub(in crate::buckets) fn apply_key_statements(
         .collect();
     let [index] = applies.as_slice() else {
         if applies.is_empty() {
-            // An applied statement may stay published as history while the
-            // revision stays on the pinned key. It must not move the pin again.
             let replays_pin = revision_public.is_some_and(|key| key != pinned.signer);
             let replayed = replays_pin
                 && statements.iter().enumerate().any(|(index, statement)| {
@@ -130,11 +120,6 @@ pub(in crate::buckets) fn apply_key_statements(
     })
 }
 
-/// Validate every published statement at the first sync without applying it.
-///
-/// The first sync trusts `catalog.pub` on first use, so an old statement adds no
-/// trust. Modn still refuses a statement with an unknown shape, kind, version or
-/// domain, because an author who publishes one has made a mistake.
 pub(in crate::buckets) fn validate_historical_statements(
     root: &Path,
     catalog_name: &str,
@@ -175,11 +160,6 @@ pub(in crate::buckets) fn validate_historical_statements(
     Ok(ignored)
 }
 
-/// Refuse a statement that names a number newer than the revision that carries it.
-///
-/// A statement can describe only the revision it was published in or an earlier
-/// one. A higher number has no revision that could have carried it, so a
-/// publisher who writes one has made a mistake.
 fn check_statement_not_newer(
     catalog_name: &str,
     statement: Option<u64>,
@@ -202,12 +182,6 @@ fn check_statement_not_newer(
     }
 }
 
-/// Require the statement that applies to the pinned key to name this revision.
-///
-/// A statement that would move the pin and names an older number is a replay:
-/// the revision it was published in is already superseded. Every other published
-/// statement is history from an earlier revision. It adds no trust, and it keeps
-/// the number it was signed with, so a lower number is normal there.
 fn check_statement_is_current(
     catalog_name: &str,
     statement: Option<u64>,

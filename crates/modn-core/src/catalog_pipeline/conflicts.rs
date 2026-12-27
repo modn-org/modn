@@ -1,9 +1,3 @@
-//! Declared conflicts between an install order and installed packages.
-//!
-//! Only releases this installation would place are checked. The read uses the
-//! verified archive digest and the catalog identity the snapshot pinned. This
-//! step never writes.
-
 use super::archives::ResolvedArchives;
 use super::order::OrderedRelease;
 use super::plan::PlanConflict;
@@ -11,8 +5,6 @@ use crate::state::Store;
 use anyhow::Result;
 use std::path::Path;
 
-/// Find every declared conflict between the installing releases and managed
-/// packages of the target installation.
 pub(super) fn resolve(
     order: &[OrderedRelease],
     archives: &ResolvedArchives,

@@ -15,7 +15,6 @@ fn read(relative: &str) -> String {
     read_path(&Path::new(env!("CARGO_MANIFEST_DIR")).join(relative))
 }
 
-/// `ui/js/api.js` plus every domain module under `ui/js/api/`, in path order.
 fn api_sources() -> String {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("ui/js");
     let mut paths = vec![root.join("api.js")];

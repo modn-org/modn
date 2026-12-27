@@ -1,9 +1,3 @@
-//! Tests for the sequence number that a key statement names.
-//!
-//! A statement that moves the pin must be published in the revision it names,
-//! so an older number there is a replay. A statement that stays history keeps
-//! the number it was signed with, and a number from the future never appears.
-
 use super::super::{
     apply_key_statements, key_statement_bytes, rotation_statement_with_sequence,
     validate_historical_statements, KeyChangeKind, PinnedKeys, ROTATION_FILE,

@@ -1,10 +1,3 @@
-//! Order-preserving edits of one package manifest document.
-//!
-//! `modn catalog checkver --update` rewrites one package manifest. A plain
-//! `serde_json::Value` drops the key order of the input, so this module parses
-//! the document into an ordered tree and renders it with the indentation and
-//! line ending of the original file. Only edited values change in the output.
-
 use crate::buckets::ArchiveFormat;
 use anyhow::{bail, Context, Result};
 use serde::de::{MapAccess, SeqAccess, Visitor};
@@ -254,6 +247,7 @@ fn indent_to(output: &mut String, indent: usize, depth: usize) {
     }
 }
 
+// `serde_json::Value` does not keep the key order of an object.
 #[derive(Clone, Debug, PartialEq)]
 enum Node {
     Null,

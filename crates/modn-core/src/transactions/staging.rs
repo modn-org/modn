@@ -1,6 +1,3 @@
-//! Staging and hashing archive members (ZIP and 7z) for install, adoption,
-//! restore, undo verification, and profile switches.
-
 use super::controlled_io::copy;
 use super::journal::{digest, JournalFile};
 use crate::archive::{ArchiveFormat, Inspection};
@@ -12,7 +9,6 @@ use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-/// One archive member requested for staging or hashing.
 #[derive(Clone, Copy)]
 pub(super) struct MemberRequest<'a> {
     pub(super) ordinal: usize,
@@ -20,7 +16,6 @@ pub(super) struct MemberRequest<'a> {
     pub(super) bytes: u64,
 }
 
-/// One staged member on disk with its verified byte count and BLAKE3 digest.
 pub(super) struct StagedMember {
     pub(super) ordinal: usize,
     pub(super) path: PathBuf,
@@ -66,8 +61,6 @@ pub(super) fn decoder_order(mut archive: sevenz_rust2::Archive) -> Result<sevenz
     Ok(archive)
 }
 
-/// Stage the requested archive members (ZIP or 7z) into `staging` as
-/// `<ordinal>.bin`, returning them in the same order as `requests`.
 pub(super) fn stage_members(
     archive: &Path,
     inspection: &Inspection,
@@ -82,7 +75,6 @@ pub(super) fn stage_members(
     }
 }
 
-/// Hash requested ZIP members in memory from a single archive open.
 pub(super) fn hash_zip_members(
     archive: &Path,
     inspection: &Inspection,
@@ -297,8 +289,6 @@ fn stage_7z_members(
         .collect()
 }
 
-/// Stage every operation of `plan` (ZIP or 7z) into `staging`, returning the
-/// corresponding [`JournalFile`] records.
 pub(super) fn stage_plan(
     archive: &Path,
     inspection: &Inspection,

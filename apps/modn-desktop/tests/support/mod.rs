@@ -1,5 +1,3 @@
-// Shared Windows-only application modules for the desktop command tests.
-
 #[expect(
     dead_code,
     reason = "The command tests reuse the application backend without invoking its process-global argument parser"

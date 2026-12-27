@@ -161,7 +161,6 @@ pub(super) fn scan(
     Ok(())
 }
 
-/// The JSON name of a unit enum value, such as `crc32_match`.
 fn label(value: impl serde::Serialize) -> String {
     serde_json::to_value(value)
         .ok()

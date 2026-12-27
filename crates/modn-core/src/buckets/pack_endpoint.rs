@@ -1,11 +1,3 @@
-//! The GitHub API origin for pack publish and import.
-//!
-//! Release builds always use `https://api.github.com`. Only a build with the
-//! `test-pack-github` feature reads `MODN_TEST_PACK_GITHUB_API`, so tests can
-//! serve a mocked API over plain HTTP. Only a build with the
-//! `test-pack-peer` feature reads `MODN_TEST_PACK_PEER_LOCAL`, so tests can
-//! share a pack between two local processes without relays or discovery.
-
 const GITHUB_API: &str = "https://api.github.com";
 
 #[cfg(feature = "test-pack-github")]

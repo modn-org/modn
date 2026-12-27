@@ -1,8 +1,3 @@
-//! Optional upstream selectors for catalog authoring tools.
-//!
-//! A package manifest without `checkver` is unchanged. Ordinary user commands
-//! parse and validate the block but never act on it.
-
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -126,9 +121,7 @@ impl Checkver {
             } => {
                 crate::acquisition::NexusGameDomain::new(game_domain)
                     .with_context(|| format!("{package} checkver.game_domain"))?;
-                // Reuse the Nexus source rule, so a selector accepts exactly
-                // the mod IDs a pinned manifest source accepts.
-                crate::acquisition::NexusFile::new(game_domain, *mod_id, 1, "checkver.zip")
+                validate_nexus_mod_id(game_domain, *mod_id)
                     .with_context(|| format!("{package} checkver.mod_id"))?;
                 validate_pattern(&package, "file_pattern", file_pattern)?;
                 validate_rule(&package, version_path.as_deref(), version_regex.as_deref())?;
@@ -175,6 +168,12 @@ fn valid_repository(repository: &str) -> bool {
     })
 }
 
+fn validate_nexus_mod_id(game_domain: &str, mod_id: u64) -> Result<()> {
+    let any_file_id = 1;
+    let any_file_name = "checkver.zip";
+    crate::acquisition::NexusFile::new(game_domain, mod_id, any_file_id, any_file_name).map(drop)
+}
+
 fn validate_pattern(package: &str, field: &str, pattern: &str) -> Result<()> {
     if !valid_pattern(pattern) {
         bail!(
@@ -215,7 +214,6 @@ enum JsonKind {
     Boolean,
 }
 
-/// Name the field of a wrong JSON type before serde reports a bare type error.
 fn check_field_types(value: &serde_json::Value) -> Result<(), String> {
     let Some(object) = value.as_object() else {
         return Ok(());
@@ -263,7 +261,6 @@ fn check_field_types(value: &serde_json::Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Deserialize an optional block and qualify shape errors with `checkver`.
 pub(super) fn deserialize<'de, D>(deserializer: D) -> Result<Option<Checkver>, D::Error>
 where
     D: serde::Deserializer<'de>,

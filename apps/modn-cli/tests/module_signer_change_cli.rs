@@ -1,10 +1,3 @@
-//! One retained release must get one trust answer from every reader.
-//!
-//! A catalog signer change ends module trust. Re-trusting the bucket after the
-//! change trusts the new signer, not the release the bucket already retained.
-//! `module list` and game policy resolution must agree that the retained
-//! release is refused, before and after the signer change.
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 #[path = "support/module_catalog.rs"]
@@ -97,7 +90,6 @@ fn bucket_entry<'a>(listed: &'a Value, name: &str) -> Option<&'a Value> {
         .find(|entry| entry["name"] == name)
 }
 
-/// The two answers under test, read from the same workspace.
 struct Answers {
     list_trusted: bool,
     policy_refused: bool,
@@ -149,8 +141,6 @@ fn module_list_and_policy_agree_after_a_catalog_signer_change() {
     ]);
     assert_eq!(trusted["signer_key_id"], first_signer);
 
-    // Control: while the catalog signer still matches the trust record, both
-    // readers call the retained release a trusted module source.
     let before = answers(&fixture, &game);
     assert!(
         before.list_trusted,
@@ -165,9 +155,6 @@ fn module_list_and_policy_agree_after_a_catalog_signer_change() {
         "module list and policy must agree before the signer change"
     );
 
-    // A plain signer change publishes a new catalog key. The documented way to
-    // move the pin is to remove the bucket and register it again; no rotation
-    // statement vouches for the old key.
     fixture.success(&["--json", "bucket", "remove", "third"]);
     catalog.change_signer();
     catalog.sign_and_commit("fixture module under the second signer");
@@ -200,8 +187,6 @@ fn module_list_and_policy_agree_after_a_catalog_signer_change() {
     ]);
     assert_eq!(re_trusted["signer_key_id"], second_signer);
 
-    // The release is retained from the first signer, and the unchanged import
-    // did not rewrite its recorded source.
     let listed = fixture.success(&["--json", "module", "list"]);
     let retained = release(&listed, "1.0.0").expect("retained release");
     assert_eq!(retained["source"]["bucket"], "third");

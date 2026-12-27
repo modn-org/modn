@@ -1,5 +1,3 @@
-//! Read the files of the active module release, so a pack can carry them.
-
 use super::super::loader;
 use super::{layout, ModuleRegistry, RegisteredModule};
 use anyhow::{bail, Result};

@@ -1,13 +1,7 @@
-//! `modn bucket known`: print the community buckets that `main` lists.
-//!
-//! The command reads the installed official `main` copy only. It never
-//! fetches, registers or trusts a listed bucket.
-
 use anyhow::Result;
 use modn_core::buckets::BucketStore;
 use modn_core::manager_roots::ManagerRoots;
 
-/// Print the known buckets of the local `main` copy.
 pub(super) fn run(roots: &ManagerRoots, json_output: bool) -> Result<()> {
     let store = BucketStore::new(roots);
     let known = store.known_buckets()?;
@@ -57,7 +51,6 @@ pub(super) fn run(roots: &ManagerRoots, json_output: bool) -> Result<()> {
     Ok(())
 }
 
-/// True when the selected profile holds the official `main` bucket.
 fn main_installed(roots: &ManagerRoots) -> bool {
     roots.official_main().join("bucket.json").is_file()
 }

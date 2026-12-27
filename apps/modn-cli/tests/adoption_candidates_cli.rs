@@ -1,5 +1,3 @@
-//! `modn scan --match` reports adoption candidates without writing (#250).
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 

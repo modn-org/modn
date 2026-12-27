@@ -1,23 +1,13 @@
-//! Clicked `nxm://` links (#247).
-//!
-//! A link carries a Nexus download key. The desktop keeps each link in Rust
-//! and gives the webview only an opaque handle, so the key never reaches
-//! JavaScript, the DOM or a theme.
-
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
-/// The most links the desktop holds at once; a new link drops the oldest.
 const MAX_LINKS: usize = 8;
 const MAX_LINK_BYTES: usize = 2048;
 
-/// The first launch argument that is an `nxm://` link, if any.
 pub(crate) fn link_in<S: AsRef<str>>(args: &[S]) -> Option<&str> {
     args.iter().map(AsRef::as_ref).find(|arg| is_link(arg))
 }
 
-/// Whether `value` has the shape of an `nxm://` link. The CLI validates the
-/// link itself when the desktop resolves or installs it.
 pub(crate) fn is_link(value: &str) -> bool {
     value.len() <= MAX_LINK_BYTES
         && value
@@ -36,14 +26,12 @@ struct Inner {
     unseen: Vec<u64>,
 }
 
-/// The links the desktop received, by handle.
 #[derive(Default)]
 pub(crate) struct NxmLinks {
     inner: Mutex<Inner>,
 }
 
 impl NxmLinks {
-    /// Hold `link` and return its handle, or `None` when it is not a link.
     pub(crate) fn receive(&self, link: &str) -> Option<String> {
         if !is_link(link) {
             return None;
@@ -62,7 +50,6 @@ impl NxmLinks {
         Some(handle(id))
     }
 
-    /// The handles that the webview has not taken yet, oldest first.
     pub(crate) fn take_unseen(&self) -> Vec<String> {
         let Ok(mut inner) = self.inner.lock() else {
             return Vec::new();
@@ -73,19 +60,15 @@ impl NxmLinks {
             .collect()
     }
 
-    /// The link behind `handle`.
     pub(crate) fn link(&self, handle: &str) -> Option<String> {
         let id = parse(handle)?;
         self.inner.lock().ok()?.links.get(&id).cloned()
     }
 
-    /// The game domain, mod ID and file ID the link behind `handle` names.
-    /// The key and expiry never leave the stored link.
     pub(crate) fn file(&self, handle: &str) -> Option<(String, u64, u64)> {
         file_parts(&self.link(handle)?)
     }
 
-    /// Remember `identity` as the plan the review showed for `handle`.
     pub(crate) fn note_review(&self, handle: &str, identity: &str) {
         if let (Some(id), Ok(mut inner)) = (parse(handle), self.inner.lock())
             && inner.links.contains_key(&id)
@@ -94,13 +77,11 @@ impl NxmLinks {
         }
     }
 
-    /// The review identity remembered for `handle`, if a plan was shown.
     pub(crate) fn reviewed_identity(&self, handle: &str) -> Option<String> {
         let id = parse(handle)?;
         self.inner.lock().ok()?.reviewed.get(&id).cloned()
     }
 
-    /// Forget the link behind `handle`.
     pub(crate) fn remove(&self, handle: &str) {
         if let (Some(id), Ok(mut inner)) = (parse(handle), self.inner.lock()) {
             inner.links.remove(&id);

@@ -1,5 +1,3 @@
-//! A stalled catalog mirror times out and the next mirror serves.
-
 use super::CatalogHost;
 use crate::buckets::git::tests as fixtures;
 use crate::buckets::git::GitCatalogSource;
@@ -10,9 +8,6 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Write a stand-in Git program that reports the real low-speed abort for one
-/// remote and runs the real Git for every other call. Every call logs its
-/// arguments, so a test can check the shared low-speed flags.
 fn stalling_program(root: &Path, remote: &str, log: &Path) -> PathBuf {
     let marker = Path::new(remote)
         .file_name()
@@ -56,7 +51,6 @@ fn stalling_program(root: &Path, remote: &str, log: &Path) -> PathBuf {
     }
 }
 
-/// The real Git program on PATH, called through by the stalling stub.
 fn real_git() -> PathBuf {
     let name = if cfg!(windows) { "git.exe" } else { "git" };
     std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
@@ -65,7 +59,6 @@ fn real_git() -> PathBuf {
         .expect("the fixture needs Git on PATH")
 }
 
-/// The test program seam for this thread, removed when the test ends.
 struct Program(Option<OsString>);
 
 impl Program {
@@ -82,7 +75,6 @@ impl Drop for Program {
     }
 }
 
-/// A registered catalog whose primary stalls and whose stored mirror can serve.
 struct Registered {
     temp: tempfile::TempDir,
     store: BucketStore,
@@ -92,7 +84,6 @@ struct Registered {
     _mirror: fixtures::Remote,
 }
 
-/// Register a catalog from the primary and store the mirror after it.
 fn registered() -> Registered {
     let key = fixtures::test_key();
     let primary = fixtures::remote("1.0", key.clone());
@@ -104,8 +95,6 @@ fn registered() -> Registered {
         .sync_git("community", Some(fixtures::source(&primary)))
         .expect("the first sync registers the primary");
 
-    // The primary stays the registered source. A stalled first attempt must
-    // therefore reach the stored mirror that follows it.
     let mirror_source = fixtures::source(&mirror);
     let registration = fixtures::registration(&state);
     let mut value: serde_json::Value =

@@ -1,5 +1,3 @@
-//! Install order resolution.
-
 use super::fixtures::{self, Fixture};
 use crate::catalog_pipeline::order;
 #[test]

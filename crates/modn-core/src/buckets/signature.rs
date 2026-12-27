@@ -1,5 +1,3 @@
-//! Minisign verification of canonical catalog statements.
-
 use crate::bucket_digest::{catalog_digest, CatalogDigest};
 use anyhow::{anyhow, bail, Context, Result};
 use base64::engine::general_purpose::STANDARD;
@@ -126,7 +124,6 @@ impl CatalogPublicKey {
         key
     }
 
-    /// Verify a detached signature over domain-separated statement bytes.
     pub(crate) fn verify_statement(
         &self,
         statement: &[u8],
@@ -264,7 +261,6 @@ fn main_bucket_key_text(embedded: &str) -> Cow<'_, str> {
     Cow::Borrowed(embedded)
 }
 
-/// Resolve the main bucket signer key from the text built into Modn.
 pub(crate) fn main_bucket_public_key(embedded: &str) -> Result<CatalogPublicKey> {
     let text = main_bucket_key_text(embedded);
     let text = text.trim();
@@ -274,7 +270,6 @@ pub(crate) fn main_bucket_public_key(embedded: &str) -> Result<CatalogPublicKey>
     CatalogPublicKey::parse(text).context("invalid main bucket signer key")
 }
 
-/// Return the key identifier that a detached signature names.
 pub(crate) fn signature_key_id(text: &str, role: &str) -> Result<CatalogKeyId> {
     parse_signature(text)
         .with_context(|| format!("malformed {role} signature"))

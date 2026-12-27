@@ -1,5 +1,3 @@
-//! Statement-chain rules: only a statement that names the pinned key applies.
-
 use super::tests::{
     commit, registration, remote, source, test_key, write_signature, Remote, TestKey,
 };

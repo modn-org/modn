@@ -1,5 +1,3 @@
-//! Read-only matching of unmanaged game files against candidate archives (#250).
-
 use crate::archive::{inspect, ArchiveFormat};
 use crate::manager_roots::ManagerRoots;
 use crate::planning::{preview, PlanIssue, PlanRequest, PlanStatus, PreviewMode};
@@ -242,7 +240,6 @@ fn observe(
     })
 }
 
-/// The CRC-32 that each archive member's header records, by normalized entry.
 fn member_crcs(archive: &Path, format: ArchiveFormat) -> Result<HashMap<String, u32>> {
     let mut crcs = HashMap::new();
     match format {

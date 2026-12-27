@@ -1,9 +1,6 @@
-//! The FOMOD `ModuleConfig.xml` model that Modn evaluates.
-
 use super::xml::Element;
 use anyhow::{bail, Context, Result};
 
-/// A `file` or `folder` element of an install list.
 #[derive(Debug, Clone)]
 pub(super) struct FileItem {
     pub(super) source: String,
@@ -14,20 +11,14 @@ pub(super) struct FileItem {
     pub(super) install_if_usable: bool,
 }
 
-/// A condition over installer flags.
 #[derive(Debug, Clone)]
 pub(super) enum Condition {
-    Flag {
-        name: String,
-        value: String,
-    },
+    Flag { name: String, value: String },
     All(Vec<Condition>),
     Any(Vec<Condition>),
-    /// A dependency kind Modn cannot evaluate, such as `fileDependency`.
     Unsupported(String),
 }
 
-/// How a plugin may be chosen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PluginType {
     Required,
@@ -54,7 +45,6 @@ pub(super) struct Plugin {
     pub(super) kind: TypeDescriptor,
 }
 
-/// The cardinality rule of an option group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum GroupKind {
     ExactlyOne,
@@ -78,7 +68,6 @@ pub(super) struct Step {
     pub(super) groups: Vec<Group>,
 }
 
-/// A parsed installer, with steps, groups and plugins in their display order.
 #[derive(Debug, Clone)]
 pub(super) struct Config {
     pub(super) module_dependencies: Option<Condition>,

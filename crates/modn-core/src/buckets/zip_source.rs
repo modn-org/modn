@@ -1,8 +1,3 @@
-//! Signed catalog ZIP sources fetched from HTTPS or an absolute local path.
-//!
-//! The ZIP root holds the same files as a Git catalog. Modn inspects the
-//! archive, extracts it into staging, verifies the signature and the contract
-//! v2 layout, commits staged game modules, and then publishes the registration.
 use super::mirrors::CatalogHost;
 use super::sync::{CatalogTransport, FetchedCatalog};
 use super::verify::CatalogSigner;
@@ -16,13 +11,9 @@ mod fetch;
 
 use self::fetch::{download_to, extract_catalog};
 
-/// Largest accepted catalog ZIP body.
 pub const MAX_CATALOG_ZIP_BYTES: u64 = 256 * 1024 * 1024;
-/// Largest accepted uncompressed size of one catalog entry.
 pub const MAX_CATALOG_ENTRY_BYTES: u64 = 64 * 1024 * 1024;
-/// Largest accepted total uncompressed size of a catalog ZIP.
 pub const MAX_CATALOG_UNCOMPRESSED_BYTES: u64 = 1024 * 1024 * 1024;
-/// Largest accepted uncompressed-to-compressed ratio of one catalog entry.
 pub const MAX_CATALOG_EXPANSION_RATIO: u64 = 200;
 
 /// An explicitly selected community catalog ZIP and its location.
@@ -47,7 +38,6 @@ impl ZipCatalogSource {
         text.to_ascii_lowercase().ends_with(".zip")
     }
 
-    /// Validate this source before any network call.
     pub(super) fn validate(&self) -> Result<()> {
         if self.url.starts_with("http://") {
             bail!("catalog ZIP source must use https://; plain HTTP is refused");
@@ -81,7 +71,6 @@ pub struct ZipCatalogRevision {
     pub signer: CatalogSigner,
 }
 
-/// Stored ZIP revision. The signer is always present for ZIP catalogs.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct StoredZipCatalogRevision {

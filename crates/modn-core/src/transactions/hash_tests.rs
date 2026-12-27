@@ -1,6 +1,3 @@
-//! Evidence that managed files store a BLAKE3 digest of their bytes and that
-//! drift detection and crash recovery compare against that stored digest.
-
 use super::generic_tests::{make_zip, plan};
 use super::install::Fault;
 use super::journal::{lock_store, temp_path};
@@ -47,7 +44,6 @@ impl Lab {
             .unwrap()
     }
 
-    /// Interrupts a two-file install after the first destination link.
     fn crash_after_one_file(&mut self) {
         let proposal = plan(&self.game, &self.archive);
         let guard = lock_store(&self.store).unwrap();
@@ -95,7 +91,6 @@ impl Lab {
             .collect()
     }
 
-    /// The check that doctor, `launch` and inventory run for owned files.
     fn status(&self) -> IntegrityStatus {
         let roots = FileRoots {
             game: &self.game,
@@ -164,7 +159,6 @@ fn integrity_check_detects_drift_by_the_stored_blake3() {
     assert_eq!(lab.status(), IntegrityStatus::Intact);
 
     let dest = lab.game.join("data/mods/one.bin");
-    // Same size as `ONE`, so only the digest can reveal the change.
     fs::write(&dest, b"originaL").unwrap();
     assert_eq!(fs::metadata(&dest).unwrap().len(), ONE.len() as u64);
     assert_eq!(lab.status(), IntegrityStatus::Modified);
@@ -226,7 +220,6 @@ fn recovery_refuses_a_witness_that_differs_from_the_pending_blake3() {
     let dest = lab.game.join(&rows[0].1);
     let temp = temp_path(&dest, &id, 0).unwrap();
 
-    // Same length as `ONE`, so recovery must compare the digest.
     fs::write(&temp, b"ORIGINAL").unwrap();
     assert_ne!(blake3::hash(b"ORIGINAL").to_hex().to_string(), rows[0].2);
 

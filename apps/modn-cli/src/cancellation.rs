@@ -1,15 +1,11 @@
-//! Bound a fallible operation by a timeout and the user's cancellation.
-
 use anyhow::Result;
 use modn_core::error::{coded, ErrorCode};
 use modn_core::progress::{CancellationToken, OperationControl};
 use std::future::Future;
 use std::time::Duration;
 
-/// How often a running operation checks for a cancellation.
 pub(crate) const CANCEL_POLL: Duration = Duration::from_millis(50);
 
-/// Run `operation` until it ends, it is cancelled or `timeout` passes.
 pub(crate) async fn bounded<T>(
     control: &OperationControl,
     interrupt: Option<&CancellationToken>,

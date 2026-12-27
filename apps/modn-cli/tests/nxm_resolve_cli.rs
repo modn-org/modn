@@ -1,5 +1,3 @@
-//! `modn nxm resolve` matches a link to catalog releases and hides its key (#247).
-
 #[path = "support/git_fixture.rs"]
 mod git_fixture;
 

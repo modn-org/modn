@@ -2,8 +2,6 @@
     dead_code,
     reason = "each integration test module uses a different subset of this fixture"
 )]
-//! Shared setup of the pack publish and import tests: a fixture bucket, a
-//! mocked GitHub releases API and CLI helpers.
 
 use super::catalog::{error, Fixture};
 use super::github_mock::GitHubMock;
@@ -21,7 +19,6 @@ pub struct Setup {
     pub archive: PathBuf,
 }
 
-/// The `kit` bucket with `base` 1.0, which has only a manual source.
 pub fn setup() -> Setup {
     let fixture = Fixture::new();
     let archive = fixture.temp.path().join("base.zip");

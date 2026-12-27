@@ -18,9 +18,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
-/// Path constant for one module manifest inside `games/<game>/`.
 pub(super) const MODULE_MANIFEST: &str = "module.json";
-/// Path constant for one module script inside `games/<game>/`.
 pub(super) const MODULE_SCRIPT: &str = "module.lua";
 
 #[expect(
@@ -76,7 +74,6 @@ pub struct BucketPackage {
     pub package: PackageManifest,
 }
 
-/// Test clock for code that records or compares wall-clock times.
 #[cfg(test)]
 pub(super) type TestClock = std::sync::Arc<dyn Fn() -> u64 + Send + Sync>;
 
@@ -106,7 +103,6 @@ pub fn validate_bucket_metadata(name: &str, title: &str) -> Result<()> {
     Ok(())
 }
 
-/// Whether a registered bucket accepts this title.
 fn valid_title(title: &str) -> bool {
     !title.trim().is_empty() && title.len() <= 128 && !title.chars().any(char::is_control)
 }
@@ -115,13 +111,10 @@ fn valid_title(title: &str) -> bool {
 pub struct BucketStore {
     pub(super) root: PathBuf,
     pub(super) roots: ManagerRoots,
-    /// Test seam: the next registration write fails before any file changes.
     #[cfg(test)]
     pub(super) fail_next_registration_write: std::sync::atomic::AtomicBool,
-    /// Test seam: the next registration removal fails before any file changes.
     #[cfg(test)]
     pub(super) fail_next_registration_remove: std::sync::atomic::AtomicBool,
-    /// Test seam: wall-clock seconds for retired-tree lifetime checks.
     #[cfg(test)]
     pub(super) clock: Option<TestClock>,
 }
@@ -257,7 +250,6 @@ impl BucketStore {
         super::module_catalogs::validate_root(path)?;
         Ok(())
     }
-    /// Validate one staged community catalog before publication.
     pub(super) fn validate_catalog(
         &self,
         name: &str,

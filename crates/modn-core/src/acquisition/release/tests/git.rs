@@ -10,9 +10,6 @@ use std::fs;
 
 #[test]
 fn a_failed_git_first_source_falls_back_to_the_next_git_source() {
-    // Mirrors `a_failed_git_first_source_falls_back_to_the_next_git_source` in
-    // `apps/modn-cli/tests/download_acquire_cli.rs`: the failed Git source is
-    // reported, then the next Git source serves the packed archive.
     let temporary = tempfile::tempdir().expect("fixture");
     let cache = ArchiveCache::new(temporary.path().join("cache"));
     let git_sources = json!([
@@ -75,8 +72,6 @@ fn an_unconfirmed_git_tree_stop_ends_the_acquisition_without_the_next_source() {
     resolver.git_fail_coded(GIT_MISSING, ErrorCode::GitProcessTreeNotStopped);
     let transport = FakeTransport::default();
 
-    // The second Git source is not queued. The fake resolver panics if the
-    // loop asks for it, so this test also proves that no fall-over happened.
     let error = acquire(
         &cache,
         &release,

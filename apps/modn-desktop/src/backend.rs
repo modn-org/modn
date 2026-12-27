@@ -309,7 +309,6 @@ impl Backend {
     }
 }
 
-/// The global CLI options that take a value; the value is not a subcommand.
 const GLOBAL_VALUE_FLAGS: [&str; 7] = [
     "--game",
     "--state-dir",
@@ -320,7 +319,6 @@ const GLOBAL_VALUE_FLAGS: [&str; 7] = [
     "--progress",
 ];
 
-/// The CLI subcommand that `args` run, for the diagnostics log.
 fn operation(args: &[OsString]) -> String {
     let mut skip_value = false;
     for arg in args {

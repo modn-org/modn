@@ -1,5 +1,3 @@
-//! Planning a whole catalog install from supplied data.
-
 use super::fixtures::{self, plan_for, readonly_store, reference_of, release, tree, Fixture, GAME};
 use crate::approval::Capabilities;
 use crate::catalog_pipeline::{

@@ -1,14 +1,3 @@
-//! `modn bucket sync` for a catalog that the user follows by signer key.
-//!
-//! The sync is offline-first. It tries the registered hosts first. Only
-//! when every registered host fails to fetch does it look up the signed
-//! record of the key on the Mainline DHT and fetch the hosts the record
-//! names, with the record digest. The registration moves to those hosts only
-//! after the fetched catalog verifies, and `BucketStore` stores the followed
-//! key atomically under the sync lock during publication, so a failed or
-//! interrupted sync keeps the previous state and never leaves a registration
-//! without its key.
-
 use super::{classify_source, emit_report, sync_value};
 use crate::catalog_dht::CatalogDht;
 use anyhow::{bail, Context, Result};
@@ -21,7 +10,6 @@ use serde_json::Value;
 use std::path::Path;
 use std::time::SystemTime;
 
-/// The options of one followed sync.
 pub(super) struct Request<'a> {
     pub(super) name: &'a str,
     pub(super) source: Option<&'a str>,
@@ -107,7 +95,6 @@ fn sync_followed(
     Ok(value)
 }
 
-/// The stored followed state, or a new one for `key`.
 fn followed_state(
     stored: Option<&FollowedCatalog>,
     registered: bool,
@@ -138,7 +125,6 @@ fn parse_key(text: &str) -> Result<CatalogPublicKey> {
     CatalogPublicKey::parse(text)
 }
 
-/// The verified record of `key` from the DHT.
 fn lookup(
     dht: &CatalogDht,
     name: &str,
@@ -171,10 +157,6 @@ fn lookup(
     CatalogRecord::verify(&bytes, key, SystemTime::now())
 }
 
-/// Sync `name` from the hosts of `record`, with the record digest.
-///
-/// A registered catalog keeps its live registration until the sync verifies,
-/// because the sync reads the record hosts directly instead of writing them.
 fn sync_from_record(
     store: &BucketStore,
     name: &str,
@@ -250,9 +232,6 @@ fn sync_from_record(
     ))
 }
 
-/// Store the signed record of the followed key on the DHT again, unchanged.
-/// A newer valid record on the DHT replaces the stored one first. A failure
-/// is a warning; the sync result stands.
 fn republish(dht: &mut Option<CatalogDht>, name: &str, followed: &mut FollowedCatalog, json: bool) {
     let result = (|| -> Result<bool> {
         if dht.is_none() {

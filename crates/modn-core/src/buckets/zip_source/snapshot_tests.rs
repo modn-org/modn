@@ -1,5 +1,3 @@
-//! ZIP catalog snapshot retention and failure atomicity.
-
 use super::tests::{
     pack_catalog, published_snapshot, registration_bytes, signing_key, write_catalog, SigningKey,
 };
@@ -322,7 +320,6 @@ fn sign_catalog(catalog: &Path, key: &SigningKey) {
     .expect("signature");
 }
 
-/// Give the store a local main bucket and trust `community` for modules.
 fn trust_modules(state: &Path, store: &BucketStore) {
     fs::create_dir_all(state.join("buckets/main")).expect("main bucket");
     fs::write(

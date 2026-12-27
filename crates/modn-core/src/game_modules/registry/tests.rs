@@ -130,10 +130,6 @@ const UNDO_STAGING: &str = ".staging-undo-fixture";
 const UNDO_GAMES: [&str; 2] = ["alpha-game", "beta-game"];
 const ISOLATED_VARIABLES: [&str; 3] = ["LOCALAPPDATA", "APPDATA", "MODN_APPDATA"];
 
-/// Point every manager app-data variable at a temporary directory.
-///
-/// The test builds `ManagerRoots` explicitly, but no entry point may fall back
-/// to the user's real Modn state.
 struct IsolatedEnvironment {
     previous: Vec<(&'static str, Option<OsString>)>,
 }
@@ -200,8 +196,6 @@ fn current(root: &Path, game: &str) -> String {
         .to_owned()
 }
 
-/// Register two games on `UNDO_OLD`, stage `UNDO_NEW` for both and run the
-/// commit steps up to the pointers.
 fn activate_two_games(registry: &ModuleRegistry) -> activation::ActivationProgress {
     let root = registry.root();
     let mut releases = Vec::new();
@@ -285,8 +279,6 @@ fn death_in_the_middle_of_an_undo_keeps_the_intent_and_the_next_open_finishes_th
     assert_eq!(current(&root, UNDO_GAMES[0]), UNDO_NEW);
     assert_eq!(current(&root, UNDO_GAMES[1]), UNDO_NEW);
 
-    // A restore that fails partway, like an I/O error, restores one pointer and
-    // leaves the other on the new release.
     activation::fail_next_pointer_restore(&root);
     let undo = activation::undo_activation(&root, &progress);
     assert!(undo.is_err(), "the injected restore failure fails the undo");
@@ -366,14 +358,12 @@ fn an_incomplete_rollback_keeps_the_intent_for_the_next_open() {
     let root = registry.root();
     activate_two_games(&registry);
 
-    // Tamper with one new release so repair must roll the set back.
     let tampered = root
         .join(UNDO_GAMES[1])
         .join(layout::VERSIONS)
         .join(UNDO_NEW)
         .join("module.lua");
     fs::write(&tampered, b"return {game_id='beta-game', api_version=3}").expect("tamper script");
-    // Block one `current` restore while the rollback runs.
     let blocked = root.join(UNDO_GAMES[0]).join(layout::CURRENT);
     fs::remove_file(&blocked).expect("remove current pointer");
     fs::create_dir(&blocked).expect("block the current pointer");
@@ -395,7 +385,6 @@ fn an_incomplete_rollback_keeps_the_intent_for_the_next_open() {
         "an incomplete rollback keeps the intent"
     );
 
-    // Clear the block; the next open finishes the rollback.
     fs::remove_dir(&blocked).expect("unblock the current pointer");
     let reopened = ModuleRegistry::open(&roots).expect("second open");
     match reopened.repair {

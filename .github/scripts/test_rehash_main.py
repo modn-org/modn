@@ -139,7 +139,6 @@ class ConversionTests(RehashTestCase):
         self.assertEqual(code, 0, stderr)
         data = self.root / "data"
         state = self.root / "state"
-        # With --state-dir the official main copy lives inside the profile.
         official = state / "buckets" / "main"
         official.mkdir(parents=True)
         (official / "bucket.json").write_text(

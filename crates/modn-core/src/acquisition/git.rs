@@ -225,8 +225,6 @@ impl GitSource {
             Ok(packed) => packed,
             Err(error) => {
                 if code_of(&error) == Some(ErrorCode::GitProcessTreeNotStopped) {
-                    // A descendant may still write to staging. Leave it in
-                    // place; `GIT_PROCESS_TREE_NOT_STOPPED` says why.
                     let _ = staging.keep();
                 }
                 return Err(error);
