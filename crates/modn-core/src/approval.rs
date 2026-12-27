@@ -372,7 +372,7 @@ pub(crate) fn ensure_schema(connection: &Connection) -> Result<()> {
         |row| row.get(0),
     )?;
     if !has_bucket {
-        discard_approvals_without_a_bucket(connection)?;
+        recreate_approvals_keyed_by_bucket(connection)?;
     }
     let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if version < SCHEMA_VERSION {
@@ -381,7 +381,7 @@ pub(crate) fn ensure_schema(connection: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn discard_approvals_without_a_bucket(connection: &Connection) -> Result<()> {
+fn recreate_approvals_keyed_by_bucket(connection: &Connection) -> Result<()> {
     connection.execute_batch(
         "DROP TABLE IF EXISTS mod_approvals;
              CREATE TABLE mod_approvals (

@@ -1,3 +1,6 @@
+// Serde applies `deny_unknown_fields` to struct variants only. An operation with
+// no arguments is therefore `ListGames {}`: a unit variant accepts extra fields.
+
 use super::fomod;
 use crate::backend::Game;
 use serde::Deserialize;

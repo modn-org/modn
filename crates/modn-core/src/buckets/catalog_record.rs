@@ -11,6 +11,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 pub const RECORD_NAME: &str = "_modn";
 
 /// How long Modn accepts a record after its signed timestamp.
+///
+/// DHT nodes drop a record about two hours after its last store.
 pub const RECORD_LIFETIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 /// The most catalog hosts that one record names.

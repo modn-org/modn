@@ -50,6 +50,7 @@ pub(super) struct ProgressSink<'a> {
 pub(super) struct ExecPolicy<'a> {
     pub(super) deadline: Deadline,
     pub(super) commit: CommitPolicy,
+    // Descendants that inherit the pipe handles can hold them open after the child exits.
     pub(super) eof_grace: Duration,
     pub(super) progress: Option<ProgressSink<'a>>,
 }

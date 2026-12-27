@@ -1,6 +1,3 @@
-//!
-//! Git writes progress and remote messages to its error stream. A hostile
-
 use super::tree::TreeError;
 use crate::process;
 use crate::progress::CancellationToken;

@@ -20,6 +20,7 @@ use std::time::Duration;
 pub(crate) const ANNOUNCE_TTL: Duration = Duration::from_secs(60 * 60);
 const DERIVE_CONTEXT: &str = "modn 2026-11 seeders of a BLAKE3 archive pin v1";
 const ENTRY_LEN: usize = 32 + 8 + 6;
+// A mutable DHT item holds at most 1000 bytes.
 const MAX_ENTRIES: usize = 20;
 const CLOCK_SKEW_SECONDS: u64 = 60;
 const PUT_ATTEMPTS: usize = 3;
