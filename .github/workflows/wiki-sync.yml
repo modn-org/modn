@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       dry_run:
-        description: Show the changes and push nothing
+        description: Show the changes and push nothing (always on outside main)
         type: boolean
         default: false
 
@@ -37,7 +37,7 @@ jobs:
           set -euo pipefail
           url="https://x-access-token:${WIKI_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git"
           if ! git clone "$url" "$RUNNER_TEMP/wiki"; then
-            echo "::error::Cannot clone the wiki. If it does not exist yet, create its first page once at ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/wiki."
+            echo "::error::Cannot clone the wiki; Git printed the reason above. If the wiki does not exist yet, create its first page once at ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/wiki."
             exit 1
           fi
           branch=$(git -C "$RUNNER_TEMP/wiki" symbolic-ref --short HEAD)
@@ -53,10 +53,11 @@ jobs:
         run: python3 .github/scripts/check-doc-commands.py --wiki-dir "$RUNNER_TEMP/wiki"
       - name: Push the changed pages
         env:
-          DRY_RUN: ${{ inputs.dry_run || false }}
+          DRY_RUN: ${{ inputs.dry_run || github.ref != 'refs/heads/main' }}
         run: |
           set -euo pipefail
-          mapfile -t pages < <(jq -r '.generated_pages[]' .github/wiki/manifest.json)
+          names=$(jq -r '.generated_pages[]' .github/wiki/manifest.json)
+          mapfile -t pages <<< "$names"
           source_sha=$(git rev-parse --short HEAD)
           cd "$RUNNER_TEMP/wiki"
           if [ -z "$(git status --porcelain)" ]; then
