@@ -3,6 +3,7 @@
 use super::tests::{
     pack_catalog, published_snapshot, registration_bytes, signing_key, write_catalog, SigningKey,
 };
+use crate::buckets::sync::fixtures::SyncFixture;
 use crate::buckets::{BucketStore, ModuleTrustAck, ZipCatalogSource};
 use modn_core::manager_roots::ManagerRoots;
 use std::fs;
@@ -46,8 +47,8 @@ fn snapshots(state: &Path) -> Vec<PathBuf> {
         .unwrap_or_default()
 }
 
-fn sync(store: &BucketStore, bytes: Vec<u8>) -> anyhow::Result<crate::buckets::ZipCatalogSync> {
-    store.sync_zip_with_signer("community", None, fetch(bytes))
+fn sync(store: &BucketStore, bytes: Vec<u8>) -> anyhow::Result<crate::buckets::CatalogSync> {
+    store.sync_zip("community", None, fetch(bytes))
 }
 
 fn use_clock(store: &mut BucketStore, now: &Arc<AtomicU64>) {
@@ -66,7 +67,7 @@ pub(super) fn first_sync(state: &Path, catalog: &Path, key: &SigningKey) -> Vec<
     let bytes = pack_catalog(catalog);
     let store = BucketStore::new(&ManagerRoots::new(state, None));
     store
-        .sync_zip_with_signer("community", Some(source()), fetch(bytes.clone()))
+        .sync_zip("community", Some(source()), fetch(bytes.clone()))
         .expect("first sync");
     bytes
 }
@@ -438,7 +439,7 @@ fn a_signer_rotation_with_unchanged_content_publishes_a_new_snapshot() {
     let first = pack_catalog(catalog.path());
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_zip_with_signer("community", Some(source()), fetch(first))
+        .sync_zip("community", Some(source()), fetch(first))
         .expect("first sync pins the old key");
     let before = published_snapshot(state.path()).0;
 
@@ -446,7 +447,7 @@ fn a_signer_rotation_with_unchanged_content_publishes_a_new_snapshot() {
     fs::write(catalog.path().join("catalog.pub"), &new.text).expect("new public key");
     let rotated = pack_catalog(catalog.path());
     store
-        .sync_zip_with_signer("community", None, fetch(rotated))
+        .sync_zip("community", None, fetch(rotated))
         .expect("the rotation applies");
 
     let (after, _) = published_snapshot(state.path());
@@ -455,9 +456,9 @@ fn a_signer_rotation_with_unchanged_content_publishes_a_new_snapshot() {
         fs::read(after.join("catalog.pub")).expect("new public key"),
         new.text.as_bytes()
     );
-    let revision = store.zip_revision("community").expect("revision");
+    let revision = store.catalog_revision("community").expect("revision");
     assert_eq!(
-        revision.expect("zip revision").signer.key_id,
+        revision.expect("zip revision").signer().key_id,
         new.public.key_id().to_string()
     );
 }

@@ -19,7 +19,7 @@ fn sequence_git_first_sync_numbered_is_stored_and_a_lower_number_rolls_back() {
     let state = tempfile::tempdir().unwrap();
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_git_with_signer("community", Some(source(&remote)))
+        .sync_git("community", Some(source(&remote)))
         .expect("a first numbered sync works");
     let pointer: serde_json::Value =
         serde_json::from_slice(&fs::read(registration(state.path())).unwrap()).unwrap();
@@ -34,7 +34,7 @@ fn sequence_git_first_sync_numbered_is_stored_and_a_lower_number_rolls_back() {
     write_signature(remote.directory.path(), &remote.key);
     commit(remote.directory.path(), "sequence 3");
     store
-        .sync_git_with_signer("community", None)
+        .sync_git("community", None)
         .expect("a higher number is accepted");
     let pointer: serde_json::Value =
         serde_json::from_slice(&fs::read(registration(state.path())).unwrap()).unwrap();
@@ -51,7 +51,7 @@ fn sequence_git_first_sync_numbered_is_stored_and_a_lower_number_rolls_back() {
     write_signature(remote.directory.path(), &remote.key);
     commit(remote.directory.path(), "rolled back");
     let error = store
-        .sync_git_with_signer("community", None)
+        .sync_git("community", None)
         .expect_err("a lower number is refused");
     assert_eq!(
         crate::error::code_of(&error),

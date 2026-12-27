@@ -1,12 +1,14 @@
+#[path = "support/catalog_sync.rs"]
+mod catalog_sync;
 #[path = "support/git_command.rs"]
 mod git_command;
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
+use catalog_sync::SyncGit;
 use minisign::KeyPair;
 use modn_core::buckets::{
-    catalog_statement, BucketStore, CatalogPublicKey, GitCatalogSource, GitCatalogSync,
-    ModuleTrustAck,
+    catalog_statement, BucketStore, CatalogPublicKey, CatalogSync, GitCatalogSource, ModuleTrustAck,
 };
 use modn_core::game_modules::{ModuleRegistry, ReleaseOutcome};
 use serde_json::json;
@@ -142,9 +144,9 @@ impl Catalog {
         )
     }
 
-    fn sync(&self, store: &BucketStore) -> GitCatalogSync {
+    fn sync(&self, store: &BucketStore) -> CatalogSync {
         store
-            .sync_git_with_signer("community", Some(self.source()))
+            .sync_git("community", Some(self.source()))
             .expect("sync")
     }
 
@@ -229,8 +231,8 @@ fn unblock_active_switch(data: &Path, game: &str) {
     }
 }
 
-fn synchronize(store: &BucketStore) -> GitCatalogSync {
-    store.sync_git_with_signer("community", None).expect("sync")
+fn synchronize(store: &BucketStore) -> CatalogSync {
+    store.sync_git("community", None).expect("sync")
 }
 
 #[test]
@@ -254,7 +256,7 @@ fn failed_commit_restores_registry_and_next_sync_activates_v2() {
         let error = format!(
             "{:#}",
             store
-                .sync_git_with_signer("community", None)
+                .sync_git("community", None)
                 .expect_err("commit failure")
         );
         assert!(error.contains("registry was restored"), "{error}");

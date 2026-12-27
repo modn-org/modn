@@ -5,7 +5,10 @@ use crate::commands::UpdateArgs;
 use crate::main_release::UnsupportedRelease;
 use crate::state_access::validate_write_targets;
 use anyhow::{bail, Result};
-use modn_core::buckets::{BucketStore, CatalogExpectation, CatalogKeyChange};
+use modn_core::buckets::{
+    BucketStore, CatalogExpectation, CatalogKeyChange, CatalogRevision, CatalogSyncRequest,
+    CatalogSyncSource,
+};
 use modn_core::error::code_of;
 use modn_core::manager_roots::ManagerRoots;
 use serde_json::{json, Value};
@@ -19,16 +22,9 @@ enum Detail {
         release: Option<String>,
         newer: Option<UnsupportedRelease>,
     },
-    Git {
+    Catalog {
         changed: bool,
-        commit: String,
-        signer: String,
-        key_change: Option<CatalogKeyChange>,
-    },
-    Zip {
-        changed: bool,
-        digest: String,
-        signer: String,
+        revision: Box<CatalogRevision>,
         key_change: Option<CatalogKeyChange>,
     },
     Local,
@@ -36,17 +32,17 @@ enum Detail {
 
 struct Refresh {
     name: String,
-    kind: &'static str,
+    kind: String,
     outcome: std::result::Result<Detail, String>,
     report: CatalogReport,
     code: Option<String>,
 }
 
 impl Refresh {
-    fn new(name: &str, kind: &'static str, outcome: std::result::Result<Detail, String>) -> Self {
+    fn new(name: &str, kind: &str, outcome: std::result::Result<Detail, String>) -> Self {
         Self {
             name: name.to_owned(),
-            kind,
+            kind: kind.to_owned(),
             outcome,
             report: CatalogReport::default(),
             code: None,
@@ -74,30 +70,16 @@ impl Refresh {
                 "signed_by": key_id,
                 "newer_release_needs_modn": newer.as_ref().map(|newer| &newer.min_modn_version),
             }),
-            Ok(Detail::Git {
+            Ok(Detail::Catalog {
                 changed,
-                commit,
-                signer,
+                revision,
                 key_change,
             }) => json!({
                 "name": self.name,
                 "kind": self.kind,
                 "changed": changed,
-                "commit": commit,
-                "signer_key_id": signer,
-                "key_change": key_change,
-            }),
-            Ok(Detail::Zip {
-                changed,
-                digest,
-                signer,
-                key_change,
-            }) => json!({
-                "name": self.name,
-                "kind": self.kind,
-                "changed": changed,
-                "digest": digest,
-                "signer_key_id": signer,
+                (revision.id_field()): revision.id(),
+                "signer_key_id": revision.signer().key_id,
                 "key_change": key_change,
             }),
             Ok(Detail::Local) => json!({
@@ -138,22 +120,15 @@ impl Refresh {
                 });
                 format!("{prefix}: changed: {changed}, signed by {key_id}{release}{newer}")
             }
-            Ok(Detail::Git {
+            Ok(Detail::Catalog {
                 changed,
-                commit,
-                signer,
+                revision,
                 key_change,
             }) => format!(
-                "{prefix}: changed: {changed}, commit {commit}, signer {signer}{}",
-                key_change_suffix(key_change.as_ref())
-            ),
-            Ok(Detail::Zip {
-                changed,
-                digest,
-                signer,
-                key_change,
-            }) => format!(
-                "{prefix}: changed: {changed}, digest {digest}, signer {signer}{}",
+                "{prefix}: changed: {changed}, {} {}, signer {}{}",
+                revision.id_field(),
+                revision.id(),
+                revision.signer().key_id,
                 key_change_suffix(key_change.as_ref())
             ),
             Ok(Detail::Local) => format!("{prefix}: skipped; {LOCAL_SKIP}"),
@@ -231,25 +206,22 @@ fn followed(store: &BucketStore, name: &str) -> Result<Option<CatalogExpectation
         }))
 }
 
-fn git_refresh(store: &BucketStore, name: &str, json: bool) -> Refresh {
-    let previous = store
-        .git_revision(name)
-        .ok()
-        .flatten()
-        .map(|revision| revision.commit);
+fn catalog_refresh(store: &BucketStore, name: &str, kind: &str, json: bool) -> Refresh {
+    let previous = store.catalog_revision(name).ok().flatten();
     match followed(store, name).and_then(|expected| {
-        buckets::sync_catalog(store, name, None, expected.as_ref(), None, json)
+        let request =
+            CatalogSyncRequest::new(CatalogSyncSource::Registered, expected.as_ref(), None);
+        buckets::sync_catalog(store, name, &request, json)
     }) {
         Ok(synced) => {
             let report = buckets::catalog_report(name, synced.sequence.as_ref(), &synced.warnings);
-            let commit = synced.revision.commit.clone();
+            let changed = previous.is_none_or(|previous| previous.id() != synced.revision.id());
             let mut refresh = Refresh::new(
                 name,
-                "git",
-                Ok(Detail::Git {
-                    changed: previous.as_deref() != Some(commit.as_str()),
-                    commit,
-                    signer: synced.revision.signer.key_id.clone(),
+                synced.revision.host().kind_name(),
+                Ok(Detail::Catalog {
+                    changed,
+                    revision: Box::new(synced.revision),
                     key_change: synced.key_change,
                 }),
             );
@@ -257,45 +229,13 @@ fn git_refresh(store: &BucketStore, name: &str, json: bool) -> Refresh {
             refresh
         }
         Err(error) => {
-            let mut refresh = Refresh::new(name, "git", Err(format!("{error:#}")));
+            let mut refresh = Refresh::new(name, kind, Err(format!("{error:#}")));
             refresh.code = code_of(&error).map(|code| code.to_string());
             refresh
         }
     }
 }
 
-fn zip_refresh(store: &BucketStore, name: &str, json: bool) -> Refresh {
-    let previous = store
-        .zip_revision(name)
-        .ok()
-        .flatten()
-        .map(|revision| revision.digest);
-    match followed(store, name).and_then(|expected| {
-        buckets::sync_zip_catalog(store, name, None, expected.as_ref(), None, json)
-    }) {
-        Ok(synced) => {
-            let report = buckets::catalog_report(name, synced.sequence.as_ref(), &synced.warnings);
-            let digest = synced.revision.digest.clone();
-            let mut refresh = Refresh::new(
-                name,
-                "zip",
-                Ok(Detail::Zip {
-                    changed: previous.as_deref() != Some(digest.as_str()),
-                    digest,
-                    signer: synced.revision.signer.key_id.clone(),
-                    key_change: synced.key_change,
-                }),
-            );
-            refresh.report = report;
-            refresh
-        }
-        Err(error) => {
-            let mut refresh = Refresh::new(name, "zip", Err(format!("{error:#}")));
-            refresh.code = code_of(&error).map(|code| code.to_string());
-            refresh
-        }
-    }
-}
 fn key_change_suffix(change: Option<&CatalogKeyChange>) -> String {
     change.map_or_else(String::new, |change| format!(", {}", change.line()))
 }
@@ -319,9 +259,8 @@ fn catalog_refreshes(roots: &ManagerRoots, json: bool) -> Vec<Refresh> {
     };
     for info in listed.into_iter().filter(|info| info.name != "main") {
         match info.source_kind.as_deref() {
-            Some("zip") => refreshes.push(zip_refresh(&store, &info.name, json)),
-            Some("git") => refreshes.push(git_refresh(&store, &info.name, json)),
-            _ => refreshes.push(Refresh::new(&info.name, "local", Ok(Detail::Local))),
+            Some(kind) => refreshes.push(catalog_refresh(&store, &info.name, kind, json)),
+            None => refreshes.push(Refresh::new(&info.name, "local", Ok(Detail::Local))),
         }
     }
     refreshes

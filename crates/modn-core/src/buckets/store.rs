@@ -320,10 +320,7 @@ impl BucketStore {
             let revision = registration.revision(&id)?;
             let trust = ModuleSourceRegistrationFacts::from_registration(&registration)
                 .bucket_trust_state();
-            let signer_key_id = match registration.zip() {
-                Some(zip) => Some(zip.signer.key_id.clone()),
-                None => revision.map(|revision| revision.signer.key_id),
-            };
+            let signer_key_id = revision.map(|revision| revision.signer().key_id.clone());
             let signer = registration.catalog_signer();
             let revocation_key_id = signer.and_then(|signer| signer.revocation_key_id.clone());
             let previous_signers = signer
@@ -332,18 +329,15 @@ impl BucketStore {
             let revoked_signers = signer
                 .map(|signer| signer.revoked_signers.clone())
                 .unwrap_or_default();
-            let source_kind = match (registration.git(), registration.zip()) {
-                (Some(_), None) => Some("git".to_owned()),
-                (None, Some(_)) => Some("zip".to_owned()),
-                _ => None,
-            };
+            let primary = super::mirrors::registration_primary(&registration);
+            let source_kind = primary.as_ref().map(|host| host.kind_name().to_owned());
             let mut info = self.load(&id, &registration.path, trust)?.0;
             info.signer_key_id = signer_key_id;
             info.revocation_key_id = revocation_key_id;
             info.previous_signers = previous_signers;
             info.revoked_signers = revoked_signers;
             info.source_kind = source_kind;
-            info.primary = super::mirrors::registration_primary(&registration);
+            info.primary = primary;
             info.mirrors = super::mirrors::registration_mirrors(&registration);
             if let Some(followed) = self.followed_catalog(&id)? {
                 info.followed_key = Some(followed.key.key_id().to_string());

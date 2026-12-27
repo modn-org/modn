@@ -8,10 +8,12 @@
 //! moves only after that sync verifies, so a failed or interrupted sync keeps
 //! the previous registration and catalog.
 
+use super::expectation::CatalogExpectation;
 use super::lock::{acquire_lock, LOCK_WAIT};
 use super::manifest::valid_id;
 use super::signature::CatalogPublicKey;
 use super::store::{bounded_json, BucketStore};
+use crate::error::{coded, ErrorCode};
 use anyhow::{bail, Context, Result};
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine;
@@ -198,6 +200,73 @@ impl BucketStore {
         match fs::remove_file(self.followed_path(name)?) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
             _ => Ok(()),
+        }
+    }
+}
+
+pub(super) fn enforce_followed_expectation(
+    name: &str,
+    registered: bool,
+    expected: Option<&CatalogExpectation>,
+    stored: Option<&FollowedCatalog>,
+    follow_update: Option<&FollowedCatalog>,
+) -> Result<Option<CatalogExpectation>> {
+    if let Some(followed) = follow_update {
+        if !matches!(
+            expected,
+            Some(CatalogExpectation::FollowedKey { key, .. }) if *key == followed.key
+        ) {
+            return Err(coded(
+                ErrorCode::BucketFingerprintMismatch,
+                format!(
+                    "followed key {} does not match the sync expectation for catalog {name}",
+                    followed.key.key_id()
+                ),
+            ));
+        }
+        if registered {
+            if let Some(stored) = stored.filter(|stored| stored.key != followed.key) {
+                return Err(coded(
+                    ErrorCode::BucketFingerprintMismatch,
+                    format!(
+                        "catalog {name} already follows key {}; remove it before following a different key",
+                        stored.key.key_id()
+                    ),
+                ));
+            }
+        }
+    }
+    let Some(stored) = stored else {
+        return Ok(None);
+    };
+    if !registered && follow_update.is_some() {
+        return Ok(None);
+    }
+    match expected {
+        None => Ok(Some(CatalogExpectation::FollowedKey {
+            key: stored.key.clone(),
+            digest: None,
+        })),
+        Some(CatalogExpectation::FollowedKey { key, .. }) if *key != stored.key => Err(coded(
+            ErrorCode::BucketFingerprintMismatch,
+            format!(
+                "catalog {name} already follows key {}; remove it before following a different key",
+                stored.key.key_id()
+            ),
+        )),
+        Some(CatalogExpectation::KnownFingerprint(expected_id))
+            if *expected_id != stored.key.key_id() =>
+        {
+            Err(coded(
+                ErrorCode::BucketFingerprintMismatch,
+                format!(
+                    "catalog {name} follows key {}, which does not match expected fingerprint {expected_id}",
+                    stored.key.key_id()
+                ),
+            ))
+        }
+        Some(CatalogExpectation::FollowedKey { .. } | CatalogExpectation::KnownFingerprint(_)) => {
+            Ok(None)
         }
     }
 }

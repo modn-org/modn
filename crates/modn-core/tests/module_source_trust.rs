@@ -1,9 +1,12 @@
+#[path = "support/catalog_sync.rs"]
+mod catalog_sync;
 #[path = "support/catalog_git.rs"]
 mod support;
 
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
+use catalog_sync::SyncGit;
 use modn_core::buckets::{
     decide_module_source_trust, BucketStore, ModuleSourceBucketKind, ModuleSourceRegistrationFacts,
     ModuleSourceTrustDecision, ModuleTrustAck,
@@ -151,11 +154,11 @@ fn module_source_trust_table() {
         let (_state, store) = empty_store();
         let remote = signed_remote(|root| write_module_files(root, "test-game", 3));
         let revision = store
-            .sync_git_with_signer("community", Some(remote.source()))
+            .sync_git("community", Some(remote.source()))
             .expect("sync")
             .revision;
         let decision = store
-            .module_source_trust(&source(Some("community"), Some(&revision.signer.key_id)))
+            .module_source_trust(&source(Some("community"), Some(&revision.signer().key_id)))
             .expect("decision");
         rows.push(refused_row(
             "a_git_catalog_without_a_trust_record_is_refused",
@@ -169,7 +172,7 @@ fn module_source_trust_table() {
         let (state, store) = empty_store();
         let remote = signed_remote(|root| write_module_files(root, "test-game", 3));
         let revision = store
-            .sync_git_with_signer("community", Some(remote.source()))
+            .sync_git("community", Some(remote.source()))
             .expect("sync")
             .revision;
         let path = registration(state.path());
@@ -178,7 +181,7 @@ fn module_source_trust_table() {
         stored["git"].as_object_mut().expect("git").remove("signer");
         fs::write(&path, serde_json::to_vec(&stored).expect("JSON")).expect("write");
         let decision = store
-            .module_source_trust(&source(Some("community"), Some(&revision.signer.key_id)))
+            .module_source_trust(&source(Some("community"), Some(&revision.signer().key_id)))
             .expect("decision");
         rows.push(refused_row(
             "a_git_catalog_without_a_pinned_signer_is_refused",
@@ -192,7 +195,7 @@ fn module_source_trust_table() {
         let (_state, store) = empty_store();
         let remote = signed_remote(|root| write_module_files(root, "test-game", 3));
         let revision = store
-            .sync_git_with_signer("community", Some(remote.source()))
+            .sync_git("community", Some(remote.source()))
             .expect("sync")
             .revision;
         store
@@ -204,14 +207,14 @@ fn module_source_trust_table() {
             )
             .expect("trust");
         let decision = store
-            .module_source_trust(&source(Some("community"), Some(&revision.signer.key_id)))
+            .module_source_trust(&source(Some("community"), Some(&revision.signer().key_id)))
             .expect("decision");
         rows.push(trusted_row(
             "a_trusted_git_catalog_is_trusted",
             decision,
             &format!(
                 "the release signer {} is authorized by the trusted signer of bucket community",
-                revision.signer.key_id
+                revision.signer().key_id
             ),
         ));
     }
@@ -220,7 +223,7 @@ fn module_source_trust_table() {
         let (_state, store) = empty_store();
         let remote = signed_remote(|root| write_module_files(root, "test-game", 3));
         let revision = store
-            .sync_git_with_signer("community", Some(remote.source()))
+            .sync_git("community", Some(remote.source()))
             .expect("sync")
             .revision;
         store
@@ -239,7 +242,7 @@ fn module_source_trust_table() {
             decision,
             format!(
                 "the release signer 0123456789ABCDEF is not authorized by the trusted signer {} of bucket community",
-                revision.signer.key_id
+                revision.signer().key_id
             ),
             "community",
         ));

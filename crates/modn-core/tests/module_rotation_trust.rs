@@ -1,8 +1,11 @@
+#[path = "support/catalog_sync.rs"]
+mod catalog_sync;
 #[path = "support/git_command.rs"]
 mod git_command;
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
+use catalog_sync::SyncGit;
 use minisign::KeyPair;
 use modn_core::buckets::{
     catalog_statement, key_statement_bytes, revocation_statement, rotation_statement, BucketStore,
@@ -222,7 +225,7 @@ fn a_key_rotation_keeps_a_retained_module_release_usable() {
         catalog.write_module("1.0.0");
         catalog.publish("module");
         store
-            .sync_git_with_signer("community", Some(catalog.source()))
+            .sync_git("community", Some(catalog.source()))
             .expect("first sync");
         catalog.trust(&store, &catalog.key_id);
         content_root(roots, "fixture-game").expect("module usable before rotation");
@@ -240,16 +243,14 @@ fn a_key_rotation_keeps_a_retained_module_release_usable() {
             .expect("new public key");
         commit(catalog.directory.path(), "rotate the key");
 
-        let rotated = store
-            .sync_git_with_signer("community", None)
-            .expect("rotation applies");
+        let rotated = store.sync_git("community", None).expect("rotation applies");
         assert_eq!(
             rotated.key_change.expect("rotation").kind,
             KeyChangeKind::Rotated
         );
-        assert_eq!(rotated.revision.signer.key_id, next_key_id);
+        assert_eq!(rotated.revision.signer().key_id, next_key_id);
         assert_eq!(
-            rotated.revision.signer.previous_signers,
+            rotated.revision.signer().previous_signers,
             vec![catalog.key_id.clone()]
         );
 
@@ -287,7 +288,7 @@ fn a_revocation_keeps_the_revoked_release_untrusted() {
         catalog.write_module("1.0.0");
         catalog.publish("module");
         store
-            .sync_git_with_signer("community", Some(catalog.source()))
+            .sync_git("community", Some(catalog.source()))
             .expect("first sync");
         catalog.trust(&store, &catalog.key_id);
         content_root(roots, "fixture-game").expect("module usable before revocation");
@@ -319,7 +320,7 @@ fn a_revocation_keeps_the_revoked_release_untrusted() {
         commit(catalog.directory.path(), "revoke the key");
 
         let revoked = store
-            .sync_git_with_signer("community", None)
+            .sync_git("community", None)
             .expect("revocation applies");
         assert_eq!(
             revoked.key_change.expect("revocation").kind,
@@ -346,7 +347,7 @@ fn a_revocation_keeps_the_revoked_release_untrusted() {
             .expect("replacement key");
         commit(catalog.directory.path(), "new release");
         store
-            .sync_git_with_signer("community", None)
+            .sync_git("community", None)
             .expect("the replacement key signs the new release");
         content_root(roots, "fixture-game")
             .expect("a release signed by the replacement key is usable");

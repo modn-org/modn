@@ -2,9 +2,10 @@
 use super::BucketStore;
 use crate::buckets::git::StoredGitCatalogRevision;
 use crate::buckets::manifest::valid_id;
+use crate::buckets::revision::CatalogKind;
 use crate::buckets::sequence::StoredSequence;
 use crate::buckets::zip_source::StoredZipCatalogRevision;
-use crate::buckets::{CatalogHost, ModuleSourceTrust};
+use crate::buckets::{CatalogHost, CatalogRevision, ModuleSourceTrust};
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
@@ -103,44 +104,19 @@ impl BucketStore {
         Ok(())
     }
 
-    pub(in crate::buckets) fn registered_git(
-        &self,
-        name: &str,
-    ) -> Result<Option<crate::buckets::GitCatalogRevision>> {
-        if !self.registrations()?.contains_key(name) {
-            return Ok(None);
-        }
-        let registration: Registration =
-            bounded_json(&self.root.join("registrations").join(format!("{name}.json")))?;
-        registration.revision(name)
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "unified catalog registration publication names every persisted field"
-    )]
     pub(in crate::buckets) fn publish_catalog(
         &self,
         name: &str,
         path: PathBuf,
-        git: Option<StoredGitCatalogRevision>,
-        zip: Option<StoredZipCatalogRevision>,
-        mirrors: Vec<crate::buckets::CatalogHost>,
+        revision: CatalogRevision,
+        mirrors: Vec<CatalogHost>,
         trusted: bool,
         accepted: Option<StoredSequence>,
     ) -> Result<()> {
-        let signer_key_id = zip
-            .as_ref()
-            .map(|zip| zip.signer.key_id.clone())
-            .or_else(|| {
-                git.as_ref()
-                    .and_then(|git| git.signer.as_ref().map(|signer| signer.key_id.clone()))
-            });
-        let module_trust = trusted
-            .then_some(signer_key_id)
-            .flatten()
-            .map(|signer_key_id| ModuleSourceTrust { signer_key_id });
-        let registration = Registration::catalog(path, git, zip, module_trust, mirrors, accepted)?;
+        let module_trust = trusted.then(|| ModuleSourceTrust {
+            signer_key_id: revision.signer().key_id.clone(),
+        });
+        let registration = Registration::catalog(path, revision, module_trust, mirrors, accepted);
         self.write_registration(name, &registration)
     }
 
@@ -266,22 +242,23 @@ impl Registration {
     /// A catalog registration naming exactly one of a Git or ZIP source.
     pub(in crate::buckets) fn catalog(
         path: PathBuf,
-        git: Option<StoredGitCatalogRevision>,
-        zip: Option<StoredZipCatalogRevision>,
+        revision: CatalogRevision,
         module_trust: Option<ModuleSourceTrust>,
         mirrors: Vec<CatalogHost>,
         accepted: Option<StoredSequence>,
-    ) -> Result<Self> {
-        let registration = Self {
+    ) -> Self {
+        let (git, zip) = match revision {
+            CatalogRevision::Git(revision) => (Some(revision.into()), None),
+            CatalogRevision::Zip(revision) => (None, Some(revision.into())),
+        };
+        Self {
             path,
             git,
             zip,
             module_trust,
             mirrors: Some(mirrors),
             accepted,
-        };
-        registration.validate()?;
-        Ok(registration)
+        }
     }
 
     /// Record the module-trust acknowledgement of this catalog registration.
@@ -302,7 +279,15 @@ impl Registration {
 
     /// True when this registration names a catalog tree that a sync created.
     pub(in crate::buckets) fn is_catalog(&self) -> bool {
-        self.git.is_some() || self.zip.is_some()
+        self.kind().is_some()
+    }
+
+    pub(in crate::buckets) fn kind(&self) -> Option<CatalogKind> {
+        match (&self.git, &self.zip) {
+            (Some(_), _) => Some(CatalogKind::Git),
+            (None, Some(_)) => Some(CatalogKind::Zip),
+            (None, None) => None,
+        }
     }
 
     pub(in crate::buckets) fn git(&self) -> Option<&StoredGitCatalogRevision> {
@@ -325,13 +310,13 @@ impl Registration {
         self.accepted.as_ref()
     }
 
-    pub(in crate::buckets) fn revision(
-        &self,
-        name: &str,
-    ) -> Result<Option<crate::buckets::GitCatalogRevision>> {
+    pub(in crate::buckets) fn revision(&self, name: &str) -> Result<Option<CatalogRevision>> {
+        if let Some(zip) = &self.zip {
+            return Ok(Some(CatalogRevision::Zip(zip.clone().revision())));
+        }
         self.git
             .clone()
-            .map(|stored| stored.revision(name))
+            .map(|stored| stored.revision(name).map(CatalogRevision::Git))
             .transpose()
     }
 

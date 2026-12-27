@@ -1,10 +1,10 @@
 //! Catalog sync helpers shared by `modn bucket sync` and `modn update`.
 
-use anyhow::{bail, Result};
+use anyhow::Result;
 use modn_core::buckets::{
-    BucketStore, CatalogExpectation, CatalogHost, CatalogKeyChange, CatalogModuleReport,
-    CatalogSigner, CatalogSyncTrace, CatalogWarning, FollowedCatalog, GitCatalogSource,
-    GitCatalogSync, ModuleIgnoreReason, SignedSequence, ZipCatalogSource, ZipCatalogSync,
+    BucketStore, CatalogKeyChange, CatalogModuleReport, CatalogSigner, CatalogSync,
+    CatalogSyncRequest, CatalogSyncTrace, CatalogWarning, ModuleIgnoreReason, SignedSequence,
+    ZipCatalogSource,
 };
 use std::fs::File;
 use std::io::Read;
@@ -12,143 +12,26 @@ use std::io::Read;
 pub(crate) fn sync_catalog(
     store: &BucketStore,
     name: &str,
-    source: Option<GitCatalogSource>,
-    expected: Option<&CatalogExpectation>,
-    followed: Option<&FollowedCatalog>,
+    request: &CatalogSyncRequest<'_>,
     json_output: bool,
-) -> Result<GitCatalogSync> {
-    let synced = match (expected, followed) {
-        (Some(expected), Some(followed)) => {
-            store.sync_git_following(name, source, expected, followed)?
-        }
-        (Some(expected), None) => store.sync_git_expecting(name, source, expected)?,
-        (None, Some(_)) => bail!("a followed catalog sync needs a signer key expectation"),
-        (None, None) => store.sync_git_with_expected_fingerprint(name, source, None)?,
-    };
-    report_sync(
+) -> Result<CatalogSync> {
+    let synced = store.sync(name, request, open_zip_source)?;
+    report_pin(name, synced.revision.signer(), synced.pinned, json_output);
+    report_key_change(synced.key_change.as_ref(), json_output);
+    report_ignored_key_statements(
         name,
-        &synced.revision.signer,
-        synced.pinned,
-        synced.key_change.as_ref(),
         &synced.ignored_key_statements,
-        &synced.trace,
+        synced.pinned,
+        json_output,
+    );
+    report_trace(name, &synced.trace, json_output);
+    report_sequence(
+        name,
         synced.sequence.as_ref(),
         &synced.warnings,
         json_output,
     );
     Ok(synced)
-}
-
-/// Sync a registered catalog from the hosts of a signed followed-key record.
-pub(crate) fn sync_catalog_from_hosts(
-    store: &BucketStore,
-    name: &str,
-    hosts: &[CatalogHost],
-    expected: &CatalogExpectation,
-    followed: Option<&FollowedCatalog>,
-    json_output: bool,
-) -> Result<GitCatalogSync> {
-    let synced = match followed {
-        Some(followed) => store.sync_git_from_hosts_following(name, hosts, expected, followed)?,
-        None => store.sync_git_from_hosts(name, hosts, expected)?,
-    };
-    report_sync(
-        name,
-        &synced.revision.signer,
-        synced.pinned,
-        synced.key_change.as_ref(),
-        &synced.ignored_key_statements,
-        &synced.trace,
-        synced.sequence.as_ref(),
-        &synced.warnings,
-        json_output,
-    );
-    Ok(synced)
-}
-
-pub(crate) fn sync_zip_catalog(
-    store: &BucketStore,
-    name: &str,
-    source: Option<ZipCatalogSource>,
-    expected: Option<&CatalogExpectation>,
-    followed: Option<&FollowedCatalog>,
-    json_output: bool,
-) -> Result<ZipCatalogSync> {
-    let synced = match (expected, followed) {
-        (Some(expected), Some(followed)) => {
-            store.sync_zip_following(name, source, expected, followed, open_zip_source)?
-        }
-        (Some(expected), None) => {
-            store.sync_zip_expecting(name, source, expected, open_zip_source)?
-        }
-        (None, Some(_)) => bail!("a followed catalog sync needs a signer key expectation"),
-        (None, None) => {
-            store.sync_zip_with_expected_fingerprint(name, source, None, open_zip_source)?
-        }
-    };
-    report_sync(
-        name,
-        &synced.revision.signer,
-        synced.pinned,
-        synced.key_change.as_ref(),
-        &synced.ignored_key_statements,
-        &synced.trace,
-        synced.sequence.as_ref(),
-        &synced.warnings,
-        json_output,
-    );
-    Ok(synced)
-}
-
-/// Sync a registered catalog from the hosts of a signed followed-key record.
-pub(crate) fn sync_zip_catalog_from_hosts(
-    store: &BucketStore,
-    name: &str,
-    hosts: &[CatalogHost],
-    expected: &CatalogExpectation,
-    followed: Option<&FollowedCatalog>,
-    json_output: bool,
-) -> Result<ZipCatalogSync> {
-    let synced = match followed {
-        Some(followed) => {
-            store.sync_zip_from_hosts_following(name, hosts, expected, followed, open_zip_source)?
-        }
-        None => store.sync_zip_from_hosts(name, hosts, expected, open_zip_source)?,
-    };
-    report_sync(
-        name,
-        &synced.revision.signer,
-        synced.pinned,
-        synced.key_change.as_ref(),
-        &synced.ignored_key_statements,
-        &synced.trace,
-        synced.sequence.as_ref(),
-        &synced.warnings,
-        json_output,
-    );
-    Ok(synced)
-}
-
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one reporting helper replaces the same five calls in four sync entry points"
-)]
-fn report_sync(
-    name: &str,
-    signer: &CatalogSigner,
-    pinned: bool,
-    key_change: Option<&CatalogKeyChange>,
-    statements: &[String],
-    trace: &CatalogSyncTrace,
-    sequence: Option<&SignedSequence>,
-    warnings: &[CatalogWarning],
-    json_output: bool,
-) {
-    report_pin(name, signer, pinned, json_output);
-    report_key_change(key_change, json_output);
-    report_ignored_key_statements(name, statements, pinned, json_output);
-    report_trace(name, trace, json_output);
-    report_sequence(name, sequence, warnings, json_output);
 }
 
 fn report_sequence(
@@ -248,8 +131,8 @@ fn print_sync_modules(modules: &CatalogModuleReport) {
     }
 }
 
-pub(crate) fn print_git_sync(name: &str, synced: &GitCatalogSync) {
-    println!("Synced bucket {name} at commit {}.", synced.revision.commit);
+pub(crate) fn print_sync(name: &str, synced: &CatalogSync) {
+    println!("Synced bucket {name} {}.", synced.revision.summary());
     print_sync_modules(&synced.modules);
 }
 
@@ -273,12 +156,4 @@ fn report_ignored_key_statements(
         )
     };
     emit_report(&line, json_output);
-}
-
-pub(crate) fn print_zip_sync(name: &str, synced: &ZipCatalogSync) {
-    println!(
-        "Synced bucket {name} from {} at {}.",
-        synced.revision.source.url, synced.revision.digest
-    );
-    print_sync_modules(&synced.modules);
 }

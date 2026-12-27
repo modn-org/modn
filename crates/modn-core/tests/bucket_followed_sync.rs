@@ -1,11 +1,15 @@
 #[path = "support/catalog_git.rs"]
 mod catalog_git;
+#[path = "support/catalog_sync.rs"]
+mod catalog_sync;
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
+use catalog_sync::SyncGit;
 use minisign::KeyPair;
 use modn_core::buckets::{
-    BucketStore, CatalogExpectation, CatalogPublicKey, FollowedCatalog, ZipCatalogSource,
+    BucketStore, CatalogExpectation, CatalogHost, CatalogPublicKey, CatalogRevision,
+    CatalogSyncRequest, CatalogSyncSource, FollowedCatalog, ZipCatalogSource,
 };
 use modn_core::error::{code_of, ErrorCode};
 use std::fs::{self, File};
@@ -98,11 +102,13 @@ fn failed_initial_followed_sync_leaves_no_orphan_followed_file() {
         let followed = FollowedCatalog::new(signer_b.key.clone());
         let source = ZipCatalogSource::new(zip_path.to_string_lossy().into_owned());
         let error = store
-            .sync_zip_following(
+            .sync(
                 "community",
-                Some(source),
-                &expected,
-                &followed,
+                &CatalogSyncRequest::new(
+                    CatalogSyncSource::Host(&CatalogHost::from(&source)),
+                    Some(&expected),
+                    Some(&followed),
+                ),
                 open_local_zip,
             )
             .expect_err("wrong signer key must fail");
@@ -146,11 +152,13 @@ fn orphan_followed_file_can_be_removed_or_replaced_by_fresh_follow() {
         let followed = FollowedCatalog::new(signer_b.key.clone());
         let source = ZipCatalogSource::new(zip_path.to_string_lossy().into_owned());
         store
-            .sync_zip_following(
+            .sync(
                 "community",
-                Some(source),
-                &expected,
-                &followed,
+                &CatalogSyncRequest::new(
+                    CatalogSyncSource::Host(&CatalogHost::from(&source)),
+                    Some(&expected),
+                    Some(&followed),
+                ),
                 open_local_zip,
             )
             .expect("fresh followed sync replaces orphan followed file");
@@ -180,11 +188,13 @@ fn registered_followed_bucket_refuses_conflicting_expectation() {
         let followed_a = FollowedCatalog::new(signer_a.key.clone());
         let source = ZipCatalogSource::new(zip_path.to_string_lossy().into_owned());
         store
-            .sync_zip_following(
+            .sync(
                 "community",
-                Some(source),
-                &expected_a,
-                &followed_a,
+                &CatalogSyncRequest::new(
+                    CatalogSyncSource::Host(&CatalogHost::from(&source)),
+                    Some(&expected_a),
+                    Some(&followed_a),
+                ),
                 open_local_zip,
             )
             .expect("initial followed sync");
@@ -194,13 +204,21 @@ fn registered_followed_bucket_refuses_conflicting_expectation() {
             digest: None,
         };
         let error = store
-            .sync_zip_expecting("community", None, &wrong_follow, open_local_zip)
+            .sync(
+                "community",
+                &CatalogSyncRequest::new(CatalogSyncSource::Registered, Some(&wrong_follow), None),
+                open_local_zip,
+            )
             .expect_err("conflicting FollowedKey must refuse");
         assert_eq!(code_of(&error), Some(ErrorCode::BucketFingerprintMismatch));
 
         let wrong_known = CatalogExpectation::KnownFingerprint(signer_b.key.key_id());
         let error = store
-            .sync_zip_expecting("community", None, &wrong_known, open_local_zip)
+            .sync(
+                "community",
+                &CatalogSyncRequest::new(CatalogSyncSource::Registered, Some(&wrong_known), None),
+                open_local_zip,
+            )
             .expect_err("conflicting KnownFingerprint must refuse");
         assert_eq!(code_of(&error), Some(ErrorCode::BucketFingerprintMismatch));
     });
@@ -217,19 +235,29 @@ fn git_sync_refuses_to_overwrite_existing_zip_or_local_bucket() {
         build_signed_zip(&signer, "community", &zip_path);
         let zip_source = ZipCatalogSource::new(zip_path.to_string_lossy().into_owned());
         store
-            .sync_zip_with_signer("community", Some(zip_source), open_local_zip)
+            .sync(
+                "community",
+                &CatalogSyncRequest::new(
+                    CatalogSyncSource::Host(&CatalogHost::from(&zip_source)),
+                    None,
+                    None,
+                ),
+                open_local_zip,
+            )
             .expect("register zip bucket");
 
         let remote = catalog_git::signed_remote(|_| {});
         let error = store
-            .sync_git_with_signer("community", Some(remote.source()))
+            .sync_git("community", Some(remote.source()))
             .expect_err("git sync must not overwrite existing zip bucket");
         assert!(
             error.to_string().contains("is not a Git catalog"),
             "{error:#}"
         );
-        assert!(store.zip_revision("community").expect("zip").is_some());
-        assert!(store.git_revision("community").expect("git").is_none());
+        assert!(matches!(
+            store.catalog_revision("community").expect("revision"),
+            Some(CatalogRevision::Zip(_))
+        ));
 
         let local_dir = state.path().join("local-bucket");
         fs::create_dir_all(local_dir.join("mods/test-game")).expect("local mods");
@@ -248,13 +276,13 @@ fn git_sync_refuses_to_overwrite_existing_zip_or_local_bucket() {
             .expect("register local bucket");
 
         let error = store
-            .sync_git_with_signer("local", Some(remote.source()))
+            .sync_git("local", Some(remote.source()))
             .expect_err("git sync must not overwrite existing local bucket");
         assert!(
             error.to_string().contains("is not a Git catalog"),
             "{error:#}"
         );
-        assert!(store.git_revision("local").expect("git").is_none());
+        assert!(store.catalog_revision("local").expect("git").is_none());
     });
 }
 
@@ -276,11 +304,13 @@ fn sync_following_refuses_mismatched_expectation_and_followed_key() {
         };
         let mismatched_follow = FollowedCatalog::new(signer_b.key.clone());
         let error = store
-            .sync_zip_following(
+            .sync(
                 "community",
-                Some(source.clone()),
-                &expected_a,
-                &mismatched_follow,
+                &CatalogSyncRequest::new(
+                    CatalogSyncSource::Host(&CatalogHost::from(&source)),
+                    Some(&expected_a),
+                    Some(&mismatched_follow),
+                ),
                 open_local_zip,
             )
             .expect_err("mismatched FollowedKey and followed state must refuse");
@@ -290,16 +320,18 @@ fn sync_following_refuses_mismatched_expectation_and_followed_key() {
             .expect("followed")
             .is_none());
         assert!(!profile.join("buckets/followed/community.json").exists());
-        assert!(store.zip_revision("community").expect("zip").is_none());
+        assert!(store.catalog_revision("community").expect("zip").is_none());
 
         let known_a = CatalogExpectation::KnownFingerprint(signer_a.key.key_id());
         let follow_a = FollowedCatalog::new(signer_a.key.clone());
         let error = store
-            .sync_zip_following(
+            .sync(
                 "community",
-                Some(source),
-                &known_a,
-                &follow_a,
+                &CatalogSyncRequest::new(
+                    CatalogSyncSource::Host(&CatalogHost::from(&source)),
+                    Some(&known_a),
+                    Some(&follow_a),
+                ),
                 open_local_zip,
             )
             .expect_err("KnownFingerprint expectation with followed state must refuse");
@@ -308,6 +340,6 @@ fn sync_following_refuses_mismatched_expectation_and_followed_key() {
             .followed_catalog("community")
             .expect("followed")
             .is_none());
-        assert!(store.zip_revision("community").expect("zip").is_none());
+        assert!(store.catalog_revision("community").expect("zip").is_none());
     });
 }

@@ -1,4 +1,5 @@
 use super::*;
+use crate::buckets::sync::fixtures::SyncFixture;
 use crate::buckets::{catalog_statement, BucketStore, ZipCatalogSource};
 use anyhow::{bail, Result};
 use minisign::KeyPair;
@@ -236,7 +237,7 @@ fn mirror_serves_the_revision_and_the_primary_stays_registered() {
     let store = BucketStore::new(&ManagerRoots::new(&state, None));
     let opener = Opener::new(vec![(PRIMARY, Some(first))]);
     store
-        .sync_zip_with_signer("community", Some(zip_source(PRIMARY)), |source| {
+        .sync_zip("community", Some(zip_source(PRIMARY)), |source| {
             opener.open(source)
         })
         .expect("first sync registers the mirrors");
@@ -255,13 +256,13 @@ fn mirror_serves_the_revision_and_the_primary_stays_registered() {
         (SECOND_MIRROR, Some(Vec::new())),
     ]);
     let synced = store
-        .sync_zip_with_signer("community", None, |source| failing.open(source))
+        .sync_zip("community", None, |source| failing.open(source))
         .expect("mirror serves the revision");
     assert_eq!(synced.trace.primary, host(PRIMARY));
     assert_eq!(synced.trace.served_by, host(MIRROR));
     assert!(synced.trace.failed_sources[0].contains(PRIMARY));
     assert!(synced.trace.failed_sources[0].contains("connection refused"));
-    assert_eq!(synced.revision.source.url, PRIMARY);
+    assert_eq!(synced.revision.host(), CatalogHost::zip(PRIMARY.to_owned()));
     assert_eq!(failing.opened(), vec![PRIMARY, MIRROR]);
     let registration: serde_json::Value =
         serde_json::from_slice(&fs::read(registration_file(&state)).expect("registration"))
@@ -290,7 +291,7 @@ fn revision_signed_by_another_key_stops_before_any_mirror() {
     let store = BucketStore::new(&ManagerRoots::new(&state, None));
     let opener = Opener::new(vec![(PRIMARY, Some(first))]);
     store
-        .sync_zip_with_signer("community", Some(zip_source(PRIMARY)), |source| {
+        .sync_zip("community", Some(zip_source(PRIMARY)), |source| {
             opener.open(source)
         })
         .expect("first sync");
@@ -308,7 +309,7 @@ fn revision_signed_by_another_key_stops_before_any_mirror() {
     );
     let opener = Opener::new(vec![(PRIMARY, Some(rekeyed)), (MIRROR, Some(Vec::new()))]);
     let error = store
-        .sync_zip_with_signer("community", None, |source| opener.open(source))
+        .sync_zip("community", None, |source| opener.open(source))
         .expect_err("foreign signer is refused");
     let message = format!("{error:#}");
     assert!(message.contains(PRIMARY), "{message}");
@@ -332,7 +333,7 @@ fn tampered_and_unsigned_revisions_are_refused_without_trying_mirrors() {
     let store = BucketStore::new(&ManagerRoots::new(&state, None));
     let opener = Opener::new(vec![(PRIMARY, Some(first))]);
     store
-        .sync_zip_with_signer("community", Some(zip_source(PRIMARY)), |source| {
+        .sync_zip("community", Some(zip_source(PRIMARY)), |source| {
             opener.open(source)
         })
         .expect("first sync");
@@ -347,7 +348,7 @@ fn tampered_and_unsigned_revisions_are_refused_without_trying_mirrors() {
     let tampered = fs::read(&zip).expect("ZIP");
     let opener = Opener::new(vec![(PRIMARY, Some(tampered)), (MIRROR, Some(Vec::new()))]);
     let error = store
-        .sync_zip_with_signer("community", None, |source| opener.open(source))
+        .sync_zip("community", None, |source| opener.open(source))
         .expect_err("tampered revision is refused");
     assert!(format!("{error:#}").contains("catalog signature verification failed"));
     assert_eq!(opener.opened(), vec![PRIMARY]);
@@ -361,7 +362,7 @@ fn tampered_and_unsigned_revisions_are_refused_without_trying_mirrors() {
     let unsigned = fs::read(&zip).expect("ZIP");
     let opener = Opener::new(vec![(PRIMARY, Some(unsigned)), (MIRROR, Some(Vec::new()))]);
     let error = store
-        .sync_zip_with_signer("community", None, |source| opener.open(source))
+        .sync_zip("community", None, |source| opener.open(source))
         .expect_err("unsigned revision is refused");
     assert!(format!("{error:#}").contains("unsigned"));
     assert_eq!(opener.opened(), vec![PRIMARY]);
@@ -383,7 +384,7 @@ fn every_failed_source_is_listed_and_state_is_unchanged() {
     let store = BucketStore::new(&ManagerRoots::new(&state, None));
     let opener = Opener::new(vec![(PRIMARY, Some(first))]);
     store
-        .sync_zip_with_signer("community", Some(zip_source(PRIMARY)), |source| {
+        .sync_zip("community", Some(zip_source(PRIMARY)), |source| {
             opener.open(source)
         })
         .expect("first sync");
@@ -391,7 +392,7 @@ fn every_failed_source_is_listed_and_state_is_unchanged() {
 
     let failing = Opener::new(vec![(PRIMARY, None), (MIRROR, None), (SECOND_MIRROR, None)]);
     let error = store
-        .sync_zip_with_signer("community", None, |source| failing.open(source))
+        .sync_zip("community", None, |source| failing.open(source))
         .expect_err("all sources fail");
     let message = format!("{error:#}");
     for url in [PRIMARY, MIRROR, SECOND_MIRROR] {

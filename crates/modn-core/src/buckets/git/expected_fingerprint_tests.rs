@@ -2,7 +2,8 @@
 
 use super::tests::{remote, source, test_key};
 use super::BucketStore;
-use crate::buckets::CatalogKeyId;
+use crate::buckets::sync::fixtures::{no_zip, sync_expecting};
+use crate::buckets::{CatalogExpectation, CatalogHost, CatalogKeyId};
 use crate::error::{code_of, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
 use std::fs;
@@ -14,12 +15,17 @@ fn matching_expected_fingerprint_pins_the_signer() {
     let state = tempfile::tempdir().unwrap();
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
 
-    let synced = store
-        .sync_git_with_expected_fingerprint("community", Some(source(&remote)), Some(&expected))
-        .unwrap();
+    let synced = sync_expecting(
+        &store,
+        "community",
+        Some(CatalogHost::from(&source(&remote))),
+        Some(&CatalogExpectation::KnownFingerprint(expected)),
+        no_zip,
+    )
+    .unwrap();
 
     assert!(synced.pinned);
-    assert_eq!(synced.revision.signer.key_id, expected.to_string());
+    assert_eq!(synced.revision.signer().key_id, expected.to_string());
 }
 
 #[test]
@@ -30,9 +36,14 @@ fn mismatched_expected_fingerprint_is_coded_and_writes_nothing() {
     let state = tempfile::tempdir().unwrap();
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
 
-    let error = store
-        .sync_git_with_expected_fingerprint("community", Some(source(&remote)), Some(&expected))
-        .unwrap_err();
+    let error = sync_expecting(
+        &store,
+        "community",
+        Some(CatalogHost::from(&source(&remote))),
+        Some(&CatalogExpectation::KnownFingerprint(expected)),
+        no_zip,
+    )
+    .unwrap_err();
 
     assert_eq!(code_of(&error), Some(ErrorCode::BucketFingerprintMismatch));
     let message = format!("{error:#}");

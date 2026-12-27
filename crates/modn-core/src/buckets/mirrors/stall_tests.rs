@@ -3,6 +3,7 @@
 use super::CatalogHost;
 use crate::buckets::git::tests as fixtures;
 use crate::buckets::git::GitCatalogSource;
+use crate::buckets::sync::fixtures::SyncFixture;
 use crate::buckets::BucketStore;
 use modn_core::manager_roots::ManagerRoots;
 use std::ffi::OsString;
@@ -139,7 +140,7 @@ fn a_stalled_first_mirror_times_out_and_the_next_mirror_serves() {
 
     let synced = fixture
         .store
-        .sync_git_with_signer("community", None)
+        .sync_git("community", None)
         .expect("the second mirror serves the catalog");
     assert_eq!(
         synced.trace.served_by,

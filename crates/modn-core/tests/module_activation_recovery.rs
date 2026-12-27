@@ -1,12 +1,14 @@
+#[path = "support/catalog_sync.rs"]
+mod catalog_sync;
 #[path = "support/git_command.rs"]
 mod git_command;
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
+use catalog_sync::SyncGit;
 use minisign::KeyPair;
 use modn_core::buckets::{
-    catalog_statement, BucketStore, CatalogPublicKey, GitCatalogSource, GitCatalogSync,
-    ModuleTrustAck,
+    catalog_statement, BucketStore, CatalogPublicKey, CatalogSync, GitCatalogSource, ModuleTrustAck,
 };
 use modn_core::game_modules::{ActivationRepair, ModuleRegistry, RegisteredModule};
 use modn_core::manager_roots::ManagerRoots;
@@ -185,10 +187,8 @@ impl Catalog {
         )
     }
 
-    fn sync(&self, store: &BucketStore) -> GitCatalogSync {
-        store
-            .sync_git_with_signer(BUCKET, Some(self.source()))
-            .expect("sync")
+    fn sync(&self, store: &BucketStore) -> CatalogSync {
+        store.sync_git(BUCKET, Some(self.source())).expect("sync")
     }
 
     fn trust(&self, store: &BucketStore) {
@@ -343,9 +343,7 @@ fn process_death_between_moves_and_current_write_activates_the_newer_release() {
             "the hand-built release must carry the published digest"
         );
 
-        store
-            .sync_git_with_signer(BUCKET, None)
-            .expect("second sync");
+        store.sync_git(BUCKET, None).expect("second sync");
 
         let active = registry.active(GAME).expect("active release after sync");
         assert_eq!(

@@ -21,7 +21,7 @@ fn sequence_mirror_serving_an_older_signed_zip_is_a_rollback() {
     let store = BucketStore::new(&ManagerRoots::new(&state, None));
     let opener = Opener::new(vec![(PRIMARY, Some(first.clone()))]);
     store
-        .sync_zip_with_signer("community", Some(zip_source(PRIMARY)), |source| {
+        .sync_zip("community", Some(zip_source(PRIMARY)), |source| {
             opener.open(source)
         })
         .expect("first numbered sync");
@@ -41,7 +41,7 @@ fn sequence_mirror_serving_an_older_signed_zip_is_a_rollback() {
     );
     let opener = Opener::new(vec![(PRIMARY, None), (MIRROR, Some(older))]);
     let error = store
-        .sync_zip_with_signer("community", None, |source| opener.open(source))
+        .sync_zip("community", None, |source| opener.open(source))
         .expect_err("an older signed ZIP is refused");
     assert_eq!(
         crate::error::code_of(&error),
@@ -55,7 +55,7 @@ fn sequence_mirror_serving_an_older_signed_zip_is_a_rollback() {
     // The same number with the same bytes is an idempotent re-sync.
     let opener = Opener::new(vec![(PRIMARY, Some(first))]);
     store
-        .sync_zip_with_signer("community", None, |source| opener.open(source))
+        .sync_zip("community", None, |source| opener.open(source))
         .expect("equal number and digest");
     assert_eq!(stored_accepted(&state)["sequence"], 2);
 }
@@ -79,7 +79,7 @@ fn sequence_same_number_with_another_digest_is_a_conflict() {
     let store = BucketStore::new(&ManagerRoots::new(&state, None));
     let opener = Opener::new(vec![(PRIMARY, Some(first))]);
     store
-        .sync_zip_with_signer("community", Some(zip_source(PRIMARY)), |source| {
+        .sync_zip("community", Some(zip_source(PRIMARY)), |source| {
             opener.open(source)
         })
         .expect("first numbered sync");
@@ -97,7 +97,7 @@ fn sequence_same_number_with_another_digest_is_a_conflict() {
     );
     let opener = Opener::new(vec![(PRIMARY, Some(republished))]);
     let error = store
-        .sync_zip_with_signer("community", None, |source| opener.open(source))
+        .sync_zip("community", None, |source| opener.open(source))
         .expect_err("one number cannot name two revisions");
     assert_eq!(
         crate::error::code_of(&error),
@@ -125,7 +125,7 @@ fn sequence_numbered_catalog_cannot_become_unnumbered() {
     let store = BucketStore::new(&ManagerRoots::new(&state, None));
     let opener = Opener::new(vec![(PRIMARY, Some(first))]);
     store
-        .sync_zip_with_signer("community", Some(zip_source(PRIMARY)), |source| {
+        .sync_zip("community", Some(zip_source(PRIMARY)), |source| {
             opener.open(source)
         })
         .expect("first numbered sync");
@@ -140,7 +140,7 @@ fn sequence_numbered_catalog_cannot_become_unnumbered() {
     );
     let opener = Opener::new(vec![(PRIMARY, Some(unnumbered))]);
     let error = store
-        .sync_zip_with_signer("community", None, |source| opener.open(source))
+        .sync_zip("community", None, |source| opener.open(source))
         .expect_err("a numbered catalog cannot drop its number");
     assert_eq!(
         crate::error::code_of(&error),

@@ -4,6 +4,7 @@ use super::tests::{
     pack_catalog, published_snapshot, reformatted_key_text, registration_bytes, same_id_key_text,
     sign_bytes, signing_key, write_catalog, write_revocation_statement, write_rotation,
 };
+use crate::buckets::sync::fixtures::SyncFixture;
 use crate::buckets::{catalog_statement, BucketStore, ZipCatalogSource};
 use modn_core::manager_roots::ManagerRoots;
 use std::fs;
@@ -23,7 +24,7 @@ fn first_sync_with_revocation_key(
     let first = pack_catalog(catalog);
     let store = BucketStore::new(&ManagerRoots::new(state, None));
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(primary.to_owned())),
             move |_| Ok(Box::new(Cursor::new(first.clone())) as Box<dyn Read>),
@@ -68,7 +69,7 @@ fn mirror_revocation_with_a_swapped_catalog_public_key_is_refused() {
 
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     let error = store
-        .sync_zip_with_signer("community", None, move |source| {
+        .sync_zip("community", None, move |source| {
             if source.url == primary {
                 anyhow::bail!("primary is offline");
             }
@@ -95,7 +96,7 @@ fn ordinary_sync_with_a_swapped_catalog_public_key_is_refused() {
     let first = pack_catalog(catalog.path());
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(source.to_owned())),
             move |_| Ok(Box::new(Cursor::new(first.clone())) as Box<dyn Read>),
@@ -123,7 +124,7 @@ fn ordinary_sync_with_a_swapped_catalog_public_key_is_refused() {
     let revision = pack_catalog(catalog.path());
 
     let error = store
-        .sync_zip_with_signer("community", None, move |_| {
+        .sync_zip("community", None, move |_| {
             Ok(Box::new(Cursor::new(revision.clone())) as Box<dyn Read>)
         })
         .expect_err("a swapped pinned key must be refused")
@@ -147,7 +148,7 @@ fn reformatted_catalog_public_key_with_the_same_bytes_is_accepted() {
     let first = pack_catalog(catalog.path());
     let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
     store
-        .sync_zip_with_signer(
+        .sync_zip(
             "community",
             Some(ZipCatalogSource::new(source.to_owned())),
             move |_| Ok(Box::new(Cursor::new(first.clone())) as Box<dyn Read>),
@@ -163,13 +164,13 @@ fn reformatted_catalog_public_key_with_the_same_bytes_is_accepted() {
     let rotated = pack_catalog(catalog.path());
 
     let synced = store
-        .sync_zip_with_signer("community", None, move |_| {
+        .sync_zip("community", None, move |_| {
             Ok(Box::new(Cursor::new(rotated.clone())) as Box<dyn Read>)
         })
         .expect("the same key bytes in another text form are accepted");
     assert_eq!(
-        synced.revision.signer.key_id,
+        synced.revision.signer().key_id,
         new.public.key_id().to_string()
     );
-    assert_eq!(synced.revision.signer.public_key, new.text);
+    assert_eq!(synced.revision.signer().public_key, new.text);
 }
