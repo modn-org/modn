@@ -185,7 +185,7 @@ fn a_stored_followed_key_binds_a_sync_that_names_no_expectation() {
     store
         .save_followed_catalog("community", &FollowedCatalog::new(followed.public.clone()))
         .expect("followed state");
-    let mut sync_signed_by = |signer: &super::tests::SigningKey| {
+    let sync_signed_by = |signer: &super::tests::SigningKey| {
         write_catalog(catalog.path(), source, signer);
         let bytes = pack_catalog(catalog.path());
         store.sync_zip(
