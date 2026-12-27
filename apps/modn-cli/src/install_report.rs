@@ -2,6 +2,7 @@ use crate::dependency_plan::{
     self, acquisition, fetchable_source, planned_source, source_labels, PlannedDependency,
 };
 use crate::download;
+use crate::install_consent::{native_injector_line, unapproved_native_injectors};
 use anyhow::{Context, Result};
 use modn_core::acquisition::SourceAttempt;
 use modn_core::buckets::PackageSource;
@@ -18,6 +19,7 @@ pub(super) struct ReportInput<'a> {
     pub(super) sources: &'a [PackageSource],
     pub(super) primary: &'a PackageSource,
     pub(super) peer_pin: Option<&'a str>,
+    pub(super) unapproved_native_injectors: &'a [String],
 }
 
 impl ReportInput<'_> {
@@ -42,6 +44,7 @@ pub(super) fn print(
     let reference = plan.selected.to_string();
     let dependencies = dependency_plan::dependencies(plan);
     let conflicts = conflict_lines(plan);
+    let unapproved_native_injectors = unapproved_native_injectors(plan);
     let report = ReportInput {
         reference: &reference,
         version: &selected.package.package.version,
@@ -52,6 +55,7 @@ pub(super) fn print(
             .package
             .pin()
             .filter(|_| selected.package.package.redistributable),
+        unapproved_native_injectors: &unapproved_native_injectors,
     };
     if json {
         println!(
@@ -111,6 +115,7 @@ fn report_json(
             .then(|| acquisition(planned_source(report.sources, report.primary))),
         "unapproved_declared_executables":
             archive.as_ref().map(|preview| preview.unapproved_declared_executables),
+        "unapproved_native_injectors": report.unapproved_native_injectors,
         "downloads": download::downloads_json(downloads),
         "dependencies": dependencies
             .iter()
@@ -148,6 +153,9 @@ fn report_text(
     }
     for attempt in downloads {
         let _ = writeln!(out, "DOWNLOAD {}: {}", attempt.source, attempt.describe());
+    }
+    for reference in report.unapproved_native_injectors {
+        let _ = writeln!(out, "{}", native_injector_line(reference));
     }
     let Some(preview) = archive else {
         let planned = planned_source(report.sources, report.primary);
@@ -192,24 +200,17 @@ fn report_text(
         );
     }
     if let Some(approval) = approval {
-        if approval.uncovered.is_empty() {
+        if approval.uncovered.is_empty() && report.unapproved_native_injectors.is_empty() {
             let _ = writeln!(
                 out,
                 "Approval: required capabilities are covered by the stored approval."
             );
-        } else {
-            if approval.uncovered.native_injector {
-                let _ = writeln!(
-                    out,
-                    "APPROVAL REQUIRED native injector: pass --allow-native-injector"
-                );
-            }
-            for path in &approval.uncovered.executables {
-                let _ = writeln!(
-                    out,
-                    "APPROVAL REQUIRED {path}: pass --allow-executable or confirm interactively"
-                );
-            }
+        }
+        for path in &approval.uncovered.executables {
+            let _ = writeln!(
+                out,
+                "APPROVAL REQUIRED {path}: pass --allow-executable or confirm interactively"
+            );
         }
     }
     out
@@ -256,6 +257,7 @@ mod tests {
             sources: &sources,
             primary: &sources[0],
             peer_pin: None,
+            unapproved_native_injectors: &[],
         };
         let value = report_json(&report, None, &[], &[], None, &[attempt()]).expect("report");
         assert_eq!(value["downloads"][0]["attempt"], 2);
@@ -284,6 +286,7 @@ mod tests {
             sources: &sources,
             primary: &sources[0],
             peer_pin: None,
+            unapproved_native_injectors: &[],
         };
         let value = report_json(&report, None, &[], &[], None, &[]).expect("report");
         let needed = value["archive_needed"].as_str().expect("archive needed");
@@ -305,6 +308,7 @@ mod tests {
             sources: &sources,
             primary: &sources[0],
             peer_pin: Some("ab"),
+            unapproved_native_injectors: &[],
         };
         let value = report_json(&report, None, &[], &[], None, &[]).expect("report");
         let labels = value["sources"].as_array().expect("sources");

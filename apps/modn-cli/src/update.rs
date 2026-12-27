@@ -281,6 +281,11 @@ pub(super) fn run(
     let update = update_facts(&plan)?;
     let planned = selected(&plan)?;
     let archive = planned.served.as_ref().map(|served| served.path.clone());
+    let unapproved_native_injectors = if update.up_to_date {
+        Vec::new()
+    } else {
+        install_consent::unapproved_native_injectors(&plan)
+    };
     let preview = Preview {
         reference: &label,
         installed: &update.installed,
@@ -302,6 +307,7 @@ pub(super) fn run(
         } else {
             &[]
         },
+        unapproved_native_injectors: &unapproved_native_injectors,
     };
     if args.dry_run || update.up_to_date {
         return preview.print(json);
