@@ -280,6 +280,8 @@ pub fn system_launch(target: &LaunchTarget) -> Result<()> {
     }
 }
 
+// A game that inherits a pipe holds it open until the game exits, which blocks
+// the caller of `modn play`.
 fn detach(mut command: Command) -> Command {
     command
         .stdin(Stdio::null())

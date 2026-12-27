@@ -247,6 +247,7 @@ fn indent_to(output: &mut String, indent: usize, depth: usize) {
     }
 }
 
+// `serde_json::Value` does not keep the key order of an object.
 #[derive(Clone, Debug, PartialEq)]
 enum Node {
     Null,

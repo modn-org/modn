@@ -1,6 +1,3 @@
-// Serde applies `deny_unknown_fields` to struct variants only. An operation with
-// no arguments is therefore `ListGames {}`: a unit variant accepts extra fields.
-
 use super::fomod;
 use crate::backend::Game;
 use serde::Deserialize;
@@ -31,6 +28,8 @@ pub(crate) struct Approvals {
     pub(crate) allow_executables: Vec<String>,
 }
 
+// Serde applies `deny_unknown_fields` to struct variants only. An operation with
+// no arguments is therefore `ListGames {}`: a unit variant accepts extra fields.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum CliQuery {
