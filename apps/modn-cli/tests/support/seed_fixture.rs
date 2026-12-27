@@ -29,8 +29,8 @@ pub fn dht() -> Dht {
     }
 }
 
-/// A ZIP archive larger than the inline limit of the iroh store, so the
-/// seeder serves it from the seeded copy on disk.
+// A ZIP archive larger than the inline limit of the iroh store, so the
+// seeder serves it from the seeded copy on disk.
 pub fn archive(folder: &Path, size: usize) -> (PathBuf, String) {
     let path = folder.join("shared.zip");
     let mut payload = vec![0; size];

@@ -120,3 +120,32 @@ fn checkver_malformed_rules_and_tag_fields_name_the_field() {
         );
     }
 }
+
+#[test]
+fn a_nexus_rule_accepts_the_mod_ids_that_a_pinned_source_accepts() {
+    let pinned = |mod_id: u64| {
+        let mut manifest = parse(json!({"kind": "nexus", "game_domain": "cyberpunk2077",
+                                        "mod_id": 1, "file_pattern": "Mod.zip"}))
+        .expect("manifest");
+        manifest.checkver = None;
+        manifest.sources = serde_json::from_value(json!([{
+            "kind": "nexus", "game_domain": "cyberpunk2077", "mod_id": mod_id,
+            "file_id": 1, "file_name": "Mod.zip"
+        }]))
+        .expect("nexus source");
+        manifest.validate("test-game", "top")
+    };
+    for (mod_id, accepted) in [
+        (0, false),
+        (1, true),
+        (9_999_999_999, true),
+        (10_000_000_000, false),
+        (u64::MAX, false),
+    ] {
+        let rule = validate(json!({"kind": "nexus", "game_domain": "cyberpunk2077",
+                                   "mod_id": mod_id, "file_pattern": "Mod.zip"}));
+        assert_eq!(rule.is_ok(), accepted, "rule {mod_id}: {rule:?}");
+        let source = pinned(mod_id);
+        assert_eq!(source.is_ok(), accepted, "source {mod_id}: {source:?}");
+    }
+}

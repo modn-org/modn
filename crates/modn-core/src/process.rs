@@ -165,9 +165,9 @@ fn stop_unattached(child: &mut Child) {
     let _ = child.wait();
 }
 
-/// A test build on Unix retries [`io::ErrorKind::ExecutableFileBusy`]: sibling
-/// test threads write executable stubs while other threads fork, and a child
-/// that inherits the stub's write descriptor keeps the file busy until it execs.
+// A test build on Unix retries [`io::ErrorKind::ExecutableFileBusy`]: sibling
+// test threads write executable stubs while other threads fork, and a child
+// that inherits the stub's write descriptor keeps the file busy until it execs.
 #[cfg(all(test, unix))]
 fn spawn(command: &mut Command) -> io::Result<Child> {
     const RETRIES: u32 = 50;

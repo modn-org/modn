@@ -256,13 +256,11 @@ pub fn is_protected_class(name: &str) -> bool {
         .any(|prefix| name.starts_with(prefix))
 }
 
-/// Return whether a data attribute can sit on a protected element.
 #[must_use]
 pub fn is_protected_reachable_attribute(name: &str) -> bool {
     PROTECTED_REACHABLE_ATTRIBUTES.contains(&name)
 }
 
-/// Return whether `name` is a context class, without the leading `.`.
 #[must_use]
 pub fn is_protected_context_class(name: &str) -> bool {
     PROTECTED_CONTEXT_CLASSES.contains(&name)

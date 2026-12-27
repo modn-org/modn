@@ -104,3 +104,51 @@ fn schema_step_records_the_current_version_and_reopening_keeps_approvals() {
         Some(true)
     );
 }
+
+#[test]
+fn a_table_without_a_bucket_column_loses_its_approvals() {
+    let temp = tempdir().expect("fixture");
+    let db = temp.path().join("state.sqlite");
+    let approved = Capabilities::new(true, ["engine/tools/a.exe"]);
+    let store = Store::open(&db).expect("state");
+    store
+        .connection
+        .execute_batch(
+            "DROP TABLE mod_approvals;
+             CREATE TABLE mod_approvals (
+                 game_path TEXT NOT NULL,
+                 mod_id TEXT NOT NULL,
+                 native_injector INTEGER NOT NULL DEFAULT 0,
+                 executables TEXT NOT NULL DEFAULT '[]',
+                 approved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 PRIMARY KEY (game_path, mod_id)
+             );",
+        )
+        .expect("table without a bucket column");
+    store
+        .connection
+        .execute(
+            "INSERT INTO mod_approvals (game_path, mod_id, native_injector) VALUES (?1, 'mod', 1)",
+            [game().to_string_lossy()],
+        )
+        .expect("approval without a bucket");
+    drop(store);
+
+    let mut store = Store::open(&db).expect("reopened state");
+    let kept: i64 = store
+        .connection
+        .query_row("SELECT COUNT(*) FROM mod_approvals", [], |row| row.get(0))
+        .expect("row count");
+    assert_eq!(kept, 0, "an approval of an unknown bucket must not survive");
+    assert_eq!(
+        store.approval(game(), "main", "mod").expect("approval"),
+        None
+    );
+    store
+        .record_approval(game(), "main", "mod", &approved)
+        .expect("the user approves again");
+    assert_eq!(
+        store.approval(game(), "main", "mod").expect("approval"),
+        Some(approved)
+    );
+}

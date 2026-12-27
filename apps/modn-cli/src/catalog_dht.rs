@@ -5,9 +5,9 @@ use pkarr::{Client, PublicKey, ResolvePolicy, SignedPacket};
 use std::time::Duration;
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
-/// Mainline binds port 6881 on every address by default. On Windows a node
-/// bound to 127.0.0.1:6881 then takes the replies to this client, so the
-/// client takes a free port.
+// Mainline binds port 6881 on every address by default. On Windows a node
+// bound to 127.0.0.1:6881 then takes the replies to this client, so the
+// client takes a free port.
 const EPHEMERAL_PORT: u16 = 0;
 
 pub(crate) struct CatalogDht {

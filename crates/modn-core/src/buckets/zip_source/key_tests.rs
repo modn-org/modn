@@ -3,7 +3,8 @@ use super::tests::{
     sign_bytes, signing_key, write_catalog, write_revocation_statement, write_rotation,
 };
 use crate::buckets::sync::fixtures::SyncFixture;
-use crate::buckets::{catalog_statement, BucketStore, ZipCatalogSource};
+use crate::buckets::{catalog_statement, BucketStore, FollowedCatalog, ZipCatalogSource};
+use crate::error::{code_of, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
 use std::fs;
 use std::io::{Cursor, Read};
@@ -171,4 +172,43 @@ fn reformatted_catalog_public_key_with_the_same_bytes_is_accepted() {
         new.public.key_id().to_string()
     );
     assert_eq!(synced.revision.signer().public_key, new.text);
+}
+
+#[test]
+fn a_stored_followed_key_binds_a_sync_that_names_no_expectation() {
+    let state = tempfile::tempdir().expect("state");
+    let catalog = tempfile::tempdir().expect("catalog");
+    let followed = signing_key();
+    let other = signing_key();
+    let source = "https://primary.example/catalog.zip";
+    let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
+    store
+        .save_followed_catalog("community", &FollowedCatalog::new(followed.public.clone()))
+        .expect("followed state");
+    let sync_signed_by = |signer: &super::tests::SigningKey| {
+        write_catalog(catalog.path(), source, signer);
+        let bytes = pack_catalog(catalog.path());
+        store.sync_zip(
+            "community",
+            Some(ZipCatalogSource::new(source.to_owned())),
+            move |_| Ok(Box::new(Cursor::new(bytes.clone())) as Box<dyn Read>),
+        )
+    };
+
+    let error = sync_signed_by(&other).expect_err("another signer must be refused");
+    assert_eq!(
+        code_of(&error),
+        Some(ErrorCode::BucketFingerprintMismatch),
+        "{error:#}"
+    );
+    assert!(!state
+        .path()
+        .join("buckets/registrations/community.json")
+        .exists());
+
+    let synced = sync_signed_by(&followed).expect("the followed signer is accepted");
+    assert_eq!(
+        synced.revision.signer().key_id,
+        followed.public.key_id().to_string()
+    );
 }

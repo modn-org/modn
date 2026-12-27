@@ -1,10 +1,10 @@
-//! The slot names come from `journal.rs` and keep their per-kind meaning,
-//! because pending journals on disk use them (issue #243):
-//!
-//! | Journal kind | Old bytes kept in | New bytes placed through |
-//! | --- | --- | --- |
-//! | install override, profile switch | `.old` | `.tmp` |
-//! | uninstall, profile toggle/apply | `.tmp` | `.restore` |
+// The slot names come from `journal.rs` and keep their per-kind meaning,
+// because pending journals on disk use them (issue #243):
+//
+// | Journal kind | Old bytes kept in | New bytes placed through |
+// | --- | --- | --- |
+// | install override, profile switch | `.old` | `.tmp` |
+// | uninstall, profile toggle/apply | `.tmp` | `.restore` |
 
 use super::journal::{backup_path, digest, restore_path, temp_path};
 use crate::error::{coded, ErrorCode};

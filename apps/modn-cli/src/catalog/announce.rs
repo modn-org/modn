@@ -10,9 +10,9 @@ use serde_json::json;
 use std::path::Path;
 use std::time::SystemTime;
 
-/// The bytes before the Ed25519 seed in a decrypted minisign secret key:
-/// the algorithm, KDF and checksum identifiers, the salt, the KDF limits
-/// and the key number.
+// The bytes before the Ed25519 seed in a decrypted minisign secret key:
+// the algorithm, KDF and checksum identifiers, the salt, the KDF limits
+// and the key number.
 const SEED_OFFSET: usize = 62;
 
 pub(super) fn run(

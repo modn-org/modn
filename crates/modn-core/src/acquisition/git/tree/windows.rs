@@ -1,15 +1,15 @@
-//! Windows job-object tree confinement.
-//!
-//! The child starts with `CREATE_SUSPENDED`. Modn creates a job object with
-//! `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, assigns the suspended child to it and
-//! only then resumes the child's threads. A process that is suspended cannot
-//! start a grandchild before the assignment, so every descendant is inside the
-//! job and `TerminateJobObject` reaches all of them.
-//!
-//! `std::process::Command` exposes no thread handle, so the resume uses a
-//! Toolhelp thread snapshot of the child's process ID. `ResumeThread` on each
-//! listed thread is the documented Microsoft mechanism; `NtResumeProcess` is
-//! an undocumented native call and is not used.
+// Windows job-object tree confinement.
+//
+// The child starts with `CREATE_SUSPENDED`. Modn creates a job object with
+// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, assigns the suspended child to it and
+// only then resumes the child's threads. A process that is suspended cannot
+// start a grandchild before the assignment, so every descendant is inside the
+// job and `TerminateJobObject` reaches all of them.
+//
+// `std::process::Command` exposes no thread handle, so the resume uses a
+// Toolhelp thread snapshot of the child's process ID. `ResumeThread` on each
+// listed thread is the documented Microsoft mechanism; `NtResumeProcess` is
+// an undocumented native call and is not used.
 #![expect(
     unsafe_code,
     reason = "the Windows job-object, Toolhelp and process bindings are FFI and have no safe wrapper"

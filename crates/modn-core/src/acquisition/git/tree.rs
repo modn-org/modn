@@ -1,15 +1,15 @@
-//! One Git process tree that Modn owns and confirms stopped.
-//!
-//! Git can start helpers, such as `git-remote-https`, that outlive the Git
-//! process and keep writing to staging. Every fetch or clone therefore runs
-//! inside its own tree: a Windows job object with
-//! `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, or a Unix process group that the Git
-//! child leads.
-//!
-//! [`TreeGuard`] owns that tree from the moment the child starts. Its `Drop`
-//! stops the tree on an early return or a panic, so a caller cannot leave a
-//! helper behind. A stop is only successful after the operating system
-//! confirms that no process of the tree is alive.
+// One Git process tree that Modn owns and confirms stopped.
+//
+// Git can start helpers, such as `git-remote-https`, that outlive the Git
+// process and keep writing to staging. Every fetch or clone therefore runs
+// inside its own tree: a Windows job object with
+// `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`, or a Unix process group that the Git
+// child leads.
+//
+// [`TreeGuard`] owns that tree from the moment the child starts. Its `Drop`
+// stops the tree on an early return or a panic, so a caller cannot leave a
+// helper behind. A stop is only successful after the operating system
+// confirms that no process of the tree is alive.
 
 use std::fmt;
 use std::io;

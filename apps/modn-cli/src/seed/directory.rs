@@ -1,13 +1,13 @@
-//! The seeders of an archive, found on the Mainline DHT by its BLAKE3 pin.
-//!
-//! iroh finds endpoints, not content, and a DHT peer announcement carries only
-//! an IP address and port. Each pin therefore has one BEP 44 mutable item
-//! whose key Modn derives from the pin, so anyone who knows the pin can read
-//! and write it. The item lists the endpoint ID, the time of the last
-//! announcement and one direct address of each seeder. A list entry is only a
-//! hint: Modn verifies every downloaded chunk against the pin, so a forged
-//! entry costs one failed dial. A seeder refreshes its entry while it runs and
-//! withdraws it when it stops; an entry older than [`ANNOUNCE_TTL`] is ignored.
+// The seeders of an archive, found on the Mainline DHT by its BLAKE3 pin.
+//
+// iroh finds endpoints, not content, and a DHT peer announcement carries only
+// an IP address and port. Each pin therefore has one BEP 44 mutable item
+// whose key Modn derives from the pin, so anyone who knows the pin can read
+// and write it. The item lists the endpoint ID, the time of the last
+// announcement and one direct address of each seeder. A list entry is only a
+// hint: Modn verifies every downloaded chunk against the pin, so a forged
+// entry costs one failed dial. A seeder refreshes its entry while it runs and
+// withdraws it when it stops; an entry older than [`ANNOUNCE_TTL`] is ignored.
 
 use anyhow::{anyhow, bail, Result};
 use mainline::async_dht::AsyncDht;
