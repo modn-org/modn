@@ -1,7 +1,7 @@
-import { cancelRun, newRunId, planInstall } from '../api.js';
-import { approvalsFrom } from '../library/approvals.js';
+import { planInstall } from '../api.js';
 import { renderAsk } from '../library/ask.js';
 import { messageFor } from '../messages.js';
+import { createOperationRuntime, isOperationActive } from '../operation-runtime.js';
 import { closePrompt, openPrompt } from '../prompt.js';
 import { element } from './dom.js';
 
@@ -106,26 +106,27 @@ export function renderPlan(plan, blockers, needs, status, list, note) {
   }
 }
 
-function errorCode(error) {
-  if (error && typeof error === 'object' && typeof error.code === 'string') {
-    return error.code;
-  }
-  return typeof error === 'string' ? error : '';
+function uncoveredOf(blockers) {
+  const executables = blockers
+    .filter((blocker) => blocker && blocker.code === 'EXECUTABLE_PAYLOAD')
+    .map((blocker) => blocker.executable)
+    .filter((path) => typeof path === 'string' && path.length > 0);
+  return { native_injector: false, executables };
 }
 
-function approvalNeedsOf(plan) {
-  const blockers = plan && Array.isArray(plan.blockers) ? plan.blockers : [];
-  const paths = blockers.filter(
-    (blocker) =>
-      blocker &&
-      blocker.code === 'EXECUTABLE_PAYLOAD' &&
-      typeof blocker.executable === 'string' &&
-      blocker.executable.length > 0,
-  );
-  if (paths.length === 0) {
-    return [];
+function busyText(state) {
+  switch (state.name) {
+    case 'preparing':
+      return 'Installing…';
+    case 'running':
+      return state.detail ? `Installing… ${state.detail}` : 'Installing…';
+    case 'cancelling':
+      return 'Cancelling…';
+    case 'finishing':
+      return 'Finishing...';
+    default:
+      return '';
   }
-  return [paths.length === 1 ? '1 executable' : `${paths.length} executables`];
 }
 
 /**
@@ -135,16 +136,25 @@ function approvalNeedsOf(plan) {
  * with the granted approvals. Declining keeps the previous approvals.
  * Closing without installing dismisses the handle, so Rust forgets the
  * link. A stale plan (`PLAN_STALE`) hands back through `onStale` so the
- * caller can plan and review again.
+ * caller can plan and review again. `close` stops an install that has not
+ * started its write; a started write runs to its end.
  * @param {{plan: Object, target?: string,
  *   onInstall: (approvals: {native: boolean, executables: string[]},
- *     run: {runId: string, progress: (text: string) => void,
- *       cancelled: () => boolean}) => Promise<*>,
- *   onDismiss: () => void, onDone: (result: *) => void|Promise<void>,
- *   onStale?: () => void|Promise<void>}} options
+ *     run: {runId: string}) => Promise<*>,
+ *   onDismiss: () => void, onDone: () => void|Promise<void>,
+ *   onStale?: () => void|Promise<void>,
+ *   launchUndo?: ((operationId: string) => void)|null}} options
  * @returns {{element: HTMLElement, close: () => void}}
  */
-export function openDirectReview({ plan, target, onInstall, onDismiss, onDone, onStale }) {
+export function openDirectReview({
+  plan,
+  target,
+  onInstall,
+  onDismiss,
+  onDone,
+  onStale = null,
+  launchUndo = null,
+}) {
   const section = element('section', 'modn-review');
   section.setAttribute('data-modn-protected', 'install-review');
   const summary = element('h2', 'modn-review__summary', 'Install from Nexus Mods');
@@ -157,7 +167,8 @@ export function openDirectReview({ plan, target, onInstall, onDismiss, onDone, o
   const note = element('p', 'modn-review__muted modn-review__approval');
   note.dataset.testid = 'nxm-direct-approval';
   const blockers = plan && Array.isArray(plan.blockers) ? plan.blockers : [];
-  renderPlan(plan, blockers, approvalNeedsOf(plan), status, list, note);
+  const approval = { uncovered: uncoveredOf(blockers) };
+  renderPlan(plan, blockers, approvalNeeds({ approval }), status, list, note);
   if (target) {
     body.append(element('p', 'modn-review__muted', target));
   }
@@ -172,15 +183,24 @@ export function openDirectReview({ plan, target, onInstall, onDismiss, onDone, o
   section.append(summary, body, install, cancel);
 
   let approvals = { native: false, executables: [] };
-  let busy = false;
+  let committed = false;
+  let closed = false;
   let skipDismiss = false;
-  let currentRunId = null;
-  let closeCurrent = null;
-  let closeAskCurrent = null;
+  let closeCurrent = () => {};
 
-  function setBusy(flag) {
-    busy = flag;
-    install.disabled = flag;
+  function fail(message) {
+    status.textContent = message;
+    status.classList.add('modn-review__status--error');
+  }
+
+  function render(state) {
+    install.disabled = state.name !== 'idle';
+    cancel.disabled = state.name !== 'idle' && state.name !== 'running';
+    const text = busyText(state);
+    if (text) {
+      status.classList.remove('modn-review__status--error');
+      status.textContent = text;
+    }
   }
 
   function show() {
@@ -190,9 +210,8 @@ export function openDirectReview({ plan, target, onInstall, onDismiss, onDone, o
         if (skipDismiss) {
           return;
         }
-        if (busy) {
+        if (isOperationActive(runtime.state().name)) {
           show();
-          status.textContent = 'Installing…';
           return;
         }
         onDismiss();
@@ -200,109 +219,78 @@ export function openDirectReview({ plan, target, onInstall, onDismiss, onDone, o
     });
   }
 
-  let cancelRequested = false;
+  const runtime = createOperationRuntime({
+    label: 'Install',
+    action: 'Install',
+    ask: true,
+    plan: async () => ({ approval }),
+    run: (request) => {
+      approvals = request.approvals;
+      return onInstall(request.approvals, { runId: request.runId });
+    },
+    render,
+    notify: fail,
+    openAsk: (added, onAllow, onDecline) => {
+      if (closed) {
+        return null;
+      }
+      skipDismiss = true;
+      const closeAsk = renderAsk(
+        added,
+        () => {
+          show();
+          onAllow();
+        },
+        () => {
+          show();
+          onDecline();
+        },
+      );
+      skipDismiss = false;
+      return closeAsk;
+    },
+    launchUndo,
+    offerUndo: Boolean(launchUndo),
+    onCommitted: () => {
+      committed = true;
+      closeCurrent();
+    },
+    onSettled: () => (committed ? onDone() : undefined),
+    onBlocked: (reason, code) => {
+      if (code === 'PLAN_STALE' && onStale) {
+        closeCurrent();
+        void onStale();
+        return;
+      }
+      runtime.reset();
+      fail(reason);
+    },
+    onDeclined: () => fail('Approval declined. Nothing changed.'),
+  });
 
   cancel.addEventListener('click', () => {
-    if (busy) {
-      cancelRequested = true;
-      if (currentRunId) {
-        status.textContent = 'Cancelling…';
-        void cancelRun({ runId: currentRunId }).catch(() => {});
-      }
+    if (runtime.state().name === 'running') {
+      void runtime.cancel();
       return;
     }
-    closePrompt();
+    closeCurrent();
     onDismiss();
   });
 
-  async function attempt() {
-    if (busy) {
-      return;
-    }
-    const runId = newRunId();
-    currentRunId = runId;
-    setBusy(true);
-    status.classList.remove('modn-review__status--error');
-    status.textContent = 'Installing…';
-    const progress = (text) => {
-      if (busy && currentRunId === runId) {
-        status.textContent = text;
-      }
-    };
-    cancelRequested = false;
-    const cancelled = () => cancelRequested;
-    let result;
-    try {
-      result = await onInstall(approvals, { runId, progress, cancelled });
-    } catch (error) {
-      setBusy(false);
-      currentRunId = null;
-      const code = errorCode(error);
-      if (code === 'CANCELLED') {
-        status.textContent = 'Cancelled. Nothing changed.';
-        status.classList.add('modn-review__status--error');
-        return;
-      }
-      if (code === 'PLAN_STALE' && onStale) {
-        closePrompt();
-        await onStale();
-        return;
-      }
-      if (code === 'APPROVAL_REQUIRED' || code === 'NATIVE_INJECTOR_NOT_ALLOWED') {
-        const granted = await approvalsFrom(error, code, null);
-        const added = {
-          native: granted.native && !approvals.native,
-          executables: granted.executables.filter((path) => !approvals.executables.includes(path)),
-        };
-        if (added.native || added.executables.length > 0) {
-          const merged = {
-            native: approvals.native || granted.native,
-            executables: [...approvals.executables, ...added.executables],
-          };
-          skipDismiss = true;
-          closeAskCurrent = renderAsk(
-            added,
-            () => {
-              approvals = merged;
-              show();
-              void attempt();
-            },
-            () => {
-              show();
-              status.textContent = 'Approval declined. Nothing changed.';
-              status.classList.add('modn-review__status--error');
-            },
-          );
-          skipDismiss = false;
-          return;
-        }
-      }
-      status.textContent = messageFor(error);
-      status.classList.add('modn-review__status--error');
-      return;
-    }
-    setBusy(false);
-    currentRunId = null;
-    closePrompt();
-    await onDone(result);
-  }
-
   install.addEventListener('click', () => {
-    void attempt();
+    void runtime.start({ approvals });
   });
 
   show();
   return {
     element: section,
     close: () => {
-      const askClose = closeAskCurrent;
-      closeAskCurrent = null;
-      if (askClose) {
-        askClose();
+      closed = true;
+      const { name, writeStarted } = runtime.state();
+      if (name === 'asking' || !writeStarted) {
+        runtime.destroy();
       }
-      if (closeCurrent) {
-        closeCurrent();
-      }
+      closeCurrent();
     },
   };
 }

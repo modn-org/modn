@@ -1,14 +1,12 @@
 import {
   dismissNxm,
   installNxmDirect,
-  onProgress,
   planNxmDirect,
 } from '../api.js';
 import { openDirectReview } from '../details/plan.js';
 import { messageFor } from '../messages.js';
 import { failureCode } from '../nxm.js';
 import { displayPath } from '../path.js';
-import { showToast } from '../toast.js';
 import { createFomodSheet } from './fomod.js';
 
 async function dismissQuietly(handle) {
@@ -17,16 +15,6 @@ async function dismissQuietly(handle) {
   } catch {
     return;
   }
-}
-
-function operationIdOf(result) {
-  if (!result || typeof result !== 'object') {
-    return null;
-  }
-  if (typeof result.operationId === 'string') {
-    return result.operationId;
-  }
-  return typeof result.operation_id === 'string' ? result.operation_id : null;
 }
 
 /**
@@ -104,37 +92,16 @@ export async function openNxmDirect(handle, deps) {
   review = openDirectReview({
     plan: report,
     target: displayPath(ctx.path),
-    onInstall: async (granted, { runId, progress, cancelled }) => {
-      let off = null;
-      try {
-        off = await onProgress(runId, (event) => {
-          const phase = event && typeof event.phase === 'string' ? event.phase : '';
-          progress(phase ? `Installing… ${phase}` : 'Installing…');
-        });
-      } catch {
-        off = null;
-      }
-      if (cancelled()) {
-        if (off) {
-          off();
-        }
-        throw { code: 'CANCELLED' };
-      }
-      try {
-        return await installNxmDirect({
-          gameId: ctx.gameId,
-          path: ctx.path,
-          nxm: handle,
-          allowNativeInjector: granted.native,
-          allowExecutables: granted.executables,
-          runId,
-        });
-      } finally {
-        if (off) {
-          off();
-        }
-      }
-    },
+    launchUndo: deps.launchUndo,
+    onInstall: (granted, { runId }) =>
+      installNxmDirect({
+        gameId: ctx.gameId,
+        path: ctx.path,
+        nxm: handle,
+        allowNativeInjector: granted.native,
+        allowExecutables: granted.executables,
+        runId,
+      }),
     onStale: async () => {
       removeAbort();
       await openNxmDirect(handle, deps);
@@ -143,17 +110,9 @@ export async function openNxmDirect(handle, deps) {
       removeAbort();
       void dismissQuietly(handle);
     },
-    onDone: async (result) => {
+    onDone: async () => {
       removeAbort();
-      const operationId = operationIdOf(result);
-      if (operationId && deps.launchUndo) {
-        showToast('Install done', {
-          actionLabel: 'Undo',
-          onAction: () => deps.launchUndo(operationId),
-        });
-      } else {
-        showToast('Install done');
-      }
+      await dismissQuietly(handle);
       await deps.onSettled();
     },
   });

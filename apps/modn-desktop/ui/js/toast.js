@@ -3,9 +3,9 @@ const TOAST_TIMEOUT = 8000;
 /**
  * Shows a status toast for eight seconds.
  * @param {string} message
- * @param {{actionLabel?: string, onAction?: () => void}} [options]
+ * @param {{actionLabel?: string, onAction?: () => void, actionTestId?: string}} [options]
  */
-export function showToast(message, { actionLabel, onAction } = {}) {
+export function showToast(message, { actionLabel, onAction, actionTestId = 'toast-action' } = {}) {
   let host = document.getElementById('modn-toasts');
   if (!host) {
     host = document.createElement('div');
@@ -28,7 +28,7 @@ export function showToast(message, { actionLabel, onAction } = {}) {
     action.type = 'button';
     action.className = 'modn-toast__action';
     action.textContent = actionLabel;
-    action.dataset.testid = 'toast-action';
+    action.dataset.testid = actionTestId;
     action.addEventListener('click', () => {
       window.clearTimeout(timeout);
       toast.remove();
@@ -37,4 +37,13 @@ export function showToast(message, { actionLabel, onAction } = {}) {
     toast.append(action);
   }
   host.append(toast);
+}
+
+/**
+ * Shows a toast that offers Undo.
+ * @param {string} message
+ * @param {() => void} onUndo
+ */
+export function showUndoToast(message, onUndo) {
+  showToast(message, { actionLabel: 'Undo', onAction: onUndo, actionTestId: 'toast-undo' });
 }

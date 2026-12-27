@@ -245,8 +245,13 @@ test('declining the ask keeps the previous approvals for the next install', asyn
 test('cancel during install cancels the run and reports progress', async () => {
   const document = installDom();
   const calls = [];
+  let emit = null;
   installWindow({
     raw: true,
+    listen: async (_event, callback) => {
+      emit = callback;
+      return () => {};
+    },
     invoke: async (command, args) => {
       calls.push({ command, op: args.request.op, runId: args.request.runId });
       return null;
@@ -257,9 +262,8 @@ test('cancel during install cancels the run and reports progress', async () => {
   let dismissed = 0;
   openDirectReview({
     plan: PLAN,
-    onInstall: async (approvals, { runId, progress }) => {
+    onInstall: async (approvals, { runId }) => {
       seenRunId = runId;
-      progress('Installing… download');
       return writing.promise;
     },
     onDismiss: () => {
@@ -270,7 +274,8 @@ test('cancel during install cancels the run and reports progress', async () => {
   const prompt = promptOf(document);
   findByTestId(prompt, 'nxm-direct-install').click();
   await flush();
-  assert.match(findByTestId(prompt, 'nxm-direct-status').textContent, /download/);
+  emit({ payload: { runId: seenRunId, event: { phase: 'download' } } });
+  assert.equal(findByTestId(prompt, 'nxm-direct-status').textContent, 'Installing… download');
   const cancel = findByTestId(prompt, 'nxm-direct-close');
   assert.equal(cancel.disabled, false, 'Cancel stays live while installing');
   cancel.click();
@@ -455,7 +460,8 @@ test('cancel clicked while the progress listener connects still prevents the wri
   await flush();
   findByTestId(prompt, 'nxm-direct-close').click();
   await flush();
-  assert.ok(calls.includes('cancel_run'), 'the early cancel is sent');
+  assert.equal(findByTestId(prompt, 'nxm-direct-status').textContent, 'Cancelling…');
+  assert.equal(calls.includes('cancel_run'), false, 'no write runs yet, so none is cancelled');
   gate.resolve(() => {});
   await flush();
   await flush();
@@ -479,7 +485,7 @@ test('a committed direct install offers Undo for its operation', async () => {
   findByTestId(prompt, 'nxm-direct-install').click();
   await flush();
   await flush();
-  const action = findByTestId(document.body, 'toast-action');
+  const action = findByTestId(document.body, 'toast-undo');
   assert.ok(action, 'the done toast offers Undo');
   action.click();
   assert.deepEqual(undone, ['op-9']);

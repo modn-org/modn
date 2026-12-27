@@ -385,9 +385,9 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-approval__button` | Approval | `css/library.css` | `js/library/ask.js` | Allow button |
 | `.modn-approval__button--quiet` | Approval | `css/library.css` | `js/library/ask.js` | Decline button |
 | `.modn-toast` | Toast | `css/base.css` | `js/toast.js` | Single toast message |
-| `.modn-toast__action` | Toast | `css/base.css` | `js/op-button.js`, `js/toast.js` | Undo action inside toast |
+| `.modn-toast__action` | Toast | `css/base.css` | `js/toast.js` | Undo action inside toast |
 | `.modn-toast__message` | Toast | `css/base.css` | `js/toast.js` | Toast text area |
-| `.modn-toasts` | Toast | `css/base.css` | `index.html`, `js/op-button.js`, `js/toast.js` | Toast stack container |
+| `.modn-toasts` | Toast | `css/base.css` | `index.html`, `js/toast.js` | Toast stack container |
 | `.modn-status` | Messages | `css/base.css` | `index.html`, `js/app.js`, `js/details.js`, `js/library.js`, `js/details/history.js`, `js/home/card.js`, `js/home/dom.js`, `js/library/recent.js` | Status and progress message |
 | `.modn-status--error` | Messages | `css/base.css` | `js/app.js`, `js/details.js`, `js/library.js`, `js/details/history.js`, `js/home/card.js`, `js/home/dom.js`, `js/library/recent.js` | Error state status message |
 | `.modn-theme-actions` | Theme control | `css/theme.css` | `js/theme/panel.js` | Theme panel action row |
