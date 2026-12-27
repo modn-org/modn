@@ -1,0 +1,80 @@
+name: Wiki sync
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Show the changes and push nothing (always on outside main)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    name: Sync the generated wiki pages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test the wiki page generator
+        run: python3 .github/scripts/test_sync_wiki_generated.py
+      - name: Check the generated wiki pages
+        run: python3 .github/scripts/sync_wiki_generated.py --check
+      - name: Clone the wiki
+        env:
+          WIKI_TOKEN: ${{ secrets.WIKI_PUSH_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          url="https://x-access-token:${WIKI_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git"
+          if ! git clone "$url" "$RUNNER_TEMP/wiki"; then
+            echo "::error::Cannot clone the wiki; Git printed the reason above. If the wiki does not exist yet, create its first page once at ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/wiki."
+            exit 1
+          fi
+          branch=$(git -C "$RUNNER_TEMP/wiki" symbolic-ref --short HEAD)
+          if ! git -C "$RUNNER_TEMP/wiki" push --dry-run origin "HEAD:$branch"; then
+            echo "::error::The token cannot push to the wiki. Set the WIKI_PUSH_TOKEN secret to a token with write access to the repository contents."
+            exit 1
+          fi
+      - name: Generate the pages
+        run: python3 .github/scripts/sync_wiki_generated.py --out "$RUNNER_TEMP/wiki"
+      - name: Lint the wiki
+        run: python3 .github/scripts/sync_wiki_generated.py --lint-wiki "$RUNNER_TEMP/wiki"
+      - name: Check documented script commands
+        run: python3 .github/scripts/check-doc-commands.py --wiki-dir "$RUNNER_TEMP/wiki"
+      - name: Push the changed pages
+        env:
+          DRY_RUN: ${{ inputs.dry_run || github.ref != 'refs/heads/main' }}
+        run: |
+          set -euo pipefail
+          names=$(jq -r '.generated_pages[]' .github/wiki/manifest.json)
+          mapfile -t pages <<< "$names"
+          source_sha=$(git rev-parse --short HEAD)
+          cd "$RUNNER_TEMP/wiki"
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Generated wiki pages already up to date"
+            exit 0
+          fi
+          git add -- "${pages[@]}"
+          git diff --cached --stat
+          if [ "$DRY_RUN" = "true" ]; then
+            echo "Dry run: pushed nothing"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "Sync generated wiki pages from ${GITHUB_REPOSITORY}@${source_sha}"
+          branch=$(git symbolic-ref --short HEAD)
+          if ! git push origin "HEAD:$branch"; then
+            git pull --rebase origin "$branch"
+            git push origin "HEAD:$branch"
+          fi
