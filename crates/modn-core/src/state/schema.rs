@@ -1,4 +1,4 @@
-use super::{generated, profiles, roots};
+use super::{profiles, roots};
 use anyhow::Result;
 use rusqlite::Connection;
 use std::path::Path;
@@ -62,10 +62,7 @@ pub(super) fn validate_package_schema(connection: &Connection, path: &Path) -> R
     if profile_column != Some(1) || archive_entry_column != Some(1) {
         return Err(layout_refusal(path, version));
     }
-    for (table, columns) in [NEXUS_COLUMNS]
-        .into_iter()
-        .chain(generated::REQUIRED_COLUMNS)
-    {
+    for (table, columns) in REQUIRED_COLUMNS {
         let present: bool = connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
             [table],
@@ -88,18 +85,36 @@ pub(super) fn validate_package_schema(connection: &Connection, path: &Path) -> R
     Ok(())
 }
 
-const NEXUS_COLUMNS: (&str, &[&str]) = (
-    "nexus_provenance",
-    &[
-        "package_id",
-        "game_domain",
-        "mod_id",
-        "file_id",
-        "file_name",
-        "upstream_name",
-        "upstream_version",
-    ],
-);
+const REQUIRED_COLUMNS: [(&str, &[&str]); 3] = [
+    (
+        "nexus_provenance",
+        &[
+            "package_id",
+            "game_domain",
+            "mod_id",
+            "file_id",
+            "file_name",
+            "upstream_name",
+            "upstream_version",
+        ],
+    ),
+    (
+        "generated_files",
+        &[
+            "game_path",
+            "root",
+            "path_key",
+            "relative_path",
+            "deploy_id",
+            "blake3",
+            "bytes",
+        ],
+    ),
+    (
+        "pending_deploys",
+        &["transaction_id", "snapshot", "tool", "args", "outputs"],
+    ),
+];
 
 fn layout_refusal(path: &Path, version: i64) -> anyhow::Error {
     schema_refusal(

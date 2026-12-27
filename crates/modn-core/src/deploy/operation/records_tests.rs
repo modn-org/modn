@@ -1,6 +1,4 @@
-use super::Store;
-use crate::state::generated::{self, GeneratedFileRecord, PendingDeployRecord};
-use rusqlite::params;
+use super::*;
 use std::fs;
 use std::path::PathBuf;
 use tempfile::{tempdir, TempDir};
@@ -37,14 +35,17 @@ fn generated_files_round_trip_and_replace_one_installation() {
         },
         generated("r6/cache/modded/two.bin", "deploy-one"),
     ];
-    store.replace_generated_files(&game, &first).unwrap();
+    replace_generated_files(&store.connection, &game, &first).unwrap();
     assert_eq!(store.generated_files(&game).unwrap(), first);
-    store
-        .replace_generated_files(&other, &[generated("mods/other.bin", "other-deploy")])
-        .unwrap();
+    replace_generated_files(
+        &store.connection,
+        &other,
+        &[generated("mods/other.bin", "other-deploy")],
+    )
+    .unwrap();
 
     let second = vec![generated("r6/cache/modded/two.bin", "deploy-two")];
-    store.replace_generated_files(&game, &second).unwrap();
+    replace_generated_files(&store.connection, &game, &second).unwrap();
     assert_eq!(store.generated_files(&game).unwrap(), second);
     assert_eq!(
         store.generated_files(&other).unwrap(),
@@ -60,11 +61,8 @@ fn replacing_generated_files_inside_a_transaction_rolls_back() {
     let records = [generated("mods/one.bin", "deploy-one")];
 
     let transaction = store.connection.unchecked_transaction().unwrap();
-    generated::replace_generated_files(&transaction, &game, &records).unwrap();
-    assert_eq!(
-        generated::list_generated_files(&transaction, &game).unwrap(),
-        records
-    );
+    replace_generated_files(&transaction, &game, &records).unwrap();
+    assert_eq!(list_generated_files(&transaction, &game).unwrap(), records);
     transaction.rollback().unwrap();
     assert!(store.generated_files(&game).unwrap().is_empty());
 }
@@ -90,18 +88,18 @@ fn pending_deploys_round_trip_and_delete() {
         args: vec!["deploy".to_owned()],
         outputs: vec!["mods".to_owned(), "r6/cache/modded".to_owned()],
     };
-    store.insert_pending_deploy(&record).unwrap();
+    insert_pending_deploy(&store.connection, &record).unwrap();
     assert_eq!(
-        generated::read_pending_deploy(&store.connection, "tx").unwrap(),
+        read_pending_deploy(&store.connection, "tx").unwrap(),
         Some(record.clone())
     );
     assert_eq!(
-        store.read_pending_deploy("missing").unwrap(),
+        read_pending_deploy(&store.connection, "missing").unwrap(),
         None,
         "an absent pending deploy is not an error"
     );
-    store.delete_pending_deploy("tx").unwrap();
-    assert_eq!(store.read_pending_deploy("tx").unwrap(), None);
+    delete_pending_deploy(&store.connection, "tx").unwrap();
+    assert_eq!(read_pending_deploy(&store.connection, "tx").unwrap(), None);
 }
 
 #[test]
@@ -137,10 +135,10 @@ fn managed_file_keys_lists_only_one_installation() {
             .unwrap();
     }
     assert_eq!(
-        store.managed_file_keys(&game).unwrap(),
-        [
+        managed_file_keys(&store.connection, &game).unwrap(),
+        BTreeSet::from([
             ("content".to_owned(), "mods/one.bin".to_owned()),
             ("game".to_owned(), "r6/scripts/two.reds".to_owned()),
-        ]
+        ])
     );
 }

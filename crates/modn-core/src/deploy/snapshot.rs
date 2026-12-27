@@ -6,9 +6,9 @@ pub(crate) use super::manifest::{
 };
 use super::paths::{resolve_target, root_base, unsafe_output};
 use super::walk::{is_link_or_reparse, walk_declared};
+use super::GeneratedFileRecord;
 pub(crate) use super::RestoreSummary;
 use crate::error::{coded, ErrorCode};
-use crate::state::generated::GeneratedFileRecord;
 use anyhow::{Context, Result};
 use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File};
@@ -64,16 +64,15 @@ pub(crate) fn take(
     Ok(snapshot_dir)
 }
 
-pub(super) fn adopt_directory_id(snapshot_dir: &Path) -> Result<String> {
-    let id = snapshot_dir
+pub(super) fn adopt_directory_id(snapshot_dir: &Path) -> Result<SnapshotManifest> {
+    let mut manifest = load_manifest(snapshot_dir)?;
+    manifest.id = snapshot_dir
         .file_name()
         .context("deploy snapshot directory has no name")?
         .to_string_lossy()
         .into_owned();
-    let mut manifest = load_manifest(snapshot_dir)?;
-    manifest.id.clone_from(&id);
     write_manifest(snapshot_dir, &manifest)?;
-    Ok(id)
+    Ok(manifest)
 }
 
 pub(crate) fn record_changed(snapshot_dir: &Path, changed: &[DeployFileChange]) -> Result<()> {
@@ -260,7 +259,7 @@ fn verify_changed(manifest: &SnapshotManifest, installation_root: &Path) -> Resu
                     )
                 })?;
                 match digest_file(&target) {
-                    Ok(digest) if digest == after => {}
+                    Ok((digest, _)) if digest == after => {}
                     Ok(_) => {
                         return Err(undo_conflict(&change.path, "changed after the deploy"));
                     }
@@ -288,7 +287,7 @@ fn verify_changed(manifest: &SnapshotManifest, installation_root: &Path) -> Resu
 fn verify_object(objects: &Path, file: &SnapshotFile) -> Result<()> {
     let object = objects.join(file.ordinal.to_string());
     let digest = match digest_file(&object) {
-        Ok(digest) => digest,
+        Ok((digest, _)) => digest,
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             return Err(coded(
                 ErrorCode::DeploySnapshotMissing,
@@ -369,11 +368,11 @@ fn remove_dir_if_empty(path: &Path) -> Result<bool> {
     }
 }
 
-fn digest_file(path: &Path) -> io::Result<String> {
+pub(super) fn digest_file(path: &Path) -> io::Result<(String, u64)> {
     let mut reader = File::open(path)?;
     let mut hasher = blake3::Hasher::new();
-    io::copy(&mut reader, &mut hasher)?;
-    Ok(hasher.finalize().to_hex().to_string())
+    let bytes = io::copy(&mut reader, &mut hasher)?;
+    Ok((hasher.finalize().to_hex().to_string(), bytes))
 }
 
 fn depth(path: &str) -> usize {

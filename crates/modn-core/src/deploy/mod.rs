@@ -5,11 +5,11 @@
 //! failure, a cancellation, a crash or `modn undo` can restore the exact
 //! pre-run bytes.
 
-mod commit;
 mod manifest;
+mod operation;
 mod paths;
 mod plan;
-mod recover;
+mod prepare;
 mod run;
 mod snapshot;
 mod undo;
@@ -23,14 +23,19 @@ mod snapshot_tests;
 mod tests;
 
 #[cfg(test)]
+mod operation_tests;
+
+#[cfg(test)]
 mod undo_tests;
 
 #[cfg(test)]
 mod undo_delta_tests;
 
 pub use manifest::{DeployChangeAction, DeployFileChange};
+#[cfg(test)]
+pub(crate) use operation::replace_generated_files;
+pub(crate) use operation::{recover_pending, GeneratedFileRecord};
 pub use plan::{plan_deploy, DeployOutputSummary, DeployPlan};
-pub(crate) use recover::recover_pending;
 pub use run::{run_deploy, run_deploy_default, DeployExit, DeployResult};
 pub use undo::{preview_undo_deploy, DeployUndoPlan};
 

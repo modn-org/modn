@@ -1,8 +1,8 @@
 use super::*;
+use crate::deploy::{replace_generated_files, GeneratedFileRecord};
 use crate::integrity;
 use crate::inventory::{doctor_with_ownership_appdata, scan_with_ownership_appdata};
 use crate::scan::{DetectedMod, Diagnostic, IntegrityStatus, ScanReport, ScanRoot};
-use crate::state::generated::GeneratedFileRecord;
 use crate::state::Store;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -51,18 +51,18 @@ impl Fixture {
 
     fn record(&self, root: ScanRoot, relative: &str, bytes: &[u8]) {
         let blake3 = self.write(root, relative, bytes);
-        self.store
-            .replace_generated_files(
-                &self.game,
-                &[GeneratedFileRecord {
-                    root: root.label().to_owned(),
-                    relative_path: relative.to_owned(),
-                    deploy_id: "deploy-1".to_owned(),
-                    blake3,
-                    bytes: bytes.len() as u64,
-                }],
-            )
-            .expect("generated record");
+        replace_generated_files(
+            &self.store.connection,
+            &self.game,
+            &[GeneratedFileRecord {
+                root: root.label().to_owned(),
+                relative_path: relative.to_owned(),
+                deploy_id: "deploy-1".to_owned(),
+                blake3,
+                bytes: bytes.len() as u64,
+            }],
+        )
+        .expect("generated record");
     }
 
     fn roots(&self) -> integrity::FileRoots<'_> {

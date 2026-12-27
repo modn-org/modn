@@ -56,8 +56,8 @@ fn drift(store: &Store, fixture: &Fixture) -> Vec<Diagnostic> {
 fn undo_keeps_a_disjoint_deploys_generated_file() {
     let fixture = Fixture::new();
     let mut store = fixture.store();
-    let first = deploy(&fixture, &store, CREATE_A);
-    let second = deploy(&fixture, &store, CREATE_B);
+    let first = deploy(&fixture, &mut store, CREATE_A);
+    let second = deploy(&fixture, &mut store, CREATE_B);
 
     store
         .undo_deploy(&recorded(&store, &first.operation_id))
@@ -80,8 +80,8 @@ fn undo_keeps_a_disjoint_deploys_generated_file() {
 fn undo_after_a_noop_deploy_keeps_generated_files_accurate() {
     let fixture = Fixture::new();
     let mut store = fixture.store();
-    let first = deploy(&fixture, &store, CREATE_A);
-    let second = deploy(&fixture, &store, NOOP);
+    let first = deploy(&fixture, &mut store, CREATE_A);
+    let second = deploy(&fixture, &mut store, NOOP);
     assert!(second.changed.is_empty());
 
     store
@@ -103,8 +103,8 @@ fn undo_after_a_noop_deploy_keeps_generated_files_accurate() {
 fn undo_of_an_undo_keeps_both_disjoint_generated_files() {
     let fixture = Fixture::new();
     let mut store = fixture.store();
-    deploy(&fixture, &store, CREATE_A);
-    let second = deploy(&fixture, &store, CREATE_B);
+    deploy(&fixture, &mut store, CREATE_A);
+    let second = deploy(&fixture, &mut store, CREATE_B);
     store
         .undo_deploy(&recorded(&store, &second.operation_id))
         .expect("undo the second deploy");
@@ -126,11 +126,11 @@ fn undo_of_an_undo_keeps_both_disjoint_generated_files() {
 #[test]
 fn a_failed_prune_does_not_fail_the_committed_deploy() {
     let fixture = Fixture::new();
-    let store = fixture.store();
+    let mut store = fixture.store();
     fixture.install_tool(FIRST_SCRIPT);
     let mut results = Vec::new();
     for _ in 0..3 {
-        results.push(run(&fixture, &store).expect("deploy"));
+        results.push(run(&fixture, &mut store).expect("deploy"));
     }
     let oldest = store.state_root.join(&results[0].operation_id);
     use std::os::windows::fs::OpenOptionsExt;
@@ -140,7 +140,7 @@ fn a_failed_prune_does_not_fail_the_committed_deploy() {
         .open(oldest.join("manifest.json"))
         .expect("lock manifest");
 
-    let fourth = run(&fixture, &store).expect("a prune failure is best effort");
+    let fourth = run(&fixture, &mut store).expect("a prune failure is best effort");
 
     assert!(oldest.is_dir());
     let history = store.history(Some(GAME_ID)).expect("history");

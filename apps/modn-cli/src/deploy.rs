@@ -71,13 +71,13 @@ pub(super) fn run(
             "deploy runs an external tool and writes game outputs; rerun with --yes",
         ));
     }
-    let store = state.open_writable(&ProtectedTarget {
+    let mut store = state.open_writable(&ProtectedTarget {
         game: Some(game_id.clone()),
         root: Some(installation.clone()),
     })?;
     let result = run_deploy(
         roots,
-        &store,
+        &mut store,
         &game_id,
         &installation,
         args.timeout,

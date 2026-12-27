@@ -3,8 +3,8 @@ use super::snapshot::{
     verify_undo_preconditions, DeployChangeAction, DeployFileChange, RestoreSummary,
     SnapshotManifest,
 };
+use crate::deploy::GeneratedFileRecord;
 use crate::error::{code_of, ErrorCode};
-use crate::state::generated::GeneratedFileRecord;
 use crate::state::{link_directory, unlink_directory};
 use std::collections::HashSet;
 use std::fs;

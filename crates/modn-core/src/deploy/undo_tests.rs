@@ -1,10 +1,10 @@
 use super::manifest::{DeployChangeAction, DeployFileChange};
+use super::operation::{insert_pending_deploy, PendingDeployRecord};
 use super::snapshot;
 use super::{run_deploy_default, DeployResult};
 use crate::error::{code_of, ErrorCode};
 use crate::history::{HistoryFile, HistoryKind, HistoryOperation, HistoryPackage};
 use crate::manager_roots::ManagerRoots;
-use crate::state::generated::PendingDeployRecord;
 use crate::state::Store;
 use crate::transactions::conflict;
 use anyhow::Result;
@@ -133,7 +133,7 @@ const SECOND_SCRIPT: &str = "echo changed> mods\\one.txt\necho two> mods\\two.tx
 #[cfg(not(windows))]
 const SECOND_SCRIPT: &str = "printf changed > mods/one.txt\nprintf two > mods/two.txt";
 
-pub(super) fn run(fixture: &Fixture, store: &Store) -> Result<DeployResult> {
+pub(super) fn run(fixture: &Fixture, store: &mut Store) -> Result<DeployResult> {
     run_deploy_default(&fixture.roots(), store, GAME_ID, &fixture.game, None)
 }
 
@@ -175,7 +175,7 @@ pub(super) fn pending_count(store: &Store) -> i64 {
         .expect("pending count")
 }
 
-pub(super) fn deploy(fixture: &Fixture, store: &Store, script: &str) -> DeployResult {
+pub(super) fn deploy(fixture: &Fixture, store: &mut Store, script: &str) -> DeployResult {
     fixture.install_tool(script);
     run(fixture, store).expect("deploy")
 }
@@ -192,9 +192,9 @@ pub(super) fn newest(store: &Store) -> HistoryOperation {
 #[test]
 fn preview_reports_the_undo_without_writing() {
     let fixture = Fixture::new();
-    let store = fixture.store();
-    deploy(&fixture, &store, FIRST_SCRIPT);
-    let second = deploy(&fixture, &store, SECOND_SCRIPT);
+    let mut store = fixture.store();
+    deploy(&fixture, &mut store, FIRST_SCRIPT);
+    let second = deploy(&fixture, &mut store, SECOND_SCRIPT);
     let target = newest(&store);
     let names = snapshot_names(&store);
     let generated = store
@@ -232,12 +232,12 @@ fn preview_reports_the_undo_without_writing() {
 fn undo_restores_pre_deploy_bytes_generated_files_and_history() {
     let fixture = Fixture::new();
     let mut store = fixture.store();
-    deploy(&fixture, &store, FIRST_SCRIPT);
+    deploy(&fixture, &mut store, FIRST_SCRIPT);
     let generated = store
         .generated_files(&fixture.installation())
         .expect("generated");
     let before = fixture.read("mods/one.txt");
-    deploy(&fixture, &store, SECOND_SCRIPT);
+    deploy(&fixture, &mut store, SECOND_SCRIPT);
     let second = newest(&store);
 
     let changed = store.undo_deploy(&second).expect("undo");
@@ -270,8 +270,8 @@ fn undo_restores_pre_deploy_bytes_generated_files_and_history() {
 fn undo_can_be_undone() {
     let fixture = Fixture::new();
     let mut store = fixture.store();
-    deploy(&fixture, &store, FIRST_SCRIPT);
-    deploy(&fixture, &store, SECOND_SCRIPT);
+    deploy(&fixture, &mut store, FIRST_SCRIPT);
+    deploy(&fixture, &mut store, SECOND_SCRIPT);
     let generated = store
         .generated_files(&fixture.installation())
         .expect("generated");
@@ -310,7 +310,7 @@ fn pruned_snapshot_refuses_both_preview_and_undo() {
     fixture.install_tool(FIRST_SCRIPT);
     let mut results = Vec::new();
     for _ in 0..4 {
-        results.push(run(&fixture, &store).expect("deploy"));
+        results.push(run(&fixture, &mut store).expect("deploy"));
     }
     let oldest = results[0].operation_id.clone();
     let history = store.history(Some(GAME_ID)).expect("history");
@@ -334,7 +334,7 @@ fn external_edit_refuses_before_any_write() {
     let fixture = Fixture::new();
     let mut store = fixture.store();
     fixture.install_tool(FIRST_SCRIPT);
-    run(&fixture, &store).expect("deploy");
+    run(&fixture, &mut store).expect("deploy");
     let target = newest(&store);
     fixture.write("mods/one.txt", b"mine");
     let names = snapshot_names(&store);
@@ -355,7 +355,7 @@ fn second_undo_of_the_same_deploy_refuses() {
     let fixture = Fixture::new();
     let mut store = fixture.store();
     fixture.install_tool(FIRST_SCRIPT);
-    run(&fixture, &store).expect("deploy");
+    run(&fixture, &mut store).expect("deploy");
     let target = newest(&store);
     store.undo_deploy(&target).expect("undo");
     let names = snapshot_names(&store);
@@ -444,15 +444,17 @@ fn record_pending(store: &Store, action: &str, dir: &Path, installation: &Path) 
         )
         .expect("pending transaction");
     let outputs: Vec<String> = OUTPUTS.iter().map(|output| (*output).to_owned()).collect();
-    store
-        .insert_pending_deploy(&PendingDeployRecord {
+    insert_pending_deploy(
+        &store.connection,
+        &PendingDeployRecord {
             transaction_id: id.clone(),
             snapshot: id,
             tool: "undo".to_owned(),
             args: Vec::new(),
             outputs,
-        })
-        .expect("pending deploy");
+        },
+    )
+    .expect("pending deploy");
 }
 
 #[test]
