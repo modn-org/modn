@@ -10,9 +10,6 @@ use std::fs;
 
 #[test]
 fn a_verified_cache_hit_serves_without_a_transport_call() {
-    // Mirrors `a_verified_cache_hit_installs_without_a_transport_call` in
-    // `apps/modn-cli/tests/source_fallback_cli.rs`: a verified entry is served
-    // with no transport or resolver call and an empty attempt list.
     let temporary = tempfile::tempdir().expect("fixture");
     let cache = ArchiveCache::new(temporary.path().join("cache"));
     let bytes = b"cached payload".to_vec();
@@ -44,9 +41,6 @@ fn a_verified_cache_hit_serves_without_a_transport_call() {
 
 #[test]
 fn a_cached_secondary_nexus_archive_is_served_by_its_own_source() {
-    // Mirrors `a_cached_secondary_nexus_archive_installs_without_a_key_or_request`
-    // in `apps/modn-cli/src/download/acquire/tests.rs`: the cache hit names the
-    // second Nexus source, and no provider call happens.
     let temporary = tempfile::tempdir().expect("fixture");
     let cache = ArchiveCache::new(temporary.path().join("cache"));
     let bytes = b"secondary Nexus payload".to_vec();
@@ -88,10 +82,6 @@ fn a_cached_secondary_nexus_archive_is_served_by_its_own_source() {
 
 #[test]
 fn a_cached_git_archive_serves_without_the_git_resolver() {
-    // Mirrors the undo half of
-    // `a_git_fallback_is_recorded_as_the_serving_source_and_undo_uses_its_cache`
-    // in `apps/modn-cli/tests/source_fallback_cli.rs`: a cached packed commit
-    // is served without running Git.
     let temporary = tempfile::tempdir().expect("fixture");
     let cache = ArchiveCache::new(temporary.path().join("cache"));
     let release = release(

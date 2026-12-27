@@ -10,9 +10,6 @@ use std::fs;
 
 #[test]
 fn a_failed_first_source_falls_back_to_the_next_planned_source() {
-    // Mirrors `a_failed_nexus_primary_falls_back_to_the_https_source` in
-    // `apps/modn-cli/src/download/tests.rs`: the failed source is reported,
-    // then the next planned source serves the archive.
     let temporary = tempfile::tempdir().expect("fixture");
     let cache = ArchiveCache::new(temporary.path().join("cache"));
     let bytes = b"fallback payload".to_vec();
@@ -48,9 +45,6 @@ fn a_failed_first_source_falls_back_to_the_next_planned_source() {
 
 #[test]
 fn every_failing_source_is_named_in_one_error_and_nothing_is_cached() {
-    // Mirrors `every_failing_source_is_named_in_one_error_and_nothing_is_cached`
-    // in `apps/modn-cli/tests/source_fallback_cli.rs`: one error names every
-    // source and its reason, and no partial file remains.
     let temporary = tempfile::tempdir().expect("fixture");
     let cache = ArchiveCache::new(temporary.path().join("cache"));
     let digest = pin(b"unused payload");

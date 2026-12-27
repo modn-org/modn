@@ -1,5 +1,3 @@
-//! CLI tests for `modn bucket known` and a known-bucket sync.
-
 #[path = "support/catalog_authoring.rs"]
 mod catalog_authoring;
 #[path = "support/main_bucket.rs"]

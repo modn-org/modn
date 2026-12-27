@@ -5,7 +5,6 @@ fn registration(path: &str) -> Registration {
     Registration::local(PathBuf::from(path))
 }
 
-/// Minimal valid stored Git and ZIP revisions for corrupt-file fixtures.
 const GIT: &str = r#"{"source":{"remote":"https://example.com/community.git","reference":"main"},"commit":"0123"}"#;
 const ZIP: &str = r#"{"source":{"url":"https://example.com/community.zip"},"digest":"0123","signer":{"key_id":"0123456789ABCDEF","public_key":"unused"}}"#;
 const DIGEST: &str = "blake3:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

@@ -25,11 +25,6 @@ fn real_directory(path: &Path, root: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Validate `games/` for buckets that may publish game modules.
-///
-/// `main` and signed catalogs the user trusts for modules may hold only
-/// `games/<game-id>/` module manifests and scripts. Every other bucket ignores
-/// the folder without reading or validating it.
 fn validate_games(root: &Path, canonical: &Path, trust: ModuleTrustState) -> Result<()> {
     if !matches!(trust, ModuleTrustState::Main | ModuleTrustState::Trusted) {
         return Ok(());
@@ -90,16 +85,11 @@ fn validate_games(root: &Path, canonical: &Path, trust: ModuleTrustState) -> Res
     Ok(())
 }
 
-/// Validate the `games/` layout a bucket must have before it becomes a module source.
-///
-/// `trust-modules` calls this before it records trust. A catalog that later
-/// package reads and bucket updates would refuse is therefore never trusted.
 pub(crate) fn validate_module_source_games(root: &Path) -> Result<()> {
     let canonical = root.canonicalize()?;
     validate_games(root, &canonical, ModuleTrustState::Trusted)
 }
 
-/// Read `mods/<game-id>/<mod-id>.json` and `mods/<game-id>/<mod-id>@<version>.json`.
 fn read_releases(root: &Path, canonical: &Path) -> Result<Releases> {
     let mods = root.join("mods");
     match fs::symlink_metadata(&mods) {

@@ -1,6 +1,3 @@
-//! `modn profile priority` and `modn profile apply`: rank changes and the game
-//! files that follow them.
-
 #[path = "support/profile_toggle_fixture.rs"]
 mod profile_toggle_fixture;
 

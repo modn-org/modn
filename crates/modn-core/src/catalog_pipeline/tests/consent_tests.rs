@@ -1,5 +1,3 @@
-//! Consent checks: stale plans and repeated capability coverage.
-
 use super::synthetic::{
     approval, base_plan, consent_for, dependency_plan, pin, preview, reference,
 };

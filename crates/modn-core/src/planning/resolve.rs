@@ -1,4 +1,3 @@
-//! Resolution of untrusted module mappings into a read-only preview.
 use super::destination::existing_destination_issue;
 use super::types::{InstallPlan, PlanIssue, PlanStatus, PlannedFile};
 use std::collections::{BTreeSet, HashMap, HashSet};

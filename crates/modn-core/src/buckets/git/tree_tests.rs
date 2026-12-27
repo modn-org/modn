@@ -1,9 +1,3 @@
-//! A Git tree that Modn could not confirm stopped ends a catalog sync.
-//!
-//! The stub Git exits at once, but the stop confirmation is forced to fail.
-//! The sync must not try the stored mirror, and it must keep the staging
-//! directory that a descendant could still write to.
-
 use crate::acquisition::ForcedUnconfirmed;
 use crate::buckets::git::tests as fixtures;
 use crate::buckets::sync::fixtures::SyncFixture;
@@ -13,7 +7,6 @@ use modn_core::manager_roots::ManagerRoots;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The test program seam for this thread, removed when the test ends.
 struct Program(Option<std::ffi::OsString>);
 
 impl Program {
@@ -30,7 +23,6 @@ impl Drop for Program {
     }
 }
 
-/// A stand-in Git that exits with a failure before cloning anything.
 fn exiting_program(root: &Path) -> PathBuf {
     let directory = root.join("exiting-git");
     fs::create_dir_all(&directory).expect("program directory");
@@ -65,7 +57,6 @@ fn an_unconfirmed_tree_stop_ends_the_sync_and_keeps_staging() {
         .sync_git("community", Some(fixtures::source(&primary)))
         .expect("the first sync registers the primary");
 
-    // Keep the primary registered and add a mirror that must not be tried.
     let registration = fixtures::registration(&state);
     let mut value: serde_json::Value =
         serde_json::from_slice(&fs::read(&registration).expect("registration"))
@@ -103,8 +94,6 @@ fn an_unconfirmed_tree_stop_ends_the_sync_and_keeps_staging() {
                 .is_some_and(|name| name.to_string_lossy().starts_with("git-catalog-"))
         })
         .collect();
-    // The first sync kept its staging too, and its successful attempt did
-    // produce `catalog`. The failed attempt has an empty `source-0`.
     let failed: Vec<&PathBuf> = stages
         .iter()
         .filter(|stage| stage.join("source-0").is_dir() && !stage.join("source-0/catalog").exists())

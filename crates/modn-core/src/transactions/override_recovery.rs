@@ -1,7 +1,3 @@
-//! Recovery of an install that replaces a lower-priority managed file.
-//!
-//! Delegates the witnessed `.old` / `.tmp` state machine to `witness.rs`.
-
 use super::journal::{parse_root_kind, JournalFile};
 use super::witness::{recover_replace, WitnessSlots};
 use crate::state::Store;
@@ -9,7 +5,6 @@ use anyhow::{bail, Result};
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// The previous owner's bytes for one file of an interrupted override.
 pub(super) struct OverrideWitness {
     pub(super) root: String,
     pub(super) destination: String,
@@ -38,8 +33,6 @@ impl Store {
     }
 }
 
-/// Recover one file of an interrupted override: undo an uncommitted
-/// replacement, or keep a committed one and remove its witnesses.
 pub(super) fn recover_override(
     id: &str,
     status: &str,

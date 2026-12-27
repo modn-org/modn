@@ -1,6 +1,3 @@
-//! `modn collection suggest` offers a `main` collection once on a game's
-//! first install, and `decline`, `install` and `--skip` answer it.
-
 #[path = "support/catalog.rs"]
 mod catalog;
 #[path = "support/main_bucket.rs"]
@@ -65,7 +62,6 @@ struct Setup {
     tools: PathBuf,
 }
 
-/// A `main` collection `essentials` of `frame` and `tools` for test-game.
 fn setup() -> Setup {
     let fixture = Fixture::new();
     let main = fixture.state.join("buckets/main");

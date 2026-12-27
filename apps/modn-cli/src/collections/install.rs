@@ -1,5 +1,3 @@
-//! `modn collection install`: the missing mods of a collection as one stack.
-
 use super::resolve;
 use crate::commands::InstallArgs;
 use crate::progress::Progress;
@@ -13,9 +11,6 @@ use modn_core::manager_roots::ManagerRoots;
 use modn_core::transactions::{CatalogDependency, DependencyState};
 use std::path::PathBuf;
 
-/// Install the missing mods of one collection as one stack: one
-/// transaction, newest-first rollback and one undo. `skip` names the
-/// collection mods that the user left out.
 pub(super) fn run(
     mut args: InstallArgs,
     skip: &[String],
@@ -99,8 +94,6 @@ pub(super) fn run(
     Ok(())
 }
 
-/// Whether each member is installed in the selected installation, in member
-/// order. Without manager state or a selected installation, none is.
 pub(crate) fn installed_members(
     members: &[&BucketPackage],
     game: &str,
@@ -145,8 +138,6 @@ fn absent_members<'a>(
         .collect())
 }
 
-/// The last member that no other member needs, so the stack can install it
-/// last; `None` when no member is left.
 fn last_root<'a>(
     members: &[&'a BucketPackage],
     catalog: &BucketSnapshot,

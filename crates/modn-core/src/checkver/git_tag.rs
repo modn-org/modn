@@ -1,5 +1,3 @@
-//! Git tag listing and selection.
-
 use super::endpoints::{github_remote_url, test_endpoints_enabled};
 use super::extract::VersionRule;
 use super::glob::glob_matches;

@@ -1,10 +1,4 @@
 /**
- * FOMOD wizard rules over the `modn fomod show` schema: step visibility,
- * option types, group rules and the `--fomod=FILE` document. The CLI checks
- * the same rules again in its dry run.
- */
-
-/**
  * Whether `condition` holds for `flags`. An unset flag has the value ''.
  * @param {Object|null} condition
  * @param {Map<string, string>} flags

@@ -1,24 +1,15 @@
-//! Shared admission of one candidate game-module release.
-//!
-//! Single-source registration and catalog import both validate a candidate and
-//! hand it to [`admit`]. That routine computes the digest, refuses a version
-//! that is already retained with another digest, honours the pin, stages a
-//! checked copy and compares versions. Activation stays with the callers.
-
 use super::super::loader::{self, VerifiedModule};
 use super::{layout, ModulePin, ModuleSource};
 use anyhow::{bail, Context, Result};
 use std::fs;
 use std::path::Path;
 
-/// Retained registry state an admission compares a candidate against.
 pub(in crate::game_modules) struct RegistryState {
     current: Option<String>,
     pinned: bool,
 }
 
 impl RegistryState {
-    /// Read the active release and pin of one game without changing storage.
     pub(in crate::game_modules) fn read(directory: &Path, game: &str) -> Result<Self> {
         let current = layout::open_game(directory, game)?;
         if let Some(active) = current.as_deref() {
@@ -29,54 +20,28 @@ impl RegistryState {
     }
 }
 
-/// One validated candidate release and the state it must be admitted against.
 pub(in crate::game_modules) struct Candidate<'a> {
-    /// Registry directory of the candidate's game.
     pub(in crate::game_modules) directory: &'a Path,
-    /// Validated manifest identity and policy.
     pub(in crate::game_modules) manifest: &'a VerifiedModule,
-    /// Entrypoint Lua source.
     pub(in crate::game_modules) script: &'a str,
-    /// Exact manifest bytes that the digest covers.
     pub(in crate::game_modules) manifest_bytes: &'a [u8],
-    /// Bucket and signer that the receipt records.
     pub(in crate::game_modules) source: &'a ModuleSource,
-    /// Retained state read by [`RegistryState::read`] before admission.
     pub(in crate::game_modules) state: RegistryState,
-    /// Directory that receives the staged copy; it must not exist yet.
     pub(in crate::game_modules) staged: &'a Path,
 }
 
-/// What admission did with one candidate.
 pub(in crate::game_modules) enum Admission {
-    /// The release is staged and the caller may activate it.
     Admitted(AdmittedRelease),
-    /// The same release is already retained, so nothing was written.
-    Unchanged {
-        /// BLAKE3 digest of the retained and incoming bytes.
-        blake3: String,
-    },
-    /// A pin refused the release, so nothing was written.
-    Refused {
-        /// BLAKE3 digest of the refused bytes.
-        blake3: String,
-    },
+    Unchanged { blake3: String },
+    Refused { blake3: String },
 }
 
-/// Digest and activation facts of one admitted release.
 pub(in crate::game_modules) struct AdmittedRelease {
-    /// BLAKE3 digest of the manifest bytes followed by the entrypoint bytes.
     pub(in crate::game_modules) blake3: String,
-    /// Version that was active before admission, if any.
     pub(in crate::game_modules) current: Option<String>,
-    /// Whether the candidate sorts above the previously active release.
     pub(in crate::game_modules) newer: bool,
 }
 
-/// Admit one candidate release into the registry's staging area.
-///
-/// The staged copy carries the manifest, the entrypoint and the receipt. The
-/// routine never moves the copy into `versions` and never writes `current`.
 pub(in crate::game_modules) fn admit(candidate: Candidate<'_>) -> Result<Admission> {
     let Candidate {
         directory,

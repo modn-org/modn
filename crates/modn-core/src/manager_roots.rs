@@ -155,7 +155,6 @@ impl ManagerRoots {
     }
 }
 
-/// Resolve the shared data directory from the state-directory environment overrides.
 fn default_data_directory() -> Result<PathBuf> {
     if let Some(path) = std::env::var_os("LOCALAPPDATA") {
         return Ok(PathBuf::from(path).join("modn"));

@@ -1,10 +1,3 @@
-//! A read-only description of a FOMOD installer for an option wizard.
-//!
-//! The schema lists steps, groups and options in installer order, with the
-//! conditions that hide steps or change option types. A client renders it,
-//! collects a [`Selections`](super::Selections) value and checks it with an
-//! install dry run; the schema itself never selects or installs anything.
-
 use super::config::{Condition, Config, GroupKind, PluginType, TypeDescriptor};
 use super::Choice;
 use serde::Serialize;

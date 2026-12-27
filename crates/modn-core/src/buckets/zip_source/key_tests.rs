@@ -1,5 +1,3 @@
-//! Attacks on the pinned catalog signer key and its revision `catalog.pub`.
-
 use super::tests::{
     pack_catalog, published_snapshot, reformatted_key_text, registration_bytes, same_id_key_text,
     sign_bytes, signing_key, write_catalog, write_revocation_statement, write_rotation,

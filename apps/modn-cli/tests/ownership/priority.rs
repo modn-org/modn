@@ -1,5 +1,3 @@
-//! Profile priority reorder and apply round trip for the ownership model.
-
 use super::snapshot::{files, path_key, snapshot, stderr, Snapshot};
 use super::{payload, World};
 use proptest::prelude::*;

@@ -10,9 +10,6 @@ use std::fs;
 
 #[test]
 fn a_refused_nexus_primary_falls_back_to_the_https_source() {
-    // Mirrors `a_failed_nexus_primary_falls_back_to_the_https_source` in
-    // `apps/modn-cli/src/download/tests.rs`: the Nexus attempt is first and
-    // names its refusal; the https source then serves the archive.
     let temporary = tempfile::tempdir().expect("fixture");
     let cache = ArchiveCache::new(temporary.path().join("cache"));
     let bytes = b"https payload".to_vec();
@@ -56,10 +53,6 @@ fn a_refused_nexus_primary_falls_back_to_the_https_source() {
 
 #[test]
 fn a_resolved_nexus_link_is_cached_and_served_by_the_nexus_source() {
-    // Mirrors the Nexus branch of `nexus_archive` in
-    // `apps/modn-cli/src/download/acquire.rs`, exercised by
-    // `a_cancel_during_a_nexus_attempt_stops_before_the_cached_https_fallback`:
-    // a resolved CDN link supplies and caches the archive.
     let temporary = tempfile::tempdir().expect("fixture");
     let cache = ArchiveCache::new(temporary.path().join("cache"));
     let bytes = b"Nexus payload".to_vec();

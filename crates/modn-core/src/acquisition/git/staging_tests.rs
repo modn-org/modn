@@ -1,10 +1,3 @@
-//! The staging-directory branch of [`GitSource::acquire_url`].
-//!
-//! When the Git process tree cannot be confirmed stopped, a descendant may
-//! still write into the staging directory. The acquisition keeps that
-//! directory instead of letting its owner remove it under the writer, and it
-//! stores no cache entry.
-
 use super::tree::ForcedUnconfirmed;
 use super::{ArchiveCache, CacheUse, GitCacheKey, GitSource};
 use crate::error::{code_of, ErrorCode};
@@ -12,10 +5,8 @@ use crate::progress::OperationControl;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The remote that the stub Git fails without forwarding.
 const REMOTE: &str = "https://example.invalid/fixture/project.git";
 
-/// The test program seam for this thread, removed when the test ends.
 struct Program(Option<std::ffi::OsString>);
 
 impl Program {
@@ -40,10 +31,6 @@ fn real_git() -> PathBuf {
         .expect("the test needs Git on PATH")
 }
 
-/// Write a stand-in Git that exits 1 for the fetch of [`REMOTE`] and forwards
-/// every other command to the real Git.
-///
-/// The stub exits on its own, so the test leaves no process behind.
 fn exiting_fetch_program(root: &Path) -> PathBuf {
     let directory = root.join("exiting-git");
     fs::create_dir_all(&directory).expect("program directory");
@@ -74,7 +61,6 @@ fn exiting_fetch_program(root: &Path) -> PathBuf {
     }
 }
 
-/// Every `git-source-*` directory under the cache root.
 fn staging_directories(root: &Path) -> Vec<PathBuf> {
     fs::read_dir(root)
         .expect("cache root")
@@ -87,7 +73,6 @@ fn staging_directories(root: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Every archive file under the cache root, at any depth.
 fn archives(root: &Path) -> Vec<PathBuf> {
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];

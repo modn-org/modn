@@ -1,9 +1,3 @@
-//! Crash recovery of a profile switch at four points.
-//!
-//! Each test stops the switch without rollback, then runs the normal
-//! `recover` entry point and checks the game tree, the active profile and the
-//! manager rows. The fixture writes the rows an install would commit.
-
 use super::execute::SwitchFault;
 use super::plan_tests::Fixture;
 use super::ProfileSwitchOptions;
@@ -57,7 +51,6 @@ fn bytes(fixture: &Fixture, path: &str) -> Vec<u8> {
     fs::read(fixture.game.join(path)).expect("bytes")
 }
 
-/// Every `.modn-txn-*` witness below `root`.
 fn witnesses(root: &Path) -> Vec<String> {
     fn walk(base: &Path, out: &mut Vec<String>) {
         for entry in fs::read_dir(base).expect("read dir") {
@@ -91,7 +84,6 @@ fn staging_dirs(fixture: &Fixture) -> Vec<String> {
         .collect()
 }
 
-/// A target profile that writes one new file and replaces one shared file.
 fn replace_fixture() -> Fixture {
     let mut fixture = Fixture::new();
     fixture.profile("target", false);

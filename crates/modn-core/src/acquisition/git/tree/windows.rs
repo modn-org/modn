@@ -36,19 +36,16 @@ use windows_sys::Win32::System::Threading::{
     OpenThread, ResumeThread, CREATE_SUSPENDED, THREAD_SUSPEND_RESUME,
 };
 
-/// One job object that holds every process of the Git tree.
 pub(crate) struct Tree {
     job: HANDLE,
 }
 
 impl Tree {
-    /// Start `command` suspended so the job assignment happens first.
     pub(crate) fn confine(command: &mut Command) -> io::Result<()> {
         command.creation_flags(CREATE_SUSPENDED);
         Ok(())
     }
 
-    /// Create the job, assign the suspended child and resume its threads.
     pub(crate) fn attach(child: &Child) -> Result<Self, TreeError> {
         // SAFETY: The null security attributes and name ask for an unnamed job
         // with default security. The returned handle is owned by `Tree`.
@@ -86,20 +83,17 @@ impl Tree {
         Ok(tree)
     }
 
-    /// Terminate the job, reap the direct child and confirm it is empty.
     pub(crate) fn stop(&self, child: &mut Child) -> Result<(), TreeError> {
         self.terminate()?;
         child.wait().map_err(TreeError::Io)?;
         self.confirm_empty()
     }
 
-    /// Terminate what is left after the direct child exited on its own.
     pub(crate) fn finish(&self) -> Result<(), TreeError> {
         self.terminate()?;
         self.confirm_empty()
     }
 
-    /// Terminate without waiting. Only a dropping guard uses this.
     pub(crate) fn abandon(&self) {
         // SAFETY: `self.job` is a live job handle until `Tree` drops.
         unsafe {
@@ -153,7 +147,6 @@ impl Drop for Tree {
     }
 }
 
-/// Resume every thread of the suspended process `pid`.
 fn resume_suspended(pid: u32) -> Result<(), TreeError> {
     // SAFETY: A snapshot handle is returned for the system thread list.
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0) };

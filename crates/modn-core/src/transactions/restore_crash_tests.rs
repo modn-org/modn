@@ -1,5 +1,3 @@
-//! Recovery of an interrupted uninstall that restores a claimant's bytes.
-
 use super::journal::{restore_path, temp_path, JournalFile};
 use super::restore::{self, PendingRestore, RestoreCandidate, StagedRestore};
 use super::restore_tests::{Fixture, ENTRY};

@@ -417,7 +417,6 @@ fn verified(
     ))
 }
 
-/// BLAKE3 digest of the exact manifest bytes followed by the entrypoint bytes.
 pub(super) fn module_digest(manifest: &[u8], script: &[u8]) -> String {
     let mut hash = blake3::Hasher::new();
     hash.update(manifest);

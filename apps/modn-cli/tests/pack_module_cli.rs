@@ -1,7 +1,3 @@
-//! A published pack can carry a game module. Import adds it to the module
-//! registry only after `--trust-modules`, keeps the official `main` module,
-//! and rolls the module back when the package install fails.
-
 #[path = "support/catalog.rs"]
 mod catalog;
 #[path = "support/github_mock.rs"]
@@ -23,7 +19,6 @@ use std::fs;
 use std::io::Cursor;
 use std::path::Path;
 
-/// Register the fixture module of `test-game` at `version` as a local release.
 fn register_module(setup: &Setup, version: &str) {
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/test-game");
     let source = setup.fixture.temp.path().join(format!("module-{version}"));
@@ -45,7 +40,6 @@ fn register_module(setup: &Setup, version: &str) {
     assert!(output.status.success(), "{}", error(&output));
 }
 
-/// The retained releases as `game version`, with the signer of each.
 fn modules(setup: &Setup) -> Vec<(String, Value)> {
     let output = run(setup, &["--json", "module", "list"]);
     assert!(output.status.success(), "{}", error(&output));
@@ -70,7 +64,6 @@ fn modules(setup: &Setup) -> Vec<(String, Value)> {
         .collect()
 }
 
-/// Publish `base` with the registered module, then remove both locally.
 fn publish_with_module(setup: &Setup) {
     let key = keygen(setup, "author");
     register_module(setup, "0.2.0");

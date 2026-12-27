@@ -1,5 +1,3 @@
-//! The refusals of a profile switch, in their documented order.
-
 use super::plan_tests::{Fixture, SHARED};
 use crate::error::{code_of, ErrorCode};
 use std::fs;

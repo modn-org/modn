@@ -1,12 +1,3 @@
-//! Signed catalog mirrors and relocation records.
-//!
-//! `mirrors.json` lists other hosts of the same signed catalog. `relocation.json`
-//! names the new primary host. Both files sit in the catalog root, so the pinned
-//! catalog signature covers them. A sync tries the registered primary first and
-//! then the stored mirrors in order. A failure to open, download or extract a
-//! source moves on to the next source, including a structurally broken archive.
-//! A trust failure during signature verification stops the sync.
-
 use super::git::GitCatalogSource;
 use super::revision::CatalogKind;
 use super::store::{bounded_json, BucketStore, Registration};
@@ -110,11 +101,6 @@ impl CatalogHost {
         }
     }
 
-    /// Validate this host with the source rules that a sync applies before
-    /// it fetches.
-    ///
-    /// An absolute local path is accepted, as a `--source` value is. This
-    /// check covers every host of a signed record before the sync uses it.
     pub(super) fn validate_source(&self) -> Result<()> {
         match self {
             Self::Zip { url } => ZipCatalogSource::new(url.clone()).validate(),
@@ -204,7 +190,6 @@ fn read_declared<T: DeserializeOwned>(root: &Path, file: &str) -> Result<Option<
     }
 }
 
-/// Read and validate `mirrors.json` from one verified catalog root.
 pub(super) fn read_mirrors(root: &Path) -> Result<Vec<CatalogHost>> {
     let Some(file): Option<MirrorsFile> = read_declared(root, MIRRORS_FILE)? else {
         return Ok(Vec::new());
@@ -232,11 +217,6 @@ pub(super) fn read_mirrors(root: &Path) -> Result<Vec<CatalogHost>> {
     Ok(file.mirrors)
 }
 
-/// Read and validate `relocation.json` from one verified catalog root.
-///
-/// A relocation may carry the revision's sequence number. It may not name a
-/// lower number than the revision, because that would move the bucket back
-/// beside a catalog the sequence check already refused.
 pub(super) fn read_relocation(
     root: &Path,
     current: &CatalogHost,
@@ -282,7 +262,6 @@ pub(super) fn read_relocation(
     Ok(Some(file.primary))
 }
 
-/// Refuse a mirror list that names a different source kind than the catalog.
 pub(super) fn check_mirror_kinds(
     name: &str,
     served_by: &CatalogHost,
@@ -297,7 +276,6 @@ pub(super) fn check_mirror_kinds(
     )
 }
 
-/// The registered primary of one catalog registration.
 pub(super) fn registration_primary(registration: &Registration) -> Option<CatalogHost> {
     match (registration.git(), registration.zip()) {
         (Some(git), None) => Some(CatalogHost::from(&git.source)),
@@ -306,13 +284,11 @@ pub(super) fn registration_primary(registration: &Registration) -> Option<Catalo
     }
 }
 
-/// The stored mirror list of one catalog registration.
 pub(super) fn registration_mirrors(registration: &Registration) -> Vec<CatalogHost> {
     registration.mirrors().to_vec()
 }
 
 impl BucketStore {
-    /// The ordered mirrors stored for one registered catalog.
     pub(super) fn stored_mirrors(&self, name: &str) -> Result<Vec<CatalogHost>> {
         Ok(registration_mirrors(&self.registration(name)?))
     }

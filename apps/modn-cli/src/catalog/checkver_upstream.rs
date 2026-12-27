@@ -1,5 +1,3 @@
-//! Upstream queries of `modn catalog checkver`.
-
 use super::checkver::Upstream;
 use crate::nexus_auth;
 use anyhow::{anyhow, bail, Context, Result};

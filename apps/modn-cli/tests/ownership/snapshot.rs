@@ -1,5 +1,3 @@
-//! Filesystem snapshots and JSON helpers for the ownership model.
-
 use proptest::test_runner::TestCaseError;
 use serde_json::Value;
 use std::collections::BTreeMap;

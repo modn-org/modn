@@ -1,7 +1,3 @@
-//! The game module of a published pack: checked before the import, imported
-//! into the module registry only after an explicit trust acknowledgement,
-//! and rolled back when the package install fails.
-
 use anyhow::{Context, Result};
 use modn_core::buckets::{BucketStore, Pack, PackModule, PACK_MODULE_MANIFEST};
 use modn_core::error::{coded, ErrorCode};
@@ -10,15 +6,11 @@ use modn_core::manager_roots::ManagerRoots;
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
-/// The downloaded module files of a signed pack.
 pub(super) struct FetchedModule {
-    /// A folder with `module.json` and the entrypoint under its own name.
     pub(super) directory: PathBuf,
-    /// The key ID of the pack signer.
     pub(super) signer: Option<String>,
 }
 
-/// A pack module that passed every check and waits for the import.
 pub(super) struct Accepted {
     game: String,
     module: PackModule,
@@ -26,7 +18,6 @@ pub(super) struct Accepted {
     signer: String,
 }
 
-/// An imported module release to roll back if the install fails.
 pub(super) struct Imported {
     game: String,
     previous: Option<String>,
@@ -38,10 +29,6 @@ struct Identity {
     version: String,
 }
 
-/// Check the module of `pack` before Modn changes anything.
-///
-/// Returns `None` when the pack has no module, or when `main` supplies the
-/// official module of the game, which keeps priority.
 pub(super) fn check(
     pack: &Pack,
     reference: &str,
@@ -119,8 +106,6 @@ pub(super) fn check(
     }))
 }
 
-/// Import an accepted module into the registry with its pin and rollback
-/// rules. Returns the release to roll back when it became active.
 pub(super) fn import(accepted: &Accepted, roots: &ManagerRoots) -> Result<Option<Imported>> {
     let registry = ModuleRegistry::new(roots);
     let previous = registry
@@ -154,7 +139,6 @@ pub(super) fn import(accepted: &Accepted, roots: &ManagerRoots) -> Result<Option
     Ok(None)
 }
 
-/// Report the module that a real import would add.
 pub(super) fn note_dry_run(accepted: &Accepted) {
     eprintln!(
         "dry run: the import would add game module {} {}, signed by {}",
@@ -162,7 +146,6 @@ pub(super) fn note_dry_run(accepted: &Accepted) {
     );
 }
 
-/// Restore the module release that was active before [`import`].
 pub(super) fn roll_back(imported: &Imported, roots: &ManagerRoots) {
     let registry = ModuleRegistry::new(roots);
     let restored = match &imported.previous {
@@ -179,7 +162,6 @@ pub(super) fn roll_back(imported: &Imported, roots: &ManagerRoots) {
     }
 }
 
-/// Where [`super::remote::fetch`] stores the module files.
 pub(super) fn folder(root: &Path) -> PathBuf {
     root.join("module")
 }

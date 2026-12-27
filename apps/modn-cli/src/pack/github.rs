@@ -1,5 +1,3 @@
-//! The GitHub releases API calls of pack publish and import.
-
 use anyhow::{anyhow, bail, Context, Result};
 use modn_core::acquisition::SourcePolicy;
 use modn_core::buckets::{pack_github_api, pack_github_redirected};
@@ -8,12 +6,10 @@ use serde_json::json;
 use std::io::{Read, Write};
 use std::path::Path;
 
-/// The environment variable that holds the GitHub token of a publish.
 pub(super) const TOKEN_VARIABLE: &str = "GITHUB_TOKEN";
 
 const MAX_API_BYTES: u64 = 4 * 1024 * 1024;
 
-/// One asset of a GitHub release.
 #[derive(Debug, Deserialize)]
 pub(super) struct Asset {
     pub(super) name: String,
@@ -39,7 +35,6 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-/// Refuse anything but an `owner/repo` of letters, digits, `.`, `_` and `-`.
 pub(super) fn check_repository(repository: &str) -> Result<()> {
     let segment = |part: &str| {
         !part.is_empty()
@@ -55,8 +50,6 @@ pub(super) fn check_repository(repository: &str) -> Result<()> {
     }
 }
 
-/// Refuse a tag that is empty, too long or holds characters outside
-/// letters, digits, `.`, `_`, `-` and `+`.
 pub(super) fn check_tag(tag: &str) -> Result<()> {
     if tag.is_empty()
         || tag.len() > 128
@@ -69,7 +62,6 @@ pub(super) fn check_tag(tag: &str) -> Result<()> {
     Ok(())
 }
 
-/// The publish token from [`TOKEN_VARIABLE`].
 pub(super) fn token() -> Result<String> {
     std::env::var(TOKEN_VARIABLE)
         .ok()
@@ -95,8 +87,6 @@ fn read_json<T: for<'de> Deserialize<'de>>(
     serde_json::from_str(&text).with_context(|| format!("malformed GitHub response to {what}"))
 }
 
-/// Create the release `tag` and return its asset upload URL, without the
-/// URI template suffix.
 pub(super) fn create_release(
     repository: &str,
     tag: &str,
@@ -124,7 +114,6 @@ pub(super) fn create_release(
     Ok(upload)
 }
 
-/// Upload `bytes` as the release asset `name`.
 pub(super) fn upload(upload_url: &str, name: &str, bytes: &[u8], token: &str) -> Result<()> {
     let response = agent()
         .post(&format!("{upload_url}?name={name}"))
@@ -137,7 +126,6 @@ pub(super) fn upload(upload_url: &str, name: &str, bytes: &[u8], token: &str) ->
     Ok(())
 }
 
-/// The assets of the public release `tag`.
 pub(super) fn release_assets(repository: &str, tag: &str) -> Result<Vec<Asset>> {
     let url = format!(
         "{}/repos/{repository}/releases/tags/{tag}",
@@ -151,7 +139,6 @@ pub(super) fn release_assets(repository: &str, tag: &str) -> Result<Vec<Asset>> 
     Ok(read_json::<Release>(response, &format!("the release {repository}@{tag}"))?.assets)
 }
 
-/// Download `url` into `file`, refusing more than `limit` bytes.
 pub(super) fn download(url: &str, file: &Path, limit: u64) -> Result<()> {
     let response = agent()
         .get(url)

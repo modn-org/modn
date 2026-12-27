@@ -42,7 +42,6 @@ pub struct GitCatalogRevision {
     pub signer: CatalogSigner,
 }
 
-/// Stored form that can still read a registration written before signing.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct StoredGitCatalogRevision {

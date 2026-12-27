@@ -1,5 +1,3 @@
-//! The argument, consent-prompt and output flow of one catalog install.
-
 use super::{plan_data, reference_of, refuse_unpromptable};
 use crate::commands::InstallArgs;
 use crate::dependency_plan;
@@ -23,7 +21,6 @@ use modn_core::state::Store;
 use std::io;
 use std::path::Path;
 
-/// Resolve, plan, confirm and commit one catalog install.
 pub(super) fn install_mod(
     selected: BucketPackage,
     catalog: &BucketSnapshot,
@@ -198,8 +195,6 @@ pub(super) fn install_mod(
     Ok(())
 }
 
-/// The member that shares a refreshable archive is also the archive of a
-/// missing dependency; refuse it before any prompt or download.
 fn missing_dependency_archives(plan: &CatalogPlan, members: &[&PlannedRelease]) -> Result<()> {
     let mut absent = Vec::new();
     for refusal in &plan.refusals {
@@ -236,7 +231,6 @@ fn missing_dependency_archives(plan: &CatalogPlan, members: &[&PlannedRelease]) 
     )
 }
 
-/// Print the dry-run report of `plan`.
 fn dry_run_report(
     store: Option<&Store>,
     roots: &ManagerRoots,

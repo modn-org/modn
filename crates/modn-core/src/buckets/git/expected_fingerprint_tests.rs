@@ -1,5 +1,3 @@
-//! Tests for the expected catalog fingerprint of a known-bucket sync.
-
 use super::tests::{remote, source, test_key};
 use super::BucketStore;
 use crate::buckets::sync::fixtures::{no_zip, sync_expecting};

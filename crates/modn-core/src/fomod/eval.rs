@@ -1,5 +1,3 @@
-//! Deterministic evaluation of installer steps, groups and conditions.
-
 use super::config::{
     Condition, Config, FileItem, GroupKind, Plugin, PluginType, Step, TypeDescriptor,
 };
@@ -9,7 +7,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 type Flags = BTreeMap<String, String>;
 
-/// The install items in evaluation order, with the choice made in each group.
 pub(super) struct Evaluation {
     pub(super) choices: Vec<Choice>,
     pub(super) items: Vec<FileItem>,
@@ -128,8 +125,6 @@ fn choose_step<'a>(
     Ok(chosen)
 }
 
-/// Required and recommended plugins, or the first usable one when the group
-/// needs at least one; `SelectAll` takes every usable plugin.
 fn default_choice(kind: GroupKind, kinds: &[PluginType]) -> Vec<usize> {
     let usable = |index: &usize| kinds[*index] != PluginType::NotUsable;
     if kind == GroupKind::All {

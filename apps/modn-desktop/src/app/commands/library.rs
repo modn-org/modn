@@ -19,8 +19,6 @@ pub(crate) async fn catalog(
     run_blocking(&busy, move || backend.call(&args)).await
 }
 
-/// Download the pinned media of a cataloged mod and expose the verified
-/// files to the webview through the `modn-media` protocol.
 pub(crate) async fn load_media(
     state: &AppState,
     game_id: String,
@@ -42,7 +40,6 @@ pub(crate) async fn copy_diagnostics(state: &AppState) -> Result<(), CommandErro
     write_clipboard(&report, destination)
 }
 
-/// Open the manager profile folder, which holds `log.txt`.
 pub(crate) fn open_log_folder(state: &AppState) -> Result<(), CommandError> {
     let backend = state.backend()?;
     reveal(&crate::backend::failure_log::path(&backend.state))
@@ -118,7 +115,6 @@ pub(crate) async fn pick_archive(app: &tauri::AppHandle) -> Result<Option<String
     .await
 }
 
-/// Open the native picker for a pack lockfile.
 pub(crate) async fn pick_pack(app: &tauri::AppHandle) -> Result<Option<String>, CommandError> {
     pick_file(app, "Choose a pack lockfile", "Pack lockfiles", &["json"]).await
 }

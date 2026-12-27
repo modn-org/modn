@@ -102,7 +102,6 @@ pub(super) fn download_into(
     Ok(attempts)
 }
 
-/// The provider steps of one release acquisition, in the command's report sink.
 pub(crate) fn resolver<'a>(
     links: &'a [NxmLink],
     text: bool,
@@ -115,7 +114,6 @@ pub(crate) fn resolver<'a>(
     }
 }
 
-/// The CLI steps that release acquisition keeps outside core.
 struct CliResolver<'a> {
     links: &'a [NxmLink],
     text: bool,

@@ -21,7 +21,6 @@ impl Fixture {
     pub fn new() -> Self {
         Self::build(None)
     }
-    /// A fixture whose official `main` release carries a signed sequence.
     pub fn numbered_main(sequence: u64) -> Self {
         Self::build(Some(sequence))
     }
@@ -57,7 +56,6 @@ impl Fixture {
     pub fn run(&self, args: &[&str]) -> Output {
         self.run_env(args, &[])
     }
-    /// Run with extra environment variables.
     pub fn run_env(&self, args: &[&str], variables: &[(&str, &str)]) -> Output {
         Command::new(main_bucket::modn_binary())
             .envs(variables.iter().copied())

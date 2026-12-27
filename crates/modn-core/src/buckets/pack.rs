@@ -1,9 +1,3 @@
-//! Pack lockfiles: the catalog packages of one installation with their exact
-//! versions and archive pins, so another user can reproduce the setup.
-//!
-//! A pack is untrusted input. [`Pack::parse`] bounds its size and checks
-//! every field before Modn resolves a package from it.
-
 use super::manifest::valid_id;
 use crate::acquisition::ArchiveDigest;
 use anyhow::{bail, Context, Result};

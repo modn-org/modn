@@ -1,12 +1,3 @@
-//! Acquire the archives that one catalog plan lacks.
-//!
-//! Every missing release is acquired through
-//! [`ArchiveCache::acquire_release`], the one verified acquisition routine. The
-//! function is pure with respect to the game and the manager state: it may
-//! write the verified archive cache, and it reports progress and cancellation
-//! through the supplied [`OperationControl`]. It never prompts and never
-//! prints.
-
 use super::plan::{CatalogPlan, ServedArchive, ServedOrigin};
 use crate::acquisition::{
     ArchiveCache, CacheUse, ReleaseDigest, ReleaseResolver, SourceAttempt, SourcePolicy,
@@ -70,7 +61,6 @@ impl AcquiredArchives {
     }
 }
 
-/// The archive of every release that has one, keyed by reference.
 pub(crate) fn archives_of(
     plan: &CatalogPlan,
     acquired: &AcquiredArchives,
@@ -87,7 +77,6 @@ pub(crate) fn archives_of(
     archives
 }
 
-/// The digest of every release that has an archive, keyed by reference.
 pub(crate) fn digests_of(
     plan: &CatalogPlan,
     acquired: &AcquiredArchives,
@@ -107,7 +96,6 @@ pub(crate) fn digests_of(
     digests
 }
 
-/// The serving source of every release that has an archive, keyed by reference.
 pub(crate) fn sources_of(
     plan: &CatalogPlan,
     acquired: &AcquiredArchives,

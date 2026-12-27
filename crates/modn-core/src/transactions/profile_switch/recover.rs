@@ -1,9 +1,3 @@
-//! Recovery of an interrupted profile switch.
-//!
-//! Delegates witnessed `.old` / `.tmp` transitions to `witness.rs` without
-//! fabricating dummy `JournalFile` rows, and prunes created parent directories
-//! on pending rollback.
-
 use super::super::journal::{parse_root_kind, Journal, JournalFile, Roots};
 use super::super::override_recovery::OverrideWitness;
 use super::super::witness::{recover_create, recover_replace, WitnessSlots};
@@ -11,7 +5,6 @@ use crate::state::{recorded_root, RootKind, Store};
 use anyhow::{bail, Result};
 use std::collections::BTreeMap;
 
-/// Recover one interrupted profile switch.
 pub(crate) fn recover_switch(store: &Store, journal: &Journal, roots: &Roots) -> Result<()> {
     let overrides = store.pending_overrides(&journal.id)?;
     let roots = resolve_roots(store, journal, roots, &overrides)?;
@@ -98,7 +91,6 @@ pub(crate) fn recover_switch(store: &Store, journal: &Journal, roots: &Roots) ->
     Ok(())
 }
 
-/// Resolve the content root when only a removal names it.
 fn resolve_roots(
     store: &Store,
     journal: &Journal,

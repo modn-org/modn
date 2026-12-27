@@ -1,5 +1,3 @@
-//! Catalog installs whose operations are re-planned under the transaction lock.
-
 use super::super::catalog::{CatalogInstall, CatalogRelease};
 use super::super::journal::{lock_store, ManagedPackage};
 use super::super::native_injector::NativeInjectorPolicy;

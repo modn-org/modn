@@ -195,8 +195,6 @@ fn main_refresh(roots: &ManagerRoots) -> Refresh {
     }
 }
 
-/// The signer key that the user follows for `name`, which a refresh must
-/// keep.
 fn followed(store: &BucketStore, name: &str) -> Result<Option<CatalogExpectation>> {
     Ok(store
         .followed_catalog(name)?

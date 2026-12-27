@@ -1,6 +1,3 @@
-//! CLI contract for recovering an interrupted install that overrides a
-//! lower-priority managed file.
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
@@ -185,8 +182,6 @@ impl Interrupted {
         Self { temp, backup }
     }
 
-    /// Leave the state of a crash after the new file was placed but before the
-    /// manager commit: `.old` and `.tmp` witnesses beside the new destination.
     fn placed(world: &World) -> Self {
         let interrupted = Self::new(world, "pending");
         let dest = world.path();

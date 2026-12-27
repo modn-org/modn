@@ -1,9 +1,3 @@
-//! Helpers for the Milestone 20 end-to-end CLI gate.
-//!
-//! Every helper uses the disposable [`ProfileFixture`]: the game directory and
-//! the manager state live in a temporary folder, and each archive is copied
-//! into the fixture cache so priority, switch and recovery can restore bytes.
-
 use super::profile_fixture::ProfileFixture;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -12,15 +6,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 
-/// The path both gate mods claim.
 pub const SHARED: &str = "archive/pc/mod/shared.archive";
-/// A path only mod A writes.
 pub const ALPHA_UNIQUE: &str = "archive/pc/mod/alpha-unique.archive";
-/// A path only mod B writes.
 pub const BETA_UNIQUE: &str = "archive/pc/mod/beta-unique.archive";
-/// A path only mod C writes.
 pub const GAMMA: &str = "archive/pc/mod/gamma.archive";
-/// A file no package manages.
 pub const USER: &str = "archive/pc/mod/user.cfg";
 
 pub const ALPHA_SHARED: &[u8] = b"alpha-shared";
@@ -30,7 +19,6 @@ pub const BETA_UNIQUE_BYTES: &[u8] = b"beta-unique";
 pub const GAMMA_BYTES: &[u8] = b"gamma";
 pub const USER_BYTES: &[u8] = b"user";
 
-/// Installs one local archive, caches its bytes and returns the package id.
 pub fn install(fixture: &ProfileFixture, name: &str, files: &[(&str, &[u8])]) -> String {
     let archive = fixture
         .state()
@@ -63,7 +51,6 @@ pub fn install(fixture: &ProfileFixture, name: &str, files: &[(&str, &[u8])]) ->
     report["id"].as_str().expect("package id").to_owned()
 }
 
-/// Installs mod A: the shared path plus one unique file.
 pub fn install_alpha(fixture: &ProfileFixture) -> String {
     install(
         fixture,
@@ -72,7 +59,6 @@ pub fn install_alpha(fixture: &ProfileFixture) -> String {
     )
 }
 
-/// Installs mod B: the shared path plus one unique file.
 pub fn install_beta(fixture: &ProfileFixture) -> String {
     install(
         fixture,
@@ -81,17 +67,14 @@ pub fn install_beta(fixture: &ProfileFixture) -> String {
     )
 }
 
-/// Installs mod C into the active profile at a distinct path.
 pub fn install_gamma(fixture: &ProfileFixture) -> String {
     install(fixture, "gamma", &[(GAMMA, GAMMA_BYTES)])
 }
 
-/// Creates the inactive `second` profile.
 pub fn create_second(fixture: &ProfileFixture) {
     fixture.json(&["profile", "create", "second"]);
 }
 
-/// Uninstalls one package from the selected installation.
 pub fn uninstall(fixture: &ProfileFixture, package: &str) -> Value {
     fixture.json(&[
         "uninstall",
@@ -102,7 +85,6 @@ pub fn uninstall(fixture: &ProfileFixture, package: &str) -> Value {
     ])
 }
 
-/// Every file and directory below the game installation.
 pub fn snapshot(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
     let mut entries = BTreeMap::new();
     let mut pending = vec![root.to_path_buf()];
@@ -124,7 +106,6 @@ pub fn snapshot(root: &Path) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
     entries
 }
 
-/// The names `profile list --json` marks active.
 pub fn active_profiles(fixture: &ProfileFixture) -> Vec<String> {
     let list = fixture.profile_list();
     list["profiles"]
@@ -136,7 +117,6 @@ pub fn active_profiles(fixture: &ProfileFixture) -> Vec<String> {
         .collect()
 }
 
-/// Asserts that exactly one profile is active and returns its name.
 pub fn assert_one_active(fixture: &ProfileFixture, step: &str) -> String {
     let active = active_profiles(fixture);
     assert_eq!(
@@ -147,10 +127,6 @@ pub fn assert_one_active(fixture: &ProfileFixture, step: &str) -> String {
     active[0].clone()
 }
 
-/// Leaves a pending `default` to `second` switch that crashed after mod C's
-/// bytes were placed and mod A's shared file was quarantined.
-///
-/// Returns the `.old` witness path.
 pub fn interrupt_switch(fixture: &ProfileFixture, id: &str, alpha: &str, beta: &str) -> PathBuf {
     let shared = fixture.game().join(SHARED);
     let witness = shared
@@ -209,7 +185,6 @@ pub fn interrupt_switch(fixture: &ProfileFixture, id: &str, alpha: &str, beta: &
     witness
 }
 
-/// BLAKE3 digest of one payload.
 pub fn digest(bytes: &[u8]) -> String {
     blake3::hash(bytes).to_hex().to_string()
 }

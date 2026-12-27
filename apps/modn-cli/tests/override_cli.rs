@@ -1,5 +1,3 @@
-//! CLI contract for installing over a lower-priority managed file.
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 
@@ -227,7 +225,6 @@ fn override_uninstall_in_install_order_restores_the_game() {
 
 const CATALOG_SHARED: &str = "archive/pc/mod/override.archive";
 
-/// A catalog of legacy archives that all claim one game file.
 struct Catalog {
     temp: TempDir,
     game: PathBuf,

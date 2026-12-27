@@ -1,7 +1,3 @@
-//! Committed profile switch state: history, winners and counts.
-//!
-//! Every test uses a disposable game tree and manager state.
-
 use super::execute_tests::{active, bytes, pending, switch, switch_rows, winners};
 use super::plan_profile_switch;
 use super::plan_tests::Fixture;

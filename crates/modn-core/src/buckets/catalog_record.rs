@@ -1,16 +1,3 @@
-//! The signed pkarr record that names where a catalog lives.
-//!
-//! An author signs the record with the Ed25519 key inside the catalog
-//! minisign key and stores it on the Mainline DHT under that key. The record
-//! holds one TXT resource record named `_modn` with the strings `v=1`,
-//! `digest=blake3:<hex>` and one `zip=<url>` or `git=<remote>#<revision>`
-//! string per catalog host, the primary host first.
-//!
-//! DHT nodes drop a record about two hours after its last store, so a
-//! record must be stored again to stay findable. Modn accepts a record for
-//! [`RECORD_LIFETIME`] after its signed timestamp; after that the author
-//! must announce a new record.
-
 use super::mirrors::CatalogHost;
 use super::signature::CatalogPublicKey;
 use crate::error::{coded, ErrorCode};
@@ -29,7 +16,6 @@ pub const RECORD_LIFETIME: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 /// The most catalog hosts that one record names.
 pub const MAX_RECORD_ORIGINS: usize = 8;
 
-/// How far a record timestamp may lie ahead of the local clock.
 const CLOCK_SKEW: Duration = Duration::from_secs(60 * 60);
 
 const RECORD_TTL: u32 = 3600;

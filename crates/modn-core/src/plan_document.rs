@@ -12,7 +12,6 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
-/// Domain separator of the review identity, version 1.
 const IDENTITY_DOMAIN: &[u8] = b"modn-install-plan-review-v1\0";
 
 /// A deterministic identity of one installation plan.

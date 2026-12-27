@@ -1,5 +1,3 @@
-//! Profile disable and enable round trip for the ownership model.
-
 use super::snapshot::{files, path_key, snapshot, stderr};
 use super::{payload, World};
 use proptest::prelude::*;

@@ -1,5 +1,3 @@
-//! `modn catalog init`: scaffold a contract v2 bucket repository.
-
 use anyhow::{bail, Context, Result};
 use modn_core::buckets::validate_bucket_metadata;
 use serde::Serialize;
@@ -23,7 +21,6 @@ const VALIDATE_TEMPLATE: &str = include_str!("../../templates/bucket/validate.ym
 const AUTOUPDATE_TEMPLATE: &str = include_str!("../../templates/bucket/autoupdate.yml");
 const MODN_VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// `bucket.json` in the field order that the repository uses.
 #[derive(Serialize)]
 struct BucketMetadata<'a> {
     schema_version: u32,
@@ -31,7 +28,6 @@ struct BucketMetadata<'a> {
     title: &'a str,
 }
 
-/// The files and directories that one scaffold writes, relative to its root.
 struct Scaffold {
     bucket_json: String,
     validate_workflow: String,
@@ -107,7 +103,6 @@ pub(super) fn run(dir: &Path, name: &str, title: &str, json_output: bool) -> Res
     Ok(())
 }
 
-/// Refuse a target that exists with content, or that is not a real directory.
 fn check_target(dir: &Path) -> Result<()> {
     match fs::symlink_metadata(dir) {
         Ok(metadata) => {
@@ -160,7 +155,6 @@ struct Created {
 }
 
 impl Created {
-    /// Create one directory and remember each directory that did not exist.
     fn ensure_dir(&mut self, path: &Path) -> Result<()> {
         if fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_dir()) {
             return Ok(());

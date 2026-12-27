@@ -1,6 +1,3 @@
-//! One-click adoption: record ownership of a manual install from the
-//! verified catalog release of the mod, without the original archive.
-
 use super::args::{selected, valid_id, with_path};
 use super::{ensure_not_cancelled, run_blocking, run_write};
 use crate::app::error::CommandError;
@@ -9,8 +6,6 @@ use crate::backend::Game;
 use serde_json::Value;
 use std::ffi::OsString;
 
-/// Preview the adoption of `mod_id` from its catalog release, then commit it
-/// when the preview has no blockers. Game files never change.
 pub(crate) async fn adopt_catalog(
     app: &tauri::AppHandle,
     state: &AppState,
@@ -32,7 +27,6 @@ pub(crate) async fn adopt_catalog(
     run_write(app, state, run, commit).await
 }
 
-/// `adopt --catalog <mod> --dry-run`, or the acknowledged commit.
 fn adopt(game: &Game, mod_id: &str, commit: bool) -> Vec<OsString> {
     let mut args = selected(game);
     args.extend(["adopt".into(), "--catalog".into(), mod_id.into()]);
@@ -44,8 +38,6 @@ fn adopt(game: &Game, mod_id: &str, commit: bool) -> Vec<OsString> {
     with_path(args, &game.path)
 }
 
-/// Whether the adoption preview has no blockers. The commit still checks
-/// every file's size and BLAKE3 digest before it records ownership.
 fn adoptable(preview: &Value) -> bool {
     let no_blockers = preview
         .pointer("/plan/blockers")

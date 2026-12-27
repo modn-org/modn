@@ -205,10 +205,6 @@ impl BucketStore {
             let digest = bucket_digest::directory_digest(&stage)?;
             let had_main = directory_exists(&main)?;
             let changed = !had_main || bucket_digest::directory_digest(&main)? != digest;
-            // Record the accepted number before the swap. A crash or a failed
-            // swap then leaves the record ahead of the installed copy, which
-            // refuses only older catalogs. A record written after the swap
-            // would leave a window in which an older catalog is accepted.
             if let Some(accepted) = &accepted {
                 self.write_main_sequence(accepted)?;
             }

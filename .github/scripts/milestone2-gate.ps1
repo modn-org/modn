@@ -43,8 +43,6 @@ function Check([string] $Name, [scriptblock] $Action) {
 
 function Invoke-GateModn([string[]] $Arguments, [switch] $Refuse, [string] $Executable = '') {
   if (-not $Executable) { $Executable = $script:modn }
-  # Notices such as the pinned signer fingerprint go to stderr, so parse only
-  # stdout as JSON and keep both streams for messages and refusals.
   $errors = Join-Path $work 'modn-stderr.txt'
   $stdout = & $Executable --json --state-dir (Join-Path $work 'state') --game cyberpunk-2077 @Arguments 2> $errors | Out-String
   $code = $LASTEXITCODE

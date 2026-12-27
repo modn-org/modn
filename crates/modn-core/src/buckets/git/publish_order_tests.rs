@@ -1,5 +1,3 @@
-//! Publish order of a Git catalog sync and its staged game modules.
-
 use super::tests::{commit, remote, seed_catalog, source, test_key, write_signature};
 use super::BucketStore;
 use crate::buckets::sync::fixtures::SyncFixture;

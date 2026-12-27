@@ -1,5 +1,3 @@
-//! Consent sequencing of stacks: prompt order, re-planning and stale stacks.
-
 use super::commit_support::{
     digest, manifest, package, reference_of, CommitFixture, FakeTransport, FetchResolver,
 };
@@ -33,7 +31,6 @@ fn stack_fixture() -> (
     (fixture, plan, supplied)
 }
 
-/// A re-plan closure that rebuilds the stack plan from the same supplied archives.
 fn supplied_replan(
     fixture: &CommitFixture,
     supplied: Vec<PathBuf>,
@@ -140,7 +137,6 @@ fn an_unchanged_stack_prepares_a_consent_that_commits() {
     assert_eq!(fixture.count("managed_packages"), 2);
 }
 
-/// A stack whose dependency archive is pending while the selected archive is supplied.
 fn pending_stack_fixture() -> (
     CommitFixture,
     crate::catalog_pipeline::CatalogPlan,

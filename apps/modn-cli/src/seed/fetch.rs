@@ -1,10 +1,3 @@
-//! Download an archive from the seeders that hold its BLAKE3 pin.
-//!
-//! Modn asks for the blob whose hash is the catalog pin, so iroh-blobs checks
-//! every chunk against the pin while it streams; a peer never supplies a hash.
-//! A peer that fails or sends a bad chunk is dropped and the next one is
-//! tried. Downloads use a new endpoint key each time, never the seeding key.
-
 use super::directory::{PinDirectory, Seeder};
 use crate::cancellation::bounded;
 use crate::pack::peer::{self, Network};
@@ -24,20 +17,12 @@ use std::path::Path;
 use std::str::FromStr;
 use std::time::{Duration, SystemTime};
 
-/// How long one peer may take to start and finish a download.
 const PEER_TIMEOUT: Duration = Duration::from_secs(120);
 
-/// The label of the lookup step in the install plan.
 pub(crate) fn lookup_label(pin: &str) -> String {
     format!("peers by BLAKE3 {pin}")
 }
 
-/// Download the archive with BLAKE3 `pin` into `staging/archive`.
-///
-/// # Errors
-///
-/// Returns [`ErrorCode::Cancelled`] when the operation is cancelled; a lookup
-/// or peer failure is reported as a refused or failed attempt instead.
 pub(crate) fn from_peers(
     pin: &str,
     staging: &Path,
@@ -55,8 +40,6 @@ pub(crate) fn from_peers(
     }
 }
 
-/// Look up the seeders of `pin` and try them in turn; `None` when no seeder
-/// announced it.
 async fn fetch(pin: &str, staging: &Path, control: &OperationControl) -> Result<Option<PeerFetch>> {
     let now = unix(SystemTime::now());
     let lookup = bounded(
@@ -87,7 +70,6 @@ fn refused(label: String, reason: String) -> PeerFetch {
     )
 }
 
-/// Ask `addr` for the verified size of `hash` before any transfer.
 async fn verified_size(endpoint: &Endpoint, addr: &EndpointAddr, hash: Hash) -> Result<u64> {
     let connection = endpoint
         .connect(addr.clone(), iroh_blobs::ALPN)

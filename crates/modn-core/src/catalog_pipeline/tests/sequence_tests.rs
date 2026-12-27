@@ -1,5 +1,3 @@
-//! Consent sequencing: prompts, acquisition, re-planning and stale stacks.
-
 use super::commit_support::{
     digest, manifest, package, reference_of, CommitFixture, FakeTransport, FetchResolver, GAME,
 };

@@ -1,5 +1,3 @@
-//! GitHub release list parsing and selection.
-
 use super::extract::VersionRule;
 use super::glob::glob_matches;
 use super::version::github_tag_version;

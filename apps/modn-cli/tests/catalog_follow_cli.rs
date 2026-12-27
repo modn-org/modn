@@ -1,5 +1,3 @@
-//! Follow a catalog by its signer key on a local Mainline DHT testnet.
-
 #[path = "support/catalog_authoring.rs"]
 mod catalog_authoring;
 #[path = "support/catalog_mirrors.rs"]
@@ -35,7 +33,6 @@ fn dht() -> Dht {
     }
 }
 
-/// The author keys and the folder that holds them.
 struct Author {
     keys: PathBuf,
     line: String,
@@ -53,7 +50,6 @@ fn author(root: &Path, name: &str) -> Author {
     Author { keys, line }
 }
 
-/// A signed catalog whose package downloads from `files`, packed at `zip`.
 fn publish(root: &Path, author: &Author, label: &str, files: &str, zip: &Path) -> PathBuf {
     let manifest = serde_json::json!({
         "archive_format": "zip",

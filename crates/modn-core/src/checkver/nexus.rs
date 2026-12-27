@@ -1,5 +1,3 @@
-//! Nexus Mods file-list parsing and selection.
-
 use super::extract::VersionRule;
 use super::glob::glob_matches;
 use anyhow::{Context, Result};

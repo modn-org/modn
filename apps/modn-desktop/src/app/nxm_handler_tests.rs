@@ -4,8 +4,6 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
-/// A throwaway key directly under `HKCU\Software` that the drop removes. The
-/// tests never open the real `Software\Classes\nxm` registration.
 struct Scratch {
     path: String,
 }

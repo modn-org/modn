@@ -26,18 +26,13 @@ use unix as platform;
 #[cfg(windows)]
 use windows as platform;
 
-/// Longest wait for a stopped tree to report that it is empty.
 pub(crate) const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// How often the confirmation polls the operating system.
 pub(crate) const STOP_POLL: Duration = Duration::from_millis(20);
 
-/// Why Modn could not confine or stop one Git process tree.
 #[derive(Debug)]
 pub(crate) enum TreeError {
-    /// The operating system refused a call or reported an error.
     Io(io::Error),
-    /// The tree still had a live process after [`STOP_TIMEOUT`].
     Unconfirmed,
 }
 
@@ -59,25 +54,16 @@ impl fmt::Display for TreeError {
 
 impl std::error::Error for TreeError {}
 
-/// Prepare `command` to start inside a new tree.
-///
-/// This must run before the spawn. A failure means the caller must not start
-/// Git unconfined.
 pub(crate) fn confine(command: &mut Command) -> Result<(), TreeError> {
     platform::Tree::confine(command).map_err(TreeError::Io)
 }
 
-/// The tree of one started Git child, stopped on `Drop` unless disarmed.
 pub(crate) struct TreeGuard {
     tree: platform::Tree,
     stopped: bool,
 }
 
 impl TreeGuard {
-    /// Adopt the tree that `child` started in.
-    ///
-    /// On Windows this assigns the suspended child to a new job and resumes
-    /// it. On Unix it records the process group that the child leads.
     pub(crate) fn attach(child: &Child) -> Result<Self, TreeError> {
         Ok(Self {
             tree: platform::Tree::attach(child)?,
@@ -85,7 +71,6 @@ impl TreeGuard {
         })
     }
 
-    /// Stop the tree, reap the direct child and confirm that it is empty.
     pub(crate) fn stop(&mut self, child: &mut Child) -> Result<(), TreeError> {
         if self.stopped {
             return Ok(());
@@ -94,10 +79,6 @@ impl TreeGuard {
         self.confirm()
     }
 
-    /// Stop the remaining tree after the direct child exited on its own.
-    ///
-    /// The wait that observed the exit already reaped the child. A helper can
-    /// still be alive, so the same confirmation runs here.
     pub(crate) fn finish(&mut self) -> Result<(), TreeError> {
         if self.stopped {
             return Ok(());
@@ -125,7 +106,6 @@ impl Drop for TreeGuard {
     }
 }
 
-/// A bounded wait for `empty` to confirm that the tree is gone.
 fn wait_until_empty(mut empty: impl FnMut() -> Result<bool, io::Error>) -> Result<(), TreeError> {
     let deadline = Instant::now() + STOP_TIMEOUT;
     loop {
@@ -141,7 +121,6 @@ fn wait_until_empty(mut empty: impl FnMut() -> Result<bool, io::Error>) -> Resul
 
 #[cfg(test)]
 thread_local! {
-    /// Forces the next stop confirmation to fail on this thread.
     static FORCE_UNCONFIRMED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
@@ -150,7 +129,6 @@ fn forced_unconfirmed() -> bool {
     FORCE_UNCONFIRMED.with(std::cell::Cell::get)
 }
 
-/// Test-only guard that forces a stop confirmation to fail until it drops.
 #[cfg(test)]
 pub(crate) struct ForcedUnconfirmed(());
 

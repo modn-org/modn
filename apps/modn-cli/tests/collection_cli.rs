@@ -1,6 +1,3 @@
-//! `modn collection` lists and shows bucket collections, and only `main`
-//! collections are suggested.
-
 #[path = "support/catalog.rs"]
 mod catalog;
 #[path = "support/main_bucket.rs"]

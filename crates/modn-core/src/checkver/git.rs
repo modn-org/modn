@@ -1,5 +1,3 @@
-//! Git branch resolution through the existing Git transport.
-
 use super::endpoints::{github_remote_url, test_endpoints_enabled};
 use crate::git::{self, GitEnvironment};
 use anyhow::{bail, Context, Result};

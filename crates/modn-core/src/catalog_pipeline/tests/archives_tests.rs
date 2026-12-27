@@ -1,5 +1,3 @@
-//! Archive resolution and the one-archive-per-digest rule.
-
 use super::fixtures::{self, Fixture, GAME};
 use crate::acquisition::{CacheKey, CacheUse, ReleaseDigest};
 use crate::buckets::{ArchiveFormat, PackageManifest, PackageSource};

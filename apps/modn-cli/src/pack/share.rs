@@ -1,7 +1,3 @@
-//! `modn pack share`: serve a pack of the selected installation, with its
-//! archives, directly from this PC, and print a ticket for
-//! `modn pack import`. The PC must stay online while peers download.
-
 use super::content::{self, ContentArgs, Signer};
 use super::peer::{self, Network};
 use anyhow::Result;

@@ -1,10 +1,3 @@
-//! The read-only diff of one profile switch.
-//!
-//! The current rows are the winners that the active profile materialized in
-//! `managed_files`. The target winners are the highest-priority enabled
-//! claimants of the target profile in `file_claims`. A path whose digest is
-//! equal needs no write, whatever package owns the row.
-
 use super::super::journal::parse_root_kind;
 use super::super::verified_members::{
     missing_switch_error, Member, MemberCheck, MemberStatus, VerifiedMembers,
@@ -37,22 +30,17 @@ struct TargetRow {
     bytes: u64,
 }
 
-/// A checked switch: the public plan plus the rows execution needs.
 pub(crate) struct PreparedSwitch {
     pub(crate) plan: ProfileSwitchPlan,
     pub(crate) game: PathBuf,
     pub(crate) roots: super::super::journal::Roots,
     pub(crate) from: ProfileRef,
     pub(crate) to: ProfileRef,
-    /// Writes in execution order; ordinals are `0..writes.len()`.
     pub(crate) writes: Vec<Write>,
-    /// Removals in execution order; ordinals continue after the writes.
     pub(crate) removes: Vec<Remove>,
-    /// One row for every path the target profile wins, unchanged paths included.
     pub(crate) winners: Vec<Winner>,
 }
 
-/// One write that execution stages from the package archive.
 pub(crate) struct Write {
     pub(crate) ordinal: usize,
     pub(crate) root: RootKind,
@@ -61,14 +49,12 @@ pub(crate) struct Write {
     pub(crate) archive_entry: String,
     pub(crate) blake3: String,
     pub(crate) bytes: u64,
-    /// Current owner whose bytes this write replaces.
     pub(crate) replaces: Option<String>,
     pub(crate) replaces_blake3: Option<String>,
     pub(crate) replaces_bytes: Option<u64>,
     pub(crate) target: PathBuf,
 }
 
-/// One managed path that the target profile does not claim.
 pub(crate) struct Remove {
     pub(crate) ordinal: usize,
     pub(crate) root: RootKind,
@@ -79,7 +65,6 @@ pub(crate) struct Remove {
     pub(crate) target: PathBuf,
 }
 
-/// One managed row the commit records for the target profile.
 pub(crate) struct Winner {
     pub(crate) root: RootKind,
     pub(crate) path_key: String,
@@ -317,7 +302,6 @@ fn refuse_archives(store: &Store, writes: &[Write]) -> Result<()> {
     Err(missing_switch_error(&missing))
 }
 
-/// Refuse to overwrite a file that no managed row owns.
 fn refuse_collisions(writes: &[Write]) -> Result<()> {
     for write in writes.iter().filter(|write| write.replaces.is_none()) {
         match fs::symlink_metadata(&write.target) {

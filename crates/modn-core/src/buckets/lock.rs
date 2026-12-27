@@ -16,10 +16,6 @@ pub(super) const LOCK_WAIT: Duration = Duration::from_secs(2);
 
 const RETRY_INTERVAL: Duration = Duration::from_millis(25);
 
-/// Open a regular lock file and acquire its exclusive lock.
-///
-/// Only lock contention is retried, and only until `wait` elapses. Other I/O
-/// errors fail at once. The returned file keeps the lock held until it drops.
 pub(super) fn acquire_lock(
     path: &Path,
     unsafe_message: &'static str,

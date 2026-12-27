@@ -1,11 +1,3 @@
-//! Plan one catalog update and refresh its installed facts under the lock.
-//!
-//! The plan reads one catalog snapshot, the read-only manager store and the
-//! archive cache. It never prompts, downloads, runs a game module or writes.
-//! It records as data what the update command decides before it commits:
-//! the installed package, the release it replaces, its dependents and every
-//! refusal that gates a commit.
-
 use super::order::OrderedRelease;
 use super::plan::{
     CatalogPlan, DependentRequirement, InstalledPackage, PendingDownload, PlanKind, PlanRefusal,
@@ -211,17 +203,6 @@ pub fn plan_update(input: &UpdateInput<'_>) -> Result<CatalogPlan> {
     })
 }
 
-/// Refresh the installed facts of an update plan under the transaction lock.
-///
-/// The returned plan carries the same order, conflicts and capabilities as
-/// the reviewed plan, with the installed package, replaced paths,
-/// up-to-date flag and dependents re-read from current state. It holds no
-/// refusals; the caller checks its digest with the consent.
-///
-/// # Errors
-///
-/// Returns an error for a plan that is not an update, a missing selected
-/// release, or unreadable manager state.
 pub(super) fn refresh_update(
     roots: &ManagerRoots,
     plan: &CatalogPlan,
@@ -266,7 +247,6 @@ pub(super) fn refresh_update(
     Ok((refreshed, preview))
 }
 
-/// The one managed package installed from `reference`.
 fn installed_package(
     packages: Vec<ManagedPackage>,
     reference: &CatalogReference,
@@ -368,11 +348,6 @@ fn same_release(installed: Identity<'_>, target: Identity<'_>) -> bool {
     }
 }
 
-/// The dependents of `old`, with their recorded requirement and acceptance.
-///
-/// `catalog` resolves a legacy dependent's requirement from the release that
-/// is installed. Without it, a legacy dependent keeps the requirement that
-/// `previous` recorded for it.
 fn dependent_checks(
     store: &Store,
     game: &Path,

@@ -1,11 +1,3 @@
-//! Planned artifact sources and their archive-cache identity.
-//!
-//! A package manifest fixes the order in which Modn tries a release's artifact
-//! sources and the URL that names each archive cache entry. Both belong to the
-//! manifest contract, so planning lives here and every front end derives the
-//! same order and the same keys. Planning is pure: it reads no network,
-//! credential or file.
-
 use super::{GithubReleaseAsset, NexusFile, SourceCandidate};
 use crate::buckets::{BucketPackage, PackageSource};
 use anyhow::Result;

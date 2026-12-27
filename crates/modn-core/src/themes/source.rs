@@ -21,9 +21,6 @@ pub enum ThemeSourceKind {
 }
 
 impl ThemeSourceKind {
-    /// Return the documented precedence rank: official 0, local 1, bucket 2.
-    ///
-    /// A smaller rank wins when two sources hold the same `(game, id)` pair.
     #[must_use]
     pub(crate) fn precedence(self) -> u8 {
         match self {

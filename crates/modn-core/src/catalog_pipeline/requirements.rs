@@ -1,9 +1,3 @@
-//! Capabilities, stored approvals and the native-injector policy of one plan.
-//!
-//! The step reads stored approvals from the supplied store and folds them with
-//! the command-line flags as data. It never prompts, grants nothing and writes
-//! nothing. Uncovered capabilities become refusals for the caller to report.
-
 use super::order::OrderedRelease;
 use super::plan::PlanRefusal;
 use crate::approval::{ApprovalRefusal, Capabilities, Uncovered};
@@ -12,23 +6,15 @@ use crate::transactions::NativeInjectorPolicy;
 use anyhow::Result;
 use std::path::Path;
 
-/// The capability evidence of every release in an install order.
 #[derive(Debug)]
 pub(super) struct ResolvedRequirements {
-    /// Capabilities each release declares, aligned with the order.
     pub(super) needed: Vec<Capabilities>,
-    /// Stored approval of each release, aligned with the order.
     pub(super) stored: Vec<Option<Capabilities>>,
-    /// Allow only when every installing native injector is covered.
     pub(super) native_injector: NativeInjectorPolicy,
-    /// Installing native injectors that no flag or stored approval covers.
     pub(super) native_refusals: Vec<PlanRefusal>,
-    /// Installing executables that no flag or stored approval covers.
     pub(super) approval_refusals: Vec<PlanRefusal>,
 }
 
-/// Read the capabilities and stored approvals of `order`, then decide the
-/// native-injector policy and collect the refusals of the installing releases.
 pub(super) fn resolve(
     order: &[OrderedRelease],
     installing: &[usize],

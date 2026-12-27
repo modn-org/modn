@@ -1,5 +1,3 @@
-//! The one game module that governs a command, with its origin and trust decision.
-
 use super::loader::{self, VerifiedModule};
 use super::official::official_directory;
 use super::registry::ModuleRegistry;
@@ -129,11 +127,6 @@ impl ModuleSelection {
     }
 }
 
-/// The explicit development override, when this command selects one.
-///
-/// [`ManagerRoots::development_modules`] is a direct module directory. The
-/// caller-provided base directory joins the game ID instead. Both are explicit
-/// inputs; this resolver never reads the process environment.
 fn development_directory(roots: &ManagerRoots, game: &str) -> Option<PathBuf> {
     roots
         .development_modules()
@@ -141,7 +134,6 @@ fn development_directory(roots: &ManagerRoots, game: &str) -> Option<PathBuf> {
         .or_else(|| roots.development_module_base().map(|base| base.join(game)))
 }
 
-/// Use the development override and refuse if it does not verify.
 fn development_override(directory: &Path) -> Result<ModuleSelection, ModuleSelectionError> {
     let (module, script) = loader::read_verified_module(directory)
         .map_err(|source| ModuleSelectionError::DevelopmentOverrideRejected { source })?;
@@ -154,7 +146,6 @@ fn development_override(directory: &Path) -> Result<ModuleSelection, ModuleSelec
     })
 }
 
-/// Select the official module or a retained release, in that order.
 fn without_override(
     roots: &ManagerRoots,
     game: &str,
@@ -206,10 +197,6 @@ fn without_override(
     no_game_module(roots, game)
 }
 
-/// Refuse a game that neither the official bucket nor the registry supplies.
-///
-/// The bucket store names the expected first-party path in its refusal, so the
-/// refusal text is kept exactly as the store writes it.
 fn no_game_module(
     roots: &ManagerRoots,
     game: &str,
@@ -226,16 +213,10 @@ fn no_game_module(
     })
 }
 
-/// The trust decision for a directly selected development module.
-///
-/// A development override is selected by the developer and names no bucket, so
-/// it carries the trusted decision of a module source without a bucket. There
-/// is no bucket to distrust; the local selection is the acknowledgement.
 fn development_trust() -> ModuleSourceTrustDecision {
     decide_module_source_trust(&ModuleSource::default(), None)
 }
 
-/// The trust decision for the official `main` module.
 fn official_trust() -> ModuleSourceTrustDecision {
     decide_module_source_trust(
         &ModuleSource {

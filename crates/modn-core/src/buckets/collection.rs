@@ -1,11 +1,3 @@
-//! Collections: curated mod lists that a bucket publishes at
-//! `collections/<game-id>/<collection-id>.json`.
-//!
-//! A collection names mods of its own bucket and game. It has no pins, files,
-//! config files or modules: each mod resolves to its current release through
-//! normal dependency resolution. A pack, by contrast, is a user's lockfile
-//! with exact pins.
-
 use super::manifest::valid_id;
 use super::store::bounded_json;
 use anyhow::{bail, Context, Result};
@@ -21,7 +13,6 @@ pub const COLLECTION_MOD_LIMIT: usize = 64;
 const COLLECTION_LIMIT: usize = 256;
 const NAME_LIMIT: usize = 128;
 const SUMMARY_LIMIT: usize = 200;
-/// The only bucket whose collections Modn suggests.
 const SUGGESTING_BUCKET: &str = "main";
 
 /// One collection file.
@@ -125,8 +116,6 @@ fn real_directory(path: &Path, canonical: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Reads and validates `collections/<game-id>/<collection-id>.json` under a
-/// bucket root.
 pub(super) fn read_collections(root: &Path) -> Result<Vec<Collection>> {
     let folder = root.join("collections");
     match fs::symlink_metadata(&folder) {

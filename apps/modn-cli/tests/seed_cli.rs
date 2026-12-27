@@ -1,6 +1,3 @@
-//! `modn seed` and `modn serve`: a redistributable archive stays
-//! installable from peers after its HTTP origin is gone.
-
 #[path = "support/catalog.rs"]
 mod catalog;
 #[path = "support/main_bucket.rs"]

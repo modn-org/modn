@@ -1,5 +1,3 @@
-//! `modn catalog checkver --update`: rewrite manifests with verified pins.
-
 use super::checkver::{Marker, UpdateResult, Upstream};
 use anyhow::{anyhow, bail, Context, Result};
 use modn_core::acquisition::{GithubReleaseAsset, SourcePolicy, MAX_DOWNLOAD_BYTES};

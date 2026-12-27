@@ -240,8 +240,6 @@ fn a_symlinked_component_is_refused() {
 #[cfg(not(unix))]
 #[test]
 fn a_symlinked_component_is_refused() {
-    // Creating a symlink on Windows needs Developer Mode or elevation, which a
-    // test must not require. The same check runs on the Unix CI leg.
     eprintln!("skipped: creating a symlink needs a privilege this test does not request");
 }
 

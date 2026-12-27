@@ -45,8 +45,6 @@ fn assets(pin: &str) -> Vec<(String, AssetData)> {
     ]
 }
 
-/// Serve a pack that pins the archive to `pin` on one node, and dial it
-/// from a second node.
 fn share_and_connect(runtime: &Runtime, pin: &str) -> (Serving, PeerAssets) {
     let serving = runtime
         .block_on(serve(&local(), SecretKey::generate(), assets(pin)))

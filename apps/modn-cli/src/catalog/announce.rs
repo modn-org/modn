@@ -1,6 +1,3 @@
-//! `modn catalog announce`: sign the record that names the hosts of a
-//! catalog and store it on the Mainline DHT under the catalog key.
-
 use super::keys::{encoded_public, load_secret_outside, require_directory};
 use super::{published_view, read_signature, SIGNATURE_FILE};
 use crate::catalog_dht::CatalogDht;

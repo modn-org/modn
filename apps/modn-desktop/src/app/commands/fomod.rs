@@ -1,7 +1,3 @@
-//! Webview commands for the FOMOD option wizard. The webview gets the
-//! installer schema and sends back the chosen options; Rust validates their
-//! shape, writes the selections file and runs the reviewed install.
-
 use super::reviewed_install::{self, Target};
 use super::{Approvals, args, run_blocking};
 use crate::app::error::CommandError;
@@ -14,14 +10,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-/// The chosen options, by step, then group: the `--fomod=FILE` document.
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Selections {
     steps: BTreeMap<String, BTreeMap<String, Vec<String>>>,
 }
 
-/// The installer schema of `archive`, or `null` when it has no installer.
 pub(crate) async fn fomod_installer(
     state: &AppState,
     archive: String,
@@ -31,7 +25,6 @@ pub(crate) async fn fomod_installer(
     run_blocking(&state.busy, move || backend.call(&args)).await
 }
 
-/// Install `archive` through its FOMOD installer with `selections`.
 pub(crate) async fn install_fomod(
     app: &tauri::AppHandle,
     state: &AppState,
@@ -56,7 +49,6 @@ pub(crate) async fn install_fomod(
     .await
 }
 
-/// A selections file in the temporary directory that the drop removes.
 pub(super) struct SelectionsFile {
     path: PathBuf,
 }

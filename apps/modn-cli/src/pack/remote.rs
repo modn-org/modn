@@ -1,6 +1,3 @@
-//! Fetch a published pack from `github:<owner>/<repo>@<tag>` or from a peer
-//! ticket, and check its signature before Modn reads it.
-
 use super::github;
 use super::module::{self, FetchedModule};
 use super::peer::{Network, PeerAssets};
@@ -21,7 +18,6 @@ const MAX_SIGNATURE_BYTES: u64 = 8 * 1024;
 const MAX_MODULE_BYTES: u64 = 4 * 1024 * 1024;
 const MAX_ARCHIVE_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 
-/// A fetched pack with the archives that its release uploads.
 pub(super) struct Fetched {
     pub(super) bytes: Vec<u8>,
     pub(super) archives: Vec<PathBuf>,
@@ -29,25 +25,19 @@ pub(super) struct Fetched {
     _folder: TempDir,
 }
 
-/// Where a remote pack lives.
 pub(super) enum Remote<'a> {
     GitHub { repository: &'a str, tag: &'a str },
     Peer(Box<BlobTicket>),
 }
 
-/// The named assets of one published pack.
 pub(super) trait AssetSource {
-    /// Download the asset `name` to `file`; `None` when the source lacks it.
     fn download(&mut self, name: &str, file: PathBuf, limit: u64) -> Result<Option<PathBuf>>;
 
-    /// Refuse the archive `name` before its download when the source knows
-    /// that its content differs from the pack pin.
     fn check_pin(&self, _name: &str, _pin: &str) -> Result<()> {
         Ok(())
     }
 }
 
-/// The remote pack that `target` names, if any.
 pub(super) fn reference(target: &str) -> Option<Remote<'_>> {
     if let Some((repository, tag)) = target
         .strip_prefix("github:")
@@ -98,8 +88,6 @@ impl AssetSource for GitHubAssets {
     }
 }
 
-/// Download and check a pack from `source`. `publisher` keys the
-/// trust-on-first-use signer record.
 pub(super) fn fetch_from(
     source: &mut dyn AssetSource,
     reference: &str,

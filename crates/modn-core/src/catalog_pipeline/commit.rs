@@ -1,19 +1,3 @@
-//! Commit one catalog plan through the transaction layer.
-//!
-//! `commit_plan` is the one routine that turns a planned catalog install into
-//! game files, ownership rows and history. It needs a [`CatalogPlan`] and a
-//! separate [`Consent`]; a plan alone is never authorization. Missing archives
-//! are acquired before any transaction lock is taken. The transaction layer is
-//! then called exactly once: a single release through the re-planning entry
-//! point, several releases through `install_catalog_stack`. Each closure
-//! re-runs the game-module preview under the lock and compares a fresh
-//! [`PlanDigest`](super::PlanDigest) with the consent; a mismatch is a
-//! [`StalePlan`](super::StalePlan) refusal with no write. Approvals are
-//! recorded only after the transaction returns.
-//!
-//! The lock, the journal and the ownership writes stay in
-//! `crate::transactions`; this module opens no second write path.
-
 use super::acquire::{acquire_pending, archives_of, digests_of, sources_of};
 use super::consent::Consent;
 use super::digest::ReleasePreview;
@@ -41,20 +25,16 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-/// Set the test-only hook that runs between the pre-lock checks and the
-/// transaction call, so a test can change the game module output in between.
 #[cfg(test)]
 pub(crate) fn set_before_transaction_hook(hook: impl FnMut() + 'static) {
     BEFORE_TRANSACTION.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
 }
 
-/// Clear the test-only hook of the current thread.
 #[cfg(test)]
 pub(crate) fn clear_before_transaction_hook() {
     BEFORE_TRANSACTION.with(|slot| *slot.borrow_mut() = None);
 }
 
-/// Run the test-only hook of the current thread, when one is set.
 #[cfg(test)]
 fn run_before_transaction_hook() {
     BEFORE_TRANSACTION.with(|slot| {
@@ -254,7 +234,6 @@ pub fn commit_plan(request: CommitRequest<'_>) -> Result<CommitOutcome> {
     })
 }
 
-/// Install the one release of `installing` through the re-planning entry point.
 #[expect(
     clippy::too_many_arguments,
     reason = "the install step keeps the plan evidence and the commit bookkeeping explicit"
@@ -303,13 +282,6 @@ fn install_one(
     Ok(vec![package])
 }
 
-/// Install every release of `installing` as one stack.
-///
-/// The first closure call re-previews every installing release before the stack
-/// writes any member, and compares the whole digest with the consent. Later
-/// calls preview their member again, as a stack does today, so game policy
-/// sees the files of earlier members. A stale first call refuses before any
-/// member is written; a later failure keeps today's stack rollback.
 #[expect(
     clippy::too_many_arguments,
     reason = "the stack step keeps the plan evidence and the commit bookkeeping explicit"
@@ -383,10 +355,6 @@ fn install_stack(
     Ok(installed)
 }
 
-/// Stage the capabilities that each installing release needs.
-///
-/// The transaction that commits a release's ownership change stores its
-/// approval, limited to the executables that the release places (#173).
 pub(super) fn staged_approvals(
     plan: &CatalogPlan,
     installing: &[&PlannedRelease],
@@ -404,7 +372,6 @@ pub(super) fn staged_approvals(
         .collect()
 }
 
-/// Whether every installing native injector is covered by the consent.
 pub(super) fn native_policy(
     installing: &[&PlannedRelease],
     consent: &Consent,
@@ -422,7 +389,6 @@ pub(super) fn native_policy(
     }
 }
 
-/// Check one fresh preview against the digest the plan expects.
 pub(super) fn verify_preview(
     preview: &ReleasePreview,
     expected: Option<&ReleaseDigest>,
@@ -431,7 +397,6 @@ pub(super) fn verify_preview(
     verify_reviewable(preview)
 }
 
-/// Check that the archive a preview read is the release that the plan pins.
 pub(super) fn verify_digest(
     preview: &ReleasePreview,
     expected: Option<&ReleaseDigest>,
@@ -450,7 +415,6 @@ pub(super) fn verify_digest(
     Ok(())
 }
 
-/// Check that the game module allows one release as previewed.
 pub(super) fn verify_reviewable(preview: &ReleasePreview) -> Result<()> {
     if !preview.reviewable() {
         return Err(coded(

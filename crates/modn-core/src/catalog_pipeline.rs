@@ -177,7 +177,6 @@ pub fn plan_install(input: &InstallInput<'_>) -> Result<CatalogPlan> {
     })
 }
 
-/// The pending downloads of the releases this installation would place.
 fn pending_downloads(
     order: &[OrderedRelease],
     archives: &ResolvedArchives,
@@ -195,7 +194,6 @@ fn pending_downloads(
         .collect()
 }
 
-/// Refuse a release that has no archive and no source the caller can fetch.
 fn archive_required(pending: &[PendingDownload], ordered: &OrderedRelease) -> Option<PlanRefusal> {
     let download = pending
         .iter()

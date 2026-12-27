@@ -45,7 +45,6 @@ pub use sources::{
 /// Largest archive Modn downloads; a longer response is refused.
 pub const MAX_DOWNLOAD_BYTES: u64 = 4 << 30;
 
-/// The error of an acquisition cancelled before its commit point.
 pub(crate) fn cancelled() -> anyhow::Error {
     coded(
         ErrorCode::Cancelled,
@@ -64,7 +63,6 @@ pub struct CacheKey<'a> {
     pub version: &'a str,
     /// `https` artifact source.
     pub url: &'a str,
-    /// Validated BLAKE3 archive digest.
     blake3: ArchiveDigest,
 }
 

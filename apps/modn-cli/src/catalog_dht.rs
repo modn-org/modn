@@ -1,8 +1,3 @@
-//! Read and store signed catalog records on the Mainline DHT.
-//!
-//! Modn talks to the DHT directly; it uses no pkarr relay. A test build may
-//! replace the public bootstrap nodes with a local testnet.
-
 use anyhow::{anyhow, Context, Result};
 use modn_core::buckets::{catalog_dht_bootstrap, test_dht_request_timeout, CatalogPublicKey};
 use pkarr::errors::ResolveError;
@@ -15,7 +10,6 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
 /// client takes a free port.
 const EPHEMERAL_PORT: u16 = 0;
 
-/// A DHT client with its own runtime.
 pub(crate) struct CatalogDht {
     client: Client,
     runtime: tokio::runtime::Runtime,
@@ -26,8 +20,6 @@ impl CatalogDht {
         Self::with_bootstrap(catalog_dht_bootstrap())
     }
 
-    /// A client that joins the DHT through `bootstrap`, or through the
-    /// public bootstrap nodes when it is `None`.
     fn with_bootstrap(bootstrap: Option<Vec<String>>) -> Result<Self> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(1)
@@ -54,8 +46,6 @@ impl CatalogDht {
         Ok(Self { client, runtime })
     }
 
-    /// The latest signed record that the DHT holds for `key`, unverified.
-    /// `None` when no node holds one.
     pub(crate) fn resolve(&self, key: &CatalogPublicKey) -> Result<Option<Vec<u8>>> {
         let public = public_key(key)?;
         match self
@@ -68,7 +58,6 @@ impl CatalogDht {
         }
     }
 
-    /// Store the signed record `bytes` of `key` on the DHT, unchanged.
     pub(crate) fn publish(&self, key: &CatalogPublicKey, bytes: &[u8]) -> Result<()> {
         let public = public_key(key)?;
         let payload = bytes

@@ -1,9 +1,3 @@
-//! Tests of the read-only active-profile health report.
-//!
-//! Every test builds a disposable game tree, manager state and archive cache.
-//! A helper writes the rows that a committed install leaves behind, so the
-//! report can be checked without running an archive transaction.
-
 use super::profile_health::{health, IssueKind, ProfileHealth};
 use crate::state::Store;
 use crate::transactions::ownership_key;
@@ -80,7 +74,6 @@ impl Fixture {
             .expect("membership");
     }
 
-    /// Write one package, its claims and its cache entry.
     fn package(
         &self,
         name: &str,
@@ -121,7 +114,6 @@ impl Fixture {
         }
     }
 
-    /// Write the managed file rows and game bytes that make `name` the winner.
     fn materialize(&self, profile: &str, name: &str, files: &[(&str, &[u8])]) {
         for (relative, bytes) in files {
             let target = self.game.join(relative);

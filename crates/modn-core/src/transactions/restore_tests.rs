@@ -1,9 +1,3 @@
-//! Uninstall restores the next claimant's verified bytes from the archive cache.
-//!
-//! Each test uses a disposable game tree and manager state. The cache is seeded
-//! with the exact archive bytes so the restore path can verify the pinned
-//! digest, the member digest and the journal witnesses.
-
 use super::install::Fault;
 use super::journal::lock_store;
 use super::restore::{self, RestoreCandidate};
@@ -95,7 +89,6 @@ impl Fixture {
         package
     }
 
-    /// Put the exact archive bytes in the manager profile cache.
     fn seed_cache(&self, name: &str, archive: &Path) {
         let cache = self.cache_root();
         fs::create_dir_all(&cache).expect("cache");

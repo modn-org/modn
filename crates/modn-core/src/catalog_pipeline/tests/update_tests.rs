@@ -1,5 +1,3 @@
-//! Planning and committing catalog updates through the shared pipeline.
-
 use super::commit_support::{digest, manifest, CommitFixture, FakeTransport, GAME};
 use super::fixtures::tree;
 use super::update_support::{commit, consent, install, plan, release, update_facts};

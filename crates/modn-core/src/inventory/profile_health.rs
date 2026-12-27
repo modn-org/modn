@@ -162,7 +162,6 @@ fn issue(kind: IssueKind, claim: &Claim, detail: String) -> ProfileIssue {
     }
 }
 
-/// One enabled claim of a profile.
 #[derive(Clone)]
 struct Claim {
     root: String,
@@ -175,8 +174,6 @@ struct Claim {
 }
 
 impl Claim {
-    /// Root-relative path, prefixed with its root label when that is not
-    /// `game`.
     fn display_path(&self) -> String {
         if self.root == "game" {
             self.relative_path.clone()
@@ -205,8 +202,6 @@ fn member_count(connection: &Connection, profile_id: &str) -> Result<usize> {
     Ok(count.max(0) as usize)
 }
 
-/// Claimed paths of `profile_id`, each a group of claims with the priority
-/// winner first.
 fn groups(connection: &Connection, game: &str, profile_id: &str) -> Result<Vec<Vec<Claim>>> {
     Ok(
         profile_priority::profile_paths(connection, game, profile_id)?
@@ -246,7 +241,6 @@ fn stored_winners(
     Ok(rows.into_iter().collect())
 }
 
-/// Missing archives of every package that a switch to another profile writes.
 fn other_profile_issues(
     store: &Store,
     game: &str,

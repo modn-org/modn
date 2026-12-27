@@ -18,9 +18,7 @@ pub const LOG_FILE: &str = "log.txt";
 pub const LIMIT_BYTES: u64 = 1024 * 1024;
 /// The number of rotated files the log keeps.
 pub const ROTATIONS: usize = 3;
-/// The longest details text one entry keeps.
 const DETAILS_LIMIT: usize = 16 * 1024;
-/// Names whose values are never written.
 const SECRET_NAMES: [&str; 7] = [
     "key",
     "apikey",
@@ -106,7 +104,6 @@ pub fn append(profile: &Path, entry: &LogEntry) -> io::Result<()> {
         .write_all(&line)
 }
 
-/// Whether `path` is a real entry of the wanted kind, not a link or junction.
 fn plain(path: &Path, directory: bool) -> bool {
     fs::symlink_metadata(path).is_ok_and(|metadata| {
         !metadata.file_type().is_symlink()
@@ -118,8 +115,6 @@ fn plain(path: &Path, directory: bool) -> bool {
     })
 }
 
-/// Whether the log may be written: the profile is a real folder, and each log
-/// file that exists is a real file. Modn never writes through a link.
 fn writable(profile: &Path) -> bool {
     plain(profile, true)
         && std::iter::once(path(profile))
@@ -255,7 +250,6 @@ fn format_utc(seconds: u64) -> String {
     )
 }
 
-/// Howard Hinnant's `civil_from_days` for the proleptic Gregorian calendar.
 fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);

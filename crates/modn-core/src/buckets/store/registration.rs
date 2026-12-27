@@ -1,4 +1,3 @@
-//! Registration file reads and the atomic registration write.
 use super::BucketStore;
 use crate::buckets::git::StoredGitCatalogRevision;
 use crate::buckets::manifest::valid_id;
@@ -12,11 +11,9 @@ use std::fs::{self, File};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
-/// Profile file that records the accepted sequence of the official `main` bucket.
 const MAIN_SEQUENCE_FILE: &str = "main.json";
 
 impl BucketStore {
-    /// Atomically replace one bucket registration file.
     pub(in crate::buckets) fn write_registration(
         &self,
         name: &str,
@@ -38,7 +35,6 @@ impl BucketStore {
         self.write_registration_bytes(name, &bytes)
     }
 
-    /// Atomically write exact registration bytes, bypassing the test seam.
     fn write_registration_bytes(&self, name: &str, bytes: &[u8]) -> Result<()> {
         let dir = self.root.join("registrations");
         if let Ok(meta) = fs::symlink_metadata(&dir) {
@@ -54,7 +50,6 @@ impl BucketStore {
         Ok(())
     }
 
-    /// The accepted signed sequence of one registered bucket, when it has one.
     pub(in crate::buckets) fn stored_sequence(&self, name: &str) -> Result<Option<StoredSequence>> {
         let path = self.root.join("registrations").join(format!("{name}.json"));
         match fs::symlink_metadata(&path) {
@@ -64,7 +59,6 @@ impl BucketStore {
         }
     }
 
-    /// The accepted signed sequence of the official `main` bucket.
     pub(in crate::buckets) fn main_sequence(&self) -> Result<Option<StoredSequence>> {
         let path = self.root.join(MAIN_SEQUENCE_FILE);
         match fs::symlink_metadata(&path) {
@@ -82,7 +76,6 @@ impl BucketStore {
         Ok(record.accepted)
     }
 
-    /// Atomically record the accepted signed sequence of the official `main` bucket.
     pub(in crate::buckets) fn write_main_sequence(&self, accepted: &StoredSequence) -> Result<()> {
         Self::check_registry_root(&self.root)?;
         fs::create_dir_all(&self.root)?;
@@ -120,7 +113,6 @@ impl BucketStore {
         self.write_registration(name, &registration)
     }
 
-    /// Read one registration without creating registry directories.
     pub(in crate::buckets) fn registration(&self, name: &str) -> Result<Registration> {
         if !valid_id(name) || name == "main" {
             bail!("invalid or reserved bucket name");
@@ -148,13 +140,6 @@ impl BucketStore {
 
 const MAX_JSON: u64 = 32 * 1024;
 
-/// One bucket registration file.
-///
-/// The on-disk form is the [`RawRegistration`] field list, which keeps the
-/// original JSON schema. A value is built only through [`Registration::local`],
-/// [`Registration::catalog`] or deserialization, and every path validates the
-/// same invariants: a registration names at most one catalog kind, and a local
-/// folder bucket carries no catalog-only metadata.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(try_from = "RawRegistration", into = "RawRegistration")]
 pub(in crate::buckets) struct Registration {
@@ -162,14 +147,10 @@ pub(in crate::buckets) struct Registration {
     git: Option<StoredGitCatalogRevision>,
     zip: Option<StoredZipCatalogRevision>,
     module_trust: Option<ModuleSourceTrust>,
-    /// Mirrors listed by the latest verified revision.
     mirrors: Option<Vec<CatalogHost>>,
-    /// Highest signed sequence number accepted for this bucket.
     accepted: Option<StoredSequence>,
 }
 
-/// The stored JSON shape of one registration. Keeping it separate from
-/// [`Registration`] lets deserialization reject invalid field combinations.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct RawRegistration {
@@ -216,7 +197,6 @@ impl From<Registration> for RawRegistration {
     }
 }
 
-/// Profile record beside `buckets/main/` for the official bucket.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct MainSequenceRecord {
@@ -226,8 +206,6 @@ struct MainSequenceRecord {
 }
 
 impl Registration {
-    /// A local folder bucket, which names no catalog and carries no catalog
-    /// metadata.
     pub(in crate::buckets) fn local(path: PathBuf) -> Self {
         Self {
             path,
@@ -239,7 +217,6 @@ impl Registration {
         }
     }
 
-    /// A catalog registration naming exactly one of a Git or ZIP source.
     pub(in crate::buckets) fn catalog(
         path: PathBuf,
         revision: CatalogRevision,
@@ -261,7 +238,6 @@ impl Registration {
         }
     }
 
-    /// Record the module-trust acknowledgement of this catalog registration.
     pub(in crate::buckets) fn with_module_trust(
         mut self,
         trust: ModuleSourceTrust,
@@ -271,13 +247,11 @@ impl Registration {
         Ok(self)
     }
 
-    /// Remove the module-trust record of this catalog registration.
     pub(in crate::buckets) fn without_module_trust(mut self) -> Self {
         self.module_trust = None;
         self
     }
 
-    /// True when this registration names a catalog tree that a sync created.
     pub(in crate::buckets) fn is_catalog(&self) -> bool {
         self.kind().is_some()
     }
@@ -327,8 +301,6 @@ impl Registration {
             .or_else(|| self.git.as_ref().and_then(|git| git.signer.as_ref()))
     }
 
-    /// Reject a registration that names two catalog kinds at once, or that
-    /// gives a local folder bucket catalog-only metadata.
     fn validate(&self) -> Result<()> {
         match (&self.git, &self.zip) {
             (Some(_), Some(_)) => {

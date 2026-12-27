@@ -135,7 +135,6 @@ def verify(driver):
     bucket_fixture.sign_tree(fixture_bucket, fixture_bucket / "catalog.sig",
                              fixture_bucket / "catalog.pub")
     shutil.copytree(fixture_bucket, root / "data/modn/buckets/main")
-    # A selected --state-dir holds its own official main copy.
     shutil.copytree(fixture_bucket, root / "state/buckets/main")
     before = snapshot(game)
     manual_mtime = unmanaged.stat().st_mtime_ns

@@ -1,5 +1,3 @@
-//! CLI tests for `modn module discover`.
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 #[path = "support/module_catalog.rs"]

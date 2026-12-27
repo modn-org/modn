@@ -1,9 +1,3 @@
-//! Seven-zip archives in a profile switch.
-//!
-//! A switch stages every write into one transaction directory and places each
-//! staged member by its ordinal. These tests seed the cache with real 7z
-//! archives so several 7z writes share that directory.
-
 use super::execute::{self, SwitchFault};
 use super::plan_tests::Fixture;
 use super::ProfileSwitchOptions;
@@ -35,8 +29,6 @@ fn switch_fault(
     )
 }
 
-/// Replace a fixture package's ZIP cache entry with a 7z archive of the same
-/// members and pin the package to the new archive.
 fn sevenz_cache(fixture: &Fixture, name: &str, files: &[(&str, &[u8])]) {
     let cache = fixture.store.state_root.join("cache");
     let target = cache.join(format!("test-game#{name}#1.0#0000000.7z"));
@@ -86,7 +78,6 @@ fn bytes(fixture: &Fixture, path: &str) -> Vec<u8> {
     fs::read(fixture.game.join(path)).expect("bytes")
 }
 
-/// Every `txn-` directory below the manager state root.
 fn staging_dirs(fixture: &Fixture) -> Vec<String> {
     fs::read_dir(&fixture.store.state_root)
         .expect("state root")

@@ -1,5 +1,3 @@
-//! Canonical plan digests.
-
 use super::synthetic::{approval, base_plan, dependency_plan, pin, preview, reference};
 use crate::acquisition::ReleaseDigest;
 use crate::buckets::PackageSource;

@@ -1,10 +1,3 @@
-//! Catalog media for the webview: the `modn-media` protocol.
-//!
-//! The CLI downloads and verifies media into the cache (`modn media`). The
-//! desktop serves only the files that the CLI returned, and it checks the size,
-//! the BLAKE3 pin and the image signature again before it serves each one. The
-//! webview never fetches a media URL.
-
 use super::error::CommandError;
 use super::state::AppState;
 use serde_json::{Value, json};
@@ -15,11 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::Manager;
 
-/// The origin the webview reads media from.
 pub(crate) const MEDIA_BASE: &str = "http://modn-media.localhost/";
 const MEDIA_LIMIT: u64 = 8 * 1024 * 1024;
 
-/// The verified cache files the protocol may serve, by BLAKE3 pin.
 #[derive(Default)]
 pub(crate) struct MediaFiles {
     files: Mutex<HashMap<String, PathBuf>>,
@@ -47,8 +38,6 @@ fn sniff(bytes: &[u8]) -> Option<&'static str> {
 }
 
 impl MediaFiles {
-    /// Records the files of a `modn media --json` answer and returns the
-    /// webview list: one `{index, src, type}` per file.
     pub(crate) fn accept(&self, answer: &Value) -> Result<Value, CommandError> {
         let entries = answer
             .get("media")
@@ -84,7 +73,6 @@ impl MediaFiles {
         self.files.lock().ok()?.get(pin).cloned()
     }
 
-    /// The answer to one protocol request.
     pub(crate) fn load(&self, method: &str, request_path: &str) -> MediaResponse {
         if method != "GET" {
             return MediaResponse::status(405);
@@ -121,7 +109,6 @@ fn verified(path: &Path, pin: &str) -> Option<MediaResponse> {
     })
 }
 
-/// One protocol answer.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct MediaResponse {
     pub status: u16,

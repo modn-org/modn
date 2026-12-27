@@ -1,5 +1,3 @@
-//! Refusals that report their specific error code (#175).
-
 #[path = "support/catalog.rs"]
 mod support;
 

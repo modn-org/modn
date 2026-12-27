@@ -1,12 +1,3 @@
-//! Canonical fingerprints of one catalog install plan.
-//!
-//! A [`PlanDigest`] covers the facts that decide what an installation writes
-//! and what the user approved. It excludes the acquisition state (archive
-//! paths, served status and pending downloads), because a commit may acquire
-//! those after the user consented. The encoding is length-prefixed, sorted by
-//! canonical keys and independent of map or set iteration order. BLAKE3 is the
-//! only hash.
-
 use super::consent::ExecutableApproval;
 use super::plan::{CatalogPlan, PlanConflict, PlanKind};
 use crate::approval::Capabilities;
@@ -37,7 +28,6 @@ impl PlanDigest {
         &self.hex
     }
 
-    /// The canonical input group that differs, when both digests list it.
     pub(crate) fn first_difference(&self, other: &Self) -> Option<&'static str> {
         for ((name, left), (_, right)) in self.inputs.iter().zip(&other.inputs) {
             if left != right {
@@ -110,7 +100,6 @@ pub fn plan_digest(
     PlanDigest { hex, inputs }
 }
 
-/// One named group of the canonical encoding.
 pub(super) struct GroupHasher {
     hasher: blake3::Hasher,
 }
@@ -148,7 +137,6 @@ impl GroupHasher {
     }
 }
 
-/// Length-prefix one field so no two sequences encode the same bytes.
 fn field(hasher: &mut blake3::Hasher, bytes: &[u8]) {
     hasher.update(
         &u64::try_from(bytes.len())
@@ -158,7 +146,6 @@ fn field(hasher: &mut blake3::Hasher, bytes: &[u8]) {
     hasher.update(bytes);
 }
 
-/// Combine the named group digests in their fixed order.
 fn combine(inputs: &[(&'static str, String)]) -> String {
     let mut hasher = blake3::Hasher::new();
     hasher.update(b"modn.plan.digest.v1");

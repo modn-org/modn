@@ -100,7 +100,6 @@ pub(crate) struct Journal {
     pub(super) directories: Vec<JournalDirectory>,
 }
 
-/// Typed action of a pending transaction journal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum JournalAction {
     Install,
@@ -128,7 +127,6 @@ impl JournalAction {
         }
     }
 
-    /// Whether the writers of this action can record `status`.
     fn allows(self, status: JournalStatus) -> bool {
         match self {
             Self::Deploy | Self::DeployRestore => status == JournalStatus::Pending,
@@ -144,7 +142,6 @@ impl JournalAction {
     }
 }
 
-/// Typed status of a pending transaction journal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum JournalStatus {
     Staging,
@@ -171,8 +168,6 @@ impl JournalStatus {
     }
 }
 
-/// Parse a stored `(action, status)` pair, failing closed on any value that no
-/// writer can record.
 pub(super) fn parse_state(action: &str, status: &str) -> Result<(JournalAction, JournalStatus)> {
     let action = JournalAction::parse(action)
         .with_context(|| format!("unknown journal action {action:?}"))?;
@@ -201,7 +196,6 @@ const fn action_label(action: JournalAction) -> &'static str {
     }
 }
 
-/// Parse a stored root label, failing closed instead of assuming the game root.
 pub(super) fn parse_root_kind(label: &str) -> Result<RootKind> {
     RootKind::from_label(label).with_context(|| format!("unknown journal root {label:?}"))
 }
@@ -262,7 +256,6 @@ pub(super) fn temp_path(target: &Path, id: &str, n: usize) -> Result<PathBuf> {
         .join(format!(".modn-txn-{id}-{n}.tmp")))
 }
 
-/// Witness that keeps the bytes an override replaced, next to the destination.
 pub(super) fn backup_path(target: &Path, id: &str, n: usize) -> Result<PathBuf> {
     Ok(target
         .parent()
@@ -270,7 +263,6 @@ pub(super) fn backup_path(target: &Path, id: &str, n: usize) -> Result<PathBuf> 
         .join(format!(".modn-txn-{id}-{n}.old")))
 }
 
-/// Witness that keeps the bytes an uninstall restored, next to the destination.
 pub(super) fn restore_path(target: &Path, id: &str, n: usize) -> Result<PathBuf> {
     Ok(target
         .parent()
@@ -384,8 +376,6 @@ impl Store {
              VALUES (?1,'install','staging',?2,?1,?3)",
             params![id, game.to_string_lossy().as_ref(), hash],
         )?;
-        // Recovery may treat a missing `pending_links` row as proof that no
-        // link exists only for a journal that carries this marker.
         tx.execute(
             "INSERT INTO link_recorded_journals(transaction_id) VALUES (?1)",
             [id],

@@ -1,10 +1,3 @@
-//! Recovery of an interrupted profile apply.
-//!
-//! The apply journal reuses the profile toggle witnesses: the old winner's
-//! bytes in `.tmp`, the new winner's bytes in `.restore`, and the old winner's
-//! digest in `pending_files.blake3`. A pending journal rolls back; a committed
-//! journal only removes witnesses.
-
 use super::install::Fault;
 use super::journal::{lock_store, restore_path, temp_path};
 use super::profile_materialize::{active_profile_id, commit_materialize, WriteBack};

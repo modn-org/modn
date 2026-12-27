@@ -12,9 +12,6 @@ use std::process::Command;
 use std::sync::OnceLock;
 use tempfile::TempDir;
 
-/// Whether `path` is the diagnostics log, or one of its rotated files, directly
-/// inside `profile`. A failed command may append to it, so a check that a
-/// refusal writes no manager state leaves it out.
 pub fn is_diagnostics_log(profile: &Path, path: &Path) -> bool {
     let path = if path.is_absolute() {
         path.to_path_buf()
@@ -148,7 +145,6 @@ pub fn copy_main_module(source: &Path, target: &Path) {
         .expect("fixture module");
 }
 
-/// The official `main` bucket submodule that every fixture copies from.
 pub fn main_bucket_source() -> PathBuf {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../buckets/main");
     assert!(
@@ -163,7 +159,6 @@ pub fn seed(data: &Path) {
     copy_tree(&main_bucket_source(), &main);
 }
 
-/// Seed one valid official `main` bucket inside a selected `--state-dir`.
 pub fn seed_state(state: &Path) {
     let main = state.join("buckets/main");
     if main.exists() {
@@ -172,13 +167,11 @@ pub fn seed_state(state: &Path) {
     copy_tree(&main_bucket_source(), &main);
 }
 
-/// Seed the official `main` copy and return the profile path for chaining.
 pub fn seeded_state(state: &Path) -> PathBuf {
     seed_state(state);
     state.to_path_buf()
 }
 
-/// Seed an official `main` bucket with no packages, games or themes.
 pub fn seed_state_minimal(state: &Path) {
     let main = state.join("buckets/main");
     if main.exists() {

@@ -1,5 +1,3 @@
-//! Validation for pinned Nexus Mods package sources.
-
 use super::{ArchiveFormat, PackageManifest};
 use anyhow::{bail, Context, Result};
 

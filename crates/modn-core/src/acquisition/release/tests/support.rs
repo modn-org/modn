@@ -173,7 +173,6 @@ impl FakeResolver {
             .push_back(Err(anyhow::anyhow!(message.to_owned())));
     }
 
-    /// Queue a Git failure with a stable code, as the runner returns it.
     pub(super) fn git_fail_coded(&self, repository: &str, code: crate::error::ErrorCode) {
         self.git
             .borrow_mut()
@@ -221,7 +220,6 @@ impl FakeResolver {
         self.opened.borrow().clone()
     }
 
-    /// Let one peer serve `bytes`.
     pub(super) fn peer_serves(&self, bytes: &[u8]) {
         *self.peer.borrow_mut() = Some(bytes.to_vec());
     }

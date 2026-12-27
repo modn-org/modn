@@ -1,9 +1,3 @@
-//! The confirmation prompts and commit step of one catalog install.
-//!
-//! The consent sequencing lives in `modn_core::catalog_pipeline`. This module
-//! only formats the CLI prompts, opens the validated writable store, commits
-//! the prepared consent and prints the result.
-
 use super::plan_data;
 use crate::commands::InstallArgs;
 use crate::download;
@@ -23,7 +17,6 @@ use modn_core::transactions::{CatalogReference, ManagedPackage};
 use std::io;
 use std::path::Path;
 
-/// Everything the commit step of one catalog install needs.
 pub(super) struct CommitContext<'a> {
     pub(super) selected: &'a BucketPackage,
     pub(super) catalog: &'a BucketSnapshot,
@@ -40,7 +33,6 @@ pub(super) struct CommitContext<'a> {
     pub(super) json: bool,
 }
 
-/// Confirm and commit one planned release.
 pub(super) fn install_release(plan: &mut CatalogPlan, ctx: CommitContext<'_>) -> Result<()> {
     let CommitContext {
         selected,
@@ -124,7 +116,6 @@ pub(super) fn install_release(plan: &mut CatalogPlan, ctx: CommitContext<'_>) ->
     Ok(())
 }
 
-/// Confirm and commit every member of one stack plan.
 pub(super) fn install_stack(plan: &mut CatalogPlan, ctx: CommitContext<'_>) -> Result<()> {
     let CommitContext {
         selected,
@@ -198,7 +189,6 @@ pub(super) fn install_stack(plan: &mut CatalogPlan, ctx: CommitContext<'_>) -> R
     Ok(())
 }
 
-/// Print one stack result, members in install order.
 fn print_stack(
     selected: &CatalogReference,
     members: &[&modn_core::catalog_pipeline::PlannedRelease],
@@ -242,7 +232,6 @@ fn print_stack(
     Ok(())
 }
 
-/// Print one release result.
 fn print_release(
     reference: &str,
     package: &ManagedPackage,

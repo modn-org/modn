@@ -1,5 +1,3 @@
-//! Pinned signer verification and key transitions for catalog revisions.
-
 use crate::bucket_digest::catalog_digest;
 use crate::buckets::expectation::CatalogExpectation;
 use crate::buckets::rotation::CatalogKeyChange;
@@ -194,10 +192,6 @@ impl CatalogSigner {
         Ok(signer)
     }
 
-    /// Drop one key identifier from both retired-key lists.
-    ///
-    /// A rotation or revocation statement that names an earlier key as its
-    /// successor re-authorizes that key: it is current again, not retired.
     fn forget_retired(&mut self, key_id: &str) {
         self.previous_signers
             .retain(|retired| !retired.eq_ignore_ascii_case(key_id));
@@ -247,25 +241,16 @@ fn read_public_key(root: &Path) -> Result<Option<(CatalogPublicKey, String)>> {
     Ok(Some((key, text)))
 }
 
-/// Result of verifying one staged catalog revision.
 pub(in crate::buckets) struct CatalogVerification {
-    /// The signer pin to publish.
     pub(in crate::buckets) signer: CatalogSigner,
-    /// True when this sync pinned the signer key for the first time.
     pub(in crate::buckets) pinned: bool,
-    /// An accepted rotation or revocation, when this revision carries one.
     pub(in crate::buckets) key_change: Option<CatalogKeyChange>,
-    /// Published key statements that added no trust to this pin.
     pub(in crate::buckets) ignored_key_statements: Vec<String>,
-    /// Parsed `sequence.json` from this revision, when present.
     pub(in crate::buckets) signed_sequence: Option<SignedSequence>,
-    /// Highest signed sequence to store, when this revision carries one.
     pub(in crate::buckets) accepted: Option<StoredSequence>,
-    /// Non-fatal warnings, such as an expired signed catalog.
     pub(in crate::buckets) warnings: Vec<CatalogWarning>,
 }
 
-/// The revision-level sequence state shared by every verification branch.
 struct SequenceCheck<'a> {
     name: &'a str,
     signed: Option<&'a SignedSequence>,
@@ -286,11 +271,6 @@ impl SequenceCheck<'_> {
     }
 }
 
-/// Verify one staged catalog tree and return the signer to publish.
-///
-/// The first sync pins the key from `catalog.pub` and the optional key from
-/// `revocation.pub`. A later sync verifies with the pinned keys only, accepts a
-/// signed rotation or revocation statement, and refuses any other key change.
 pub(in crate::buckets) fn verify_catalog_tree(
     root: &Path,
     name: &str,

@@ -8,8 +8,6 @@ const KEY: &str = "SSO_SECRET_KEY_123";
 
 type Connection = Box<dyn FnOnce(Value, &mut WebSocket<TcpStream>) + Send>;
 
-/// A fake SSO service. Each closure serves one connection: it gets the
-/// client's request and the socket.
 fn service(connections: Vec<Connection>) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("listener");
     let url = format!("ws://{}", listener.local_addr().expect("address"));

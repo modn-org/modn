@@ -4,10 +4,6 @@ use modn_core::acquisition::{
 };
 use std::io::Read;
 
-/// Turn one planned core action into the candidate this command fetches.
-///
-/// GitHub release metadata is resolved here, only when the ordered loop reaches
-/// that source. Every other action is already a candidate.
 pub(super) fn resolve_candidate(action: PlannedAction) -> SourceCandidate {
     match action {
         PlannedAction::Fetch { candidate } => candidate,

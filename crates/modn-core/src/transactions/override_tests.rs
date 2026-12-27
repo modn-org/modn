@@ -1,5 +1,3 @@
-//! Installing over a lower-priority managed file, and the claim records.
-
 use super::catalog::{CatalogReference, CatalogRelease};
 use super::{ManagedPackage, NativeInjectorPolicy};
 use crate::archive::inspect;

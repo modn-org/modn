@@ -4,7 +4,6 @@ use super::super::registry::{ImportReport, ModuleRegistry, ModuleSource, Release
 use anyhow::{bail, Result};
 use std::path::{Path, PathBuf};
 
-/// One checked catalog release waiting for the catalog publication to succeed.
 pub(super) struct StagedRelease {
     pub(super) game_id: String,
     pub(super) version: String,

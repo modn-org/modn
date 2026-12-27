@@ -280,10 +280,6 @@ pub fn system_launch(target: &LaunchTarget) -> Result<()> {
     }
 }
 
-/// Detaches a started program from this process's standard streams.
-///
-/// An inherited pipe stays open for as long as the game runs, so the caller
-/// that spawned `modn play` would wait for the game to exit.
 fn detach(mut command: Command) -> Command {
     command
         .stdin(Stdio::null())

@@ -43,7 +43,6 @@ fn archive(root: &Path, entries: &[(&str, &[u8])]) -> PathBuf {
     path
 }
 
-/// A reviewable plan for one file of `archive`, placed at `destination`.
 fn reviewable_plan(game: &Path, archive: &Path, destination: &str) -> crate::planning::InstallPlan {
     let checked = crate::archive::inspect(archive).unwrap();
     let entry = checked.files.first().expect("one archive file");

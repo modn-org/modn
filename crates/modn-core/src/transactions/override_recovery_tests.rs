@@ -1,8 +1,3 @@
-//! Recovery of an install that replaces a lower-priority managed file.
-//!
-//! Each test builds a real interrupted state and checks disk bytes, winner
-//! rows, claim rows and surviving unmanaged files.
-
 use super::install::Fault;
 use super::journal::{backup_path, lock_store, temp_path, JournalFile};
 use super::{ManagedPackage, NativeInjectorPolicy};
@@ -99,9 +94,6 @@ impl Fixture {
             .expect("install")
     }
 
-    /// Run the locked install with an injected crash after the first file.
-    ///
-    /// The journal, staging and witnesses stay as the crash leaves them.
     fn crash(&mut self, archive: &Path, destinations: &[(&str, &str)]) -> String {
         let plan = self.plan(archive, destinations);
         {
@@ -126,7 +118,6 @@ impl Fixture {
         pending[0].id.clone()
     }
 
-    /// Emulate the commit boundary of crash point 4 with the real commit code.
     fn commit(&mut self, id: &str) {
         let journal = self
             .store
@@ -295,7 +286,6 @@ fn override_recovery_after_witness_before_placement_restores_old_bytes() {
     fixture.assert_no_witnesses(&id, ONE, 0);
     assert_eq!(fixture.store.recover().expect("idle"), 0);
 
-    // The same step interrupted before the old bytes are removed.
     let id = fixture.crash(&second_archive, &[("pack/one.bin", ONE)]);
     let (_temp, backup) = fixture.witness(&id, ONE, 0);
     fs::remove_file(fixture.dest(ONE)).expect("interrupted placement");

@@ -216,9 +216,6 @@ async fn run() -> Result<()> {
                             }
                         }
                     };
-                    // The backend sends its final result event before it
-                    // returns, so drain every queued notification before the
-                    // response that supersedes it.
                     while let Ok(notification) = progress.try_recv() {
                         write_message(&mut stdout, notification).await?;
                     }

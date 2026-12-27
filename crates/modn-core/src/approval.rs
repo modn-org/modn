@@ -249,8 +249,6 @@ impl Store {
         Ok(())
     }
 
-    /// Stage approvals that later install and update commits store in their
-    /// own SQLite transaction.
     pub(crate) fn stage_approvals(&mut self, staged: Vec<StagedApproval>) {
         self.approvals = ApprovalStage {
             staged,
@@ -258,13 +256,11 @@ impl Store {
         };
     }
 
-    /// Drop every staged approval that no commit stored.
     pub(crate) fn clear_staged_approvals(&mut self) {
         self.approvals = ApprovalStage::default();
     }
 }
 
-/// The capabilities that one catalog release needs, staged for its commit.
 #[derive(Clone, Debug)]
 pub(crate) struct StagedApproval {
     pub(crate) game: PathBuf,
@@ -272,7 +268,6 @@ pub(crate) struct StagedApproval {
     pub(crate) capabilities: Capabilities,
 }
 
-/// Approvals waiting for the commit of their install, update or stack.
 #[derive(Debug, Default)]
 pub(crate) struct ApprovalStage {
     staged: Vec<StagedApproval>,
@@ -280,8 +275,6 @@ pub(crate) struct ApprovalStage {
 }
 
 impl ApprovalStage {
-    /// Take the staged approval of `reference`, keeping only the executables
-    /// that the commit places.
     pub(crate) fn take(
         &mut self,
         reference: &CatalogReference,
@@ -299,18 +292,15 @@ impl ApprovalStage {
         Some(approval)
     }
 
-    /// Keep a stack member's approval until the stack itself commits.
     pub(crate) fn defer_to_stack(&mut self, approval: StagedApproval) {
         self.stack.push(approval);
     }
 
-    /// Take the approvals of every committed stack member.
     pub(crate) fn take_stack(&mut self) -> Vec<StagedApproval> {
         std::mem::take(&mut self.stack)
     }
 }
 
-/// Widen the stored approval of `approval` inside the caller's transaction.
 pub(crate) fn write_staged(connection: &Connection, approval: &StagedApproval) -> Result<()> {
     write_approval(
         connection,
@@ -382,11 +372,18 @@ pub(crate) fn ensure_schema(connection: &Connection) -> Result<()> {
         |row| row.get(0),
     )?;
     if !has_bucket {
-        // An unreleased schema-5 build keyed approvals by mod ID only. A row
-        // without a bucket cannot be attributed to one publisher, so rebuild
-        // the table and ask the user again (fail closed).
-        connection.execute_batch(
-            "DROP TABLE IF EXISTS mod_approvals;
+        discard_approvals_without_a_bucket(connection)?;
+    }
+    let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    if version < SCHEMA_VERSION {
+        connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+    }
+    Ok(())
+}
+
+fn discard_approvals_without_a_bucket(connection: &Connection) -> Result<()> {
+    connection.execute_batch(
+        "DROP TABLE IF EXISTS mod_approvals;
              CREATE TABLE mod_approvals (
                  game_path TEXT NOT NULL,
                  bucket TEXT NOT NULL,
@@ -396,12 +393,7 @@ pub(crate) fn ensure_schema(connection: &Connection) -> Result<()> {
                  approved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                  PRIMARY KEY (game_path, bucket, mod_id)
              );",
-        )?;
-    }
-    let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    if version < SCHEMA_VERSION {
-        connection.pragma_update(None, "user_version", SCHEMA_VERSION)?;
-    }
+    )?;
     Ok(())
 }
 

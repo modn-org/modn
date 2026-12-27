@@ -1,9 +1,3 @@
-//! CLI views over one catalog install plan.
-//!
-//! The plan is data from `modn_core`; these helpers project it into the values
-//! the existing download, stack and report steps already use. They never
-//! re-plan: every fact comes from the `CatalogPlan` the caller built.
-
 use crate::dependency_plan;
 use anyhow::{bail, Result};
 use modn_core::acquisition::{ArchiveCache, CacheUse};
@@ -16,7 +10,6 @@ use modn_core::state::Store;
 use modn_core::transactions::{CatalogReference, DependencyState};
 use std::path::{Path, PathBuf};
 
-/// Plan one catalog install from the values the CLI already resolved.
 #[expect(
     clippy::too_many_arguments,
     reason = "the plan input keeps the selected release, catalog, state, target, supplied files, cache and consent explicit"
@@ -48,8 +41,6 @@ pub(super) fn plan<'a>(
     )
 }
 
-/// Refuse the archive findings that today's command reports before the
-/// installation is selected, in the plan's check order.
 pub(super) fn archive_refusals(
     plan: &CatalogPlan,
     selected: &CatalogReference,
@@ -79,7 +70,6 @@ pub(super) fn archive_refusals(
     Ok(())
 }
 
-/// The releases this installation would place, selected last.
 pub(super) fn installing(plan: &CatalogPlan) -> Vec<&BucketPackage> {
     plan.order
         .iter()

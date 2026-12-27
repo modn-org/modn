@@ -1,13 +1,7 @@
-//! The desktop's typed view of the CLI's read-only installation plan document.
-//!
-//! The desktop links no `modn-core`, so it decodes its own mirror of the
-//! fields it reads. It compares plans only by their review identity.
-
 use anyhow::{Context, bail};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-/// Whether the CLI may install the plan after approval.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum PlanStatus {
@@ -15,14 +9,12 @@ pub(crate) enum PlanStatus {
     Blocked,
 }
 
-/// One file the plan proposes.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct PlannedFile {
     pub source: String,
     pub destination: String,
 }
 
-/// One reason the plan cannot install.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct PlanIssue {
     pub code: String,
@@ -31,7 +23,6 @@ pub(crate) struct PlanIssue {
     pub executable: Option<String>,
 }
 
-/// A read-only installation plan document from `modn install --dry-run --json`.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub(crate) struct PlanDocument {
     pub archive_blake3: String,
@@ -43,7 +34,6 @@ pub(crate) struct PlanDocument {
 }
 
 impl PlanDocument {
-    /// Decode a CLI answer. A malformed answer is an error.
     pub(crate) fn decode(value: Value) -> anyhow::Result<Self> {
         let document: Self = serde_json::from_value(value)
             .context("Backend returned a malformed installation plan")?;
@@ -58,7 +48,6 @@ impl PlanDocument {
         Ok(document)
     }
 
-    /// Whether the desktop may offer the plan for approval.
     pub(crate) fn reviewable(&self) -> bool {
         self.status == PlanStatus::Reviewable
             && self.metadata_only
@@ -69,7 +58,6 @@ impl PlanDocument {
             })
     }
 
-    /// Whether `fresh` is the same plan, by review identity.
     pub(crate) fn same_review(&self, fresh: &Self) -> bool {
         self.review_identity == fresh.review_identity
     }

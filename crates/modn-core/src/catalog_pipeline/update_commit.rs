@@ -1,11 +1,3 @@
-//! Commit one catalog update plan through the update transaction entry point.
-//!
-//! The routine previews the selected release, checks the consent against a
-//! fresh [`PlanDigest`](super::PlanDigest), and calls
-//! `Store::update_catalog_release_planned` once. That entry point re-plans the
-//! installed facts under the transaction lock, so a change between the review
-//! and the commit is a [`StalePlan`](super::StalePlan) with no write.
-
 use super::acquire::{archives_of, digests_of, sources_of};
 use super::commit::{native_policy, staged_approvals, verify_digest, verify_reviewable};
 use super::consent::Consent;
@@ -20,7 +12,6 @@ use crate::progress::OperationControl;
 use crate::state::Store;
 use anyhow::{Context, Result};
 
-/// Commit one update plan through its re-planning entry point.
 pub(super) fn commit_update(
     roots: &ManagerRoots,
     plan: &CatalogPlan,

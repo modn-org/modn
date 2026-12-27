@@ -1,9 +1,3 @@
-//! Executing, committing and cancelling a profile switch.
-//!
-//! Every test uses a disposable game tree and manager state. The fixture
-//! writes the rows an install would commit, so a switch can be checked
-//! without running an archive install.
-
 use super::execute::{self, SwitchFault};
 use super::plan_tests::Fixture;
 use super::{profile_switch, ProfileSwitchOptions, ProfileSwitchOutcome};
@@ -84,7 +78,6 @@ pub(super) fn pending(fixture: &Fixture) -> i64 {
         .expect("pending count")
 }
 
-/// The winner rows as `(path, package, profile)` in ownership key order.
 pub(super) fn winners(fixture: &Fixture) -> Vec<(String, String, String)> {
     let mut statement = fixture
         .store

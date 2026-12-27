@@ -4,7 +4,6 @@ use anyhow::Result;
 use modn_core::manager_roots::ManagerRoots;
 use serde::Serialize;
 
-/// The `profile list --json` document.
 #[derive(Serialize)]
 struct ProfileList<'a> {
     game: &'a str,

@@ -1,5 +1,3 @@
-//! `modn install --fomod` resolves a FOMOD installer into a reviewed plan (#248).
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 

@@ -1,10 +1,3 @@
-//! Release acquisition from a package's planned sources.
-//!
-//! A release names its archive sources in manifest order. Core chooses that
-//! order, the cache key of every source and the serving source, so every front
-//! end agrees. The caller supplies only the steps that need provider
-//! credentials, a Git process or provider metadata.
-
 use super::{
     plan_sources, source_cache_url, ArchiveCache, CacheUse, FetchError, GitAcquired, GitCacheKey,
     NexusDownloadUrl, PlannedAction, ReleaseDigest, SourceAttempt, SourceBody, SourceCandidate,
@@ -295,11 +288,6 @@ fn candidate_url(candidate: &SourceCandidate) -> &str {
     }
 }
 
-/// Whether `error` ends the acquisition instead of trying the next source.
-///
-/// A cancelled operation and a Git process tree that Modn could not confirm
-/// stopped both end the loop. A descendant of the tree may still write to the
-/// staging directory, so no other source may start.
 fn ends_acquisition(error: &anyhow::Error) -> bool {
     matches!(
         code_of(error),

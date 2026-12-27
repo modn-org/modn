@@ -1,9 +1,3 @@
-//! `modn list` and `modn doctor` profile output.
-//!
-//! Every test uses a disposable game installation, manager state and archive
-//! cache. The list keeps its array shape and every earlier key; the new keys
-//! describe the active profile. Doctor reports profile health without writing.
-
 #[path = "support/profile_fixture.rs"]
 mod profile_fixture;
 

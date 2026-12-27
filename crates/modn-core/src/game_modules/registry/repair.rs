@@ -1,13 +1,3 @@
-//! Repair of an interrupted activation set when the registry opens.
-//!
-//! An activation intent lists the releases that a commit was making active.
-//! Repair verifies every listed release against the recorded digest and
-//! completes the set when all bytes match. A release that does not verify makes
-//! the intent roll back, and an intent that is already rolling back is never
-//! completed. A rollback restores the recorded previous `current` pointers and
-//! never writes or replaces module bytes. A rollback that cannot finish keeps
-//! the intent, so the next open retries it.
-
 use super::super::loader;
 use super::activation::{
     persist_intent, remove_intent, ActivationIntent, ActivationPhase, IntentRelease, ACTIVATION,
@@ -67,7 +57,6 @@ impl ModuleRegistry {
         Ok(RegistryOpen { registry, repair })
     }
 
-    /// Repair a pending activation, if the intent exists.
     pub(in crate::game_modules) fn repair(&self) -> Result<Option<ActivationRepair>> {
         if !self.root().join(ACTIVATION).try_exists()? {
             return Ok(None);
@@ -76,7 +65,6 @@ impl ModuleRegistry {
         repair_locked(&self.root())
     }
 
-    /// Lock the registry and repair a pending activation before a change.
     pub(in crate::game_modules) fn lock_and_repair(
         &self,
     ) -> Result<(fs::File, Option<ActivationRepair>)> {

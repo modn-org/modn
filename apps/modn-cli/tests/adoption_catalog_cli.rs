@@ -1,6 +1,3 @@
-//! `modn scan --match-catalog` matches a manual install against a catalog
-//! release without an archive from the user.
-
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 

@@ -1,5 +1,3 @@
-//! `modn catalog init` scaffolds a bucket that validates, signs and resolves.
-
 #[path = "support/catalog_authoring.rs"]
 mod catalog_authoring;
 #[path = "support/main_bucket.rs"]
@@ -76,7 +74,6 @@ fn stable_paths(root: &Path) -> Vec<String> {
     snapshot(root).into_iter().map(|(name, _)| name).collect()
 }
 
-/// A small ZIP that the sample manifest can pin, and its BLAKE3 pin.
 fn sample_archive(temp: &Path) -> (PathBuf, String) {
     use std::io::Write;
     let path = temp.join("example-mod.zip");
@@ -95,7 +92,6 @@ fn sample_archive(temp: &Path) -> (PathBuf, String) {
     (path, pin)
 }
 
-/// Put the sample archive where `modn install --dry-run --download` reuses it.
 fn seed_cache(area: &Area, archive: PathBuf, url: &str) {
     let url_hash = blake3::hash(url.as_bytes()).to_hex();
     let entry = area.state.join("cache").join(format!(

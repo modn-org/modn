@@ -1,11 +1,3 @@
-//! `modn serve`: the headless seeder.
-//!
-//! It serves the seeded archives over iroh with the saved seeding key, so its
-//! endpoint ID stays the same after a restart. It answers only single-blob
-//! requests for seeded pins, limits its upload rate, announces each pin on the
-//! DHT and refreshes the announcements while it runs. On a signal it withdraws
-//! the announcements and stops.
-
 use super::directory::{PinDirectory, Seeder};
 use crate::pack::peer::{self, Network};
 use anyhow::{anyhow, Result};
@@ -34,7 +26,6 @@ use std::time::{Duration, Instant, SystemTime};
 
 const POLL: Duration = Duration::from_millis(200);
 
-/// The seeded pins that the provider may serve, by iroh hash.
 type Allowed = Arc<Mutex<HashMap<Hash, String>>>;
 
 type Serving = BTreeMap<String, (SeededArchive, TempTag)>;
@@ -235,8 +226,6 @@ fn ready(endpoint: &Endpoint, serving: &Serving, json: bool) -> Result<()> {
     Ok(())
 }
 
-/// The provider events: serve only whole seeded blobs, record each upload and
-/// keep the upload rate under the limit.
 fn events(config: &SeedConfig, allowed: Allowed, seeds: SeedStore) -> EventSender {
     let mask = EventMask {
         get: RequestMode::Intercept,
@@ -288,8 +277,6 @@ fn events(config: &SeedConfig, allowed: Allowed, seeds: SeedStore) -> EventSende
     sender
 }
 
-/// Reserve `size` bytes of the upload budget and return how long to wait
-/// before sending them.
 fn reserve(budget: &Mutex<Instant>, size: u64, rate: u64) -> Duration {
     let cost = Duration::from_secs_f64(size as f64 / rate.max(1) as f64);
     let mut next = budget.lock().expect("the upload budget lock");

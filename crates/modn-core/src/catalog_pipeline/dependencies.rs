@@ -1,9 +1,3 @@
-//! Resolve the installed state of every dependency in an install order.
-//!
-//! The read uses the same digest and integrity rules as installation: a
-//! dependency is ready only when a managed package with the pinned digest is
-//! intact in the target installation. This step never writes.
-
 use super::archives::ResolvedArchives;
 use super::order::OrderedRelease;
 use crate::state::Store;
@@ -11,20 +5,12 @@ use crate::transactions::{CatalogDependency, DependencyState};
 use anyhow::Result;
 use std::path::Path;
 
-/// The dependency states of one install order and the releases it would place.
 #[derive(Debug)]
 pub(super) struct ResolvedDependencies {
-    /// One entry per release in the order; `None` for the selected release.
     pub(super) states: Vec<Option<DependencyState>>,
-    /// Positions in the order that this installation would place, selected
-    /// last. Missing dependencies install; ready, damaged and other-release
-    /// dependencies do not.
     pub(super) installing: Vec<usize>,
 }
 
-/// Read the state of every dependency and collect the installing set.
-///
-/// Without a store every dependency is missing, as in a fresh profile.
 pub(super) fn resolve(
     order: &[OrderedRelease],
     archives: &ResolvedArchives,

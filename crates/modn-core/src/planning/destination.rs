@@ -1,13 +1,6 @@
-//! Destination checks against the files that already exist on disk.
-
 use std::fs;
 use std::path::Path;
 
-/// Why an existing destination cannot receive a planned file.
-///
-/// A `managed_file` destination holds a regular file that another package of
-/// the active profile owns, so a plan may replace it instead of refusing. A
-/// link, a directory or any other existing file still returns an issue.
 pub(crate) fn existing_destination_issue(
     game: &Path,
     target: &str,

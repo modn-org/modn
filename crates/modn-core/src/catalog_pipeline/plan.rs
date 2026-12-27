@@ -1,5 +1,3 @@
-//! The typed result of catalog install planning.
-
 use super::consent::installs;
 use crate::acquisition::{PlannedSource, ReleaseDigest};
 use crate::approval::{ApprovalRefusal, Capabilities};
@@ -256,10 +254,6 @@ pub enum PlanRefusal {
 }
 
 impl CatalogPlan {
-    /// Copy this plan's identity facts without its refusals.
-    ///
-    /// Re-planning uses it to compare a fresh digest under the transaction
-    /// lock. Acquisition state is dropped: it never reaches the digest.
     pub(crate) fn clone_without_refusals(&self) -> Self {
         Self {
             kind: self.kind.clone(),
@@ -325,7 +319,6 @@ impl CatalogPlan {
     }
 }
 
-/// The dependency and conflict IDs that a package declares.
 fn declared(package: &BucketPackage) -> (BTreeSet<&str>, BTreeSet<&str>) {
     (
         package

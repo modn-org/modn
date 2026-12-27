@@ -1,11 +1,3 @@
-//! The Mainline DHT bootstrap nodes and request timeout for test builds.
-//!
-//! Release builds always use the public bootstrap nodes and the caller's
-//! timeout. Only a build with the `test-catalog-dht` feature reads
-//! `MODN_TEST_DHT_BOOTSTRAP`, a comma-separated list of `host:port` nodes,
-//! and `MODN_TEST_DHT_REQUEST_TIMEOUT_MS`, so tests can use a local DHT
-//! testnet whose operations answer in milliseconds.
-
 #[cfg(feature = "test-catalog-dht")]
 const BOOTSTRAP_VARIABLE: &str = "MODN_TEST_DHT_BOOTSTRAP";
 #[cfg(feature = "test-catalog-dht")]

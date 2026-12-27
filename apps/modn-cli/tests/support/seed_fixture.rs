@@ -2,9 +2,6 @@
     dead_code,
     reason = "each integration test module uses a different subset of this fixture"
 )]
-//! Modn homes that seed and download archives on one PC: a local DHT
-//! testnet, iroh endpoints that dial direct local addresses, and catalog
-//! records whose only HTTP origin is gone.
 
 use super::catalog::{error, Fixture};
 use super::main_bucket::{self, SeededCommand};
@@ -16,7 +13,6 @@ use std::process::{Child, Output, Stdio};
 use std::time::{Duration, Instant};
 use zip::write::SimpleFileOptions;
 
-/// A closed local port: the removed HTTP origin of every record.
 pub const GONE: &str = "https://127.0.0.1:9/archive.zip";
 
 pub struct Dht {
@@ -54,8 +50,6 @@ pub fn archive(folder: &Path, size: usize) -> (PathBuf, String) {
     (path, pin)
 }
 
-/// One Modn home with the `kit` bucket, whose `shared` release allows
-/// redistribution, and the `closed` bucket, whose `private` release does not.
 pub struct Home {
     pub fixture: Fixture,
     dht: String,
@@ -121,7 +115,6 @@ impl Home {
         &self.fixture.state
     }
 
-    /// Start `modn serve` and wait for its ready line.
     pub fn serve(&self) -> Seeder {
         self.serve_inner(None)
     }
@@ -159,7 +152,6 @@ impl Home {
     }
 }
 
-/// A running `modn serve`.
 pub struct Seeder {
     child: Option<Child>,
     pub ready: Value,
@@ -175,7 +167,6 @@ impl Seeder {
             .to_owned()
     }
 
-    /// Ask the seeder to stop, as a signal does, and wait for it to exit.
     pub fn stop(mut self) -> Output {
         fs::write(&self.stop, b"stop").expect("stop file");
         let mut child = self.child.take().expect("running seeder");
@@ -197,7 +188,6 @@ impl Drop for Seeder {
     }
 }
 
-/// The download attempts of an install report.
 pub fn downloads(report: &Value) -> Vec<(String, String)> {
     report["downloads"]
         .as_array()
@@ -215,7 +205,6 @@ pub fn downloads(report: &Value) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
-/// The error code that a `--json` command printed on stderr.
 pub fn error_code(output: &Output) -> String {
     let value: Value = serde_json::from_slice(&output.stderr)
         .unwrap_or_else(|_| panic!("error JSON: {}", error(output)));
@@ -223,7 +212,6 @@ pub fn error_code(output: &Output) -> String {
 }
 
 impl Home {
-    /// The number of managed mods.
     pub fn managed(&self) -> usize {
         self.success(&["--json", "list"])
             .as_array()

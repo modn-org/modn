@@ -1,13 +1,3 @@
-//! A real SIGINT stops the CLI and the whole stub Git process tree.
-//!
-//! The stub Git program re-runs this test binary as a three-process tree that
-//! records every pid and blocks forever. The test sends `SIGINT` to the CLI
-//! process only, then checks the cancelled outcome and that every recorded
-//! stub process is gone.
-//!
-//! The test runs on Unix only. It uses `kill` from the system, because the CLI
-//! crate forbids `unsafe` and has no signal binding of its own.
-
 #[path = "support/catalog.rs"]
 mod support;
 
@@ -29,20 +19,14 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use support::Fixture;
 
-/// The environment variable that names the role of a re-run stub process.
 const STUB_ROLE: &str = "MODN_TEST_CLI_GIT_ROLE";
-/// The environment variable that names the pid file shared by a stub tree.
 const STUB_PIDS: &str = "MODN_TEST_CLI_GIT_PIDS";
-/// The test filter that turns a re-run of this binary into a stub.
 const STUB_TEST: &str = "stub_entry";
 
-/// The bounded wait for the stub tree, the CLI exit and the tree teardown.
 const WAIT: Duration = Duration::from_secs(30);
 
 const POLL: Duration = Duration::from_millis(20);
 
-/// The stub entry point. A normal test run has no role and returns at once; a
-/// re-run with [`STUB_ROLE`] becomes the requested tree member.
 #[test]
 fn stub_entry() {
     let Ok(role) = std::env::var(STUB_ROLE) else {
@@ -52,7 +36,6 @@ fn stub_entry() {
     act_as_stub(&role, &pids);
 }
 
-/// Run the role of one stub process. Only blocking or `exec` follows.
 fn act_as_stub(role: &str, pids: &Path) -> ! {
     match role {
         "parent" => {
@@ -105,8 +88,6 @@ fn spawn_stub(role: &str, pids: &Path) {
         .expect("stub process");
 }
 
-/// Write the shim that the CLI starts as Git. The shim delegates every command
-/// except `fetch` to the real Git, so the private repository still initialises.
 fn stub_program(root: &Path, pids: &Path) -> PathBuf {
     let directory = root.join("stub-git");
     fs::create_dir_all(&directory).expect("stub program directory");
@@ -127,8 +108,6 @@ fn stub_program(root: &Path, pids: &Path) -> PathBuf {
     program
 }
 
-/// The CLI child and its stub pids, killed on drop so a failed assertion leaves
-/// no process behind.
 struct Running {
     child: Option<Child>,
     pids: PathBuf,

@@ -1,5 +1,3 @@
-//! Single-use key statements: a replay cannot move the pin back.
-
 use super::statement_tests::write_rotation_files;
 use super::tests::{commit, registration, remote, source, test_key, write_signature};
 use super::BucketStore;
@@ -18,7 +16,6 @@ fn a_replayed_rotation_cannot_roll_the_pin_back_to_a_retired_key() {
         .sync_git("community", Some(source(&remote)))
         .expect("first sync");
 
-    // The author rotates A -> B, statement R1, and then B -> A, statement R2.
     write_rotation_files(remote.directory.path(), &original, &middle);
     write_signature(remote.directory.path(), &middle);
     commit(remote.directory.path(), "rotate to the middle key");
@@ -33,8 +30,6 @@ fn a_replayed_rotation_cannot_roll_the_pin_back_to_a_retired_key() {
         .expect("R2 applies");
     let pinned = fs::read(registration(state.path())).expect("registration");
 
-    // A holder of the retired key B republishes R1, which A signed before it
-    // retired B, and signs the catalog with B.
     write_rotation_files(remote.directory.path(), &original, &middle);
     write_signature(remote.directory.path(), &middle);
     commit(remote.directory.path(), "replay the first rotation");

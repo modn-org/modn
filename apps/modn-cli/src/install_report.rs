@@ -1,8 +1,3 @@
-//! Text and JSON rendering of the catalog `install --dry-run` report.
-//!
-//! Every fact comes from the `CatalogPlan` and the preview the CLI just ran.
-//! Field order, labels and JSON keys are the shipped contract.
-
 use crate::dependency_plan::{
     self, acquisition, fetchable_source, planned_source, source_labels, PlannedDependency,
 };
@@ -22,8 +17,6 @@ pub(super) struct ReportInput<'a> {
     pub(super) version: &'a str,
     pub(super) sources: &'a [PackageSource],
     pub(super) primary: &'a PackageSource,
-    /// The pin that peers serve when every source fails, for a
-    /// redistributable release.
     pub(super) peer_pin: Option<&'a str>,
 }
 
@@ -35,7 +28,6 @@ impl ReportInput<'_> {
     }
 }
 
-/// Print the dry-run report of `plan`.
 pub(super) fn print(
     plan: &CatalogPlan,
     archive: Option<ArchivePreview<'_>>,
@@ -89,7 +81,6 @@ pub(super) fn print(
     Ok(())
 }
 
-/// The report's conflict lines, in plan order.
 pub(super) fn conflict_lines(plan: &CatalogPlan) -> Vec<String> {
     plan.conflicts
         .iter()

@@ -1,10 +1,3 @@
-//! Optional `known-buckets.json` in the official `main` bucket root.
-//!
-//! The file lists community buckets that Modn can offer by short name. The
-//! `main` catalog signature covers it, because the catalog digest covers every
-//! root file except `catalog.sig` and `catalog.pub`. Listing a bucket is
-//! metadata only: it neither registers the bucket nor trusts its modules.
-
 use super::manifest::valid_id;
 use super::signature::CatalogKeyId;
 use super::store::BucketStore;
@@ -17,12 +10,9 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 
-/// File name of the optional bucket list in the `main` root.
 pub(super) const KNOWN_BUCKETS_FILE: &str = "known-buckets.json";
 const SCHEMA_VERSION: u32 = 1;
-/// Largest accepted `known-buckets.json` file.
 const MAX_FILE_BYTES: u64 = 256 * 1024;
-/// Largest number of listed buckets.
 const MAX_ENTRIES: usize = 256;
 const MAX_SOURCE_CHARS: usize = 2048;
 const MAX_REVISION_CHARS: usize = 255;
@@ -148,13 +138,10 @@ impl BucketStore {
     }
 }
 
-/// Validate the optional `known-buckets.json` in a staged `main` tree.
 pub(super) fn validate_root(root: &Path) -> Result<()> {
     read_root(root).map(|_| ())
 }
 
-/// Read the optional `known-buckets.json` of a `main` tree; an absent file
-/// is an empty list.
 pub(super) fn read_root(root: &Path) -> Result<KnownBuckets> {
     match read_declared(&root.join(KNOWN_BUCKETS_FILE))? {
         None => Ok(KnownBuckets::default()),
@@ -163,7 +150,6 @@ pub(super) fn read_root(root: &Path) -> Result<KnownBuckets> {
     }
 }
 
-/// Read the optional file, or `None` when it is absent.
 fn read_declared(path: &Path) -> Result<Option<Vec<u8>>> {
     let metadata = match fs::symlink_metadata(path) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -289,7 +275,6 @@ struct RawBucket {
     description: String,
 }
 
-/// Entry pairs kept in file order so a duplicate name can be refused.
 struct RawBuckets(Vec<(String, serde_json::Value)>);
 
 impl<'de> Deserialize<'de> for RawBuckets {

@@ -1,9 +1,3 @@
-//! Kind-neutral signed catalog sync pipeline.
-//!
-//! Both Git and ZIP catalogs share locking, stored followed-key enforcement,
-//! candidate/mirror ordering, signature/sequence/relocation verification,
-//! commit-before-publish module activation, and snapshot retirement.
-
 use super::expectation::CatalogExpectation;
 use super::followed::{enforce_followed_expectation, FollowedCatalog};
 use super::git::{validate_tree, GitTransport};
@@ -210,9 +204,6 @@ fn sync_catalog(
         LOCK_WAIT,
     )?;
 
-    // Enforce any stored followed-key state unconditionally under the lock,
-    // even when a caller passes no expectation or a conflicting one on a
-    // registered bucket.
     let registered = store.registrations()?.contains_key(name);
     let stored_followed = store.followed_catalog(name)?;
     let enforced_follow = enforce_followed_expectation(
@@ -341,8 +332,6 @@ fn sync_catalog(
         None => ignored_catalog_modules(&catalog)?,
     };
 
-    // Validate the whole catalog and commit staged game modules before
-    // publishing registration for BOTH Git and ZIP catalogs.
     let previous_followed = if let Some(followed) = follow_update {
         store
             .save_followed_catalog_locked(name, followed)
@@ -437,7 +426,6 @@ pub(crate) fn catalog_source_error(label: &str, error: anyhow::Error) -> anyhow:
     }
 }
 
-/// True when a published tree carries the same pinned key and signature files.
 pub(super) fn same_signing_files(published: &Path, staged: &Path) -> bool {
     ["catalog.pub", "catalog.sig"].iter().all(|name| {
         match (fs::read(published.join(name)), fs::read(staged.join(name))) {

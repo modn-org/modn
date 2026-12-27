@@ -88,9 +88,6 @@ impl Store {
         Ok(journals)
     }
 
-    /// Returns true only when the journal records link attempts and has no
-    /// attempt for this file. A journal from an older Modn has no marker, so
-    /// missing evidence proves nothing for it.
     fn never_linked(&self, id: &str, ordinal: usize) -> Result<bool> {
         Ok(self.connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM link_recorded_journals WHERE transaction_id=?1)

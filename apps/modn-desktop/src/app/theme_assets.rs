@@ -10,7 +10,6 @@ const ASSETS_PREFIX: &str = "/assets/";
 
 pub(crate) const ASSET_LIMIT: u64 = 2 * 1024 * 1024;
 
-/// The base a resolved theme writes into its asset URLs, scoped to its ticket.
 pub(crate) fn ticket_base(ticket: u64) -> String {
     format!("{ASSET_BASE}t/{ticket}/")
 }
@@ -45,7 +44,6 @@ impl AssetResponse {
     }
 }
 
-/// Serves `/t/<ticket>/assets/<path>` from the root that `root` returns for the ticket.
 pub(crate) fn load_ticket_asset(
     method: &str,
     request_path: &str,

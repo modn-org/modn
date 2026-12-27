@@ -1,5 +1,3 @@
-//! `modn catalog checkver`: stateless upstream checks for catalog packages.
-
 use super::checkver_output as output;
 use super::checkver_update;
 use super::checkver_upstream;
@@ -59,7 +57,6 @@ pub(super) struct Summary {
     pub(super) updated: usize,
 }
 
-/// The upstream values one update writes into a package manifest.
 pub(super) enum Upstream {
     GithubRelease {
         repository: String,
@@ -74,7 +71,6 @@ pub(super) enum Upstream {
     },
 }
 
-/// What one successful manifest update did.
 pub(super) struct UpdateResult {
     pub(super) old_version: String,
     pub(super) new_version: String,
@@ -84,7 +80,6 @@ pub(super) struct UpdateResult {
     pub(super) other_sources: usize,
 }
 
-/// The stable marker of a rewritten manifest pin.
 pub(super) enum Marker {
     Blake3(String),
     Commit(String),

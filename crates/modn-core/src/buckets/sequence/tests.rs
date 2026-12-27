@@ -114,7 +114,6 @@ fn sequence_expiry_is_a_warning_not_a_refusal() {
         directory.path(),
         r#"{"schema_version":1,"sequence":2,"expires":"2020-01-01T00:00:00Z"}"#,
     );
-    // 2020-01-01T00:00:00Z is 1577836800; a later clock sees the expiry.
     let expired = signed.as_ref().expect("signed");
     let (accepted, warnings) = accept_sequence("community", None, Some(expired), AA, 1_600_000_000)
         .expect("expired catalog still syncs");

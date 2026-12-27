@@ -1,5 +1,3 @@
-//! Shared fixtures for the `known-buckets.json` unit tests.
-
 use crate::buckets::BucketStore;
 use minisign::KeyPair;
 use std::fs;
@@ -103,7 +101,6 @@ fn pack(tree: &Path, zip: &Path) {
     writer.finish().expect("fixture ZIP complete");
 }
 
-/// Sign one `main` tree and run the real update path.
 pub(super) fn install(store: &BucketStore, tree: &Path, parent: &Path) -> anyhow::Result<()> {
     let zip = parent.join("main.zip");
     pack(tree, &zip);

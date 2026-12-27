@@ -39,11 +39,6 @@ impl Store {
         Ok(base)
     }
 
-    /// Arm the commit point of a removal.
-    ///
-    /// The next withdrawal reports the `commit` event after its preflight
-    /// hashes, just before it journals and quarantines the first owned file.
-    /// A cancellation during the preflight therefore stops the removal.
     pub(crate) fn begin_removal(
         &mut self,
         game: &Path,

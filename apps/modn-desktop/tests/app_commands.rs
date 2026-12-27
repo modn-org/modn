@@ -4,8 +4,6 @@ use std::path::Path;
 #[cfg(windows)]
 mod support;
 
-// The shared module sources use `crate::backend` and `crate::app`, so the
-// re-export keeps those paths valid at the test crate root.
 #[cfg(windows)]
 pub(crate) use support::{app, backend};
 

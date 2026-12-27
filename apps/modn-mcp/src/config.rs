@@ -25,7 +25,6 @@ pub struct Config {
     pub state: PathBuf,
     pub roots: Vec<PathBuf>,
     pub allow_writes: bool,
-    /// Community buckets the operator trusts for catalog tools; `main` is implied.
     pub buckets: Vec<String>,
     pub timeout_seconds: u64,
 }
@@ -109,8 +108,6 @@ impl Config {
         Ok(())
     }
 
-    /// Accept only a signed Git or ZIP registration of an allowed bucket that
-    /// grants no module trust.
     fn check_registration(&self, path: &Path) -> Result<()> {
         let name = path
             .file_name()
@@ -141,7 +138,6 @@ impl Config {
         Ok(())
     }
 
-    /// Whether catalog tools may resolve packages from `bucket`.
     pub fn bucket_allowed(&self, bucket: &str) -> bool {
         bucket == "main" || self.buckets.iter().any(|allowed| allowed == bucket)
     }

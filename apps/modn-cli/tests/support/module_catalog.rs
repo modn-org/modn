@@ -51,10 +51,6 @@ impl ModuleCatalog {
         &self.key_id
     }
 
-    /// Replace the catalog signer with a new key that no rotation names.
-    ///
-    /// The next `sign_and_commit` publishes `catalog.pub` and `catalog.sig` for
-    /// the new key, so re-registering the bucket pins a plain signer change.
     pub fn change_signer(&mut self) {
         self.pair = KeyPair::generate_unencrypted_keypair().expect("replacement signing key");
         self.public = self.pair.pk.to_box().expect("public key").into_string();

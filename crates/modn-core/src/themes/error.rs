@@ -7,7 +7,6 @@ use std::error::Error;
 use std::fmt;
 use std::path::PathBuf;
 
-/// Result type for theme registry and selection operations.
 pub type Result<T> = std::result::Result<T, ThemeError>;
 
 /// A theme registry or selection operation failed.

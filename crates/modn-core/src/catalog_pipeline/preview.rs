@@ -1,11 +1,3 @@
-//! Run the game module's install preview for the releases of one plan.
-//!
-//! The preview uses the existing `planning` entry points and the module's
-//! declared `content_root`, exactly as the install command does. It executes
-//! the game module and reads the archives, but it writes nothing and never
-//! prompts. Every preview call of the catalog pipeline lives here, so a future
-//! module-selection change touches one file.
-
 use super::consent::{ApprovalResolution, ExecutableApproval};
 use super::digest::ReleasePreview;
 use super::plan::{CatalogPlan, PlanKind, PlannedRelease};
@@ -190,7 +182,6 @@ pub struct SelectedApproval {
     pub preview: Option<ReleasePreview>,
 }
 
-/// The explicit paths plus every declared path, without duplicates.
 pub(crate) fn candidate_executables(explicit: &[String], declared: &[String]) -> Vec<String> {
     let mut candidate = explicit.to_vec();
     for path in declared {
@@ -201,7 +192,6 @@ pub(crate) fn candidate_executables(explicit: &[String], declared: &[String]) ->
     candidate
 }
 
-/// The capabilities a speculative preview proves, or none before a preview.
 fn presented_capabilities(
     planned: &PlannedRelease,
     preview: Option<&ReleasePreview>,
@@ -218,7 +208,6 @@ fn presented_capabilities(
     Capabilities::new(planned.package.package.native_injector, present)
 }
 
-/// Preview one release's archive with the selected game module.
 pub(crate) fn preview_release(
     store: Option<&Store>,
     roots: &ManagerRoots,
@@ -277,7 +266,6 @@ pub fn preview_catalog_update(
     })
 }
 
-/// Preview one archive as an update that replaces `replaced`.
 #[expect(
     clippy::too_many_arguments,
     reason = "the preview names the store, the replaced package and the update inputs explicitly"
@@ -309,7 +297,6 @@ pub(crate) fn preview_update(
     )
 }
 
-/// The executable paths that `approvals` grant for one release.
 pub(crate) fn approved_for(
     reference: &CatalogReference,
     approvals: &[ExecutableApproval],

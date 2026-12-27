@@ -1,5 +1,3 @@
-//! The data one catalog install plan reads, except prompts and output.
-
 use crate::acquisition::{ArchiveCache, CacheUse};
 use crate::approval::Capabilities;
 use crate::buckets::{BucketPackage, BucketSnapshot};

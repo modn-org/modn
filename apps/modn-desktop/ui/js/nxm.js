@@ -40,7 +40,6 @@ export function routeFor(resolution, installations) {
   };
 }
 
-/** The message code for a failed resolution. */
 export function failureCode(error) {
   const code = error && typeof error === 'object' ? error.code : error;
   if (code === 'INVALID_ARGUMENTS') {

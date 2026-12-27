@@ -1,10 +1,3 @@
-//! CLI views over the dependency rows and artifact sources of a catalog plan.
-//!
-//! The plan lives in `modn_core::catalog_pipeline`. This module keeps the
-//! dependency rows the stack step and the dry-run report already render, and
-//! the acquisition text that errors and prompts already print. It never reads
-//! the store or the archive cache on the install path.
-
 use anyhow::Result;
 use modn_core::acquisition::GithubReleaseAsset;
 use modn_core::buckets::PackageSource;
@@ -76,8 +69,6 @@ impl PlannedDependency {
     }
 }
 
-/// The dependency rows of one plan, in install order. The selected release is
-/// not a dependency row.
 pub(super) fn dependencies(plan: &CatalogPlan) -> Vec<PlannedDependency> {
     plan.order
         .iter()

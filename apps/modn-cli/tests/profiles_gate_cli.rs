@@ -1,10 +1,3 @@
-//! Milestone 20 end-to-end CLI gate.
-//!
-//! One journey installs overlapping mods, inspects the winner, raises a mod's
-//! priority, switches profiles, recovers an interrupted switch and uninstalls
-//! everything. Every command runs against a disposable game tree and manager
-//! state; `LOCALAPPDATA`, `APPDATA` and `MODN_APPDATA` point at the fixture.
-
 #[path = "support/profile_fixture.rs"]
 mod profile_fixture;
 #[path = "support/profiles_gate_fixture.rs"]
@@ -36,7 +29,6 @@ fn conflict(report: &Value) -> &Value {
 
 #[test]
 fn exit_gate_journey() {
-    // Step 0: fresh installation with one unmanaged file.
     let fixture = ProfileFixture::new();
     fs::create_dir_all(fixture.game().join("archive/pc/mod")).expect("unmanaged folder");
     fs::write(fixture.game().join(USER), USER_BYTES).expect("unmanaged file");
@@ -47,8 +39,6 @@ fn exit_gate_journey() {
         "step 0: the fixture starts with one active profile"
     );
 
-    // Step 1: install A then B, both claiming the shared path. A later install
-    // wins, and both unique files plus the unmanaged file stay in place.
     let alpha = install_alpha(&fixture);
     assert_eq!(
         bytes(&fixture, SHARED),
@@ -87,7 +77,6 @@ fn exit_gate_journey() {
         "step 1: installing mods does not change the active profile"
     );
 
-    // Step 2: conflicts sees exactly one overlapping path, won by B.
     let report = fixture.json(&["conflicts"]);
     let conflicts = report["conflicts"].as_array().expect("conflicts");
     assert_eq!(
@@ -135,9 +124,6 @@ fn exit_gate_journey() {
         "step 2: conflicts does not change the active profile"
     );
 
-    // Step 3: a priority change without --apply moves only the rank. Conflicts
-    // then names A as the priority winner but reports the mismatch. Applying
-    // makes A's bytes active and touches nothing else.
     let before_move = snapshot(fixture.game());
     let moved = fixture.json(&["profile", "priority", &alpha, "--rank", "1"]);
     assert_eq!(
@@ -202,8 +188,6 @@ fn exit_gate_journey() {
         "step 3: apply keeps the default profile active"
     );
 
-    // Step 4: create a second profile, preview the switch, switch, install C,
-    // and switch back to restore the step 3 tree byte for byte.
     create_second(&fixture);
     let before_dry_run = snapshot(fixture.game());
     let list_before = fixture.profile_list();
@@ -273,8 +257,6 @@ fn exit_gate_journey() {
         "step 4: default is active again"
     );
 
-    // Step 5: simulate a crash during default -> second, refuse the next write,
-    // recover to the old profile, then repeat the switch successfully.
     let step4_tree = snapshot(fixture.game());
     let witness = interrupt_switch(&fixture, "txn-gate-switch-crashed", &alpha, &beta);
     assert_ne!(
@@ -335,8 +317,6 @@ fn exit_gate_journey() {
         "step 5: the repeated switch activates second"
     );
 
-    // Step 6: uninstall every package in an arbitrary order. The end tree is
-    // the initial tree, with only the unmanaged file and the game marker.
     uninstall(&fixture, &alpha);
     uninstall(&fixture, &gamma);
     uninstall(&fixture, &beta);

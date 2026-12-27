@@ -1,5 +1,3 @@
-//! One decision for whether a module release source may supply executable code.
-
 use super::store::Registration;
 use super::trust::{local_bucket_module_refusal, ModuleTrustState, TrustedModuleSource};
 use super::BucketStore;
@@ -63,11 +61,6 @@ impl ModuleSourceRegistrationFacts {
         }
     }
 
-    /// Bucket-level trust state from these facts.
-    ///
-    /// This answers the bucket half of [`decide_module_source_trust`] for
-    /// callers that list or sync a bucket instead of deciding one release. It
-    /// uses the same trust-record comparison as the full decision.
     pub(super) fn bucket_trust_state(&self) -> ModuleTrustState {
         match self.kind {
             ModuleSourceBucketKind::LocalFolder => ModuleTrustState::Local,
@@ -91,7 +84,6 @@ impl ModuleSourceRegistrationFacts {
     }
 }
 
-/// The single comparison of the trust record signer with the pinned signer.
 fn trust_record_matches_pinned_signer(trust_record_signer: &str, pinned_signer: &str) -> bool {
     trust_record_signer == pinned_signer
 }

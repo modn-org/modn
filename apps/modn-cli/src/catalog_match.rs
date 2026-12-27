@@ -1,10 +1,3 @@
-//! `modn scan --match-catalog` and `modn adopt --catalog`: adoption from
-//! catalog releases.
-//!
-//! Each named catalog release is acquired into the verified archive cache,
-//! reusing a cached copy, so a manual install can be matched without the
-//! original archive. Acquisition never writes to the game.
-
 use crate::catalog_install;
 use crate::download::{resolver, HttpTransport};
 use anyhow::Result;
@@ -15,8 +8,6 @@ use modn_core::planning::CandidateSource;
 use modn_core::progress::OperationControl;
 use std::path::PathBuf;
 
-/// Acquire each catalog release in `targets` and return it as a cached
-/// candidate source of `game_id`.
 pub(super) fn catalog_sources(
     roots: &ManagerRoots,
     game_id: &str,
@@ -51,8 +42,6 @@ pub(super) fn catalog_sources(
     Ok(sources)
 }
 
-/// Acquire the catalog release `target` of `game_id` and return the path of
-/// its verified cache entry.
 pub(super) fn catalog_archive(
     roots: &ManagerRoots,
     game_id: &str,

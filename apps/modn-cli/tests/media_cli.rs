@@ -1,5 +1,3 @@
-//! `modn media` returns verified cache files and never keeps unverified bytes.
-
 #[path = "support/catalog.rs"]
 mod catalog;
 #[path = "support/main_bucket.rs"]

@@ -1,8 +1,3 @@
-//! Bounded copy loops that honor the operation control inside one large file.
-//!
-//! A cancellation before the commit point stops the copy or hash of one
-//! archive member or one owned file after at most one chunk (#176).
-
 use crate::progress::OperationControl;
 use anyhow::Result;
 use std::fs::File;
@@ -11,10 +6,6 @@ use std::path::Path;
 
 const CHUNK_BYTES: usize = 64 * 1024;
 
-/// Copy at most `limit` bytes from `input` to `output`.
-///
-/// The loop checks `control` before each chunk, so a cancellation before
-/// the commit point returns [`crate::progress::Cancelled`].
 pub(super) fn copy(
     input: &mut (impl Read + ?Sized),
     output: &mut impl Write,
@@ -38,7 +29,6 @@ pub(super) fn copy(
     Ok(copied)
 }
 
-/// The BLAKE3 digest of the file at `path`, checking `control` per chunk.
 pub(super) fn digest_file(path: &Path, control: &OperationControl) -> Result<String> {
     let mut hasher = blake3::Hasher::new();
     copy(&mut File::open(path)?, &mut hasher, u64::MAX, control)?;

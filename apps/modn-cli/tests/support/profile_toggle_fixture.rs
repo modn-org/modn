@@ -1,9 +1,3 @@
-//! Disposable game installation for `profile enable` and `profile disable`.
-//!
-//! Every install writes one shared destination, so the later package wins and
-//! disabling it must restore the earlier package's verified archive bytes. Each
-//! archive is copied into the manager cache under a valid entry name.
-
 #[path = "main_bucket.rs"]
 mod main_bucket;
 
@@ -18,7 +12,6 @@ use zip::write::SimpleFileOptions;
 
 pub const SHARED: &str = "archive/pc/mod/shared.archive";
 
-/// One temporary game installation with a registered `default` profile.
 pub struct ToggleFixture {
     _root: TempDir,
     game: PathBuf,
@@ -28,7 +21,6 @@ pub struct ToggleFixture {
 }
 
 impl ToggleFixture {
-    /// Creates the fixture and registers `cyberpunk-2077` with `modn game add`.
     pub fn new() -> Self {
         let root = tempfile::tempdir().expect("fixture");
         let game = root.path().join("game");
@@ -62,17 +54,14 @@ impl ToggleFixture {
         fixture
     }
 
-    /// The canonical installation directory.
     pub fn game(&self) -> &Path {
         &self.game
     }
 
-    /// The default archive cache of the temporary manager profile.
     pub fn cache(&self) -> PathBuf {
         self.state.join("cache")
     }
 
-    /// A command with the standard game, state and data locations set.
     pub fn command(&self) -> Command {
         let mut command = Command::new(main_bucket::modn_binary());
         command
@@ -90,7 +79,6 @@ impl ToggleFixture {
         command
     }
 
-    /// Runs one command without `--json` and returns its captured output.
     pub fn run(&self, args: &[&str]) -> Output {
         self.command()
             .args(args)
@@ -98,7 +86,6 @@ impl ToggleFixture {
             .expect("run the modn binary")
     }
 
-    /// Runs one command with `--json` and parses its successful stdout.
     pub fn json(&self, args: &[&str]) -> Value {
         let output = self.command().arg("--json").args(args).output();
         let output = output.expect("run the modn binary");
@@ -110,7 +97,6 @@ impl ToggleFixture {
         serde_json::from_slice(&output.stdout).expect("JSON output")
     }
 
-    /// Runs one command with `--json` and returns its error code and message.
     pub fn error(&self, args: &[&str]) -> (String, String) {
         let output = self
             .command()
@@ -129,7 +115,6 @@ impl ToggleFixture {
         )
     }
 
-    /// Installs one local archive that writes [`SHARED`] and returns the report.
     pub fn install(&self, name: &str) -> Value {
         let archive = self.archives.join(format!("{name}.zip"));
         let file = File::create(&archive).expect("archive");
@@ -155,12 +140,10 @@ impl ToggleFixture {
         report
     }
 
-    /// The bytes of the shared game file.
     pub fn shared_bytes(&self) -> Vec<u8> {
         fs::read(self.game.join(SHARED)).expect("shared file")
     }
 
-    /// Every file and directory below the game installation.
     pub fn tree(&self) -> BTreeMap<PathBuf, Option<Vec<u8>>> {
         let mut entries = BTreeMap::new();
         let mut pending = vec![self.game.clone()];
@@ -182,12 +165,10 @@ impl ToggleFixture {
         entries
     }
 
-    /// Reads `profile list --json` for the registered installation.
     pub fn profile_list(&self) -> Value {
         self.json(&["profile", "list"])
     }
 
-    /// A writable connection to the temporary state database.
     pub fn database(&self) -> rusqlite::Connection {
         rusqlite::Connection::open(self.state.join("state.sqlite")).expect("state database")
     }

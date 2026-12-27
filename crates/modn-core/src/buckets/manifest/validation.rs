@@ -1,5 +1,3 @@
-//! Source, pin and dependency validation for package manifests.
-
 use super::super::version::VersionReq;
 use super::{nexus, valid_id, ArchiveFormat, PackageManifest, PackageSource};
 use anyhow::{bail, Context, Result};

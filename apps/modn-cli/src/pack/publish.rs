@@ -1,6 +1,3 @@
-//! `modn pack publish`: sign a pack of the selected installation and
-//! publish it, with the chosen archives, as a GitHub release.
-
 use super::content::{self, AssetData, ContentArgs, Signer};
 use super::github;
 use anyhow::{Context, Result};
@@ -9,7 +6,6 @@ use modn_core::manager_roots::ManagerRoots;
 use serde_json::json;
 use std::path::PathBuf;
 
-/// The release asset names of a published pack.
 pub(super) const PACK_ASSET: &str = "pack.json";
 pub(super) const SIGNATURE_ASSET: &str = "pack.json.minisig";
 pub(super) const PUBLIC_KEY_ASSET: &str = "pack.pub";

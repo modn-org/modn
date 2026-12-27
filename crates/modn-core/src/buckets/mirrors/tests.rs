@@ -105,7 +105,6 @@ fn pack(root: &Path, zip: &Path) {
     writer.finish().expect("complete");
 }
 
-/// A signed catalog tree plus its packed ZIP bytes.
 fn signed_zip(
     root: &Path,
     name: &str,
@@ -242,7 +241,6 @@ fn mirror_serves_the_revision_and_the_primary_stays_registered() {
         })
         .expect("first sync registers the mirrors");
 
-    // The primary fails; the first stored mirror serves a later revision.
     let second = signed_zip(
         temp.path(),
         "v2",
@@ -268,7 +266,6 @@ fn mirror_serves_the_revision_and_the_primary_stays_registered() {
         serde_json::from_slice(&fs::read(registration_file(&state)).expect("registration"))
             .expect("JSON");
     assert_eq!(registration["zip"]["source"]["url"], PRIMARY);
-    // The verified revision's mirror list replaces the stored list.
     assert_eq!(
         registration["mirrors"],
         serde_json::json!([{"kind":"zip","url":SECOND_MIRROR}])

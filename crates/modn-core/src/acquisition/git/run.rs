@@ -8,37 +8,22 @@ use std::io;
 use std::process::{Command, ExitStatus};
 use std::time::Duration;
 
-/// The most bytes Modn keeps from the end of each piped Git stream.
 pub(crate) use crate::process::OUTPUT_TAIL_LIMIT;
 
-/// Marker text that classifies a Git low-speed abort, matched in lowercase.
 const LOW_SPEED_MARKERS: [&[u8]; 2] = [b"operation too slow", b"bytes/sec transferred"];
 
-/// Hard deadline for one Git fetch or catalog clone.
-///
-/// Fifteen minutes covers a large fetch over a slow but working link. A
-/// transfer that keeps making progress still ends at this point, because a
-/// helper that keeps staging bytes must not run without a bound. The runner
-/// receives the value as a parameter, so tests inject a short deadline.
 pub(crate) const FETCH_DEADLINE: Duration = Duration::from_secs(15 * 60);
 
 #[derive(Debug)]
 pub(crate) enum RunError {
-    /// The operation token was cancelled before the child finished.
     Cancelled,
-    /// The child ran past the hard deadline and was stopped.
     Timeout,
-    /// The process tree could not be confined or confirmed stopped.
     Tree(TreeError),
-    /// The operating system could not spawn, poll or reap the child.
     Io(io::Error),
 }
 
-/// One finished Git child and the bounded version of what it printed.
 pub(crate) struct GitOutput {
     pub(crate) status: ExitStatus,
-    /// Kept standard output tail. Git progress goes to its error stream, so
-    /// no error message reads this field yet.
     #[expect(
         dead_code,
         reason = "the runner keeps both piped streams bounded, including stdout"
@@ -54,10 +39,6 @@ impl GitOutput {
         self.status.success()
     }
 
-    /// The kept error text for an error message.
-    ///
-    /// A truncated stream says so before the kept tail, so the message stays
-    /// near the limit even when Git printed far more.
     pub(crate) fn error_text(&self) -> String {
         if !self.truncated {
             return String::from_utf8_lossy(&self.stderr).trim().to_owned();
@@ -97,7 +78,6 @@ fn git_error(error: process::RunError) -> RunError {
     }
 }
 
-/// Decode kept bytes that may start inside a character, cut at the limit.
 fn kept_text(bytes: &[u8]) -> String {
     let start = bytes
         .iter()
