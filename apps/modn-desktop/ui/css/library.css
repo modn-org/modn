@@ -290,15 +290,8 @@
   justify-content: center;
   border-width: 1px;
   border-style: solid;
-  border-radius: var(--modn-radius-s);
   font: inherit;
   cursor: pointer;
-}
-
-.modn-approval__button:focus-visible {
-  outline-width: var(--modn-space-2xs);
-  outline-style: solid;
-  outline-offset: var(--modn-space-2xs);
 }
 
 .modn-approval__button:disabled {

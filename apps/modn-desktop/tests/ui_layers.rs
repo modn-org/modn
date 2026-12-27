@@ -311,7 +311,8 @@ fn the_protected_layer_uses_literal_safety_values_only() {
                 safety_critical(property)
                     || colour(property)
                     || inherited_text(property)
-                    || (rule.selector == ".modn-prompt" && property.starts_with("border")),
+                    || property.starts_with("border")
+                    || property.starts_with("outline"),
                 "protected.css must hold only safety-critical properties, found {property} in {}",
                 rule.selector
             );
@@ -332,9 +333,7 @@ fn app_stylesheets_leave_safety_properties_to_the_protected_layer() {
             }
             for (property, value) in &rule.declarations {
                 assert!(
-                    !safety_critical(property)
-                        && !colour(property)
-                        && !value.contains("--modn-color-"),
+                    !safety_critical(property) && !colour(property) && !value.contains("var("),
                     "{name} sets {property} on {}; move it to protected.css",
                     rule.selector
                 );

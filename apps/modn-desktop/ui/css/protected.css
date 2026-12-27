@@ -27,6 +27,7 @@
 }
 
 .modn-review {
+  border-radius: 12px;
   border-color: light-dark(#d8dfdc, #34403b);
   background-color: light-dark(#f5f7f6, #1c2421);
   display: flex;
@@ -40,6 +41,7 @@
 }
 
 .modn-review__close {
+  border-radius: 6px;
   color: light-dark(#1f6f5c, #58c2a6);
   min-height: 32px;
   padding: 4px 8px;
@@ -49,6 +51,12 @@
 
 .modn-review__close:hover {
   background-color: light-dark(#ffffff, #121816);
+}
+
+.modn-review__close:focus-visible {
+  outline-width: 2px;
+  outline-style: solid;
+  outline-offset: 2px;
 }
 
 .modn-review__body {
@@ -83,6 +91,7 @@
 }
 
 .modn-review__row {
+  border-radius: 6px;
   background-color: light-dark(#ffffff, #121816);
   display: flex;
   gap: 8px;
@@ -139,6 +148,7 @@
 }
 
 .modn-approval__button {
+  border-radius: 6px;
   background-color: light-dark(#1f6f5c, #58c2a6);
   color: light-dark(#ffffff, #0c1a16);
   display: inline-flex;
@@ -150,6 +160,12 @@
 
 .modn-approval__button:hover {
   background-color: light-dark(#185848, #7ad3ba);
+}
+
+.modn-approval__button:focus-visible {
+  outline-width: 2px;
+  outline-style: solid;
+  outline-offset: 2px;
 }
 
 .modn-approval__button:disabled {

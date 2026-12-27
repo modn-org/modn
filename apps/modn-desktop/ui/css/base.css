@@ -141,7 +141,6 @@ a {
   flex-direction: column;
   border-width: 1px;
   border-style: solid;
-  border-radius: var(--modn-radius-m);
 }
 
 .modn-card--empty {

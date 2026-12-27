@@ -52,15 +52,8 @@
 .modn-review__close {
   align-self: flex-end;
   border: none;
-  border-radius: var(--modn-radius-s);
   font: inherit;
   cursor: pointer;
-}
-
-.modn-review__close:focus-visible {
-  outline-width: var(--modn-space-2xs);
-  outline-style: solid;
-  outline-offset: var(--modn-space-2xs);
 }
 
 .modn-review__body {
@@ -75,7 +68,6 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  border-radius: var(--modn-radius-s);
 }
 
 .modn-review__path {
