@@ -1,16 +1,16 @@
-//! Unix process-group tree confinement.
-//!
-//! `CommandExt::process_group(0)` makes the Git child the leader of a new
-//! process group. Every helper it starts inherits that group unless it moves
-//! itself, which Git does not do for `git-remote-https`. A stop sends SIGKILL
-//! to the negative group ID, so it reaches the leader and every helper.
-//!
-//! Group-ID reuse: the kernel keeps a process-group ID allocated while any
-//! process is in the group. After the direct child was reaped, Modn checks the
-//! group first and sends a signal only when that check still reports the group
-//! as non-empty. The check and the signal are not one atomic operation, but the
-//! signal is never sent for a group that this guard already observed empty, and
-//! once a signal was sent the only later operation is the empty check.
+// Unix process-group tree confinement.
+//
+// `CommandExt::process_group(0)` makes the Git child the leader of a new
+// process group. Every helper it starts inherits that group unless it moves
+// itself, which Git does not do for `git-remote-https`. A stop sends SIGKILL
+// to the negative group ID, so it reaches the leader and every helper.
+//
+// Group-ID reuse: the kernel keeps a process-group ID allocated while any
+// process is in the group. After the direct child was reaped, Modn checks the
+// group first and sends a signal only when that check still reports the group
+// as non-empty. The check and the signal are not one atomic operation, but the
+// signal is never sent for a group that this guard already observed empty, and
+// once a signal was sent the only later operation is the empty check.
 
 use super::{wait_until_empty, TreeError};
 use rustix::io::Errno;

@@ -127,7 +127,7 @@ pub(super) fn parse(root: &Element) -> Result<Config> {
     })
 }
 
-/// Sort `items` by the `order` attribute of `list`; FOMOD's default is ascending.
+// Sort `items` by the `order` attribute of `list`; FOMOD's default is ascending.
 fn ordered<T>(list: &Element, mut items: Vec<T>, name: impl Fn(&T) -> String) -> Result<Vec<T>> {
     match list.attribute("order").unwrap_or("Ascending") {
         "Explicit" => {}

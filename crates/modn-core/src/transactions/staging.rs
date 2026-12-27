@@ -324,10 +324,10 @@ pub(super) fn stage_plan(
         .collect()
 }
 
-/// End a 7z entry callback with `error`, remembering a cancellation.
-///
-/// The decoder callback can only return a `sevenz_rust2::Error`, so a
-/// cancellation stops the walk and `stage_7z_members` reports it after the walk.
+// End a 7z entry callback with `error`, remembering a cancellation.
+//
+// The decoder callback can only return a `sevenz_rust2::Error`, so a
+// cancellation stops the walk and `stage_7z_members` reports it after the walk.
 pub(super) fn stop(
     error: anyhow::Error,
     cancelled: &mut bool,

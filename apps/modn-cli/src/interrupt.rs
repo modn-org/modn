@@ -34,7 +34,7 @@ fn wait_for_backstop(backstop: Duration, poll: Duration, is_critical: impl Fn() 
     }
 }
 
-/// The conventional interrupt status: 128 plus SIGINT on Unix, 1 on Windows.
+// The conventional interrupt status: 128 plus SIGINT on Unix, 1 on Windows.
 fn exit_code() -> i32 {
     if cfg!(windows) {
         1

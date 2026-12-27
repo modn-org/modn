@@ -63,6 +63,7 @@ follow `.agents/skills/design-modn/SKILL.md`.
 
 - Do not introduce unrelated refactors for style-only changes. Apply conventions to new or touched code without changing unrelated behavior.
 - Run `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`, and `cargo test --workspace --locked` for Rust changes.
+- Run `python .github/scripts/doc_comments.py` for Rust changes. CI refuses a doc comment on an item that no library exports, unless it is `clap` help. Write any other reason worth keeping as a plain `//` comment.
 - Before the final verification round, run the `coding` skill's `scripts/file_length.py --base <base>` check over changed source files and split any file it reports above 500 lines.
 - When a change adds, renames, splits or removes a test target or test harness, update the milestone exit gates and docs that name it in the same change.
 - For changes to destination validation, ownership keys, install, uninstall or `install --dry-run` (files listed in its coverage record), follow `.agents/skills/verify-ownership/SKILL.md`: run `cargo test -p modn-core --locked --lib destination_properties -- --include-ignored` and `cargo test -p modn-cli --locked --test integration ownership_properties -- --include-ignored`.

@@ -99,10 +99,10 @@ fn convert_style(rule: &StyleRule<'_>) -> Result<RuleFacts, ThemeProblem> {
     )))
 }
 
-/// Convert a declaration block to facts.
-///
-/// `lightningcss` stores `!important` declarations apart from the others, so
-/// the facts list normal declarations first and then the important ones.
+// Convert a declaration block to facts.
+//
+// `lightningcss` stores `!important` declarations apart from the others, so
+// the facts list normal declarations first and then the important ones.
 fn convert_declarations(
     block: &DeclarationBlock<'_>,
     line: u32,
@@ -194,11 +194,11 @@ fn one_based(loc: Location) -> u32 {
     loc.line + 1
 }
 
-/// Rewrite every quoted asset `url()` to the canonical unquoted form.
-///
-/// `lightningcss` always quotes a URL when it does not minify. Only a quoted
-/// target that normalises to a plain `assets/<path>` is rewritten, so no other
-/// text changes.
+// Rewrite every quoted asset `url()` to the canonical unquoted form.
+//
+// `lightningcss` always quotes a URL when it does not minify. Only a quoted
+// target that normalises to a plain `assets/<path>` is rewritten, so no other
+// text changes.
 fn canonicalise_urls(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());

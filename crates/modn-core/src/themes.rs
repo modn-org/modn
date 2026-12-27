@@ -35,7 +35,8 @@ pub use digest::theme_digest;
 pub use error::ThemeError;
 pub use hooks::{
     is_protected_class, is_stable_class, is_stable_data_attribute, PROTECTED_CLASS_PREFIXES,
-    PROTECTED_REGION_ATTRIBUTE, STABLE_CLASSES, STABLE_CUSTOM_PROPERTIES, STABLE_DATA_ATTRIBUTES,
+    PROTECTED_CONTEXT_CLASSES, PROTECTED_REACHABLE_ATTRIBUTES, PROTECTED_REGION_ATTRIBUTE,
+    STABLE_CLASSES, STABLE_CUSTOM_PROPERTIES, STABLE_DATA_ATTRIBUTES,
 };
 pub use inspect::{inspect_theme_dir, AssetInfo, AssetKind, InspectedTheme};
 pub use limits::{

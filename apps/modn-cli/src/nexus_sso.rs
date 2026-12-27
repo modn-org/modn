@@ -1,11 +1,11 @@
-//! `modn auth nexus login`: sign in to Nexus Mods with single sign-on.
-//!
-//! Nexus Mods SSO protocol 2 (github.com/Nexus-Mods/sso-integration-demo):
-//! the client opens a WebSocket to the SSO service and sends a request ID.
-//! The service answers with a connection token, the user approves the request
-//! at `https://www.nexusmods.com/sso?id=<id>&application=<slug>`, and the
-//! service then sends the account's API key. After a dropped connection, the
-//! client reconnects with the same ID and the connection token.
+// `modn auth nexus login`: sign in to Nexus Mods with single sign-on.
+//
+// Nexus Mods SSO protocol 2 (github.com/Nexus-Mods/sso-integration-demo):
+// the client opens a WebSocket to the SSO service and sends a request ID.
+// The service answers with a connection token, the user approves the request
+// at `https://www.nexusmods.com/sso?id=<id>&application=<slug>`, and the
+// service then sends the account's API key. After a dropped connection, the
+// client reconnects with the same ID and the connection token.
 
 use anyhow::Result;
 use modn_core::acquisition::NexusApiKey;

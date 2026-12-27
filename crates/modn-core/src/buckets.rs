@@ -84,5 +84,6 @@ pub use trust_decision::{
     decide_module_source_trust, ModuleSourceBucketKind, ModuleSourceRegistrationFacts,
     ModuleSourceTrustDecision, ModuleSourceTrustReason, ModuleSourceTrustRemedy,
 };
+pub use update::MainCatalogUpdate;
 pub use version::VersionReq;
 pub use zip_source::{ZipCatalogRevision, ZipCatalogSource};

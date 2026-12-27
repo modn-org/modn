@@ -387,3 +387,51 @@ fn send_cancel(stdin: &mut ChildStdin) {
     let _ = stdin.write_all(CANCEL_LINE);
     let _ = stdin.flush();
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    fn test_binary(arguments: &[&str]) -> std::process::Child {
+        Command::new(std::env::current_exe().expect("test binary"))
+            .args(arguments)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("child process")
+    }
+
+    #[test]
+    fn a_child_that_exited_before_the_kill_is_not_reported_as_killed() {
+        let mut child = test_binary(&["--list"]);
+        assert!(child.wait().expect("exit").success());
+        let mut phase = ExecPhase::new();
+
+        kill_if_running(&mut child, &mut phase, KillReason::Timeout);
+
+        assert_eq!(phase.kill_reason(), None);
+    }
+
+    #[test]
+    fn a_running_child_is_killed_with_its_reason() {
+        let mut child = test_binary(&[
+            "--exact",
+            "backend::progress::tests::waits_until_its_input_closes",
+            "--ignored",
+        ]);
+        let mut phase = ExecPhase::new();
+
+        kill_if_running(&mut child, &mut phase, KillReason::Timeout);
+
+        assert_eq!(phase.kill_reason(), Some(KillReason::Timeout));
+        assert!(!child.wait().expect("exit").success());
+    }
+
+    #[test]
+    #[ignore = "a child process of a_running_child_is_killed_with_its_reason"]
+    fn waits_until_its_input_closes() {
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
+}

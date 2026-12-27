@@ -6,12 +6,12 @@ use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant};
 
-/// Total time a caller waits for a contended bucket lock before it reports the
-/// operation as already running.
-///
-/// A forked child on Linux inherits the lock's open file description until it
-/// calls `exec`, so a fresh lock attempt can briefly see the previous owner's
-/// lock after that owner released it. Retrying absorbs that window.
+// Total time a caller waits for a contended bucket lock before it reports the
+// operation as already running.
+//
+// A forked child on Linux inherits the lock's open file description until it
+// calls `exec`, so a fresh lock attempt can briefly see the previous owner's
+// lock after that owner released it. Retrying absorbs that window.
 pub(super) const LOCK_WAIT: Duration = Duration::from_secs(2);
 
 const RETRY_INTERVAL: Duration = Duration::from_millis(25);
