@@ -22,6 +22,9 @@ mod install_consent;
 mod install_report;
 mod interrupt;
 mod inventory;
+#[cfg(test)]
+#[path = "../tests/support/local_dht.rs"]
+mod local_dht;
 mod main_key;
 mod main_release;
 mod managed;

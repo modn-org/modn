@@ -3751,6 +3751,7 @@ dependencies = [
  "blake3",
  "clap",
  "ctrlc",
+ "futures-util",
  "iroh",
  "iroh-blobs",
  "keyring",

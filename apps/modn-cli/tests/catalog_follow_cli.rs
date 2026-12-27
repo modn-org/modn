@@ -2,6 +2,8 @@
 mod catalog_authoring;
 #[path = "support/catalog_mirrors.rs"]
 mod catalog_mirrors;
+#[path = "support/local_dht.rs"]
+mod local_dht;
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 #[path = "support/zip_catalog.rs"]
@@ -11,27 +13,12 @@ mod zip_catalog_fixture;
 
 use catalog_authoring::{path_text, run_with, stderr};
 use catalog_mirrors::{keygen, pack_catalog, signed_catalog};
+use local_dht::{LocalDht, DEAD_NODE};
 use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Output;
 use zip_catalog_fixture::Fixture;
-
-const DEAD_DHT: &str = "127.0.0.1:9";
-
-struct Dht {
-    _testnet: mainline::Testnet,
-    bootstrap: String,
-}
-
-fn dht() -> Dht {
-    let testnet = mainline::Testnet::builder(10).build().expect("testnet");
-    let bootstrap = testnet.bootstrap.join(",");
-    Dht {
-        _testnet: testnet,
-        bootstrap,
-    }
-}
 
 struct Author {
     keys: PathBuf,
@@ -100,26 +87,14 @@ fn announce(dht: &str, author: &Author, catalog: &Path, origins: &[&str]) {
     for origin in origins {
         args.extend(["--origin", origin]);
     }
-    let output = run_with(
-        &args,
-        &[
-            ("MODN_TEST_DHT_BOOTSTRAP", dht),
-            ("MODN_TEST_DHT_REQUEST_TIMEOUT_MS", "500"),
-        ],
-    );
+    let output = run_with(&args, &[("MODN_TEST_DHT_BOOTSTRAP", dht)]);
     assert!(output.status.success(), "announce: {}", stderr(&output));
 }
 
 fn sync(fixture: &Fixture, dht: &str, extra: &[&str]) -> Output {
     let mut args = vec!["--json", "bucket", "sync", "community"];
     args.extend_from_slice(extra);
-    fixture.run_env(
-        &args,
-        &[
-            ("MODN_TEST_DHT_BOOTSTRAP", dht),
-            ("MODN_TEST_DHT_REQUEST_TIMEOUT_MS", "500"),
-        ],
-    )
+    fixture.run_env(&args, &[("MODN_TEST_DHT_BOOTSTRAP", dht)])
 }
 
 fn listed(fixture: &Fixture) -> Value {
@@ -162,7 +137,7 @@ fn followed_record(fixture: &Fixture) -> String {
 
 #[test]
 fn a_user_follows_the_signer_key_when_the_author_moves_every_host() {
-    let dht = dht();
+    let dht = LocalDht::start();
     let fixture = Fixture::new();
     let root = fixture.temp.path();
     let author = author(root, "author");
@@ -216,7 +191,7 @@ fn a_user_follows_the_signer_key_when_the_author_moves_every_host() {
 
 #[test]
 fn a_host_that_serves_another_digest_than_the_record_is_refused() {
-    let dht = dht();
+    let dht = LocalDht::start();
     let fixture = Fixture::new();
     let root = fixture.temp.path();
     let author = author(root, "author");
@@ -238,7 +213,7 @@ fn a_host_that_serves_another_digest_than_the_record_is_refused() {
 
 #[test]
 fn a_registered_host_signed_by_another_key_is_refused() {
-    let dht = dht();
+    let dht = LocalDht::start();
     let fixture = Fixture::new();
     let root = fixture.temp.path();
     let forger = author(root, "forger");
@@ -263,7 +238,7 @@ fn a_registered_host_signed_by_another_key_is_refused() {
 
 #[test]
 fn the_registered_host_serves_first_and_an_offline_sync_keeps_the_registration() {
-    let dht = dht();
+    let dht = LocalDht::start();
     let fixture = Fixture::new();
     let root = fixture.temp.path();
     let author = author(root, "author");
@@ -273,7 +248,7 @@ fn the_registered_host_serves_first_and_an_offline_sync_keeps_the_registration()
     let followed = sync(&fixture, &dht.bootstrap, &["--key", &author.line]);
     assert!(followed.status.success(), "{}", stderr(&followed));
 
-    let without_dht = sync(&fixture, DEAD_DHT, &[]);
+    let without_dht = sync(&fixture, DEAD_NODE, &[]);
     assert!(without_dht.status.success(), "{}", stderr(&without_dht));
     assert!(
         !stderr(&without_dht).contains("DHT"),
@@ -283,7 +258,7 @@ fn the_registered_host_serves_first_and_an_offline_sync_keeps_the_registration()
 
     fs::remove_file(&zip).expect("take the host offline");
     let before = fs::read(fixture.registration()).expect("registration");
-    let offline = sync(&fixture, DEAD_DHT, &[]);
+    let offline = sync(&fixture, DEAD_NODE, &[]);
 
     assert!(!offline.status.success());
     let message = stderr(&offline);
@@ -301,8 +276,8 @@ fn the_registered_host_serves_first_and_an_offline_sync_keeps_the_registration()
 
 #[test]
 fn a_second_user_republishes_the_record_unchanged_on_another_dht() {
-    let first_dht = dht();
-    let second_dht = dht();
+    let first_dht = LocalDht::start();
+    let second_dht = LocalDht::start();
     let fixture = Fixture::new();
     let root = fixture.temp.path();
     let author = author(root, "author");
@@ -334,7 +309,7 @@ fn a_second_user_republishes_the_record_unchanged_on_another_dht() {
 
 #[test]
 fn a_record_with_an_invalid_fallback_host_is_refused_before_adoption() {
-    let dht = dht();
+    let dht = LocalDht::start();
     let fixture = Fixture::new();
     let root = fixture.temp.path();
     let author = author(root, "author");
@@ -382,7 +357,7 @@ fn a_record_with_an_invalid_fallback_host_is_refused_before_adoption() {
 
 #[test]
 fn a_failed_followed_state_write_leaves_no_unpinned_registration() {
-    let dht = dht();
+    let dht = LocalDht::start();
     let fixture = Fixture::new();
     let root = fixture.temp.path();
     let author = author(root, "author");

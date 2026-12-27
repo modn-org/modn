@@ -4,6 +4,7 @@
 )]
 
 use super::catalog::{error, Fixture};
+use super::local_dht::LocalDht;
 use super::main_bucket::{self, SeededCommand};
 use serde_json::{json, Value};
 use std::fs;
@@ -14,20 +15,6 @@ use std::time::{Duration, Instant};
 use zip::write::SimpleFileOptions;
 
 pub const GONE: &str = "https://127.0.0.1:9/archive.zip";
-
-pub struct Dht {
-    _testnet: mainline::Testnet,
-    pub bootstrap: String,
-}
-
-pub fn dht() -> Dht {
-    let testnet = mainline::Testnet::builder(10).build().expect("testnet");
-    let bootstrap = testnet.bootstrap.join(",");
-    Dht {
-        _testnet: testnet,
-        bootstrap,
-    }
-}
 
 // A ZIP archive larger than the inline limit of the iroh store, so the
 // seeder serves it from the seeded copy on disk.
@@ -56,7 +43,7 @@ pub struct Home {
 }
 
 impl Home {
-    pub fn new(dht: &Dht, pin: &str) -> Self {
+    pub fn new(dht: &LocalDht, pin: &str) -> Self {
         let fixture = Fixture::new();
         let origin = json!({"sources": [{"kind": "https", "url": GONE}]});
         let mut shared = origin.clone();
@@ -79,7 +66,6 @@ impl Home {
             .env("MODN_GAME_MODULES_DIR", &self.fixture.modules)
             .env("MODN_TEST_PACK_PEER_LOCAL", "1")
             .env("MODN_TEST_DHT_BOOTSTRAP", &self.dht)
-            .env("MODN_TEST_DHT_REQUEST_TIMEOUT_MS", "500")
             .env("MODN_TEST_SEED_STOP_FILE", self.stop_file())
             .env("APPDATA", temp.join("appdata"))
             .env("MODN_APPDATA", temp.join("modn-appdata"))

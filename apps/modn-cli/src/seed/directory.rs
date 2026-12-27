@@ -10,10 +10,11 @@
 // withdraws it when it stops; an entry older than [`ANNOUNCE_TTL`] is ignored.
 
 use anyhow::{anyhow, bail, Result};
+use futures_util::StreamExt;
 use mainline::async_dht::AsyncDht;
-use mainline::errors::PutMutableError;
+use mainline::errors::{PutMutableError, PutQueryError};
 use mainline::{Dht, MutableItem, SigningKey};
-use modn_core::buckets::{catalog_dht_bootstrap, test_dht_request_timeout};
+use modn_core::buckets::catalog_dht_bootstrap;
 use std::net::{Ipv4Addr, SocketAddrV4};
 use std::time::Duration;
 
@@ -24,6 +25,9 @@ const ENTRY_LEN: usize = 32 + 8 + 6;
 const MAX_ENTRIES: usize = 20;
 const CLOCK_SKEW_SECONDS: u64 = 60;
 const PUT_ATTEMPTS: usize = 3;
+// Mainline sends each UDP request once. A read that most nodes left
+// unanswered can miss the newest list, so it is repeated.
+const READ_ATTEMPTS: usize = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Seeder {
@@ -51,9 +55,6 @@ impl PinDirectory {
     pub(crate) async fn with_bootstrap(bootstrap: Option<Vec<String>>) -> Result<Self> {
         let mut builder = Dht::builder();
         builder.port(0);
-        if let Some(timeout) = test_dht_request_timeout() {
-            builder.request_timeout(timeout);
-        }
         if let Some(nodes) = bootstrap {
             builder.bootstrap(&nodes);
         }
@@ -68,14 +69,36 @@ impl PinDirectory {
     pub(crate) async fn lookup(&self, pin: &str, now: u64) -> Result<Vec<Seeder>> {
         let key = signing_key(pin)?;
         Ok(self
-            .dht
-            .get_mutable_most_recent(key.verifying_key().as_bytes(), None)
+            .read(key.verifying_key().as_bytes())
             .await
             .map(|item| decode(item.value()))
             .unwrap_or_default()
             .into_iter()
             .filter(|seeder| seeder.live(now))
             .collect())
+    }
+
+    async fn read(&self, public: &[u8; 32]) -> Option<MutableItem> {
+        let mut newest: Option<MutableItem> = None;
+        for _ in 0..READ_ATTEMPTS {
+            let lookup = self.dht.get_mutable_detailed(public, None, None);
+            newest = lookup
+                .items
+                .fold(newest, async |newest, item| match newest {
+                    Some(newest)
+                        if (newest.seq(), newest.value()) >= (item.seq(), item.value()) =>
+                    {
+                        Some(newest)
+                    }
+                    _ => Some(item),
+                })
+                .await;
+            let outcome = lookup.outcome.recv().await;
+            if outcome.responded() * 2 >= outcome.queried {
+                break;
+            }
+        }
+        newest
     }
 
     pub(crate) async fn announce(&self, pin: &str, seeder: &Seeder) -> Result<()> {
@@ -95,19 +118,37 @@ impl PinDirectory {
     async fn update(&self, pin: &str, change: impl Fn(&mut Vec<Seeder>)) -> Result<()> {
         let key = signing_key(pin)?;
         let public = *key.verifying_key().as_bytes();
+        let mut unanswered = None;
+        let mut refused: Option<(Option<MutableItem>, MutableItem)> = None;
         for _ in 0..PUT_ATTEMPTS {
-            let current = self.dht.get_mutable_most_recent(&public, None).await;
+            let current = self.read(&public).await;
+            // Nodes that missed an earlier write refuse the next one too. When
+            // no other seeder wrote since, only a write without the condition
+            // on the previous version repairs them.
+            let stale_nodes = refused.as_ref().is_some_and(|(before, written)| {
+                current == *before || current.as_ref() == Some(written)
+            });
             let (mut list, seq, cas) = match &current {
                 Some(item) => (decode(item.value()), item.seq() + 1, Some(item.seq())),
                 None => (Vec::new(), 1, None),
             };
             change(&mut list);
             let item = MutableItem::new(key.clone(), &encode(&list), seq, None);
-            match self.dht.put_mutable(item, cas).await {
+            let cas = cas.filter(|_| !stale_nodes);
+            match self.dht.put_mutable(item.clone(), cas).await {
                 Ok(_) => return Ok(()),
-                Err(PutMutableError::Concurrency(_)) => {}
+                Err(PutMutableError::Concurrency(_)) => {
+                    unanswered = None;
+                    refused = Some((current, item));
+                }
+                Err(PutMutableError::Query(
+                    error @ (PutQueryError::Timeout | PutQueryError::NoClosestNodes),
+                )) => unanswered = Some(error),
                 Err(error) => bail!("the DHT did not store the seeder list: {error}"),
             }
+        }
+        if let Some(error) = unanswered {
+            bail!("the DHT did not store the seeder list: {error}");
         }
         bail!("other seeders kept changing the seeder list; try again")
     }
