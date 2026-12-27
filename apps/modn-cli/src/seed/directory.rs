@@ -28,7 +28,7 @@ const PUT_ATTEMPTS: usize = 3;
 // Mainline sends each UDP request once. A read that most nodes left
 // unanswered can miss the newest list, so it is repeated.
 const READ_ATTEMPTS: usize = 3;
-// Mainline stores an item on the 20 nodes closest to its key. A write that
+// Mainline stores an item on about 20 nodes closest to its key. A write that
 // reached half of them or fewer can be missed by a read, so it is repeated.
 const STORE_NODES: u32 = 20;
 
@@ -170,6 +170,7 @@ impl PinDirectory {
                 }
                 Err(PutMutableError::Concurrency(_)) => {
                     unanswered = None;
+                    stored = false;
                     last_write = Some((current, item));
                 }
                 Err(PutMutableError::Query(
