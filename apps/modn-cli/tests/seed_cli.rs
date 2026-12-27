@@ -1,12 +1,15 @@
 #[path = "support/catalog.rs"]
 mod catalog;
+#[path = "support/local_dht.rs"]
+mod local_dht;
 #[path = "support/main_bucket.rs"]
 mod main_bucket;
 #[path = "support/seed_fixture.rs"]
 mod seed_fixture;
 
 use catalog::error;
-use seed_fixture::{archive, dht, downloads, error_code, Home};
+use local_dht::LocalDht;
+use seed_fixture::{archive, downloads, error_code, Home};
 use std::fs;
 use std::time::{Duration, Instant};
 
@@ -14,7 +17,7 @@ const SIZE: usize = 256 * 1024;
 
 #[test]
 fn seeding_stays_off_until_the_owner_accepts_the_disclosure() {
-    let net = dht();
+    let net = LocalDht::start();
     let scratch = tempfile::tempdir().expect("scratch");
     let (file, pin) = archive(scratch.path(), SIZE);
     let home = Home::new(&net, &pin);
@@ -65,7 +68,7 @@ fn seeding_stays_off_until_the_owner_accepts_the_disclosure() {
 
 #[test]
 fn a_peer_serves_the_archive_after_its_origin_is_gone() {
-    let net = dht();
+    let net = LocalDht::start();
     let scratch = tempfile::tempdir().expect("scratch");
     let (file, pin) = archive(scratch.path(), SIZE);
     let seeder_home = Home::new(&net, &pin);
@@ -101,7 +104,7 @@ fn a_peer_serves_the_archive_after_its_origin_is_gone() {
 
 #[test]
 fn serve_prunes_expired_archives_before_it_announces() {
-    let net = dht();
+    let net = LocalDht::start();
     let scratch = tempfile::tempdir().expect("scratch");
     let (file, pin) = archive(scratch.path(), SIZE);
     let home = Home::new(&net, &pin);
@@ -126,7 +129,7 @@ fn serve_prunes_expired_archives_before_it_announces() {
 
 #[test]
 fn a_corrupt_peer_is_skipped_for_the_next_seeder() {
-    let net = dht();
+    let net = LocalDht::start();
     let scratch = tempfile::tempdir().expect("scratch");
     let (file, pin) = archive(scratch.path(), SIZE);
     let good_home = Home::new(&net, &pin);
@@ -158,35 +161,34 @@ fn a_corrupt_peer_is_skipped_for_the_next_seeder() {
 
 #[test]
 fn the_upload_limit_slows_the_seeder() {
-    let net = dht();
+    const RATE: usize = 32 * 1024;
+    let shortest = Duration::from_secs((SIZE / RATE) as u64 - 1);
+    let net = LocalDht::start();
     let scratch = tempfile::tempdir().expect("scratch");
     let (file, pin) = archive(scratch.path(), SIZE);
     let seeder_home = Home::new(&net, &pin);
     let seeded = seeder_home.seed("shared", &file);
     assert!(seeded.status.success(), "{}", error(&seeded));
-    let timed_install = || {
-        let downloader = Home::new(&net, &pin);
-        let started = Instant::now();
-        downloader.success(&["--json", "install", "shared", "--yes"]);
-        started.elapsed()
-    };
-
-    let seeder = seeder_home.serve();
-    let unlimited = timed_install();
-    seeder.stop();
-    seeder_home.success(&["--json", "seed", "config", "--max-upload-rate", "32768"]);
+    seeder_home.success(&[
+        "--json",
+        "seed",
+        "config",
+        "--max-upload-rate",
+        &RATE.to_string(),
+    ]);
     let _seeder = seeder_home.serve();
-    let limited = timed_install();
+    let downloader = Home::new(&net, &pin);
 
-    assert!(
-        limited >= unlimited + Duration::from_secs(4),
-        "unlimited {unlimited:?}, limited {limited:?}"
-    );
+    let started = Instant::now();
+    downloader.success(&["--json", "install", "shared", "--yes"]);
+    let limited = started.elapsed();
+
+    assert!(limited >= shortest, "limited {limited:?}");
 }
 
 #[test]
 fn a_failed_seed_leaves_seeding_off_but_keeps_the_disclosure_accepted() {
-    let net = dht();
+    let net = LocalDht::start();
     let scratch = tempfile::tempdir().expect("scratch");
     let (file, pin) = archive(scratch.path(), SIZE);
     let home = Home::new(&net, &pin);
@@ -215,7 +217,7 @@ fn a_failed_seed_leaves_seeding_off_but_keeps_the_disclosure_accepted() {
 
 #[test]
 fn retain_days_zero_keeps_a_seeded_copy() {
-    let net = dht();
+    let net = LocalDht::start();
     let scratch = tempfile::tempdir().expect("scratch");
     let (file, pin) = archive(scratch.path(), SIZE);
     let home = Home::new(&net, &pin);
@@ -238,7 +240,7 @@ fn retain_days_zero_keeps_a_seeded_copy() {
 
 #[test]
 fn a_refresh_after_an_upload_keeps_serving_the_archive() {
-    let net = dht();
+    let net = LocalDht::start();
     let scratch = tempfile::tempdir().expect("scratch");
     let (file, pin) = archive(scratch.path(), SIZE);
     let seeder_home = Home::new(&net, &pin);

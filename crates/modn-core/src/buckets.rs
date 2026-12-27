@@ -39,7 +39,7 @@ pub use collection::{
     BucketCollection, Collection, COLLECTION_MOD_LIMIT, COLLECTION_SCHEMA_VERSION,
 };
 pub use dependencies::{install_order, install_order_with};
-pub use dht_endpoint::{catalog_dht_bootstrap, test_dht_request_timeout};
+pub use dht_endpoint::catalog_dht_bootstrap;
 pub use expectation::CatalogExpectation;
 pub use followed::{FollowedCatalog, OriginSource};
 pub use git::{CatalogSigner, GitCatalogRevision, GitCatalogSource};
