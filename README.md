@@ -51,7 +51,7 @@ modn uninstall cet --yes
 
 Like Scoop, Modn reads mod manifests from buckets. The official `main` bucket,
 [`modn-org/main`](https://github.com/modn-org/main), holds the first-party game
-modules and the Cyberpunk catalog. It has its own releases. Add a local bucket
+modules and the mod catalog. It has its own releases. Add a local bucket
 with `modn bucket add <name> <directory>`. See [Buckets](https://github.com/modn-org/modn/wiki/Buckets).
 
 All documentation is in the [Modn wiki](https://github.com/modn-org/modn/wiki).
