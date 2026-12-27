@@ -1,6 +1,6 @@
 # modn
 
-Modn is a mod manager for Cyberpunk 2077 on Windows. Its Rust core is
+Modn is a mod manager for Cyberpunk 2077 and Balatro on Windows. Its Rust core is
 game-agnostic. A Lua module in the official `main` bucket supplies the rules for
 each game.
 
@@ -19,7 +19,7 @@ each game.
 Modn supports legacy `.archive`, CET, RED4ext, redscript, ArchiveXL and TweakXL
 packages. A scoped MCP companion and a Windows desktop app use the CLI backend.
 Explicit adoption and approved cleanup extend the managed lifecycle.
-See [the user guides](docs/README.md) for limits and setup.
+See [the documentation wiki](https://github.com/modn-org/modn/wiki) for limits and setup.
 
 ## Installation
 
@@ -29,7 +29,7 @@ Download and run the Windows installer (`Modn_<version>_x64-setup.exe`) from the
 irm https://github.com/modn-org/modn/releases/latest/download/install.ps1 | iex
 ```
 
-The script installs `modn.exe` and `modn-desktop.exe` (pass `-CliOnly` for CLI only), creates a Start Menu shortcut, adds the bin folder to your user `PATH` and runs `modn bucket update`. Open a new terminal before you use `modn`. For portable ZIP downloads and checksum verification, see [`docs/install.md`](docs/install.md).
+The script installs `modn.exe` and `modn-desktop.exe` (pass `-CliOnly` for CLI only), creates a Start Menu shortcut, adds the bin folder to your user `PATH` and runs `modn bucket update`. Open a new terminal before you use `modn`. For portable ZIP downloads and checksum verification, see [Installing Modn](https://github.com/modn-org/modn/wiki/Installing-Modn).
 
 ## Quick start
 
@@ -45,21 +45,25 @@ modn list
 modn uninstall cet --yes
 ```
 
-[`docs/getting-started.md`](docs/getting-started.md) explains each step.
+[Getting started](https://github.com/modn-org/modn/wiki/Getting-Started) explains each step.
 
 ## Buckets
 
 Like Scoop, Modn reads mod manifests from buckets. The official `main` bucket,
 [`modn-org/main`](https://github.com/modn-org/main), holds the first-party game
-modules and the Cyberpunk catalog. It has its own releases. Add a local bucket
-with `modn bucket add <name> <directory>`. See [`docs/buckets.md`](docs/buckets.md).
+modules and the mod catalog. It has its own releases. Add a local bucket
+with `modn bucket add <name> <directory>`. See [Buckets](https://github.com/modn-org/modn/wiki/Buckets).
 
-More docs are in [`docs/`](docs/README.md).
+All documentation is in the [Modn wiki](https://github.com/modn-org/modn/wiki).
 
 ## Contributing
 
 Planned work is in GitHub milestones and issues. To report a bug or propose an
 idea, [open an issue](https://github.com/modn-org/modn/issues). To build and
-test Modn, see [`docs/development.md`](docs/development.md).
+test Modn, clone it with its submodules and see [Development](https://github.com/modn-org/modn/wiki/Development):
+
+```sh
+git clone --recurse-submodules https://github.com/modn-org/modn.git
+```
 
 MIT licensed.

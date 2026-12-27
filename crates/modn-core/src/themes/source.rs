@@ -4,7 +4,7 @@ mod tests;
 
 use serde::Serialize;
 
-/// The three kinds of theme source in `docs/themes.md`.
+/// The three kinds of theme source in the Game Themes wiki page.
 ///
 /// The derived ordering is the enum order, not the precedence order. Use
 /// [`ThemeSourceKind::precedence`] to compare sources.

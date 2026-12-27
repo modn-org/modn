@@ -14,7 +14,7 @@ use super::problem::ThemeProblem;
 /// Check and canonicalise one theme stylesheet.
 ///
 /// The stylesheet must stay inside theme API v1 as described in
-/// `docs/themes.md`. The returned canonical text is the text the application
+/// the Game Themes wiki page. The returned canonical text is the text the application
 /// will apply, and in that text every allowed `url()` is
 /// `url(assets/<path>)`.
 ///

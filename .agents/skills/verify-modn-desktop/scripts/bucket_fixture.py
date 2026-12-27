@@ -5,7 +5,7 @@ repository's `buckets/main` submodule. The official copy inside the fixture
 `--state-dir` profile is already a trusted module source (`main`), so it needs no release
 signature and no build key.
 
-Layout follows `buckets/README.md`:
+Layout follows the Bucket Contract v2 wiki page:
 
     bucket.json
     games/<game-id>/module.json

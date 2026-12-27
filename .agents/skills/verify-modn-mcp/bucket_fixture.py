@@ -4,7 +4,7 @@ The catalog derives from files under `fixtures/`, never from the repository's
 `buckets/main` submodule. A local copy below the fixture data directory is
 already a trusted module source (`main`), so it needs no release signature.
 
-Layout follows `buckets/README.md`:
+Layout follows the Bucket Contract v2 wiki page:
 
     bucket.json
     games/<game-id>/module.json

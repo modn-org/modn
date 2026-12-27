@@ -1,7 +1,7 @@
 use serde::ser::{Serialize, Serializer};
 use std::fmt;
 
-/// One stable diagnostic id from `docs/themes.md`.
+/// One stable diagnostic id from the Game Themes wiki page.
 ///
 /// The kebab-case identifiers returned by [`Rule::id`] are a public CLI
 /// contract. Never rename a variant or its identifier.
