@@ -216,10 +216,7 @@ impl Checker<'_> {
             self.push(
                 declaration.line,
                 Rule::ProtectedColorNotOpaque,
-                format!(
-                    "\"{}\" must be an opaque colour because protected regions read it",
-                    declaration.property
-                ),
+                format!("\"{}\" must be an opaque colour", declaration.property),
             );
         }
     }

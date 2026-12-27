@@ -23,6 +23,8 @@ mod ui_node;
 mod ui_paths;
 #[path = "../ui_progress.rs"]
 mod ui_progress;
+#[path = "../ui_prompt_layer.rs"]
+mod ui_prompt_layer;
 #[path = "../ui_router.rs"]
 mod ui_router;
 #[path = "../ui_theme.rs"]

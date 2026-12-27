@@ -272,17 +272,12 @@
   text-align: left;
 }
 
-.modn-approval__question {
-  color: var(--modn-color-text);
-}
-
 .modn-approval__list {
   flex-direction: column;
   list-style: disc;
 }
 
 .modn-approval__path {
-  color: var(--modn-color-text);
   overflow-wrap: anywhere;
 }
 
@@ -293,34 +288,14 @@
 .modn-approval__button {
   align-items: center;
   justify-content: center;
-  border: 1px solid transparent;
-  border-radius: var(--modn-radius-s);
-  background: var(--modn-color-primary);
-  color: var(--modn-color-on-primary);
+  border-width: 1px;
+  border-style: solid;
   font: inherit;
   cursor: pointer;
 }
 
-.modn-approval__button:hover {
-  background: var(--modn-color-primary-hover);
-}
-
-.modn-approval__button:focus-visible {
-  outline: var(--modn-space-2xs) solid var(--modn-color-primary);
-  outline-offset: var(--modn-space-2xs);
-}
-
 .modn-approval__button:disabled {
   cursor: default;
-}
-
-.modn-approval__button--quiet {
-  background: transparent;
-  color: var(--modn-color-primary);
-}
-
-.modn-approval__button--quiet:hover {
-  background: var(--modn-color-surface-raised);
 }
 
 .modn-recent {

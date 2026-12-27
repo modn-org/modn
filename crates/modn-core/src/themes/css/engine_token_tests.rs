@@ -34,7 +34,7 @@ fn assert_translucent(property: &str, value: &str, line: u32) -> ThemeProblem {
         problems[0].message
     );
     assert!(
-        problems[0].message.contains("protected regions read it"),
+        problems[0].message.contains("must be an opaque colour"),
         "message explains the rule: {}",
         problems[0].message
     );
@@ -58,7 +58,7 @@ fn translucent_root_colours_are_refused() {
         assert_eq!(problems[0].rule, Rule::ProtectedColorNotOpaque);
         assert_eq!(problems[0].line, Some(7));
         assert!(problems[0].message.contains(property));
-        assert!(problems[0].message.contains("protected regions read it"));
+        assert!(problems[0].message.contains("must be an opaque colour"));
     }
 }
 
