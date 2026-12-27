@@ -156,6 +156,7 @@ fn colour(property: &str) -> bool {
 fn inherited_text(property: &str) -> bool {
     [
         "font",
+        "overflow-wrap",
         "word-spacing",
         "text-align",
         "text-shadow",

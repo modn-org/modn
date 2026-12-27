@@ -17,6 +17,8 @@ fn the_prompt_layer_resets_every_inherited_property_a_theme_can_set() {
         "color",
         "font",
         "letter-spacing",
+        "outline-color",
+        "overflow-wrap",
         "text-align",
         "text-indent",
         "text-shadow",
