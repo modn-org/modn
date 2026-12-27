@@ -275,7 +275,7 @@ An unlisted `data-*` attribute has the same rule.
 | `.modn-list` | Shell | `css/base.css` | `js/library.js` | Vertical list container |
 | `.modn-main` | Shell | `css/base.css` | `index.html` | Main view region |
 | `.modn-muted` | Shell | `css/base.css` | `js/details.js`, `js/home.js`, `js/library.js`, `js/details/history.js`, `js/home/card.js`, `js/library/recent.js`, `js/library/tile.js` | Muted secondary text |
-| `.modn-prompt` | Shell | `css/base.css` | `js/prompt.js` | Protected prompt modal layer |
+| `.modn-prompt` | Shell | `css/protected.css` | `js/prompt.js` | Protected prompt modal layer |
 | `.modn-rail` | Shell | `css/base.css` | `index.html` | Left navigation rail |
 | `.modn-rail__link` | Shell | `css/base.css` | `index.html` | Rail home link |
 | `.modn-row` | Shell | `css/base.css` | `js/library.js`, `js/details/history.js` | Horizontal content row |
@@ -433,7 +433,7 @@ The Theme control hooks are listed in the Classes table above under the group `T
 
 All 43 `--modn-*` properties are defined in `css/tokens.css`.
 The "used in" column lists the consumers in the component stylesheets.
-Every `--modn-color-*` token a theme sets must be opaque, because protected regions read it.
+Every `--modn-color-*` token a theme sets must be opaque.
 
 These tokens accept only a literal value inside a range:
 
@@ -492,7 +492,8 @@ A `var()`, a keyword or an unparsable value is `token-out-of-range`.
 
 ## Protected regions
 
-A protected region is a subtree that a theme may recolor and restyle only with colours, font weight and font style.
+A protected region is a subtree that keeps the application's colours, fonts, sizes and layout.
+A theme can change only the font weight and font style of its text.
 Two regions exist:
 
 - `data-modn-protected="install-review"` marks the install review.
@@ -512,8 +513,11 @@ Escape closes the prompt; an approval ask closed this way is declined.
 
 The protected class prefixes are `.modn-review*` and `.modn-approval*`.
 
-The safety properties of both regions are literals in `apps/modn-desktop/ui/css/protected.css`, inside `@layer protected`.
+The colours, fonts and safety properties of both regions and of the prompt layer are literals in `apps/modn-desktop/ui/css/protected.css`, inside `@layer protected`.
 The layer order puts `protected` last, so a theme cannot override them.
+The colours follow the light or dark appearance of the application, not the theme.
+The prompt layer also resets every inherited text property, so a rule on `:root` or `[data-theme="dark"]` cannot hide the text.
+Protected text uses only generic font names, because a theme `@font-face` can redefine a named font.
 
 ### Protected hooks
 
@@ -554,11 +558,12 @@ Inside a protected region, a rule may declare only these properties:
 
 Any other property on a protected hook is the rule `protected-region`.
 Protected text uses the fonts and sizes the application controls.
-A theme may change the colour, weight and style of protected text, not its font family.
+A theme may change the weight and style of protected text, not its font family.
+The checker accepts the four colour properties so that existing themes stay valid, but they have no effect inside a protected region.
 
 A colour value inside a protected region must be opaque.
 `transparent`, `currentcolor` with alpha, and `rgba()` or `hsla()` values with alpha below 1 are the rule `protected-color-not-opaque`.
-The colour tokens `--modn-color-*` and `color` on `:root` or `html` must be opaque too, because protected regions read them.
+The colour tokens `--modn-color-*` and `color` on `:root` or `html` must be opaque too.
 
 ### Reachable attributes
 
@@ -572,7 +577,7 @@ A selector that names one of them, with any value and any operator, is limited l
 | `data-testid` | `apps/modn-desktop/ui/js/details/plan.js`, `apps/modn-desktop/ui/js/library/ask.js` | Review lines, empty note, review close button and approval buttons |
 
 `[data-operation="remove"] { display: none }` and `[data-testid="ask-decline"] { display: none }` are the rule `protected-region`.
-`[data-operation="remove"] { color: #eeeeee }` stays allowed.
+`[data-operation="remove"] { color: #eeeeee }` stays allowed, but it has no effect inside a protected region.
 
 ### Context hooks
 
@@ -586,7 +591,8 @@ A CSS effect on one of them reaches the region.
 On these hooks a rule may declare only `color`, `background-color`, `border-color`, `outline-color`, `font-family`, `font-weight` and `font-style`.
 It may also declare `--modn-*` custom properties.
 Any other declaration is the rule `protected-region`.
-So the prompt layer may change colours and fonts only.
+The checker accepts these declarations so that existing themes stay valid.
+They change nothing in the prompt layer, because `protected.css` sets the same properties and does not read the `--modn-*` tokens.
 `.modn-prompt { opacity: 0 }` and `.modn-prompt { visibility: hidden }` are refused.
 
 No screen hook holds a protected region.

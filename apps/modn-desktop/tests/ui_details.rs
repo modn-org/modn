@@ -318,7 +318,7 @@ fn details_css_uses_only_defined_tokens() {
         );
     }
     for rule in [
-        ".modn-review__summary",
+        ".modn-review__list",
         ".modn-review__row",
         ".modn-history__entry",
     ] {

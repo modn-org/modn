@@ -28,7 +28,7 @@ fn css_files() -> Vec<(String, String)> {
     files
 }
 
-fn stylesheet(name: &str) -> String {
+pub(crate) fn stylesheet(name: &str) -> String {
     css_files()
         .into_iter()
         .find(|(file, _)| file == name)
@@ -36,7 +36,7 @@ fn stylesheet(name: &str) -> String {
         .unwrap_or_else(|| panic!("missing ui/css/{name}"))
 }
 
-fn strip_comments(css: &str) -> String {
+pub(crate) fn strip_comments(css: &str) -> String {
     let mut output = String::new();
     let mut rest = css;
     while let Some(start) = rest.find("/*") {
@@ -50,7 +50,7 @@ fn strip_comments(css: &str) -> String {
     output
 }
 
-fn layer_body<'a>(css: &'a str, name: &str) -> &'a str {
+pub(crate) fn layer_body<'a>(css: &'a str, name: &str) -> &'a str {
     let trimmed = css.trim();
     let header = format!("@layer {name} {{");
     let body = trimmed
@@ -76,12 +76,12 @@ fn layer_body<'a>(css: &'a str, name: &str) -> &'a str {
     panic!("unterminated `@layer {name}` block");
 }
 
-struct Rule {
-    selector: String,
-    declarations: Vec<(String, String)>,
+pub(crate) struct Rule {
+    pub(crate) selector: String,
+    pub(crate) declarations: Vec<(String, String)>,
 }
 
-fn rules(body: &str) -> Vec<Rule> {
+pub(crate) fn rules(body: &str) -> Vec<Rule> {
     let mut rules = Vec::new();
     let mut rest = body;
     loop {
@@ -139,6 +139,29 @@ fn protected_hook(selector: &str) -> bool {
     selector.contains(".modn-review")
         || selector.contains(".modn-approval")
         || selector.contains("[data-modn-protected")
+        || selector.contains(".modn-prompt")
+}
+
+fn colour(property: &str) -> bool {
+    [
+        "color",
+        "background",
+        "background-color",
+        "border-color",
+        "outline-color",
+    ]
+    .contains(&property)
+}
+
+fn inherited_text(property: &str) -> bool {
+    [
+        "font",
+        "word-spacing",
+        "text-align",
+        "text-shadow",
+        "text-transform",
+    ]
+    .contains(&property)
 }
 
 fn safety_critical(property: &str) -> bool {
@@ -178,7 +201,7 @@ fn safety_critical(property: &str) -> bool {
         || property == "overflow-y"
 }
 
-fn app_body(css: &str, name: &str) -> String {
+pub(crate) fn app_body(css: &str, name: &str) -> String {
     let cleaned = strip_comments(css);
     let mut rest = cleaned.trim();
     if name == "tokens.css" {
@@ -285,7 +308,10 @@ fn the_protected_layer_uses_literal_safety_values_only() {
         );
         for (property, _) in &rule.declarations {
             assert!(
-                safety_critical(property),
+                safety_critical(property)
+                    || colour(property)
+                    || inherited_text(property)
+                    || (rule.selector == ".modn-prompt" && property.starts_with("border")),
                 "protected.css must hold only safety-critical properties, found {property} in {}",
                 rule.selector
             );
@@ -304,9 +330,11 @@ fn app_stylesheets_leave_safety_properties_to_the_protected_layer() {
             if !protected_hook(&rule.selector) {
                 continue;
             }
-            for (property, _) in &rule.declarations {
+            for (property, value) in &rule.declarations {
                 assert!(
-                    !safety_critical(property),
+                    !safety_critical(property)
+                        && !colour(property)
+                        && !value.contains("--modn-color-"),
                     "{name} sets {property} on {}; move it to protected.css",
                     rule.selector
                 );
