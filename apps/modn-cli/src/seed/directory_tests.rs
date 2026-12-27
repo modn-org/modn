@@ -1,5 +1,5 @@
 use super::*;
-use crate::local_dht::{LocalDht, Lost, NODES};
+use crate::local_dht::{LocalDht, Lost, DEAD_NODE, NODES};
 use modn_core::seeding::unix;
 use std::future::Future;
 use std::time::SystemTime;
@@ -57,24 +57,85 @@ fn an_announced_seeder_is_found_by_pin_from_another_node() {
     assert_eq!(found[0].addr, seeder(found[0].endpoint[0], now).addr);
 }
 
-#[test]
-fn a_lost_request_does_not_hide_a_seeder() {
+fn announced_despite(lost: Lost) {
     let dht = LocalDht::start();
     let now = unix(SystemTime::now());
 
     let found = block(async {
-        dht.lose_next(Lost::Lookup, NODES);
-        dht.lose_next(Lost::Store, NODES);
-        directory(&dht)
-            .await
+        let directory = directory(&dht).await;
+        dht.lose_next(lost, 0..NODES);
+        directory
             .announce(PIN, &seeder(1, now))
             .await
             .expect("announce");
         assert!(dht.a_node_lost_all());
+        directory.lookup(PIN, now).await.expect("lookup")
+    });
 
-        dht.lose_next(Lost::Lookup, NODES);
-        let reader = directory(&dht).await;
-        reader.lookup(PIN, now).await.expect("lookup")
+    assert_eq!(found, vec![seeder(1, now)]);
+}
+
+#[test]
+fn a_lost_store_is_repeated() {
+    announced_despite(Lost::Store);
+}
+
+#[test]
+fn a_lost_read_does_not_stop_an_announcement() {
+    announced_despite(Lost::Lookup);
+}
+
+#[test]
+fn a_lost_lookup_does_not_hide_a_seeder() {
+    let dht = LocalDht::start();
+    let now = unix(SystemTime::now());
+
+    let found = block(async {
+        let directory = directory(&dht).await;
+        directory
+            .announce(PIN, &seeder(1, now))
+            .await
+            .expect("announce");
+        dht.lose_next(Lost::Lookup, 0..NODES);
+        directory.lookup(PIN, now).await.expect("lookup")
+    });
+
+    assert_eq!(found, vec![seeder(1, now)]);
+}
+
+#[test]
+fn an_unreachable_dht_ends_an_announcement_after_one_read() {
+    let now = unix(SystemTime::now());
+
+    let error = block(async {
+        PinDirectory::with_bootstrap(Some(vec![DEAD_NODE.to_owned()]))
+            .await
+            .expect("directory")
+            .announce(PIN, &seeder(1, now))
+            .await
+            .expect_err("no node stored the list")
+    });
+
+    assert!(
+        error.to_string().contains("did not store the seeder list"),
+        "{error:#}"
+    );
+}
+
+#[test]
+fn an_announcement_reaches_most_nodes() {
+    let dht = LocalDht::start();
+    let now = unix(SystemTime::now());
+
+    let found = block(async {
+        let directory = directory(&dht).await;
+        dht.lose_next(Lost::Store, 0..NODES - 2);
+        directory
+            .announce(PIN, &seeder(1, now))
+            .await
+            .expect("announce");
+        dht.lose_next(Lost::Lookup, NODES - 2..NODES);
+        directory.lookup(PIN, now).await.expect("lookup")
     });
 
     assert_eq!(found, vec![seeder(1, now)]);
@@ -94,7 +155,7 @@ fn nodes_with_an_older_list_do_not_block_the_only_seeder() {
                 .expect("announce");
         };
         announce(now - 20).await;
-        dht.lose_next(Lost::Store, NODES - 2);
+        dht.lose_next(Lost::Store, 0..NODES - 2);
         announce(now - 10).await;
         announce(now).await;
         directory.lookup(PIN, now).await.expect("lookup")

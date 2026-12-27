@@ -5,6 +5,7 @@
 
 use mainline::{RequestFilter, RequestSpecific, ServerSettings};
 use std::net::{Ipv4Addr, SocketAddrV4};
+use std::ops::Range;
 use std::sync::{Arc, Mutex};
 
 pub const NODES: usize = 10;
@@ -77,8 +78,8 @@ impl LocalDht {
         }
     }
 
-    pub fn lose_next(&self, lost: Lost, nodes: usize) {
-        for losses in &self.losses[..nodes] {
+    pub fn lose_next(&self, lost: Lost, nodes: Range<usize>) {
+        for losses in &self.losses[nodes] {
             losses.0.lock().expect("losses").push(lost);
         }
     }

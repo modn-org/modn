@@ -68,21 +68,43 @@ fn the_local_dht_never_hands_out_a_client() {
     );
 }
 
-#[test]
-fn a_lost_request_is_repeated() {
+fn published_despite(lost: Lost) {
     let dht = LocalDht::start();
     let author = author();
     let record = record(&author, SystemTime::now());
 
-    dht.lose_next(Lost::Lookup, NODES);
-    dht.lose_next(Lost::Store, NODES);
+    dht.lose_next(lost, 0..NODES);
     client(&dht)
         .publish(&author.key, record.bytes())
         .expect("publish");
-    assert!(dht.a_node_lost_all());
 
-    dht.lose_next(Lost::Lookup, NODES);
+    assert!(dht.a_node_lost_all());
     let resolved = client(&dht).resolve(&author.key).expect("resolve");
+    assert_eq!(resolved.as_deref(), Some(record.bytes()));
+}
+
+#[test]
+fn a_lost_store_is_repeated() {
+    published_despite(Lost::Store);
+}
+
+#[test]
+fn a_lost_read_does_not_stop_a_publish() {
+    published_despite(Lost::Lookup);
+}
+
+#[test]
+fn a_lost_lookup_does_not_hide_a_record() {
+    let dht = LocalDht::start();
+    let author = author();
+    let record = record(&author, SystemTime::now());
+    client(&dht)
+        .publish(&author.key, record.bytes())
+        .expect("publish");
+
+    dht.lose_next(Lost::Lookup, 0..NODES);
+    let resolved = client(&dht).resolve(&author.key).expect("resolve");
+
     assert_eq!(resolved.as_deref(), Some(record.bytes()));
 }
 

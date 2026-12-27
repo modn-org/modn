@@ -28,6 +28,9 @@ const PUT_ATTEMPTS: usize = 3;
 // Mainline sends each UDP request once. A read that most nodes left
 // unanswered can miss the newest list, so it is repeated.
 const READ_ATTEMPTS: usize = 3;
+// Mainline stores an item on the 20 nodes closest to its key. A write that
+// reached half of them or fewer can be missed by a read, so it is repeated.
+const STORE_NODES: u32 = 20;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Seeder {
@@ -41,6 +44,12 @@ impl Seeder {
         self.announced <= now + CLOCK_SKEW_SECONDS
             && now.saturating_sub(self.announced) <= ANNOUNCE_TTL.as_secs()
     }
+}
+
+struct ListRead {
+    newest: Option<MutableItem>,
+    answered: bool,
+    nodes: u32,
 }
 
 pub(crate) struct PinDirectory {
@@ -71,6 +80,7 @@ impl PinDirectory {
         Ok(self
             .read(key.verifying_key().as_bytes())
             .await
+            .newest
             .map(|item| decode(item.value()))
             .unwrap_or_default()
             .into_iter()
@@ -78,8 +88,10 @@ impl PinDirectory {
             .collect())
     }
 
-    async fn read(&self, public: &[u8; 32]) -> Option<MutableItem> {
+    async fn read(&self, public: &[u8; 32]) -> ListRead {
         let mut newest: Option<MutableItem> = None;
+        let mut answered = false;
+        let mut nodes = 0;
         for _ in 0..READ_ATTEMPTS {
             let lookup = self.dht.get_mutable_detailed(public, None, None);
             newest = lookup
@@ -94,11 +106,17 @@ impl PinDirectory {
                 })
                 .await;
             let outcome = lookup.outcome.recv().await;
-            if outcome.responded() * 2 >= outcome.queried {
+            answered |= outcome.responded() > 0;
+            nodes = nodes.max(outcome.queried);
+            if outcome.responded() * 2 > outcome.queried {
                 break;
             }
         }
-        newest
+        ListRead {
+            newest,
+            answered,
+            nodes,
+        }
     }
 
     pub(crate) async fn announce(&self, pin: &str, seeder: &Seeder) -> Result<()> {
@@ -119,13 +137,22 @@ impl PinDirectory {
         let key = signing_key(pin)?;
         let public = *key.verifying_key().as_bytes();
         let mut unanswered = None;
-        let mut refused: Option<(Option<MutableItem>, MutableItem)> = None;
+        let mut stored = false;
+        let mut last_write: Option<(Option<MutableItem>, MutableItem)> = None;
         for _ in 0..PUT_ATTEMPTS {
-            let current = self.read(&public).await;
+            let ListRead {
+                newest: current,
+                answered,
+                nodes,
+            } = self.read(&public).await;
+            if !answered {
+                unanswered = Some(PutQueryError::Timeout);
+                break;
+            }
             // Nodes that missed an earlier write refuse the next one too. When
-            // no other seeder wrote since, only a write without the condition
-            // on the previous version repairs them.
-            let stale_nodes = refused.as_ref().is_some_and(|(before, written)| {
+            // the new read shows no newer list, only a write without the
+            // condition on the previous version repairs them.
+            let stale_nodes = last_write.as_ref().is_some_and(|(before, written)| {
                 current == *before || current.as_ref() == Some(written)
             });
             let (mut list, seq, cas) = match &current {
@@ -136,16 +163,23 @@ impl PinDirectory {
             let item = MutableItem::new(key.clone(), &encode(&list), seq, None);
             let cas = cas.filter(|_| !stale_nodes);
             match self.dht.put_mutable(item.clone(), cas).await {
-                Ok(_) => return Ok(()),
+                Ok(outcome) if outcome.stored_at * 2 > nodes.min(STORE_NODES) => return Ok(()),
+                Ok(_) => {
+                    stored = true;
+                    last_write = Some((current, item));
+                }
                 Err(PutMutableError::Concurrency(_)) => {
                     unanswered = None;
-                    refused = Some((current, item));
+                    last_write = Some((current, item));
                 }
                 Err(PutMutableError::Query(
                     error @ (PutQueryError::Timeout | PutQueryError::NoClosestNodes),
                 )) => unanswered = Some(error),
                 Err(error) => bail!("the DHT did not store the seeder list: {error}"),
             }
+        }
+        if stored {
+            return Ok(());
         }
         if let Some(error) = unanswered {
             bail!("the DHT did not store the seeder list: {error}");
