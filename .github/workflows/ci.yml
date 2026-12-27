@@ -88,14 +88,14 @@ jobs:
           prefix-key: "v1-rust"
       - uses: taiki-e/install-action@nextest
       - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - run: cargo nextest run --workspace --locked
       - name: Test the doc comment check
         if: runner.os == 'Linux'
         run: python3 .github/scripts/test_doc_comments.py
       - name: Refuse doc comments on items that are not public API
         if: runner.os == 'Linux'
         run: python3 .github/scripts/doc_comments.py
-      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-      - run: cargo nextest run --workspace --locked
       - name: Rehash main contract v2 self-test (Linux)
         if: runner.os == 'Linux'
         run: python3 .github/scripts/test_rehash_main.py

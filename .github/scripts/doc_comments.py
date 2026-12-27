@@ -3,6 +3,10 @@
 Run with `python3 .github/scripts/doc_comments.py`. A doc comment may stay on
 an item that a library crate exports, or on a `clap` argument type, where it is
 the help text. Any other reason worth keeping is a plain `//` comment.
+
+The check reads source text and does not expand macros. It does not know items
+in `extern` blocks, `macro_rules!` or grouped glob re-exports such as
+`pub use crate::{a::*}`. It compares exported names without their paths.
 """
 
 from pathlib import Path
@@ -16,6 +20,8 @@ ATTRIBUTES = re.compile(r"\s*(?:#\[(?:[^\[\]]|\[[^\[\]]*\])*\]\s*)*")
 MODULE = re.compile(
     r"(?P<attrs>(?:#\[[^\]]*\]\s*)*)\b(?P<vis>pub(?:\([^)]*\))?\s+)?mod\s+(?P<name>\w+)\s*;"
 )
+INLINE_MODULE = re.compile(r"(?:^|\s)(?P<vis>pub(?:\([^)]*\))?\s+)?mod\s+(?P<name>\w+)$")
+DOC_ATTRIBUTE = re.compile(r"#(!?)\[\s*doc\s*=")
 MODULE_PATH = re.compile(r'#\[path\s*=\s*"([^"]+)"\]')
 REEXPORT = re.compile(r"\bpub\s+use\s+([^;]+);")
 CLAP = re.compile(r"derive\([^)]*\b(?:Parser|Args|Subcommand|ValueEnum)\b")
@@ -62,7 +68,11 @@ def lex(text):
             index += 1
             continue
         code.append(re.sub(r"[^\n]", " ", text[start:index]))
-    return "".join(code), docs
+    code = "".join(code)
+    for attribute in DOC_ATTRIBUTE.finditer(code):
+        kind = "inner" if attribute[1] else "outer"
+        docs.append((attribute.start(), code.find("]", attribute.end()) + 1, kind))
+    return code, sorted(docs)
 
 
 def follows_word(text, index):
@@ -97,15 +107,30 @@ def joined(text, docs):
 
 
 def enclosing(code, offset):
-    """Return the headers of the braces that surround `offset`, outermost first."""
-    headers, last = [], 0
-    for brace in re.finditer(r"[{};]", code[:offset]):
-        if brace[0] == "{":
-            headers.append(code[last : brace.start()].strip())
-        elif brace[0] == "}" and headers:
-            headers.pop()
-        last = brace.end()
-    return headers
+    """Return the headers of the brackets around `offset`, and the open statement."""
+    stack, last = [], 0
+    for bracket in re.finditer(r"[(){};]", code[:offset]):
+        if bracket[0] in "({":
+            stack.append((last, code[last : bracket.start()].strip()))
+        elif bracket[0] in ")}" and stack:
+            opened, _ = stack.pop()
+            if bracket[0] == ")":
+                last = opened
+                continue
+        last = bracket.end()
+    return [header for _, header in stack], code[last:offset]
+
+
+def split_modules(headers):
+    """Split leading inline modules from headers: names, all public, the rest."""
+    names, public = [], True
+    for header in headers:
+        module = INLINE_MODULE.search(header)
+        if not module:
+            break
+        names.append(module["name"])
+        public = public and (module["vis"] or "").strip() == "pub"
+    return names, public, headers[len(names) :]
 
 
 class Library:
@@ -122,32 +147,36 @@ class Library:
         text = source.read_text(encoding="utf-8")
         code, _ = lex(text)
         reexports = REEXPORT.findall(code)
-        for reexport in reexports:
-            self.exported.update(re.findall(r"\w+", reexport))
         if visible:
-            self.exported.update(TYPE.findall(code))
+            self.exported.update(re.findall(r"\w+", " ".join(reexports)))
+            self.exported.update(
+                item[1]
+                for item in TYPE.finditer(code)
+                if split_modules(enclosing(code, item.start())[0])[1]
+            )
         globs = {path.split("::")[-2].strip() for path in reexports if path.endswith("::*")}
         for module in MODULE.finditer(code):
             declared = (module["vis"] or "").strip() == "pub" or module["name"] in globs
-            public = visible and declared
+            inline, open_modules, _ = split_modules(enclosing(code, module.start("name"))[0])
+            public = visible and declared and open_modules
             attributes = text[module.start("attrs") : module.end("attrs")]
-            for file in module_files(source, module["name"], attributes):
+            for file in module_files(source, inline, module["name"], attributes):
                 if file.is_file():
                     self._walk(file.resolve(), public)
 
-    def exports(self, source, name):
-        """Whether the crate exports the `pub` item `name` of this file."""
-        return self.visible.get(source, False) or name in self.exported
 
 
-def module_files(source, name, attributes):
+def module_files(source, inline, name, attributes):
     """Return the files that a `mod name;` declaration can load."""
     path = MODULE_PATH.search(attributes)
-    if path:
+    if path and not inline:
         return [source.parent / path[1]]
     base = source.parent
     if source.name not in ("lib.rs", "mod.rs"):
         base = base / source.stem
+    base = base.joinpath(*inline)
+    if path:
+        return [base / path[1]]
     return [base / f"{name}.rs", base / name / "mod.rs"]
 
 
@@ -155,19 +184,23 @@ def is_public(library, source, headers, item):
     """Whether one documented item belongs to the exported API."""
     if library is None:
         return False
+    _, open_modules, headers = split_modules(headers)
+    visible = library.visible[source] and open_modules
     if not headers:
         named = ITEM.match(item)
         if named:
-            return library.exports(source, named[1])
-        return library.visible[source] and bool(re.match(r"pub\s+use\b", item))
+            return visible or named[1] in library.exported
+        return visible and bool(re.match(r"pub\s+use\b", item))
     if OPEN_TYPE.search(headers[0]):
-        return library.exports(source, TYPE.search(headers[0])[1])
+        owner = TYPE.search(headers[0])
+        in_body = re.search(r"\btrait\s", headers[0]) and len(headers) > 1
+        return not in_body and (visible or owner[1] in library.exported)
     if not re.match(r"pub\s", item):
         return False
     owner = TYPE.search(headers[-1])
     if not owner and not re.search(r"\bfor\s", headers[-1]):
         owner = IMPL.search(headers[-1])
-    return bool(owner) and library.exports(source, owner[1])
+    return bool(owner) and (visible or owner[1] in library.exported)
 
 
 def check(source, library):
@@ -176,13 +209,15 @@ def check(source, library):
     code, docs = lex(text)
     resolved, refused = source.resolve(), []
     for start, end, kind in joined(text, docs):
+        headers, statement = enclosing(code, start)
         if kind == "inner":
+            _, open_modules, inside = split_modules(headers)
             allowed = library is not None and library.visible[resolved]
+            allowed = allowed and open_modules and not inside
         else:
             attributes = ATTRIBUTES.match(code, end)
-            headers = enclosing(code, start)
             allowed = (
-                any(CLAP.search(owner) for owner in [attributes[0], *headers[-2:]])
+                any(CLAP.search(owner) for owner in [statement, attributes[0], *headers[-2:]])
                 or is_public(library, resolved, headers, code[attributes.end() :][:200])
             )
         if not allowed:
@@ -216,7 +251,8 @@ def main(root=Path(__file__).resolve().parents[2]):
     print("\n".join(found))
     print(
         f"{len(found)} doc comments are on items that no library exports. Delete each one. "
-        "If it records behaviour that another system forces, make it a `//` comment.",
+        "If it records behaviour that another system forces, make it a `//` comment. "
+        "If a library does export the item, fix this check instead.",
         file=sys.stderr,
     )
     return 1

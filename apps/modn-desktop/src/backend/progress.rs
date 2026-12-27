@@ -416,11 +416,9 @@ mod tests {
 
     #[test]
     fn a_running_child_is_killed_with_its_reason() {
-        let mut child = test_binary(&[
-            "--exact",
-            "backend::progress::tests::waits_until_its_input_closes",
-            "--ignored",
-        ]);
+        let (_crate, module) = module_path!().split_once("::").expect("module path");
+        let waiter = format!("{module}::waits_until_its_input_closes");
+        let mut child = test_binary(&["--exact", &waiter, "--ignored"]);
         let mut phase = ExecPhase::new();
 
         kill_if_running(&mut child, &mut phase, KillReason::Timeout);

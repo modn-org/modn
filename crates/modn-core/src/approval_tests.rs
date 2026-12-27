@@ -140,6 +140,10 @@ fn a_table_without_a_bucket_column_loses_its_approvals() {
         .query_row("SELECT COUNT(*) FROM mod_approvals", [], |row| row.get(0))
         .expect("row count");
     assert_eq!(kept, 0, "an approval of an unknown bucket must not survive");
+    assert_eq!(
+        store.approval(game(), "main", "mod").expect("approval"),
+        None
+    );
     store
         .record_approval(game(), "main", "mod", &approved)
         .expect("the user approves again");

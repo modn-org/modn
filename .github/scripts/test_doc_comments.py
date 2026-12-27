@@ -154,6 +154,58 @@ pub fn visible() {}
             ["/** Block. */", "/// One."],
         )
 
+    def test_tuple_fields_inline_modules_and_late_derives_are_understood(self):
+        self.assertEqual(self.refused(
+            src__lib='''
+pub struct Pair(
+    /// Public field.
+    pub u8,
+    /// Private field.
+    u8,
+);
+pub mod open {
+    //! Open.
+    /// Open item.
+    pub fn item() {}
+    pub mod file;
+}
+mod closed {
+    //! Closed.
+    /// Closed item.
+    pub struct Hidden {
+        /// Closed field.
+        pub field: u8,
+    }
+}
+''',
+            src__open__file="//! File in an inline module.\n",
+            src__main='''
+#[derive(Parser)]
+#[command(group(a; b))]
+/// Help after the derive.
+struct Options;
+''',
+        ), ["/// Private field.", "//! Closed.", "/// Closed item.", "/// Closed field."])
+
+    def test_other_ways_to_document_internal_items_are_refused(self):
+        self.assertEqual(self.refused(
+            src__lib='''mod inner;
+#[doc = "Attribute."]
+fn private() {}
+#[doc = "Public attribute."]
+pub fn public() {}
+pub trait Behaviour {
+    /// Provided.
+    fn provided(&self) {
+        /// In a body.
+        fn helper() {}
+    }
+}
+''',
+            src__inner="mod deep;\npub use deep::Item;\n",
+            src__inner__deep="/// Not exported by the crate.\npub struct Item;\n",
+        ), ["/// Not exported by the crate.", '#[doc = "Attribute."]', "/// In a body."])
+
     def test_the_command_reports_and_fails(self):
         self.refused(src__lib="/// Private.\nfn private() {}\n")
         out, err = io.StringIO(), io.StringIO()
