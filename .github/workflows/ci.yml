@@ -32,7 +32,7 @@ jobs:
             [ -z "$file" ] && continue
             count=$((count + 1))
             case "$file" in
-              wiki | docs/* | memory/*) ;;
+              wiki | memory/*) ;;
               */*) docs_only=false ;;
               *.md) ;;
               *) docs_only=false ;;
@@ -50,12 +50,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Initialize the wiki submodule
+        run: git submodule update --init wiki
       - name: Check documented script commands
-        run: python3 .github/scripts/check-doc-commands.py
+        run: python3 .github/scripts/check-doc-commands.py --wiki-dir wiki
       - name: Test the wiki page generator
         run: python3 .github/scripts/test_sync_wiki_generated.py
       - name: Check the generated wiki pages
         run: python3 .github/scripts/sync_wiki_generated.py --check
+      - name: Lint the wiki
+        run: python3 .github/scripts/sync_wiki_generated.py --lint-wiki wiki
   rust:
     needs: changes
     if: needs.changes.outputs.docs_only != 'true'
@@ -99,15 +103,21 @@ jobs:
       - name: Audit desktop third-party notices (Windows)
         if: runner.os == 'Windows'
         run: python .github/scripts/generate_desktop_notices.py --check
+      - name: Initialize the wiki submodule
+        if: runner.os == 'Linux'
+        run: git submodule update --init wiki
       - name: Check documented script commands
         if: runner.os == 'Linux'
-        run: python3 .github/scripts/check-doc-commands.py
+        run: python3 .github/scripts/check-doc-commands.py --wiki-dir wiki
       - name: Test the wiki page generator
         if: runner.os == 'Linux'
         run: python3 .github/scripts/test_sync_wiki_generated.py
       - name: Check the generated wiki pages
         if: runner.os == 'Linux'
         run: python3 .github/scripts/sync_wiki_generated.py --check
+      - name: Lint the wiki
+        if: runner.os == 'Linux'
+        run: python3 .github/scripts/sync_wiki_generated.py --lint-wiki wiki
       - name: Build the modn CLI binary for verify-modn
         run: cargo build -p modn-cli --locked
       - name: Verify game-agnostic CLI (Linux)

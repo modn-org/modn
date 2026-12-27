@@ -1,12 +1,12 @@
 """Build disposable themes for the desktop `themes` journey (theme API v1).
 
 A theme is a folder with `theme.json`, `theme.css` and one
-`theme.<variant>.css` per listed variant, as [docs/themes.md] specifies.
+`theme.<variant>.css` per listed variant, as [Game Themes] specifies.
 Every fixture theme sets `min-height` on the stable hook
 `.modn-theme-button`, so UI Automation bounding rectangles order the themes
 by height even when DPI scaling changes absolute pixels.
 
-[docs/themes.md]: ../../../../docs/themes.md
+[Game Themes]: https://github.com/modn-org/modn/wiki/Game-Themes
 """
 
 import json
@@ -44,7 +44,7 @@ def write_theme(folder, theme_id, name, base_css, variants=None, game=THEME_GAME
 
     `variants` maps a variant id to its stylesheet. Each entry adds one
     `theme.<variant>.css` file and the variant id to `variants` in
-    `theme.json`. The manifest holds only the fields `docs/themes.md` lists.
+    `theme.json`. The manifest holds only the fields the Game Themes wiki page lists.
     """
     folder = Path(folder)
     variant_css = dict(variants or {})

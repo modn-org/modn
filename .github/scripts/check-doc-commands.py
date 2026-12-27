@@ -4,6 +4,7 @@ A command passes when it names every mandatory parameter of at least one
 of the script's PowerShell parameter sets.
 """
 
+import argparse
 import pathlib
 import re
 import sys
@@ -34,11 +35,18 @@ def required_sets(script: pathlib.Path) -> list[set[str]]:
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Check documented script commands.")
+    parser.add_argument("--wiki-dir", type=pathlib.Path, help="wiki folder (default: wiki/ when present)")
+    wiki = parser.parse_args().wiki_dir
+    if wiki is None:
+        wiki = ROOT / "wiki"
+    elif not any(wiki.glob("*.md")):
+        parser.error(f"{wiki} holds no wiki pages")
     scripts = {
         path.name: required_sets(path)
         for path in sorted((ROOT / ".github/scripts").glob("*.ps1"))
     }
-    docs = [ROOT / "README.md", *sorted((ROOT / "docs").glob("*.md"))]
+    docs = [ROOT / "README.md", *sorted(wiki.glob("*.md"))]
     checked, missing = 0, []
     for doc in docs:
         text = CONTINUATION.sub(" ", doc.read_text(encoding="utf-8"))
@@ -52,7 +60,7 @@ def main() -> int:
                     options = " or ".join(
                         " ".join(f"-{p}" for p in sorted(names)) for names in sets
                     )
-                    missing.append(f"{doc.relative_to(ROOT).as_posix()}: {name} needs {options}")
+                    missing.append(f"{doc.name}: {name} needs {options}")
     for problem in missing:
         print(problem, file=sys.stderr)
     print(f"Checked {checked} documented commands against {len(scripts)} scripts.")

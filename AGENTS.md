@@ -2,22 +2,24 @@
 
 ## Authority and scope
 
-- Follow the project's architecture and behavior described in [docs/](docs/README.md).
+- Follow the project's architecture and behavior described in the wiki, mounted as the `wiki/` submodule ([Home](wiki/Home.md)).
 - Use the [Google Rust Style Guide](https://google.github.io/styleguide/rustguide.html) and the Gate `google-rust-style` skill for new or changed Rust code, subject to this file and existing correctness, safety, and API contracts.
 - Use the official Rust API Guidelines where neither project instructions nor Google give a rule. Keep established local conventions unless a change has a concrete benefit.
 - Google rules specifically for Chromium, Fuchsia, and Android do not apply. This workspace uses stable Rust; nightly-only rustfmt options are review guidelines, not build requirements.
 
 ## Project domain documentation
 
+The documentation is the GitHub wiki `modn-org/modn.wiki.git`, mounted at `wiki/`. If `wiki/` is empty, run `git submodule update --init wiki`, or read the pages at <https://github.com/modn-org/modn/wiki>.
+
 Read these documents before substantive changes:
 
-1. [docs/README.md](docs/README.md)  - index of the user guides that describe implemented features, commands, tested behavior and current limitations; read the guides for the area you change.
-2. [docs/vision.md](docs/vision.md)  - approved bucket-first product direction and where planned work is tracked.
-3. [docs/glossary.md](docs/glossary.md)  - canonical names for bucket, module, mod, archive and ownership concepts.
-4. [docs/data-model.md](docs/data-model.md)  - conceptual entities, trust/selection/ownership boundaries and mapping to existing persistence.
-5. [docs/themes.md](docs/themes.md)  - Theme API v1 contract: theme folder `themes/<game-id>/<theme-id>/`, CSS rules, stable hooks and protected regions; read it before you change themes, the desktop UI hooks or `crates/modn-core/src/themes/`.
+1. [wiki/Home.md](wiki/Home.md)  - index of the user guides that describe implemented features, commands, tested behavior and current limitations; read the guides for the area you change.
+2. [wiki/Vision.md](wiki/Vision.md)  - approved bucket-first product direction and where planned work is tracked.
+3. [wiki/Glossary.md](wiki/Glossary.md)  - canonical names for bucket, module, mod, archive and ownership concepts.
+4. [wiki/Data-Model.md](wiki/Data-Model.md)  - conceptual entities, trust/selection/ownership boundaries and mapping to existing persistence.
+5. [wiki/Game-Themes.md](wiki/Game-Themes.md)  - Theme API v1 contract: theme folder `themes/<game-id>/<theme-id>/`, CSS rules, stable hooks and protected regions; read it before you change themes, the desktop UI hooks or `crates/modn-core/src/themes/`.
 
-Keep [README.md](README.md) short: what Modn does, installation, a quick start and a link to `docs/`. Put shipped-behavior detail in the matching `docs/` page, in the same change as the code.
+Keep [README.md](README.md) short: what Modn does, installation, a quick start and a link to the wiki. Put shipped-behavior detail in the matching wiki page. A push to the wiki is public immediately and needs the user's authorization. Commit the new `wiki` submodule pointer in the same pull request as the code.
 
 Planned work lives in GitHub milestones and issues (`gh issue list`,
 `gh api repos/modn-org/modn/milestones`); each milestone description holds its
@@ -52,7 +54,7 @@ follow `.agents/skills/design-modn/SKILL.md`.
 - Use `Option` for expected absence, `Result` for recoverable errors, and `expect("invariant")` rather than `unwrap()` when a true programmer invariant must be asserted. Never panic for ordinary malformed mod input or recoverable filesystem failures.
 - Keep game-agnostic functionality in the core and game-specific behavior in game modules. Keep host APIs focused on stable capabilities, not implementation details; use Lua 5.4 via mlua, keeping game policy outside Rust.
 - Preserve transactional installation, ownership tracking, rollback, and recovery guarantees. Do not make code prettier at the cost of recoverability.
-- The stable hook tables in [docs/themes.md](docs/themes.md) and `crates/modn-core/src/themes/hooks.rs` change together; a test compares them. Theme CSS is low-trust content that Rust validates, and the desktop never validates or trusts it.
+- Theme CSS is low-trust content that Rust validates, and the desktop never validates or trusts it.
 - Public libraries should apply Google's additional API/documentation guidelines; application-only code can prefer directness over general-purpose abstractions.
 - Keep source files at or below 500 lines when creating or modifying them; split an existing oversized file before making substantive changes to it.
 - Use `#[expect(clippy::lint_name, reason = "...")]` for a justified local exception rather than broadly disabling a lint.
@@ -66,7 +68,7 @@ follow `.agents/skills/design-modn/SKILL.md`.
 - For changes to destination validation, ownership keys, install, uninstall or `install --dry-run` (files listed in its coverage record), follow `.agents/skills/verify-ownership/SKILL.md`: run `cargo test -p modn-core --locked --lib destination_properties -- --include-ignored` and `cargo test -p modn-cli --locked --test integration ownership_properties -- --include-ignored`.
 - Inspect the Git state before editing and use an isolated worktree for changes; preserve unrelated changes and other worktrees. Do not merge without authorization.
 - Tests that run modn binaries, or library entry points that resolve app data, must point `LOCALAPPDATA`, `APPDATA` and `MODN_APPDATA` at a temporary directory. They must never use the user's real Modn state.
-- In a fresh worktree, run `git submodule update --init buckets/main` before the CLI tests; they copy their fixtures from that submodule.
+- In a fresh worktree, run `git submodule update --init buckets/main wiki`. The CLI tests copy their fixtures from `buckets/main`. No test needs `wiki/`.
 - Check the raw `cargo clippy` output for `^warning:` lines as well; Cargo manifest lints are not covered by `-D warnings`. Verify `cfg(unix)` changes in Linux or WSL, or in CI.
 - Give concurrent worktrees separate `CARGO_TARGET_DIR` values, and do not edit sources while a test suite compiles.
 - Test-only hooks and features (all `modn-core` `test-*` features and `modn-desktop`'s `verification`) must stay out of release builds. Enable them only through dev-dependencies or test and verification builds, never in default features.

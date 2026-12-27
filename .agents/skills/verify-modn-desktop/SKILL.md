@@ -187,5 +187,5 @@ case for the content-root game. CLI-only approval flags are outside this
 skill.
 
 The [MCP verifier](../verify-modn-mcp/SKILL.md) covers progress notifications
-and cancellation separately. See [desktop.md](../../../docs/desktop.md) for
+and cancellation separately. See [Windows desktop app](https://github.com/modn-org/modn/wiki/Windows-Desktop-App) for
 user-facing limits.
