@@ -3744,7 +3744,7 @@ dependencies = [
 
 [[package]]
 name = "modn-cli"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -3776,7 +3776,7 @@ dependencies = [
 
 [[package]]
 name = "modn-cli-protocol"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3784,7 +3784,7 @@ dependencies = [
 
 [[package]]
 name = "modn-core"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -3816,7 +3816,7 @@ dependencies = [
 
 [[package]]
 name = "modn-desktop"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "blake3",
@@ -3833,7 +3833,7 @@ dependencies = [
 
 [[package]]
 name = "modn-mcp"
-version = "0.10.0"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "clap",
