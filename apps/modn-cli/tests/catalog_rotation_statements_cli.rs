@@ -435,6 +435,57 @@ fn a_statement_from_an_older_revision_is_refused_as_a_rollback() {
 }
 
 #[test]
+fn numbering_a_catalog_after_an_unnumbered_rotation_warns_and_is_refused() {
+    let fixture = Fixture::new();
+    let temp = fixture.temp.path();
+    let keys = temp.join("keys");
+    keygen(&keys, "author");
+    let next = keygen(&keys, "next");
+    let catalog = signed_catalog(temp, "community", &keys, "author", &[]);
+    let source = pack_catalog(&catalog, &temp.join("community.zip"));
+    let first = fixture.sync(&source);
+    assert!(first.status.success(), "{}", stderr(&first));
+
+    let publish = |rotate_flags: &[&str], sequence: &str| {
+        let (author_key, next_key, next_pub) = (
+            keys.join("author.key"),
+            keys.join("next.key"),
+            keys.join("next.pub"),
+        );
+        let mut rotate = vec!["catalog", "rotate", path_text(&catalog)];
+        rotate.extend(["--key", path_text(&author_key)]);
+        rotate.extend(["--new-public-key", path_text(&next_pub)]);
+        rotate.extend(rotate_flags);
+        let rotated = run(&rotate);
+        assert!(rotated.status.success(), "{}", stderr(&rotated));
+        let mut sign = vec!["--json", "catalog", "sign", path_text(&catalog)];
+        sign.extend(["--key", path_text(&next_key), "--sequence", sequence]);
+        let signed = run(&sign);
+        assert!(signed.status.success(), "{}", stderr(&signed));
+        pack(&catalog, &source);
+        stderr(&signed)
+    };
+
+    let warning = publish(&[], "1");
+    assert!(
+        warning.contains("rotation.json names no sequence"),
+        "{warning}"
+    );
+    let state = temp.join("state");
+    let before = state_snapshot(&state);
+    let refused = fixture.run(&["--json", "bucket", "sync", "community"]);
+    assert!(!refused.status.success(), "an unnumbered statement applied");
+    assert_eq!(error_code(&refused), "CATALOG_ROLLBACK");
+    assert_eq!(before, state_snapshot(&state));
+
+    let warning = publish(&["--sequence", "2"], "2");
+    assert!(!warning.contains("names no sequence"), "{warning}");
+    let accepted = fixture.run(&["--json", "bucket", "sync", "community"]);
+    assert!(accepted.status.success(), "{}", stderr(&accepted));
+    assert_eq!(listed_entry(&fixture)["signer_key_id"], next.as_str());
+}
+
+#[test]
 fn a_statement_from_a_newer_revision_is_refused() {
     let fixture = Fixture::new();
     let temp = fixture.temp.path();

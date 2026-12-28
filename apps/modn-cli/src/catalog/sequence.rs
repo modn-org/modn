@@ -129,6 +129,16 @@ pub(crate) fn published_statement_sequence(root: &Path) -> Result<Option<u64>> {
     Ok(highest)
 }
 
+pub(crate) fn unnumbered_statements(root: &Path) -> Result<Vec<&'static str>> {
+    let mut unnumbered = Vec::new();
+    for file in [ROTATION_FILE, REVOCATION_FILE] {
+        if read_statement(root, file)?.is_some_and(|value| value["sequence"].is_null()) {
+            unnumbered.push(file);
+        }
+    }
+    Ok(unnumbered)
+}
+
 fn read_statement(root: &Path, file: &str) -> Result<Option<serde_json::Value>> {
     let path = root.join(file);
     let metadata = match fs::symlink_metadata(&path) {
