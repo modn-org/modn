@@ -1,4 +1,5 @@
 use crate::download;
+use crate::install_consent::native_injector_line;
 use anyhow::Result;
 use modn_core::acquisition::SourceAttempt;
 use modn_core::buckets::BucketPackage;
@@ -119,6 +120,7 @@ pub(super) struct Preview<'a> {
     pub(super) blockers: &'a [String],
     pub(super) downloads: &'a [SourceAttempt],
     pub(super) unapproved_declared_executables: &'a [String],
+    pub(super) unapproved_native_injectors: &'a [String],
 }
 
 impl Preview<'_> {
@@ -160,6 +162,9 @@ impl Preview<'_> {
                 "blocks the update"
             };
             println!("Dependent {} {}: {status}", check.package_id, check.package);
+        }
+        for reference in self.unapproved_native_injectors {
+            println!("{}", native_injector_line(reference));
         }
         for blocker in self.blockers {
             println!("BLOCKER {blocker}");
@@ -211,6 +216,7 @@ impl Preview<'_> {
             "blockers": self.blockers,
             "plan": self.plan,
             "unapproved_declared_executables": self.unapproved_declared_executables,
+            "unapproved_native_injectors": self.unapproved_native_injectors,
         })
     }
 }

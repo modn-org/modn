@@ -2,7 +2,7 @@ use crate::{dependency_plan, download};
 use anyhow::Result;
 use modn_core::approval::Capabilities;
 use modn_core::catalog_pipeline::{
-    DownloadPrompt, InstallPrompter, ReleasePrompt, StackPrompt, UpdatePrompt,
+    self, CatalogPlan, DownloadPrompt, InstallPrompter, ReleasePrompt, StackPrompt, UpdatePrompt,
 };
 use modn_core::path_text;
 use modn_core::state::Store;
@@ -248,6 +248,16 @@ pub(super) fn stored_approval(
         Some(store) => store.approval(game, &reference.bucket, &reference.mod_id),
         None => Ok(None),
     }
+}
+
+pub(super) fn unapproved_native_injectors(plan: &CatalogPlan) -> Vec<String> {
+    catalog_pipeline::unapproved_native_injectors(plan)
+        .map(ToString::to_string)
+        .collect()
+}
+
+pub(super) fn native_injector_line(reference: &str) -> String {
+    format!("APPROVAL REQUIRED {reference} is a native injector: pass --allow-native-injector")
 }
 
 pub(super) fn flags(allow_native_injector: bool, allow_executable: &[String]) -> Capabilities {

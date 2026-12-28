@@ -86,6 +86,55 @@ fn native_setup() -> (Fixture, PathBuf, String) {
     (fixture, archive, digest)
 }
 
+fn native_dependency_setup() -> (Fixture, PathBuf, PathBuf) {
+    let fixture = Fixture::new();
+    let (native, native_hash) = fixture.native_archive();
+    let (top, top_hash) = plugin_archive(&fixture, "top", "top");
+    fixture.bucket(
+        "native",
+        "native-injector-game",
+        "dependency",
+        &native_hash,
+        &[],
+    );
+    write_manifest(
+        &fixture,
+        "native",
+        "dependency",
+        "1.0",
+        &native_hash,
+        &[],
+        true,
+    );
+    write_manifest(
+        &fixture,
+        "native",
+        "top",
+        "1.0",
+        &top_hash,
+        &["dependency"],
+        false,
+    );
+    fixture.register_native();
+    (fixture, top, native)
+}
+
+fn dry_run_json(fixture: &Fixture, args: &[&str], files: &[&Path]) -> Value {
+    let output = run_with_files(
+        fixture,
+        &[&["--json"], args, &["--dry-run"]].concat(),
+        files,
+    );
+    assert!(output.status.success(), "{}", error(&output));
+    serde_json::from_slice(&output.stdout).expect("dry-run report")
+}
+
+fn dry_run_text(fixture: &Fixture, args: &[&str], files: &[&Path]) -> String {
+    let output = run_with_files(fixture, &[args, &["--dry-run"]].concat(), files);
+    assert!(output.status.success(), "{}", error(&output));
+    String::from_utf8(output.stdout).expect("UTF-8 report")
+}
+
 #[test]
 fn install_refuses_native_injector_before_archive_and_yes_checks() {
     let (fixture, _archive, _digest) = native_setup();
@@ -158,35 +207,7 @@ fn stored_native_approval_survives_uninstall_and_covers_reinstall() {
 
 #[test]
 fn a_missing_native_dependency_refuses_the_whole_install() {
-    let fixture = Fixture::new();
-    let (native, native_hash) = fixture.native_archive();
-    let (top, top_hash) = plugin_archive(&fixture, "top", "top");
-    fixture.bucket(
-        "native",
-        "native-injector-game",
-        "dependency",
-        &native_hash,
-        &[],
-    );
-    write_manifest(
-        &fixture,
-        "native",
-        "dependency",
-        "1.0",
-        &native_hash,
-        &[],
-        true,
-    );
-    write_manifest(
-        &fixture,
-        "native",
-        "top",
-        "1.0",
-        &top_hash,
-        &["dependency"],
-        false,
-    );
-    fixture.register_native();
+    let (fixture, top, native) = native_dependency_setup();
 
     let output = run_with_files(
         &fixture,
@@ -202,36 +223,81 @@ fn a_missing_native_dependency_refuses_the_whole_install() {
 }
 
 #[test]
-fn an_installed_native_dependency_does_not_require_the_flag_again() {
+fn an_install_dry_run_names_the_dependency_that_needs_native_approval() {
+    let (fixture, top, native) = native_dependency_setup();
+    let dependency = "native/native-injector-game/dependency";
+    let line = format!(
+        "APPROVAL REQUIRED {dependency} is a native injector: pass --allow-native-injector"
+    );
+    for files in [&[top.as_path(), native.as_path()][..], &[]] {
+        let report = dry_run_json(&fixture, &["install", "top"], files);
+        assert_eq!(report["unapproved_native_injectors"], json!([dependency]));
+        assert_eq!(report["approval"]["required"], false);
+
+        let text = dry_run_text(&fixture, &["install", "top"], files);
+        assert_eq!(text.matches(&line).count(), 1, "{text}");
+        assert!(!text.contains("covered by the stored approval"), "{text}");
+    }
+
+    let allowed = ["install", "top", "--allow-native-injector"];
+    let report = dry_run_json(&fixture, &allowed, &[&top, &native]);
+    assert_eq!(report["unapproved_native_injectors"], json!([]));
+    let text = dry_run_text(&fixture, &allowed, &[&top, &native]);
+    assert!(!text.contains("APPROVAL REQUIRED"), "{text}");
+
+    let installed = run_with_files(
+        &fixture,
+        &["install", "dependency", "--yes", "--allow-native-injector"],
+        &[&native],
+    );
+    assert!(installed.status.success(), "{}", error(&installed));
+    let uninstalled = fixture.run(&["uninstall", "dependency", "--yes"]);
+    assert!(uninstalled.status.success(), "{}", error(&uninstalled));
+    let report = dry_run_json(&fixture, &["install", "top"], &[&top, &native]);
+    assert_eq!(report["dependencies"][0]["state"], "missing");
+    assert_eq!(report["unapproved_native_injectors"], json!([]));
+}
+
+#[test]
+fn an_update_dry_run_reports_a_native_injector_that_the_new_version_adds() {
     let fixture = Fixture::new();
-    let (native, native_hash) = fixture.native_archive();
-    let (top, top_hash) = plugin_archive(&fixture, "top", "top");
-    fixture.bucket(
-        "native",
-        "native-injector-game",
-        "dependency",
-        &native_hash,
-        &[],
-    );
-    write_manifest(
-        &fixture,
-        "native",
-        "dependency",
-        "1.0",
-        &native_hash,
-        &[],
-        true,
-    );
-    write_manifest(
-        &fixture,
-        "native",
-        "top",
-        "1.0",
-        &top_hash,
-        &["dependency"],
-        false,
-    );
+    let (v1, v1_hash) = plugin_archive(&fixture, "injector-1", "v1");
+    let (v2, v2_hash) = fixture.native_archive();
+    fixture.bucket("native", "native-injector-game", "injector", &v1_hash, &[]);
     fixture.register_native();
+    let installed = fixture.run_paths(&["install", "injector", "--yes", "--file"], &[&v1]);
+    assert!(installed.status.success(), "{}", error(&installed));
+    write_manifest(&fixture, "native", "injector", "2.0", &v2_hash, &[], true);
+
+    let injector = "native/native-injector-game/injector";
+    let line =
+        format!("APPROVAL REQUIRED {injector} is a native injector: pass --allow-native-injector");
+    for files in [&[v2.as_path()][..], &[]] {
+        let report = dry_run_json(&fixture, &["update", "injector"], files);
+        assert_eq!(report["unapproved_native_injectors"], json!([injector]));
+        let text = dry_run_text(&fixture, &["update", "injector"], files);
+        assert_eq!(text.matches(&line).count(), 1, "{text}");
+    }
+    let allowed = ["update", "injector", "--allow-native-injector"];
+    let report = dry_run_json(&fixture, &allowed, &[&v2]);
+    assert_eq!(report["unapproved_native_injectors"], json!([]));
+
+    let updated = run_with_files(
+        &fixture,
+        &["update", "injector", "--yes", "--allow-native-injector"],
+        &[&v2],
+    );
+    assert!(updated.status.success(), "{}", error(&updated));
+    let (_, v3_hash) = plugin_archive(&fixture, "injector-3", "v3");
+    write_manifest(&fixture, "native", "injector", "3.0", &v3_hash, &[], true);
+    let report = dry_run_json(&fixture, &["update", "injector"], &[]);
+    assert_eq!(report["up_to_date"], false);
+    assert_eq!(report["unapproved_native_injectors"], json!([]));
+}
+
+#[test]
+fn an_installed_native_dependency_does_not_require_the_flag_again() {
+    let (fixture, top, native) = native_dependency_setup();
 
     let dependency = run_with_files(
         &fixture,
