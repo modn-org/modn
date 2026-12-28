@@ -361,6 +361,41 @@ fn rotate_and_revoke_write_the_next_statement_sequence() {
 }
 
 #[test]
+fn sign_offers_a_number_only_without_an_unnumbered_statement() {
+    let fixture = Fixture::new();
+    let (keys, _) = keys(&fixture);
+    let next = fixture.temp.path().join("next-keys");
+    keygen(&next, "author");
+    let catalog = prepare_catalog(fixture.temp.path(), "community");
+
+    let plain = sign(&catalog, &keys.join("author.key"), None, None);
+    assert!(plain.status.success(), "{}", stderr(&plain));
+    assert!(
+        stderr(&plain).contains("numbers this catalog"),
+        "{}",
+        stderr(&plain)
+    );
+
+    let rotated = run(&[
+        "catalog",
+        "rotate",
+        path_text(&catalog),
+        "--key",
+        path_text(&keys.join("author.key")),
+        "--new-public-key",
+        path_text(&next.join("author.pub")),
+    ]);
+    assert!(rotated.status.success(), "{}", stderr(&rotated));
+    let signed = sign(&catalog, &next.join("author.key"), None, None);
+    assert!(signed.status.success(), "{}", stderr(&signed));
+    assert!(
+        !stderr(&signed).contains("numbers this catalog"),
+        "{}",
+        stderr(&signed)
+    );
+}
+
+#[test]
 fn an_unnumbered_legacy_catalog_still_syncs() {
     let fixture = Fixture::new();
     let (keys, _) = keys(&fixture);

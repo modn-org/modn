@@ -187,8 +187,16 @@ fn check_statement_is_current(
     statement: Option<u64>,
     revision: Option<u64>,
 ) -> Result<()> {
-    let (Some(statement), Some(revision)) = (statement, revision) else {
+    let Some(revision) = revision else {
         return Ok(());
+    };
+    let Some(statement) = statement else {
+        return Err(crate::error::coded(
+            crate::error::ErrorCode::CatalogRollback,
+            format!(
+                "A key statement in catalog {catalog_name} names no sequence, but the catalog revision is sequence {revision}. A statement that applies to the pinned key must name the sequence of the revision that publishes it; Modn cannot tell this one from a replay, so the rollback refused the sync and nothing was written. The publisher must sign the statement again with that sequence."
+            ),
+        ));
     };
     if statement < revision {
         return Err(crate::error::coded(
