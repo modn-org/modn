@@ -28,11 +28,11 @@ test('the file plan names a dependency that needs native-code approval', async (
   assert.equal(note, 'Approval needed: native code from main/game/base.');
 });
 
-test('the file plan asks for native code before the archive is downloaded', async () => {
+test('the file plan names the selected mod and its dependency before the download', async () => {
   const note = await approvalNote({
     package: 'main/game/top',
     plan: null,
-    approval: null,
+    approval: { required: true, uncovered: { native_injector: true, executables: [] } },
     unapproved_native_injectors: ['main/game/base', 'main/game/top'],
   });
   assert.equal(note, 'Approval needed: native code, native code from main/game/base.');

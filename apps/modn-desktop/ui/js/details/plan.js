@@ -43,7 +43,7 @@ function approvalNeeds(report) {
   const uncovered =
     approval.uncovered && typeof approval.uncovered === 'object' ? approval.uncovered : {};
   const needs = [];
-  if (uncovered.native_injector === true || nativeMods.includes(report.package)) {
+  if (uncovered.native_injector === true) {
     needs.push('native code');
   }
   const executables = Array.isArray(uncovered.executables) ? uncovered.executables.length : 0;
