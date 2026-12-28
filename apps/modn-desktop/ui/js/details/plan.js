@@ -35,10 +35,11 @@ function approvalNeeds(report) {
   if (!report || typeof report !== 'object') {
     return [];
   }
-  const approval = report.approval;
-  if (!approval || typeof approval !== 'object') {
-    return [];
-  }
+  const approval =
+    report.approval && typeof report.approval === 'object' ? report.approval : {};
+  const nativeMods = Array.isArray(report.unapproved_native_injectors)
+    ? report.unapproved_native_injectors
+    : [];
   const uncovered =
     approval.uncovered && typeof approval.uncovered === 'object' ? approval.uncovered : {};
   const needs = [];
@@ -51,6 +52,11 @@ function approvalNeeds(report) {
   }
   if (needs.length === 0 && approval.required === true) {
     needs.push('this mod');
+  }
+  for (const reference of nativeMods) {
+    if (reference !== report.package) {
+      needs.push(`native code from ${reference}`);
+    }
   }
   return needs;
 }
