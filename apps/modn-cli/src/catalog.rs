@@ -222,14 +222,15 @@ fn sign(
         Some(plan) => plan.expires.clone(),
         None => existing.as_ref().and_then(|file| file.expires.clone()),
     };
+    let unnumbered_statements = sequence::unnumbered_statements(root)?;
     if let Some(number) = signed_sequence {
-        for file in sequence::unnumbered_statements(root)? {
+        for file in &unnumbered_statements {
             eprintln!(
                 "Warning: {file} names no sequence, but this revision is sequence {number}. A user whose pinned key it must change refuses this revision. For a new key change, write the statement again with `--sequence` and the number of the revision that will publish it, then sign that revision."
             );
         }
     }
-    let hint = sequence_flag.is_none() && expires.is_none();
+    let hint = sequence_flag.is_none() && expires.is_none() && unnumbered_statements.is_empty();
     if json_output {
         let mut value = json!({
             "fingerprint": fingerprint,
