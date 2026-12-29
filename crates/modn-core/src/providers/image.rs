@@ -4,7 +4,7 @@ use crate::buckets::MEDIA_FILE_LIMIT;
 use crate::error::{code_of, coded, ErrorCode};
 use crate::media::MediaType;
 use anyhow::{Context, Result};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const IMAGE_FRESH: Duration = Duration::from_secs(7 * 24 * 60 * 60);
@@ -35,8 +35,7 @@ impl ProviderClient<'_> {
     pub fn image(&self, url: &str) -> Result<ProviderImage> {
         let id = url_name(url);
         let path = self.images.join(&id);
-        let kept = stored(&path, MEDIA_FILE_LIMIT)
-            .and_then(|(bytes, age)| Some((MediaType::sniff(&bytes)?, age)));
+        let kept = stored_image(&path);
         let image = |media_type| ProviderImage {
             id: id.clone(),
             path: path.clone(),
@@ -64,7 +63,17 @@ impl ProviderClient<'_> {
                 ),
             )
         })?;
-        store(&path, &bytes).with_context(|| format!("cannot store {}", path.display()))?;
+        if let Err(error) = store(&path, &bytes) {
+            return match stored_image(&path) {
+                Some((media_type, _)) => Ok(image(media_type)),
+                None => Err(error).with_context(|| format!("cannot store {}", path.display())),
+            };
+        }
         Ok(image(media_type))
     }
+}
+
+fn stored_image(path: &Path) -> Option<(MediaType, Duration)> {
+    let (bytes, age) = stored(path, MEDIA_FILE_LIMIT)?;
+    Some((MediaType::sniff(&bytes)?, age))
 }

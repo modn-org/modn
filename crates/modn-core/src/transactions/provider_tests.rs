@@ -63,6 +63,13 @@ fn an_install_stores_and_lists_its_provider_and_an_uninstall_removes_it() {
 }
 
 #[test]
+fn a_state_file_from_before_providers_has_no_origin() {
+    let connection = rusqlite::Connection::open_in_memory().expect("database");
+    let origin = super::provider::of_connection(&connection, "package").expect("no table");
+    assert_eq!(origin, None);
+}
+
+#[test]
 fn an_origin_that_cannot_be_stored_leaves_no_install() {
     let mut fixture = Fixture::new();
     let mut invalid = origin();

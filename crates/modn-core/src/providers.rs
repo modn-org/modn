@@ -31,6 +31,8 @@ use anyhow::Result;
 /// The words that every front end shows beside a provider entry.
 pub const NOT_REVIEWED: &str = "Not reviewed by Modn";
 
+const DETAIL_LIMIT: usize = 300;
+
 /// One online mod site.
 ///
 /// An implementation has no network, cache or file access of its own. It reads
@@ -89,7 +91,10 @@ pub trait Provider {
 pub fn invalid_answer(provider: &str, detail: &str) -> anyhow::Error {
     coded(
         ErrorCode::ProviderAnswerInvalid,
-        format!("{provider} sent an answer that Modn cannot read: {detail}"),
+        format!(
+            "{provider} sent an answer that Modn cannot read: {}",
+            text::line(detail, DETAIL_LIMIT)
+        ),
     )
 }
 

@@ -1,5 +1,5 @@
-use super::ProviderClient;
-use crate::error::{code_of, ErrorCode};
+use super::{Listing, ProviderClient};
+use crate::error::{code_of, coded, ErrorCode};
 use anyhow::{Context, Result};
 use std::cell::{Cell, RefCell};
 use std::fs;
@@ -13,6 +13,7 @@ const STALE_LIMIT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 #[derive(Clone, Copy)]
 pub(super) enum Use {
     Browse(Duration),
+    Older,
     Install,
 }
 
@@ -21,7 +22,8 @@ pub struct ProviderReads<'a> {
     client: &'a ProviderClient<'a>,
     usage: Use,
     stale: Cell<Option<Duration>>,
-    stored: RefCell<Vec<PathBuf>>,
+    reused: RefCell<Vec<PathBuf>>,
+    fetched: RefCell<Vec<(PathBuf, Vec<u8>)>>,
 }
 
 impl<'a> ProviderReads<'a> {
@@ -30,7 +32,8 @@ impl<'a> ProviderReads<'a> {
             client,
             usage,
             stale: Cell::new(None),
-            stored: RefCell::default(),
+            reused: RefCell::default(),
+            fetched: RefCell::default(),
         }
     }
 
@@ -43,35 +46,50 @@ impl<'a> ProviderReads<'a> {
     pub fn get(&self, url: &str) -> Result<Vec<u8>> {
         let path = self.client.answers.join(url_name(url));
         let kept = match self.usage {
-            Use::Browse(_) => stored(&path, ANSWER_LIMIT),
+            Use::Browse(_) | Use::Older => stored(&path, ANSWER_LIMIT),
             Use::Install => None,
         };
-        self.stored.borrow_mut().push(path.clone());
         if let (Use::Browse(fresh), Some((bytes, age))) = (self.usage, &kept) {
             if *age <= fresh {
+                self.reused.borrow_mut().push(path);
                 return Ok(bytes.clone());
             }
         }
-        match self.client.fetch(url, ANSWER_LIMIT) {
+        let error = match self.fetch(url) {
             Ok(bytes) => {
-                let _ = store(&path, &bytes);
-                Ok(bytes)
+                self.fetched.borrow_mut().push((path, bytes.clone()));
+                return Ok(bytes);
             }
-            Err(error) if code_of(&error) == Some(ErrorCode::ProviderUnavailable) => {
-                let (bytes, age) = kept.filter(|(_, age)| *age <= STALE_LIMIT).ok_or(error)?;
-                self.stale.set(self.stale.get().max(Some(age)));
-                Ok(bytes)
-            }
-            Err(error) => Err(error),
+            Err(error) => error,
+        };
+        if code_of(&error) != Some(ErrorCode::ProviderUnavailable) {
+            return Err(error);
+        }
+        let (bytes, age) = kept.filter(|(_, age)| *age <= STALE_LIMIT).ok_or(error)?;
+        self.reused.borrow_mut().push(path);
+        self.stale.set(self.stale.get().max(Some(age)));
+        Ok(bytes)
+    }
+
+    fn fetch(&self, url: &str) -> Result<Vec<u8>> {
+        match self.usage {
+            Use::Older => Err(coded(ErrorCode::ProviderUnavailable, "no older answer")),
+            Use::Browse(_) | Use::Install => self.client.fetch(url, ANSWER_LIMIT),
         }
     }
 
-    pub(super) fn stale(&self) -> Option<Duration> {
-        self.stale.get()
+    pub(super) fn keep<T>(&self, value: T) -> Listing<T> {
+        for (path, bytes) in self.fetched.borrow().iter() {
+            let _ = store(path, bytes);
+        }
+        Listing {
+            value,
+            stale: self.stale.get(),
+        }
     }
 
     pub(super) fn forget(&self) {
-        for path in self.stored.borrow().iter() {
+        for path in self.reused.borrow().iter() {
             let _ = fs::remove_file(path);
         }
     }

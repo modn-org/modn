@@ -2,11 +2,11 @@ use super::answers::{ProviderReads, Use};
 use super::names::valid_segment;
 use super::transport::{allowed, redirected, ProviderResponse, ProviderTransport};
 use super::{
-    PackagePage, Provider, ProviderPackage, ProviderPackageVersion, ProviderRelease, SearchPage,
-    SearchQuery,
+    invalid_answer, PackagePage, Provider, ProviderPackage, ProviderPackageVersion,
+    ProviderRelease, SearchPage, SearchQuery,
 };
 use crate::acquisition::{FetchError, SourcePolicy};
-use crate::error::{coded, ErrorCode};
+use crate::error::{code_of, coded, ErrorCode};
 use crate::media::prune_folder;
 use crate::progress::OperationControl;
 use anyhow::{bail, Context, Result};
@@ -43,6 +43,7 @@ pub struct ProviderClient<'a> {
     control: &'a OperationControl,
     pub(super) answers: PathBuf,
     pub(super) images: PathBuf,
+    now: Box<dyn Fn() -> Instant + 'a>,
 }
 
 impl<'a> ProviderClient<'a> {
@@ -61,7 +62,14 @@ impl<'a> ProviderClient<'a> {
             control,
             answers: root.join("answers"),
             images: root.join("images"),
+            now: Box::new(Instant::now),
         }
+    }
+
+    #[cfg(test)]
+    pub(super) fn with_clock(mut self, now: impl Fn() -> Instant + 'a) -> Self {
+        self.now = Box::new(now);
+        self
     }
 
     /// Search one community. A search stays fresh for 15 minutes.
@@ -146,46 +154,52 @@ impl<'a> ProviderClient<'a> {
     fn listing<T>(
         &self,
         usage: Use,
-        read: impl FnOnce(&ProviderReads<'_>) -> Result<T>,
+        read: impl Fn(&ProviderReads<'_>) -> Result<T>,
     ) -> Result<Listing<T>> {
         let reads = ProviderReads::new(self, usage);
-        match read(&reads) {
-            Ok(value) => Ok(Listing {
-                value,
-                stale: reads.stale(),
-            }),
-            Err(error) => {
-                if crate::error::code_of(&error) == Some(ErrorCode::ProviderAnswerInvalid) {
-                    reads.forget();
-                }
-                Err(error)
+        let error = match read(&reads) {
+            Ok(value) => return Ok(reads.keep(value)),
+            Err(error) => error,
+        };
+        let error = match code_of(&error) {
+            Some(ErrorCode::ProviderAnswerInvalid) => error,
+            Some(_) => return Err(error),
+            None => invalid_answer(self.provider.name(), &format!("{error:#}")),
+        };
+        reads.forget();
+        if matches!(usage, Use::Browse(_)) {
+            let older = ProviderReads::new(self, Use::Older);
+            if let Ok(value) = read(&older) {
+                return Ok(older.keep(value));
             }
         }
+        Err(error)
     }
 
     fn expect_same<T: PartialEq + std::fmt::Display>(&self, asked: &T, answered: &T) -> Result<()> {
         if asked == answered {
             return Ok(());
         }
-        Err(super::invalid_answer(
+        Err(invalid_answer(
             self.provider.name(),
             &format!("asked for {asked}, answered {answered}"),
         ))
     }
 
     pub(super) fn fetch(&self, url: &str, limit: u64) -> Result<Vec<u8>> {
-        let started = Instant::now();
+        let started = (self.now)();
         let mut url = url.to_owned();
         for _ in 0..=REDIRECT_LIMIT {
             if !allowed(&url, self.provider.hosts()) {
                 return Err(self.unavailable("the address is on a host that Modn does not allow"));
             }
             self.checkpoint()?;
-            let left = TOTAL_TIMEOUT.saturating_sub(started.elapsed());
+            let left = self.left(started);
             if left.is_zero() {
                 return Err(self.unavailable(&FetchError::Timeout.to_string()));
             }
-            let policy = SourcePolicy::new(CONNECT_TIMEOUT.min(left), IDLE_TIMEOUT.min(left), 0);
+            let policy =
+                SourcePolicy::new(CONNECT_TIMEOUT.min(left / 2), IDLE_TIMEOUT.min(left / 2), 0);
             match self.transport.get(&url, &policy) {
                 Ok(ProviderResponse::Body(body)) => {
                     return self.read_body(body.reader, limit, started)
@@ -211,7 +225,7 @@ impl<'a> ProviderClient<'a> {
         let mut buffer = vec![0; 64 * 1024];
         loop {
             self.checkpoint()?;
-            if started.elapsed() > TOTAL_TIMEOUT {
+            if self.left(started) < IDLE_TIMEOUT {
                 return Err(self.unavailable(&FetchError::Timeout.to_string()));
             }
             let read = match body.read(&mut buffer) {
@@ -221,13 +235,17 @@ impl<'a> ProviderClient<'a> {
                 Err(error) => return Err(self.unavailable(&error.to_string())),
             };
             if (bytes.len() + read) as u64 > limit {
-                return Err(super::invalid_answer(
+                return Err(invalid_answer(
                     self.provider.name(),
                     &format!("it is larger than {limit} bytes"),
                 ));
             }
             bytes.extend_from_slice(&buffer[..read]);
         }
+    }
+
+    fn left(&self, started: Instant) -> Duration {
+        TOTAL_TIMEOUT.saturating_sub((self.now)().duration_since(started))
     }
 
     fn checkpoint(&self) -> Result<()> {

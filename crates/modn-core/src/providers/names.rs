@@ -1,9 +1,11 @@
+use super::text::line;
 use anyhow::{bail, Result};
 use serde::Serialize;
 use std::fmt;
 
 const PACKAGE_LIMIT: usize = 200;
 const VERSION_LIMIT: usize = 64;
+const SHOWN_LIMIT: usize = 80;
 
 /// The name of one package on its provider, such as `denikson/BepInExPack`.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
@@ -19,7 +21,7 @@ impl ProviderPackage {
     /// digits, `-`, `_` and `.`, joined by `/`, with no `.` or `..` segment.
     pub fn new(value: &str) -> Result<Self> {
         if value.len() > PACKAGE_LIMIT || !value.split('/').all(valid_segment) {
-            bail!("invalid provider package {value:?}");
+            bail!("invalid provider package {:?}", line(value, SHOWN_LIMIT));
         }
         Ok(Self(value.to_owned()))
     }
@@ -51,7 +53,7 @@ impl ProviderPackageVersion {
     /// `-`, `_`, `+` and `.`, and is not `.` or `..`.
     pub fn new(value: &str) -> Result<Self> {
         if value.len() > VERSION_LIMIT || !valid_segment(&value.replace('+', "-")) {
-            bail!("invalid provider version {value:?}");
+            bail!("invalid provider version {:?}", line(value, SHOWN_LIMIT));
         }
         Ok(Self(value.to_owned()))
     }
