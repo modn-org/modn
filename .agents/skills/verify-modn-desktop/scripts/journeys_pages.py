@@ -1,6 +1,7 @@
 """Game page journey: the banner, the four pages and the smallest window."""
 
 import ctypes
+from ctypes import wintypes
 
 import uiautomation as automation
 from catalog_fixture import add_catalog_release
@@ -33,17 +34,29 @@ def _current_pages(session):
     ]
 
 
+def _content_size(handle):
+    box = wintypes.RECT()
+    ctypes.windll.user32.GetClientRect(handle, ctypes.byref(box))
+    return box.right, box.bottom
+
+
 def _shrink(session):
-    """Asks for a tiny window, so Windows gives the smallest one Modn allows."""
+    """Gives the window the `minWidth` and `minHeight` of tauri.conf.json.
+
+    MoveWindow can make the window smaller than a user can.
+    """
     handle = session.window.NativeWindowHandle
-    ctypes.windll.user32.MoveWindow(handle, 40, 40, 200, 200, True)
     scale = ctypes.windll.user32.GetDpiForWindow(handle) / 96
-
-    def smallest(current):
-        box = current.window.BoundingRectangle
-        return box.width() <= (SMALLEST[0] + 40) * scale
-
-    session.wait_for(smallest, "the smallest window")
+    wanted = tuple(round(side * scale) for side in SMALLEST)
+    box = session.window.BoundingRectangle
+    frame = [
+        outer - inner
+        for outer, inner in zip((box.width(), box.height()), _content_size(handle), strict=True)
+    ]
+    ctypes.windll.user32.MoveWindow(
+        handle, 40, 40, wanted[0] + frame[0], wanted[1] + frame[1], True
+    )
+    session.wait_for(lambda _: _content_size(handle) == wanted, "the smallest window")
 
 
 def _outside(session, name, control_type):
