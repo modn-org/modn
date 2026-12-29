@@ -12,7 +12,7 @@ fn read(relative: &str) -> String {
 fn installation_text_hides_the_windows_verbatim_prefix() {
     let library = format!(
         "{}{}",
-        read("ui/js/library.js"),
+        read("ui/js/library/header.js"),
         read("ui/js/library/dom.js")
     );
     for call in [
@@ -21,7 +21,7 @@ fn installation_text_hides_the_windows_verbatim_prefix() {
         "element('a', 'modn-link', displayPath(game.path))",
         "option.value = game.path",
     ] {
-        assert!(library.contains(call), "library.js must use {call}");
+        assert!(library.contains(call), "the Library must use {call}");
     }
 }
 
