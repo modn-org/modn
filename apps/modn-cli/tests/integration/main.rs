@@ -20,6 +20,8 @@ mod approval_policy_cli;
 mod archive_cli;
 #[path = "../asset_cli.rs"]
 mod asset_cli;
+#[path = "../browse_cli.rs"]
+mod browse_cli;
 #[path = "../bucket_release_selection_cli.rs"]
 mod bucket_release_selection_cli;
 #[path = "../bucket_update_cli.rs"]

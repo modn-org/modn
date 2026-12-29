@@ -1,5 +1,6 @@
 mod adoption;
 mod assets;
+mod browse;
 mod buckets;
 mod cancellation;
 mod catalog;
@@ -141,6 +142,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         } => module_discover::run(roots, requested, json),
         Command::Module { command } => modules::run(command, roots, json),
         Command::Auth { command } => nexus_auth::run(&command, json),
+        Command::Browse(args) => browse::run(args, roots, requested, json),
         Command::Search { query } => buckets::search(query.as_deref(), roots, json, requested),
         Command::Install(args) => install::run(&args, roots, requested, json, progress),
         Command::Adopt(args) => adoption::run(&args, roots, requested, json),
@@ -191,7 +193,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Adopt(_) => ErrorCode::AdoptFailed,
         Command::Update(_) => ErrorCode::UpdateFailed,
         Command::Pin(_) | Command::Unpin(_) => ErrorCode::PinFailed,
-        Command::Search { .. } => ErrorCode::SearchFailed,
+        Command::Search { .. } | Command::Browse(_) => ErrorCode::SearchFailed,
         Command::Cache { .. } => ErrorCode::CacheFailed,
         Command::Media(_) => ErrorCode::DownloadFailed,
         Command::Collection { .. } => ErrorCode::BucketFailed,

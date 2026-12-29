@@ -1,3 +1,4 @@
+use crate::browse::BrowseArgs;
 use crate::collections::CollectionCommand;
 use crate::conflicts::ConflictsArgs;
 use crate::media::MediaArgs;
@@ -59,6 +60,8 @@ pub(super) enum Command {
         /// Match mod ID or display name (omit to list all).
         query: Option<String>,
     },
+    /// Show the mods of one game by page, with filters and an order.
+    Browse(BrowseArgs),
     /// Download the pinned media of a cataloged mod into the cache.
     Media(MediaArgs),
     /// List and show the curated mod collections of the buckets.
