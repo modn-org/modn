@@ -1,3 +1,4 @@
+mod browse;
 mod catalog_record;
 mod checkver;
 mod collection;
@@ -33,6 +34,10 @@ mod zip_source;
 
 pub use crate::bucket_digest::CatalogDigest;
 pub use crate::game_modules::{CatalogModuleReport, IgnoredModule, ModuleIgnoreReason};
+pub use browse::{
+    BrowseCounts, BrowseItem, BrowsePackage, BrowsePage, BrowseQuery, BrowseSort, BrowseState,
+    BrowseTag, BrowseUpdate, BROWSE_PAGE_LIMIT,
+};
 pub use catalog_record::{CatalogRecord, MAX_RECORD_ORIGINS, RECORD_LIFETIME, RECORD_NAME};
 pub use checkver::Checkver;
 pub use collection::{
