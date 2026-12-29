@@ -29,6 +29,7 @@ pub(super) fn apply(
             tag,
             asset,
             version,
+            released_on,
         } => {
             let selector = GithubReleaseAsset::new(repository.clone(), tag.clone(), asset.clone());
             selector
@@ -44,7 +45,8 @@ pub(super) fn apply(
             let removed = manifest.upstream_sha256.is_some();
             let mut update =
                 ManifestUpdate::new(version, index, SourceUpdate::github_release(tag, asset))
-                    .with_archive(format, &blake3);
+                    .with_archive(format, &blake3)
+                    .released_on(released_on.as_deref());
             if removed {
                 update = update.dropping_upstream_sha256();
             }
@@ -98,6 +100,7 @@ pub(super) fn apply(
         marker,
         kept_previous,
         removed_upstream_sha256,
+        removed_released_on: manifest.released_on.is_some() && reread.released_on.is_none(),
         other_sources: manifest.sources.len().saturating_sub(1),
     })
 }

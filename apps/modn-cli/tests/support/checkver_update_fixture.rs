@@ -40,7 +40,7 @@ pub fn add_release(
 ) {
     let (path, route) = github_route(
         &format!("owner/{id}"),
-        json!([{"tag_name": tag, "assets": [{"name": asset}]}]),
+        json!([{"tag_name": tag, "published_at": "2026-12-01T10:00:00Z", "assets": [{"name": asset}]}]),
     );
     routes.insert(path, route);
     if let Some(bytes) = bytes {

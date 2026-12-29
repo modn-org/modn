@@ -21,6 +21,8 @@ pub struct ManifestUpdate<'a> {
     pub blake3: Option<&'a str>,
     /// Drop `upstream_sha256`, which describes the previous artifact.
     pub remove_upstream_sha256: bool,
+    /// The day upstream published the new release, when upstream states it.
+    pub released_on: Option<&'a str>,
 }
 
 /// The source fields a checkver update rewrites.
@@ -66,7 +68,15 @@ impl<'a> ManifestUpdate<'a> {
             archive_format: None,
             blake3: None,
             remove_upstream_sha256: false,
+            released_on: None,
         }
+    }
+
+    /// The day upstream published the new release.
+    #[must_use]
+    pub fn released_on(mut self, date: Option<&'a str>) -> Self {
+        self.released_on = date;
+        self
     }
 
     /// Also rewrite `archive_format` and `blake3`.
@@ -103,6 +113,10 @@ pub fn archive_format_for_asset(asset: &str) -> Result<ArchiveFormat> {
 
 /// Rewrite one manifest document, keeping its key order and layout.
 ///
+/// An existing `released_on` gets the new day, or goes away when upstream
+/// states none. A manifest without the field stays without it, because a Modn
+/// that does not know the field refuses the whole bucket.
+///
 /// # Errors
 ///
 /// Returns an error when the document is not a JSON object, lacks a field the
@@ -123,6 +137,12 @@ pub fn rewrite_manifest(text: &str, update: &ManifestUpdate<'_>) -> Result<Strin
     }
     if update.remove_upstream_sha256 {
         object.retain(|(name, _)| name != "upstream_sha256");
+    }
+    match update.released_on {
+        Some(date) if object.iter().any(|(name, _)| name == "released_on") => {
+            set_string(object, "released_on", date.to_owned())?;
+        }
+        _ => object.retain(|(name, _)| name != "released_on"),
     }
     let sources = match object.iter_mut().find(|(name, _)| name == "sources") {
         Some((_, Node::Array(sources))) => sources,
@@ -393,6 +413,26 @@ mod tests {
     }
 
     #[test]
+    fn a_release_date_is_refreshed_or_dropped_and_never_added() {
+        let update =
+            |date| ManifestUpdate::new("git.b", 0, SourceUpdate::git("b")).released_on(date);
+        let dated =
+            "{\"version\":\"1\",\"released_on\":\"2026-01-01\",\"sources\":[{\"commit\":\"a\"}]}";
+        let refreshed = rewrite_manifest(dated, &update(Some("2026-12-01"))).expect("refresh");
+        assert!(refreshed.contains("\"released_on\": \"2026-12-01\""));
+        for (text, date) in [
+            (dated, None),
+            (
+                "{\"version\":\"1\",\"sources\":[{\"commit\":\"a\"}]}",
+                Some("2026-12-01"),
+            ),
+        ] {
+            let rewritten = rewrite_manifest(text, &update(date)).expect("rewrite");
+            assert!(!rewritten.contains("released_on"), "{rewritten}");
+        }
+    }
+
+    #[test]
     fn checkver_archive_format_follows_the_asset_extension() {
         assert!(matches!(
             archive_format_for_asset("Mod-1.0.zip"),
@@ -425,6 +465,7 @@ mod tests {
             archive_format: Some(ArchiveFormat::SevenZ),
             blake3: Some("a"),
             remove_upstream_sha256: true,
+            released_on: Some("2026-12-01"),
         };
         let rewritten = rewrite_manifest(original, &update).expect("rewrite");
         let expected = "{\n    \"schema_version\": 2,\n    \"id\": \"top\",\n    \"version\": \"1.1.0\",\n    \"archive_format\": \"7z\",\n    \"blake3\": \"a\",\n    \"sources\": [\n        {\n            \"kind\": \"github-release\",\n            \"repository\": \"owner/repo\",\n            \"tag\": \"v1.1.0\",\n            \"asset\": \"Top-1.1.0.7z\"\n        },\n        {\n            \"kind\": \"https\",\n            \"url\": \"https://example.invalid/top.zip\"\n        }\n    ]\n}\n";
@@ -441,6 +482,7 @@ mod tests {
             archive_format: None,
             blake3: None,
             remove_upstream_sha256: false,
+            released_on: None,
         };
         let rewritten = rewrite_manifest(original, &update).expect("rewrite");
         assert_eq!(

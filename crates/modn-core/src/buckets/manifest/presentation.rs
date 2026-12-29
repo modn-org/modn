@@ -36,6 +36,19 @@ impl Media {
     pub fn new(url: String, blake3: String, size: u64) -> Self {
         Self { url, blake3, size }
     }
+
+    pub(in crate::buckets) fn validate(&self) -> Result<()> {
+        if !super::validation::valid_https(&self.url) {
+            bail!("media URL must be HTTPS");
+        }
+        if !PackageManifest::valid_digest(&self.blake3) {
+            bail!("media blake3 must be 64 lowercase hex characters");
+        }
+        if self.size == 0 || self.size > MEDIA_FILE_LIMIT {
+            bail!("media size must be between 1 and {MEDIA_FILE_LIMIT} bytes");
+        }
+        Ok(())
+    }
 }
 
 fn single_line(text: &str) -> bool {
@@ -78,6 +91,14 @@ impl PackageManifest {
         {
             bail!("package tags must be at most {TAG_COUNT_LIMIT} unique lowercase ids of at most {TAG_LIMIT} characters");
         }
+        for (field, date) in [
+            ("released_on", &self.released_on),
+            ("listed_on", &self.listed_on),
+        ] {
+            if date.as_ref().is_some_and(|date| !super::valid_date(date)) {
+                bail!("package {field} must be a calendar day such as 2026-12-29");
+            }
+        }
         self.validate_media()
     }
 
@@ -88,17 +109,9 @@ impl PackageManifest {
         let mut pins = HashSet::new();
         let mut total: u64 = 0;
         for media in &self.media {
-            if !super::validation::valid_https(&media.url) {
-                bail!("media URL must be HTTPS");
-            }
-            if !Self::valid_digest(&media.blake3) {
-                bail!("media blake3 must be 64 lowercase hex characters");
-            }
+            media.validate()?;
             if !pins.insert(&media.blake3) {
                 bail!("media files must be distinct");
-            }
-            if media.size == 0 || media.size > MEDIA_FILE_LIMIT {
-                bail!("media size must be between 1 and {MEDIA_FILE_LIMIT} bytes");
             }
             total = total.saturating_add(media.size);
         }

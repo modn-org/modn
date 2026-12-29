@@ -52,6 +52,8 @@ fn valid_metadata_is_accepted_and_kept() {
         "authors": ["Ada", "Grace"],
         "tags": ["jokers", "quality-of-life"],
         "media": [media(1, 1024), media(2, MEDIA_FILE_LIMIT)],
+        "released_on": "2026-12-01",
+        "listed_on": "2026-11-07",
     })))
     .expect("valid metadata");
     assert_eq!(manifest.summary.as_deref(), Some("Adds a demo joker."));
@@ -59,6 +61,19 @@ fn valid_metadata_is_accepted_and_kept() {
     assert_eq!(manifest.tags, ["jokers", "quality-of-life"]);
     assert_eq!(manifest.media.len(), 2);
     assert_eq!(manifest.media[1].size, MEDIA_FILE_LIMIT);
+    assert_eq!(manifest.released_on.as_deref(), Some("2026-12-01"));
+    assert_eq!(manifest.listed_on.as_deref(), Some("2026-11-07"));
+    let encoded = serde_json::to_value(&manifest).expect("encode");
+    assert_eq!(encoded["released_on"], "2026-12-01");
+    assert_eq!(encoded["listed_on"], "2026-11-07");
+}
+
+#[test]
+fn a_malformed_date_is_refused() {
+    for field in ["released_on", "listed_on"] {
+        let message = refusal(with(json!({field: "2026-02-30"})));
+        assert!(message.contains(field), "{message}");
+    }
 }
 
 #[test]
@@ -66,7 +81,15 @@ fn a_manifest_without_metadata_stays_valid_and_unchanged() {
     let manifest = check(base()).expect("no metadata");
     assert!(manifest.summary.is_none() && manifest.media.is_empty());
     let encoded = serde_json::to_value(&manifest).expect("encode");
-    for field in ["summary", "description", "authors", "tags", "media"] {
+    for field in [
+        "summary",
+        "description",
+        "authors",
+        "tags",
+        "media",
+        "released_on",
+        "listed_on",
+    ] {
         assert!(encoded.get(field).is_none(), "{field} must stay absent");
     }
 }
