@@ -108,3 +108,23 @@ fn override_recovery_refuses_a_file_that_is_not_the_backup() {
     assert_eq!(fs::read(backup).expect("backup kept"), OLD);
     assert_eq!(fixture.store.pending().expect("pending").len(), 1);
 }
+
+#[test]
+fn override_recovery_refuses_an_edit_when_the_journal_does_not_record_links() {
+    let (mut fixture, _first, second_archive) = override_fixture();
+    let id = fixture.stop_after_backup(&second_archive);
+    fixture
+        .store
+        .connection
+        .execute(
+            "DELETE FROM link_recorded_journals WHERE transaction_id=?1",
+            [&id],
+        )
+        .expect("journal of an earlier version");
+    fs::write(fixture.dest(ONE), EDIT).expect("edit");
+    let error = fixture.store.recover().expect_err("refuse");
+    assert!(format!("{error:#}").contains("CONFLICT"), "{error:#}");
+    assert_eq!(fs::read(fixture.dest(ONE)).expect("bytes"), EDIT);
+    assert!(fixture.witness(&id, ONE, 0).1.exists(), "backup kept");
+    assert_eq!(fixture.store.pending().expect("pending").len(), 1);
+}
