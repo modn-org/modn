@@ -30,6 +30,9 @@ pub struct ManagedPackage {
     /// Nexus Mods origin, when the package was installed directly from an `nxm://` link.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nexus: Option<super::NexusProvenance>,
+    /// Online provider origin, when the package was installed from one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<super::ProviderProvenance>,
     /// Catalog mod ID, or the standalone archive stem.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mod_id: Option<String>,

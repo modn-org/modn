@@ -108,7 +108,7 @@ impl Store {
             None,
             approved,
             None,
-            Some(nexus),
+            Some(super::super::DirectOrigin::Nexus(nexus)),
             NativeInjectorPolicy::Refuse,
             None,
         )

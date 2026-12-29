@@ -265,7 +265,7 @@ impl Store {
                     release,
                     replacing: None,
                 }),
-                restore.nexus.as_ref(),
+                restore.origin(),
                 restore.policy,
                 Some(stack_id),
             )?);
@@ -359,6 +359,7 @@ impl Store {
                 catalog: release.catalog.clone(),
                 declarations: release.declarations.clone(),
                 nexus: release.nexus.clone(),
+                provider: release.provider.clone(),
             };
             crate::history::record_metadata(&tx, &package.id, &metadata)?;
             let mut files: Vec<HistoryFile> = package

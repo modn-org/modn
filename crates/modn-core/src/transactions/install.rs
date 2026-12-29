@@ -2,7 +2,9 @@ use super::catalog::{CatalogInstall, CatalogRelease};
 use super::journal::{lock_store, ManagedPackage};
 use super::native_injector::NativeInjectorPolicy;
 use super::nexus::NexusProvenance;
+use super::provider::ProviderProvenance;
 use super::withdrawal::TransactionContext;
+use super::DirectOrigin;
 use crate::planning::InstallPlan;
 use crate::state::Store;
 use anyhow::Result;
@@ -88,7 +90,39 @@ impl Store {
             None,
             approved,
             None,
-            Some(nexus),
+            Some(DirectOrigin::Nexus(nexus)),
+            NativeInjectorPolicy::Refuse,
+        )
+    }
+
+    /// Install a standalone archive from an online provider, recording its
+    /// origin in the same transaction that commits ownership.
+    ///
+    /// Uninstall, rollback and undo remove the origin with the package.
+    /// `approved` names the tool executable destinations the user approved
+    /// for this archive, as in
+    /// [`Store::install_operations_zip_with_permissions`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the archive, plan or origin is refused, or when
+    /// the transaction fails and is rolled back.
+    pub fn install_operations_zip_with_provider(
+        &mut self,
+        game: &Path,
+        archive: &Path,
+        proposal: &InstallPlan,
+        origin: &ProviderProvenance,
+        approved: &[String],
+    ) -> Result<ManagedPackage> {
+        self.install_inner_with_permissions(
+            game,
+            archive,
+            proposal,
+            None,
+            approved,
+            None,
+            Some(DirectOrigin::Provider(origin)),
             NativeInjectorPolicy::Refuse,
         )
     }
@@ -167,12 +201,12 @@ impl Store {
         fault: Option<Fault>,
         approved: &[String],
         release: Option<&CatalogRelease>,
-        nexus: Option<&NexusProvenance>,
+        origin: Option<DirectOrigin<'_>>,
         policy: NativeInjectorPolicy,
     ) -> Result<ManagedPackage> {
         let context = TransactionContext::begin(self);
         context.store.install_scoped(
-            game, archive, proposal, fault, approved, release, nexus, policy,
+            game, archive, proposal, fault, approved, release, origin, policy,
         )
     }
 
@@ -188,7 +222,7 @@ impl Store {
         fault: Option<Fault>,
         approved: &[String],
         release: Option<&CatalogRelease>,
-        nexus: Option<&NexusProvenance>,
+        origin: Option<DirectOrigin<'_>>,
         policy: NativeInjectorPolicy,
     ) -> Result<ManagedPackage> {
         if let Some(release) = release {
@@ -201,7 +235,7 @@ impl Store {
             replacing: None,
         });
         self.install_locked(
-            game, archive, proposal, fault, approved, catalog, nexus, policy, None,
+            game, archive, proposal, fault, approved, catalog, origin, policy, None,
         )
     }
 }

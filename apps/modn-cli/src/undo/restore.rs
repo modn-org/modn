@@ -226,7 +226,8 @@ pub(super) fn restores(
         }
         restores.push(
             UndoRestore::new(archive, plan, expected, rebuilt, approved, policy)
-                .with_nexus(release.nexus.clone()),
+                .with_nexus(release.nexus.clone())
+                .with_provider(release.provider.clone()),
         );
     }
     Ok(restores)
