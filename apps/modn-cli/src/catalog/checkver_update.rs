@@ -212,7 +212,7 @@ fn write_previous(path: &Path, bytes: &[u8]) -> Result<()> {
     Ok(())
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
+pub(super) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let directory = path
         .parent()
         .context("package manifest has no parent directory")?;

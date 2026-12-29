@@ -1,4 +1,4 @@
-use crate::buckets::ArchiveFormat;
+use crate::buckets::{ArchiveFormat, Media};
 use anyhow::{bail, Context, Result};
 use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
@@ -144,6 +144,35 @@ pub fn rewrite_manifest(text: &str, update: &ManifestUpdate<'_>) -> Result<Strin
     }
     let style = Style::detect(text);
     Ok(style.render(&root))
+}
+
+/// Append one `media` entry to a manifest document, keeping its key order and
+/// layout. A manifest without `media` gets the field before `sources`.
+///
+/// # Errors
+///
+/// Returns an error when the document is not a JSON object, its `media` is not
+/// an array, or it has no `sources` field.
+pub fn append_media(text: &str, media: &Media) -> Result<String> {
+    let mut root: Node = serde_json::from_str(text).context("invalid package manifest JSON")?;
+    let object = object_mut(&mut root, "document")?;
+    let entry = Node::Object(vec![
+        ("url".into(), Node::String(media.url.clone())),
+        ("blake3".into(), Node::String(media.blake3.clone())),
+        ("size".into(), Node::Number(media.size.into())),
+    ]);
+    match object.iter_mut().find(|(name, _)| name == "media") {
+        Some((_, Node::Array(items))) => items.push(entry),
+        Some(_) => bail!("manifest media must be a JSON array"),
+        None => {
+            let sources = object
+                .iter()
+                .position(|(name, _)| name == "sources")
+                .context("manifest has no sources field")?;
+            object.insert(sources, ("media".into(), Node::Array(vec![entry])));
+        }
+    }
+    Ok(Style::detect(text).render(&root))
 }
 
 fn object_mut<'a>(node: &'a mut Node, what: &str) -> Result<&'a mut Vec<(String, Node)>> {
@@ -345,8 +374,23 @@ impl<'de> Visitor<'de> for NodeVisitor {
 
 #[cfg(test)]
 mod tests {
-    use super::{archive_format_for_asset, rewrite_manifest, ManifestUpdate, SourceUpdate};
-    use crate::buckets::ArchiveFormat;
+    use super::{
+        append_media, archive_format_for_asset, rewrite_manifest, ManifestUpdate, SourceUpdate,
+    };
+    use crate::buckets::{ArchiveFormat, Media};
+
+    #[test]
+    fn media_is_appended_in_order_and_created_before_sources() {
+        let original = "{\n  \"id\": \"top\",\n  \"tags\": [],\n  \"sources\": []\n}\n";
+        let first = Media::new("https://example.com/a.png".into(), "a".into(), 1);
+        let second = Media::new("https://example.com/b.png".into(), "b".into(), 2);
+        let once = append_media(original, &first).expect("first");
+        let twice = append_media(&once, &second).expect("second");
+        assert_eq!(
+            twice,
+            "{\n  \"id\": \"top\",\n  \"tags\": [],\n  \"media\": [\n    {\n      \"url\": \"https://example.com/a.png\",\n      \"blake3\": \"a\",\n      \"size\": 1\n    },\n    {\n      \"url\": \"https://example.com/b.png\",\n      \"blake3\": \"b\",\n      \"size\": 2\n    }\n  ],\n  \"sources\": []\n}\n"
+        );
+    }
 
     #[test]
     fn checkver_archive_format_follows_the_asset_extension() {
