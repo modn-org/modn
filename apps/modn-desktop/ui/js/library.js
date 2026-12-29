@@ -113,7 +113,7 @@ export async function render(root, ctx, signal) {
     onAnswered: refresh,
     signal,
   });
-  const collections = ctx.path ? createCollectionsCard(ctx, operationDeps) : null;
+  const collections = ctx.path ? createCollectionsCard(ctx, { ...operationDeps, onBlocked }) : null;
   const navigation = createPageNavigation(ctx, gameLabel(ctx.gameId));
   const summary = createSummary(ctx);
   const page = element('section', 'modn-library__page');

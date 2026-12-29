@@ -36,6 +36,7 @@ function row(collection, ctx, options) {
       }),
     onSettled: options.onSettled,
     onError: options.onError,
+    onBlocked: options.onBlocked,
   });
   item.append(text, install.element);
   return { item, install };
@@ -47,7 +48,8 @@ function row(collection, ctx, options) {
  * Modn never suggests their collections.
  * @param {{gameId: string, path: string}} ctx
  * @param {{hooks: Object, launchUndo: Function,
- *   onSettled: () => void|Promise<void>, onError?: (message: string) => void}} options
+ *   onSettled: () => void|Promise<void>, onError?: (message: string) => void,
+ *   onBlocked?: (reason: string, code: string) => void}} options
  * @returns {{element: HTMLElement, load: () => Promise<void>,
  *   destroy: () => void}}
  */
