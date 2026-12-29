@@ -3,7 +3,7 @@
   gap: var(--modn-space-l);
 }
 
-.modn-library > [hidden],
+.modn-library [hidden],
 .modn-library > div:empty {
   display: none;
 }
