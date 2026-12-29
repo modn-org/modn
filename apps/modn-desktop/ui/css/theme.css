@@ -15,7 +15,8 @@
 }
 
 .modn-theme-button[aria-expanded="true"] {
-  background: var(--modn-color-border);
+  background: var(--modn-color-surface-raised);
+  color: var(--modn-color-text);
 }
 
 .modn-theme-panel {

@@ -116,12 +116,12 @@
   filter: grayscale(1);
 }
 
-.modn-game-card[data-state="detected"] .modn-game-card__surface {
+.modn-game-card[data-state="detected"] .modn-game-card__media {
   opacity: var(--modn-opacity-disabled);
 }
 
-.modn-game-card[data-state="detected"]:hover .modn-game-card__surface,
-.modn-game-card[data-state="detected"]:focus-visible .modn-game-card__surface {
+.modn-game-card[data-state="detected"]:hover .modn-game-card__media,
+.modn-game-card[data-state="detected"]:focus-visible .modn-game-card__media {
   opacity: 1;
 }
 

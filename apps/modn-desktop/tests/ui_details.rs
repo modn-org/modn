@@ -214,9 +214,11 @@ fn details_wire_the_commands_and_the_clipboard() {
         all.contains("createOperationButton("),
         "the main action and Undo reuse the operation button"
     );
-    let details = read("ui/js/details.js");
+    let pages = read("ui/js/library/pages.js");
     assert!(
-        details.contains("#/game/") && details.contains("?path="),
+        read("ui/js/details.js").contains("back.href = pageHref(ctx);")
+            && pages.contains("#/game/")
+            && pages.contains("?path="),
         "the back link must return to the Library route"
     );
 }
