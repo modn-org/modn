@@ -10,14 +10,18 @@ use std::fs;
 use std::path::Path;
 
 pub(super) fn run(path: &Path, url: &str, dry_run: bool, json_output: bool) -> Result<()> {
-    let text = fs::read_to_string(path)
-        .with_context(|| format!("cannot read package manifest: {}", path.display()))?;
-    let current = validated(&text)
-        .with_context(|| format!("invalid package manifest: {}", path.display()))?;
+    let (before, _) = read(path)?;
     if !url.starts_with("https://") {
         bail!("media URL must be HTTPS: {url}");
     }
     let (media, media_type) = pin_media(url, &HttpTransport, &SourcePolicy::default())?;
+    let (text, current) = read(path)?;
+    if text != before {
+        bail!(
+            "the package manifest changed during the download; run the command again: {}",
+            path.display()
+        );
+    }
     if let Some(index) = current
         .media
         .iter()
@@ -49,6 +53,14 @@ pub(super) fn run(path: &Path, url: &str, dry_run: bool, json_output: bool) -> R
         println!("  size    {} bytes ({})", media.size, media_type.mime());
     }
     Ok(())
+}
+
+fn read(path: &Path) -> Result<(String, PackageManifest)> {
+    let text = fs::read_to_string(path)
+        .with_context(|| format!("cannot read package manifest: {}", path.display()))?;
+    let manifest = validated(&text)
+        .with_context(|| format!("invalid package manifest: {}", path.display()))?;
+    Ok((text, manifest))
 }
 
 fn validated(text: &str) -> Result<PackageManifest> {
