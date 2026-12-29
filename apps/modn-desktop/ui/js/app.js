@@ -1,6 +1,7 @@
 import * as details from './details.js';
 import * as home from './home.js';
 import * as library from './library.js';
+import { pageFor } from './library/pages.js';
 import { startNxmRouting } from './nxm.js';
 import { showToast } from './toast.js';
 import { clearTheme, loadThemeForGame } from './theme/controller.js';
@@ -48,10 +49,11 @@ function parseRoute() {
   if (segments.length === 0) {
     return { module: home, ctx: { view: 'home', path: '' } };
   }
-  if (segments[0] === 'game' && segments.length === 2) {
+  const page = pageFor(segments[2]);
+  if (segments[0] === 'game' && (segments.length === 2 || segments.length === 3) && page) {
     return {
       module: library,
-      ctx: { view: 'library', gameId: segments[1], path, nxm: params.get('nxm') },
+      ctx: { view: 'library', gameId: segments[1], page, path, nxm: params.get('nxm') },
     };
   }
   if (segments[0] === 'game' && segments[2] === 'mod' && segments.length === 4) {
@@ -71,6 +73,9 @@ function parseRoute() {
 
 async function renderRoute() {
   const { module, ctx } = parseRoute();
+  if (module === library && library.showPage(ctx)) {
+    return;
+  }
   const current = ++navigation;
   applyThemeFor(ctx.gameId || null);
   if (viewController) {
@@ -97,8 +102,12 @@ async function renderRoute() {
     showToast('This screen could not load.');
     throw error;
   } finally {
-    if (current === navigation && routeContainer.isConnected) {
-      mount.focus();
+    if (
+      current === navigation &&
+      routeContainer.isConnected &&
+      !mount.contains(document.activeElement)
+    ) {
+      mount.focus({ preventScroll: true });
     }
   }
 }

@@ -43,8 +43,7 @@ function row(collection, ctx, options) {
 /**
  * The collections of every bucket for the game, each with one-click install.
  * Unlike the first-install suggestion, this list includes community buckets;
- * Modn never suggests their collections. The card stays hidden when the game
- * has no collection.
+ * Modn never suggests their collections.
  * @param {{gameId: string, path: string}} ctx
  * @param {{hooks: Object, launchUndo: Function,
  *   onSettled: () => void|Promise<void>, onError?: (message: string) => void}} options
@@ -55,7 +54,6 @@ export function createCollectionsCard(ctx, options) {
   const card = element('section', 'modn-card modn-collections');
   card.dataset.testid = 'library-collections';
   card.setAttribute('aria-label', 'Collections');
-  card.hidden = true;
   const buttons = [];
   let destroyed = false;
 
@@ -88,8 +86,11 @@ export function createCollectionsCard(ctx, options) {
       buttons.push(entry.install);
       list.append(entry.item);
     }
-    card.replaceChildren(element('h2', undefined, 'Collections'), list);
-    card.hidden = collections.length === 0;
+    card.replaceChildren(
+      collections.length > 0
+        ? list
+        : element('p', 'modn-muted', 'The selected buckets offer no collection for this game.'),
+    );
   }
 
   return { element: card, load, destroy };

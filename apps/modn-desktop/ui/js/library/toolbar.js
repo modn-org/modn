@@ -1,7 +1,5 @@
 import { element } from './dom.js';
 
-const REFRESH_DELAY_MS = 250;
-
 const FILTERS = [
   { id: 'all', label: 'All', testId: 'filter-all' },
   { id: 'installed', label: 'Installed', testId: 'filter-installed' },
@@ -58,8 +56,7 @@ export function createFilterTabs(onSelect) {
   return { element: tabs, setFilter };
 }
 
-export function createSearch({ onInput, onPause }) {
-  let timer = 0;
+export function createSearch(onInput) {
   const field = element('label', 'modn-library__search');
   field.append(element('span', 'modn-library__label', 'Search mods'));
   const input = document.createElement('input');
@@ -68,11 +65,7 @@ export function createSearch({ onInput, onPause }) {
   input.dataset.testid = 'library-search';
   input.setAttribute('aria-label', 'Search mods');
   input.placeholder = 'Search mods';
-  input.addEventListener('input', () => {
-    onInput(input.value.trim());
-    window.clearTimeout(timer);
-    timer = window.setTimeout(onPause, REFRESH_DELAY_MS);
-  });
+  input.addEventListener('input', () => onInput(input.value.trim()));
   field.append(input);
-  return { element: field, destroy: () => window.clearTimeout(timer) };
+  return { element: field };
 }
