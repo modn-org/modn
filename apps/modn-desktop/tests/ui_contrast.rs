@@ -77,14 +77,22 @@ fn text_tokens_meet_the_contrast_floor_in_both_modes() {
         let block = block(&css, selector);
         for surface in ["--modn-color-surface", "--modn-color-surface-raised"] {
             let background = value(block, surface);
-            for text in ["--modn-color-text", "--modn-color-text-muted"] {
+            for text in [
+                "--modn-color-text",
+                "--modn-color-text-muted",
+                "--modn-color-primary",
+                "--modn-color-danger",
+                "--modn-color-success",
+            ] {
                 assert_readable(mode, &value(block, text), &background);
             }
         }
-        assert_readable(
-            mode,
-            &value(block, "--modn-color-on-primary"),
-            &value(block, "--modn-color-primary"),
-        );
+        for button in ["--modn-color-primary", "--modn-color-primary-hover"] {
+            assert_readable(
+                mode,
+                &value(block, "--modn-color-on-primary"),
+                &value(block, button),
+            );
+        }
     }
 }

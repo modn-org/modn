@@ -9,8 +9,8 @@
 
 .modn-details__header {
   align-items: flex-start;
-  padding: var(--modn-space-2xl);
-  border: var(--modn-space-2xs) solid var(--modn-color-border);
+  padding: var(--modn-space-xl);
+  border: 1px solid var(--modn-color-border);
   border-radius: var(--modn-radius-l);
   background: var(--modn-color-surface-raised);
 }
@@ -30,7 +30,7 @@
 }
 
 .modn-details__description {
-  max-width: calc(var(--modn-space-4xl) * 16);
+  max-width: calc(var(--modn-space-4xl) * 20);
   white-space: pre-line;
 }
 
@@ -109,7 +109,7 @@
 
   .modn-details__image {
     max-width: 100%;
-    max-height: calc(var(--modn-space-4xl) * 6);
+    max-height: calc(var(--modn-space-4xl) * 8);
     border-radius: var(--modn-radius-s);
     object-fit: contain;
   }

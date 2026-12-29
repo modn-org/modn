@@ -393,11 +393,11 @@ mod tests {
     #[test]
     fn the_appearance_mode_starts_from_the_saved_value_and_changes() {
         let state = new_state();
-        assert_eq!(state.appearance(), AppearanceMode::System);
-        state
-            .set_appearance(AppearanceMode::Dark)
-            .expect("save the appearance");
         assert_eq!(state.appearance(), AppearanceMode::Dark);
+        state
+            .set_appearance(AppearanceMode::Light)
+            .expect("save the appearance");
+        assert_eq!(state.appearance(), AppearanceMode::Light);
     }
 
     #[test]

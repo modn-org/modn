@@ -62,7 +62,8 @@
 }
 
 .modn-game-card__title {
-  font-family: var(--modn-font-heading), Georgia, serif;
+  font-family: var(--modn-font-body), "Segoe UI", sans-serif;
+  font-weight: 600;
   font-size: var(--modn-font-size-heading-m);
   line-height: var(--modn-font-line-heading-m);
 }

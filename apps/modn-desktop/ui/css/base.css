@@ -23,11 +23,13 @@ h1,
 h2,
 h3 {
   margin: 0;
-  font-family: var(--modn-font-heading), Georgia, serif;
-  font-weight: 400;
+  font-family: var(--modn-font-body), "Segoe UI", sans-serif;
+  font-weight: 600;
 }
 
 h1 {
+  font-family: var(--modn-font-heading), Georgia, serif;
+  font-weight: 400;
   font-size: var(--modn-font-size-heading-l);
   line-height: var(--modn-font-line-heading-l);
 }
@@ -95,15 +97,15 @@ a {
 
 .modn-main {
   grid-area: main;
-  padding: var(--modn-space-3xl);
+  padding: var(--modn-space-2xl);
   outline: none;
 }
 
 .modn-view {
   display: flex;
   flex-direction: column;
-  gap: var(--modn-space-2xl);
-  max-width: calc(var(--modn-space-4xl) * 32);
+  gap: var(--modn-space-l);
+  max-width: calc(var(--modn-space-4xl) * 45);
   margin: 0 auto;
 }
 
@@ -270,7 +272,7 @@ a {
   display: flex;
   flex-direction: column;
   gap: var(--modn-space-s);
-  max-width: calc(var(--modn-space-4xl) * 10);
+  max-width: calc(var(--modn-space-4xl) * 12);
 }
 
 .modn-toast {

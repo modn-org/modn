@@ -1,11 +1,11 @@
 @layer app {
 .modn-library {
-  gap: var(--modn-space-xl);
+  gap: var(--modn-space-l);
 }
 
 .modn-library__hero {
   align-items: flex-end;
-  padding: var(--modn-space-2xl);
+  padding: var(--modn-space-xl);
   border: 1px solid var(--modn-color-border);
   border-radius: var(--modn-radius-l);
   background: var(--modn-color-surface-raised);
@@ -114,7 +114,7 @@
   width: 100%;
   min-height: var(--modn-space-4xl);
   padding: var(--modn-space-xs) var(--modn-space-m);
-  border: 1px solid var(--modn-color-border);
+  border: 1px solid var(--modn-color-text-muted);
   border-radius: var(--modn-radius-s);
   background: var(--modn-color-surface);
   color: var(--modn-color-text);
@@ -158,7 +158,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(calc(var(--modn-space-4xl) * 7), 1fr));
   align-items: stretch;
-  gap: var(--modn-space-l);
+  gap: var(--modn-space-m);
 }
 
 .modn-library__empty {
@@ -168,6 +168,7 @@
 .modn-tile {
   height: 100%;
   gap: var(--modn-space-m);
+  padding: var(--modn-space-m);
 }
 
 .modn-tile__art {
@@ -202,7 +203,8 @@
 
 .modn-tile__name {
   color: var(--modn-color-text);
-  font-family: var(--modn-font-heading), Georgia, serif;
+  font-family: var(--modn-font-body), "Segoe UI", sans-serif;
+  font-weight: 600;
   font-size: var(--modn-font-size-heading-s);
   line-height: var(--modn-font-line-heading-s);
   text-decoration: none;
