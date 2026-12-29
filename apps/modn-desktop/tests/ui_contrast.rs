@@ -91,11 +91,6 @@ fn text_tokens_meet_the_contrast_floor_in_both_modes() {
                 assert_readable(mode, &value(block, text), &background);
             }
         }
-        assert_readable(
-            mode,
-            &value(block, "--modn-color-text"),
-            &value(block, "--modn-color-border"),
-        );
         for button in ["--modn-color-primary", "--modn-color-primary-hover"] {
             assert_readable(
                 mode,
@@ -104,6 +99,12 @@ fn text_tokens_meet_the_contrast_floor_in_both_modes() {
             );
         }
     }
+}
+
+fn dims(line: &str) -> bool {
+    let line = line.trim();
+    (line.starts_with("opacity:") && line != "opacity: 1;")
+        || (line.starts_with("filter:") && line.contains("opacity("))
 }
 
 #[test]
@@ -115,15 +116,14 @@ fn only_disabled_controls_and_pictures_are_dimmed() {
             let Some((selector, body)) = rule.split_once('{') else {
                 continue;
             };
-            let dims = body
-                .lines()
-                .any(|line| line.trim().starts_with("opacity:") && !line.contains("opacity: 1;"));
-            if dims {
-                dimmed += 1;
-                let selector = selector.trim();
+            if !body.lines().any(dims) {
+                continue;
+            }
+            dimmed += 1;
+            for part in selector.split(',').map(str::trim) {
                 assert!(
-                    selector.ends_with(":disabled") || selector.ends_with("__media"),
-                    "{file}.css dims text in {selector}"
+                    part.ends_with(":disabled") || part.ends_with(" .modn-game-card__media"),
+                    "{file}.css dims text in {part}"
                 );
             }
         }
@@ -147,20 +147,50 @@ fn each_control_state_uses_a_checked_colour_pair() {
         (
             "library",
             ".modn-tab--active {",
-            "background: var(--modn-color-border);\n  color: var(--modn-color-text);",
+            "background: var(--modn-color-surface-raised);\n  color: var(--modn-color-text);",
         ),
         (
             "theme",
             ".modn-theme-button[aria-expanded=\"true\"] {",
-            "background: var(--modn-color-border);\n  color: var(--modn-color-text);",
+            "background: var(--modn-color-surface-raised);\n  color: var(--modn-color-text);",
         ),
     ] {
         let css = read(&format!("ui/css/{file}.css")).replace("\r\n", "\n");
         assert!(block(&css, selector).contains(colour), "{file}: {selector}");
+        let rules = css.matches(selector.trim_end_matches(" {")).count();
+        assert_eq!(rules, 1, "{file}: another rule changes {selector}");
     }
 }
 
 #[test]
 fn the_page_is_dark_before_the_scripts_run() {
     assert!(read("ui/index.html").contains("<html lang=\"en\" data-theme=\"dark\">"));
+}
+
+#[test]
+fn the_protected_copy_uses_the_default_token_colours() {
+    let css = tokens();
+    let light = block(&css, ":root {");
+    let dark = block(&css, "[data-theme=\"dark\"] {");
+    let names: Vec<&str> = dark
+        .lines()
+        .filter_map(|line| line.trim().split_once(": "))
+        .map(|(name, _)| name)
+        .filter(|name| name.starts_with("--modn-color-"))
+        .collect();
+    let pairs: Vec<String> = names
+        .iter()
+        .map(|name| format!("{}, {})", value(light, name), value(dark, name)))
+        .collect();
+    let protected = read("ui/css/protected.css");
+    let mut checked = 0;
+    for colour in protected.split("light-dark(").skip(1) {
+        checked += 1;
+        assert!(
+            pairs.iter().any(|pair| colour.starts_with(pair)),
+            "protected.css has a colour that is not a token: {}",
+            &colour[..18]
+        );
+    }
+    assert!(checked >= 10, "checked {checked} colours");
 }

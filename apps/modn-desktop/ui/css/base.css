@@ -92,7 +92,7 @@ a {
 }
 
 .modn-rail__link:hover {
-  background: var(--modn-color-border);
+  background: var(--modn-color-surface);
 }
 
 .modn-main {

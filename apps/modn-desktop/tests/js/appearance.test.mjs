@@ -88,6 +88,9 @@ test('applying a mode updates the window globals and the document attribute', ()
   assert.equal(globalThis.document.documentElement.dataset.theme, 'dark');
   applyAppearance('system');
   assert.equal(globalThis.document.documentElement.dataset.theme, 'light');
+  applyAppearance('sepia');
+  assert.equal(globalThis.window.__MODN_APPEARANCE__, 'dark');
+  assert.equal(globalThis.document.documentElement.dataset.theme, 'dark');
   delete globalThis.window;
   delete globalThis.document;
 });

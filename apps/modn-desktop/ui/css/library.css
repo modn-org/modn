@@ -154,7 +154,7 @@
 }
 
 .modn-tab--active {
-  background: var(--modn-color-border);
+  background: var(--modn-color-surface-raised);
   color: var(--modn-color-text);
   font-weight: 600;
 }
