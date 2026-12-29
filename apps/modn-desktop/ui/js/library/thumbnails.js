@@ -38,6 +38,7 @@ export function createThumbnails(ctx) {
       loaded.set(key, image);
       show(key);
     });
+    image.addEventListener('error', () => failed.add(key));
     image.src = src;
   }
 

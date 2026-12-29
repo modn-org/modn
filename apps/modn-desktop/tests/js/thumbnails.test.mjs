@@ -132,6 +132,45 @@ test('a failed image keeps the initials and is not asked for again', async () =>
   assert.equal(page.batches().length, 1);
 });
 
+test('an image that does not decode keeps the initials and is not asked for again', async () => {
+  const page = setUp({ load: served });
+  const images = trackImages();
+  page.grid.show([model('broken')], VIEW);
+  await flush();
+  page.scroll(page.arts());
+  await flush();
+  for (const listener of images[0].listeners.get('error')) {
+    listener();
+  }
+  page.scroll(page.arts());
+  await flush();
+  assert.equal(findAllByClass(page.grid.element, 'modn-tile__initials').length, 1);
+  assert.equal(page.batches().length, 1);
+});
+
+test('a tile that returns while its batch runs is not asked for twice', async () => {
+  const pending = deferred();
+  const page = setUp({ load: () => pending.promise });
+  page.grid.show([model('alpha')], VIEW);
+  await flush();
+  page.scroll(page.arts());
+  page.scroll(page.arts(), false);
+  page.scroll(page.arts());
+  await flush();
+  assert.equal(page.batches().length, 1);
+});
+
+test('a new grid and a closed view stop watching the old tiles', async () => {
+  const page = setUp({ load: served });
+  page.grid.show([model('alpha'), model('beta')], VIEW);
+  await flush();
+  assert.equal(page.observed.size, 2);
+  page.grid.show([model('gamma')], VIEW);
+  assert.deepEqual([...page.observed], page.arts());
+  page.thumbnails.destroy();
+  assert.equal(page.observed.size, 0);
+});
+
 test('an offline host leaves every tile with its initials', async () => {
   const page = setUp({
     load: () => Promise.reject({ code: 'DOWNLOAD_FAILED' }),

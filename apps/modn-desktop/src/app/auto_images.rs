@@ -20,7 +20,7 @@ impl AutoImages {
     pub(crate) fn load(profile: Option<&Path>) -> Self {
         let path = profile.map(|profile| profile.join(IMAGES_FILE));
         let enabled = match path.as_deref() {
-            Some(path) if path.exists() => {
+            Some(path) if !matches!(path.try_exists(), Ok(false)) => {
                 setting_file::read(path).is_some_and(|stored: Stored| stored.automatic)
             }
             _ => true,

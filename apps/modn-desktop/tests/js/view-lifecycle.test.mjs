@@ -115,6 +115,41 @@ test('library clears its search timer and operation buttons when the view aborts
   assert.ok(!buttonLabels().includes('Install Alpha'), 'the tile operation is destroyed');
 });
 
+test('an aborted library stops watching its tiles for images', async () => {
+  installDom();
+  const observed = new Set();
+  globalThis.IntersectionObserver = class {
+    observe(target) {
+      observed.add(target);
+    }
+    disconnect() {
+      observed.clear();
+    }
+  };
+  installWindow({
+    invoke: async (command) => {
+      if (command === 'list_installations') {
+        return [{ game_id: 'demo', path: 'C:/game' }];
+      }
+      if (command === 'catalog') {
+        const media = [{ url: 'https://example.invalid/a.png' }];
+        return [{ id: 'alpha', bucket: 'main', name: 'Alpha', version: '1.0', media }];
+      }
+      if (command === 'auto_images') {
+        return { enabled: true };
+      }
+      return command === 'list_packages' ? [] : {};
+    },
+  });
+  const root = document.createElement('div');
+  const controller = new AbortController();
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  await flush();
+  assert.equal(observed.size, 1);
+  controller.abort();
+  assert.equal(observed.size, 0);
+});
+
 test('a failed archive pick returns the library install button to idle', async () => {
   installDom();
   installWindow({

@@ -132,11 +132,16 @@ pub(super) fn thumbnails(
         "media".into(),
         "--thumbnails".into(),
     ];
-    for item in mods {
-        let bucket = checked_id(&item.bucket)?;
-        let mod_id = checked_id(&item.mod_id)?;
-        args.push(format!("{bucket}/{game_id}/{mod_id}").into());
+    let valid = |item: &&CatalogMod| valid_id(&item.bucket) && valid_id(&item.mod_id);
+    let targets: Vec<OsString> = mods
+        .iter()
+        .filter(valid)
+        .map(|item| format!("{}/{game_id}/{}", item.bucket, item.mod_id).into())
+        .collect();
+    if targets.is_empty() {
+        return Err(CommandError::invalid_id());
     }
+    args.extend(targets);
     Ok(args)
 }
 
@@ -411,6 +416,9 @@ mod collection_tests;
 #[cfg(test)]
 #[path = "args/install_tests.rs"]
 mod install_tests;
+#[cfg(test)]
+#[path = "args/media_tests.rs"]
+mod media_tests;
 #[cfg(test)]
 #[path = "args/tests.rs"]
 mod tests;
