@@ -1,0 +1,251 @@
+use super::answers::{ProviderReads, Use};
+use super::names::valid_segment;
+use super::transport::{allowed, redirected, ProviderResponse, ProviderTransport};
+use super::{
+    PackagePage, Provider, ProviderPackage, ProviderPackageVersion, ProviderRelease, SearchPage,
+    SearchQuery,
+};
+use crate::acquisition::{FetchError, SourcePolicy};
+use crate::error::{coded, ErrorCode};
+use crate::media::prune_folder;
+use crate::progress::OperationControl;
+use anyhow::{bail, Context, Result};
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+const FOLDER: &str = "providers";
+const CACHE_LIMIT: u64 = 128 * 1024 * 1024;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const IDLE_TIMEOUT: Duration = Duration::from_secs(10);
+const TOTAL_TIMEOUT: Duration = Duration::from_secs(30);
+const REDIRECT_LIMIT: usize = 5;
+const SEARCH_FRESH: Duration = Duration::from_secs(15 * 60);
+const PACKAGE_FRESH: Duration = Duration::from_secs(60 * 60);
+const TEXT_LIMIT: usize = 200;
+const CATEGORY_LIMIT: usize = 16;
+const PAGE_LIMIT: u32 = 1000;
+
+/// A cleaned provider answer and the age of its oldest part.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct Listing<T> {
+    /// The answer.
+    pub value: T,
+    /// The age, when the provider failed and an expired answer stands in.
+    pub stale: Option<Duration>,
+}
+
+/// Does every read for one [`Provider`], within fixed limits.
+pub struct ProviderClient<'a> {
+    pub(super) provider: &'a dyn Provider,
+    transport: &'a dyn ProviderTransport,
+    control: &'a OperationControl,
+    pub(super) answers: PathBuf,
+    pub(super) images: PathBuf,
+}
+
+impl<'a> ProviderClient<'a> {
+    /// A client that stores answers below the archive cache root `cache_root`.
+    #[must_use]
+    pub fn new(
+        provider: &'a dyn Provider,
+        transport: &'a dyn ProviderTransport,
+        control: &'a OperationControl,
+        cache_root: &Path,
+    ) -> Self {
+        let root = cache_root.join(FOLDER).join(provider.id());
+        Self {
+            provider,
+            transport,
+            control,
+            answers: root.join("answers"),
+            images: root.join("images"),
+        }
+    }
+
+    /// Search one community. A search stays fresh for 15 minutes.
+    ///
+    /// # Errors
+    ///
+    /// Returns `PROVIDER_UNAVAILABLE` when the provider does not answer and no
+    /// answer of the last 7 days is stored, `PROVIDER_ANSWER_INVALID` when Modn
+    /// cannot read the answer, `CANCELLED` after a cancel, and an error for a
+    /// query outside the limits.
+    pub fn search(&self, query: &SearchQuery) -> Result<Listing<SearchPage>> {
+        check_community(&query.community)?;
+        if query.text.chars().count() > TEXT_LIMIT
+            || query.text.chars().any(char::is_control)
+            || query.categories.len() > CATEGORY_LIMIT
+            || !query.categories.iter().all(|id| valid_segment(id))
+            || !(1..=PAGE_LIMIT).contains(&query.page)
+        {
+            bail!("invalid provider search");
+        }
+        self.listing(Use::Browse(SEARCH_FRESH), |reads| {
+            let mut page = self.provider.search(reads, query)?;
+            page.clean(self.provider)?;
+            Ok(page)
+        })
+    }
+
+    /// Read the details of one package. They stay fresh for 1 hour.
+    ///
+    /// # Errors
+    ///
+    /// As for [`search`](Self::search), and `MOD_NOT_FOUND` when the provider
+    /// has no such package.
+    pub fn package(
+        &self,
+        community: &str,
+        package: &ProviderPackage,
+    ) -> Result<Listing<PackagePage>> {
+        check_community(community)?;
+        self.listing(Use::Browse(PACKAGE_FRESH), |reads| {
+            let mut page = self.provider.package(reads, community, package)?;
+            page.clean(self.provider)?;
+            self.expect_same(package, &page.entry.package)?;
+            Ok(page)
+        })
+    }
+
+    /// Read what an install of one version needs. This never uses a stored
+    /// answer.
+    ///
+    /// # Errors
+    ///
+    /// As for [`package`](Self::package), without the stored answers.
+    pub fn release(
+        &self,
+        community: &str,
+        package: &ProviderPackage,
+        version: &ProviderPackageVersion,
+    ) -> Result<ProviderRelease> {
+        check_community(community)?;
+        let listing = self.listing(Use::Install, |reads| {
+            let release = self.provider.release(reads, community, package, version)?;
+            release.check(self.provider)?;
+            self.expect_same(package, &release.package)?;
+            self.expect_same(version, &release.version)?;
+            Ok(release)
+        })?;
+        Ok(listing.value)
+    }
+
+    /// Remove the answers and images that were stored longest ago until they
+    /// hold at most 128 MiB for this provider.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a cache folder exists and cannot be read.
+    pub fn prune(&self) -> Result<()> {
+        prune_folder(&self.answers, CACHE_LIMIT / 2)?;
+        prune_folder(&self.images, CACHE_LIMIT / 2)
+    }
+
+    fn listing<T>(
+        &self,
+        usage: Use,
+        read: impl FnOnce(&ProviderReads<'_>) -> Result<T>,
+    ) -> Result<Listing<T>> {
+        let reads = ProviderReads::new(self, usage);
+        match read(&reads) {
+            Ok(value) => Ok(Listing {
+                value,
+                stale: reads.stale(),
+            }),
+            Err(error) => {
+                if crate::error::code_of(&error) == Some(ErrorCode::ProviderAnswerInvalid) {
+                    reads.forget();
+                }
+                Err(error)
+            }
+        }
+    }
+
+    fn expect_same<T: PartialEq + std::fmt::Display>(&self, asked: &T, answered: &T) -> Result<()> {
+        if asked == answered {
+            return Ok(());
+        }
+        Err(super::invalid_answer(
+            self.provider.name(),
+            &format!("asked for {asked}, answered {answered}"),
+        ))
+    }
+
+    pub(super) fn fetch(&self, url: &str, limit: u64) -> Result<Vec<u8>> {
+        let started = Instant::now();
+        let mut url = url.to_owned();
+        for _ in 0..=REDIRECT_LIMIT {
+            if !allowed(&url, self.provider.hosts()) {
+                return Err(self.unavailable("the address is on a host that Modn does not allow"));
+            }
+            self.checkpoint()?;
+            let left = TOTAL_TIMEOUT.saturating_sub(started.elapsed());
+            if left.is_zero() {
+                return Err(self.unavailable(&FetchError::Timeout.to_string()));
+            }
+            let policy = SourcePolicy::new(CONNECT_TIMEOUT.min(left), IDLE_TIMEOUT.min(left), 0);
+            match self.transport.get(&url, &policy) {
+                Ok(ProviderResponse::Body(body)) => {
+                    return self.read_body(body.reader, limit, started)
+                }
+                Ok(ProviderResponse::Redirect(location)) => {
+                    url = redirected(&url, &location)
+                        .ok_or_else(|| self.unavailable("a redirect is not a safe address"))?;
+                }
+                Err(FetchError::Http(404)) => {
+                    return Err(coded(
+                        ErrorCode::ModNotFound,
+                        format!("{} has no such page", self.provider.name()),
+                    ))
+                }
+                Err(error) => return Err(self.unavailable(&error.to_string())),
+            }
+        }
+        Err(self.unavailable("too many redirects"))
+    }
+
+    fn read_body(&self, mut body: Box<dyn Read>, limit: u64, started: Instant) -> Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        let mut buffer = vec![0; 64 * 1024];
+        loop {
+            self.checkpoint()?;
+            if started.elapsed() > TOTAL_TIMEOUT {
+                return Err(self.unavailable(&FetchError::Timeout.to_string()));
+            }
+            let read = match body.read(&mut buffer) {
+                Ok(0) => return Ok(bytes),
+                Ok(read) => read,
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(error) => return Err(self.unavailable(&error.to_string())),
+            };
+            if (bytes.len() + read) as u64 > limit {
+                return Err(super::invalid_answer(
+                    self.provider.name(),
+                    &format!("it is larger than {limit} bytes"),
+                ));
+            }
+            bytes.extend_from_slice(&buffer[..read]);
+        }
+    }
+
+    fn checkpoint(&self) -> Result<()> {
+        self.control
+            .checkpoint()
+            .map_err(|_| coded(ErrorCode::Cancelled, "cancelled"))
+    }
+
+    fn unavailable(&self, detail: &str) -> anyhow::Error {
+        coded(
+            ErrorCode::ProviderUnavailable,
+            format!("{} is not available: {detail}", self.provider.name()),
+        )
+    }
+}
+
+fn check_community(community: &str) -> Result<()> {
+    crate::game_modules::valid_provider_community(community)
+        .then_some(())
+        .with_context(|| format!("invalid provider community {community:?}"))
+}
