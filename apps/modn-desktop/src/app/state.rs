@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use super::appearance::{Appearance, AppearanceMode};
+use super::auto_images::AutoImages;
 use super::error::CommandError;
 use super::media::MediaFiles;
 use super::nxm_links::NxmLinks;
@@ -13,10 +14,12 @@ pub(crate) struct AppState {
     backend: Option<Backend>,
     default_theme: bool,
     appearance: Mutex<Appearance>,
+    auto_images: Mutex<AutoImages>,
     themes: Mutex<ThemeAssets>,
     theme_ticket: AtomicU64,
     pub(crate) busy: Arc<Busy>,
     pub(crate) runs: Arc<Runs>,
+    pub(crate) thumbnail_runs: Arc<Runs>,
     pub(crate) media: MediaFiles,
     pub(crate) nxm: NxmLinks,
 }
@@ -26,15 +29,18 @@ impl AppState {
         backend: Option<Backend>,
         default_theme: bool,
         appearance: Appearance,
+        auto_images: AutoImages,
     ) -> Self {
         Self {
             backend,
             default_theme,
             appearance: Mutex::new(appearance),
+            auto_images: Mutex::new(auto_images),
             themes: Mutex::new(ThemeAssets::default()),
             theme_ticket: AtomicU64::new(0),
             busy: Arc::new(Busy::default()),
             runs: Arc::new(Runs::default()),
+            thumbnail_runs: Arc::new(Runs::default()),
             media: MediaFiles::default(),
             nxm: NxmLinks::default(),
         }
@@ -68,6 +74,18 @@ impl AppState {
             .map_err(|_| CommandError::new("IO_ERROR"))?;
         appearance
             .set(mode)
+            .map_err(|_| CommandError::new("IO_ERROR"))
+    }
+
+    pub(crate) fn auto_images(&self) -> bool {
+        self.auto_images.lock().is_ok_and(|images| images.enabled())
+    }
+
+    pub(crate) fn set_auto_images(&self, enabled: bool) -> Result<(), CommandError> {
+        self.auto_images
+            .lock()
+            .map_err(|_| CommandError::new("IO_ERROR"))?
+            .set(enabled)
             .map_err(|_| CommandError::new("IO_ERROR"))
     }
 
@@ -223,8 +241,21 @@ impl Drop for RunGuard {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppState, Appearance, AppearanceMode, Busy, RECENT_THEME_ROOTS, Runs};
+    use super::{AppState, Appearance, AppearanceMode, AutoImages, Busy, RECENT_THEME_ROOTS, Runs};
     use std::sync::Arc;
+
+    fn new_state() -> AppState {
+        AppState::new(None, false, Appearance::load(None), AutoImages::load(None))
+    }
+
+    #[test]
+    fn a_running_thumbnail_batch_does_not_hold_the_window_open() {
+        let state = new_state();
+        let _batch = state.thumbnail_runs.start("batch-1").expect("start");
+        assert!(!state.has_active_work());
+        let _write = state.runs.start("run-1").expect("start");
+        assert!(state.has_active_work());
+    }
 
     #[test]
     fn busy_guard_tracks_running_calls() {
@@ -286,7 +317,7 @@ mod tests {
 
     #[test]
     fn each_ticket_serves_its_own_root_and_keeps_serving_after_the_next_one() {
-        let state = AppState::new(None, false, Appearance::load(None));
+        let state = new_state();
         assert!(state.theme_root(1).is_none());
         let first = std::env::temp_dir().join("modn-desktop-themed-first");
         let second = std::env::temp_dir().join("modn-desktop-themed-second");
@@ -308,7 +339,7 @@ mod tests {
 
     #[test]
     fn only_the_most_recent_tickets_keep_a_root() {
-        let state = AppState::new(None, false, Appearance::load(None));
+        let state = new_state();
         let mut tickets = Vec::new();
         for index in 0..=RECENT_THEME_ROOTS {
             let ticket = state.next_theme_ticket();
@@ -325,7 +356,7 @@ mod tests {
 
     #[test]
     fn an_older_ticket_finishing_last_leaves_the_newer_root() {
-        let state = AppState::new(None, false, Appearance::load(None));
+        let state = new_state();
         let older = state.next_theme_ticket();
         let newer = state.next_theme_ticket();
         let older_root = std::env::temp_dir().join("modn-desktop-themed-older");
@@ -341,7 +372,7 @@ mod tests {
 
     #[test]
     fn a_superseded_failure_does_not_clear_the_newer_root() {
-        let state = AppState::new(None, false, Appearance::load(None));
+        let state = new_state();
         let older = state.next_theme_ticket();
         let newer = state.next_theme_ticket();
         let newer_root = std::env::temp_dir().join("modn-desktop-themed-newer");
@@ -352,13 +383,16 @@ mod tests {
 
     #[test]
     fn the_default_theme_flag_is_read_from_the_state() {
-        assert!(AppState::new(None, true, Appearance::load(None)).default_theme());
-        assert!(!AppState::new(None, false, Appearance::load(None)).default_theme());
+        assert!(
+            AppState::new(None, true, Appearance::load(None), AutoImages::load(None))
+                .default_theme()
+        );
+        assert!(!new_state().default_theme());
     }
 
     #[test]
     fn the_appearance_mode_starts_from_the_saved_value_and_changes() {
-        let state = AppState::new(None, false, Appearance::load(None));
+        let state = new_state();
         assert_eq!(state.appearance(), AppearanceMode::System);
         state
             .set_appearance(AppearanceMode::Dark)
@@ -368,7 +402,7 @@ mod tests {
 
     #[test]
     fn active_work_covers_all_run_and_busy_guard_combinations() {
-        let state = AppState::new(None, false, Appearance::load(None));
+        let state = new_state();
         assert!(!state.runs.has_active());
         assert!(!state.busy.is_busy());
         assert!(!state.has_active_work());

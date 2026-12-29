@@ -27,10 +27,10 @@ pub(crate) async fn bounded<T>(
     }
 }
 
-fn cancelled() -> anyhow::Error {
+pub(crate) fn cancelled() -> anyhow::Error {
     coded(ErrorCode::Cancelled, "the operation was cancelled")
 }
 
-fn stopped(control: &OperationControl, interrupt: Option<&CancellationToken>) -> bool {
+pub(crate) fn stopped(control: &OperationControl, interrupt: Option<&CancellationToken>) -> bool {
     control.token().is_cancelled() || interrupt.is_some_and(CancellationToken::is_cancelled)
 }

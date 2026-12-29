@@ -129,7 +129,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Asset { command } => assets::run(&command, json),
         Command::Bucket { command } => buckets::run(command, roots, json, requested),
         Command::Cache { command } => download::run(command, roots, json),
-        Command::Media { target, index } => media::run(&target, index, roots, requested, json),
+        Command::Media(args) => media::run(&args, roots, requested, json, progress),
         Command::Collection { command } => {
             collections::run(command, roots, requested, json, progress)
         }
@@ -193,7 +193,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Pin(_) | Command::Unpin(_) => ErrorCode::PinFailed,
         Command::Search { .. } => ErrorCode::SearchFailed,
         Command::Cache { .. } => ErrorCode::CacheFailed,
-        Command::Media { .. } => ErrorCode::DownloadFailed,
+        Command::Media(_) => ErrorCode::DownloadFailed,
         Command::Collection { .. } => ErrorCode::BucketFailed,
         Command::Pack { .. } => ErrorCode::InstallFailed,
         Command::Nxm { .. } => ErrorCode::InvalidArguments,
@@ -229,6 +229,7 @@ fn reports_progress(command: &Command) -> bool {
             | Command::Uninstall(_)
             | Command::Undo(_)
             | Command::Deploy(_)
+            | Command::Media(_)
             | Command::Profile {
                 command: profile::ProfileCommand::Switch(_),
             }

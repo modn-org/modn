@@ -41,6 +41,7 @@ JOURNEYS = [
     (13, "themes", "journeys_themes:journey_themes"),
     (14, "workshop", "journeys_workshop:journey_workshop"),
     (15, "appearance", "journeys_appearance:journey_appearance"),
+    (16, "images", "journeys_images:journey_images"),
 ]
 
 

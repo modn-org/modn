@@ -9,6 +9,7 @@
  * @property {boolean} hasUpdate
  * @property {string[]} authors
  * @property {string[]} tags
+ * @property {boolean} hasImage
  * @property {Object|null} installedPackage
  */
 
@@ -36,6 +37,7 @@ function packageModel(pkg, modId) {
     hasUpdate: false,
     authors: [],
     tags: [],
+    hasImage: false,
     installedPackage: pkg,
   };
 }
@@ -82,6 +84,7 @@ export function mergeLibrary(entries, packages) {
       hasUpdate: Boolean(pkg && pkg.version && entry.version && pkg.version !== entry.version),
       authors: strings(entry.authors),
       tags: strings(entry.tags),
+      hasImage: Array.isArray(entry.media) && entry.media.length > 0,
       installedPackage: pkg,
     };
   });
@@ -103,6 +106,7 @@ export function mergeLibrary(entries, packages) {
       hasUpdate: false,
       authors: [],
       tags: [],
+      hasImage: false,
       installedPackage: pkg,
     });
   }

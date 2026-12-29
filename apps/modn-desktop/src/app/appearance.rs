@@ -1,5 +1,5 @@
+use super::setting_file;
 use serde::{Deserialize, Serialize};
-use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use tauri::Theme;
@@ -90,7 +90,11 @@ pub(crate) struct Appearance {
 impl Appearance {
     pub(crate) fn load(profile: Option<&Path>) -> Self {
         let path = profile.map(|profile| profile.join(APPEARANCE_FILE));
-        let mode = path.as_deref().and_then(read).unwrap_or_default();
+        let mode = path
+            .as_deref()
+            .and_then(setting_file::read)
+            .map(|stored: Stored| stored.appearance)
+            .unwrap_or_default();
         Self { path, mode }
     }
 
@@ -108,25 +112,13 @@ impl Appearance {
         let Some(path) = self.path.as_deref() else {
             return Ok(());
         };
-        if let Some(parent) = path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let stored = serde_json::to_vec(&Stored { appearance: mode }).map_err(io::Error::other)?;
-        let temporary = path.with_extension("json.tmp");
-        fs::write(&temporary, stored)?;
-        fs::rename(&temporary, path)
+        setting_file::write(path, &Stored { appearance: mode })
     }
 }
 
 #[derive(Deserialize, Serialize)]
 struct Stored {
     appearance: AppearanceMode,
-}
-
-fn read(path: &Path) -> Option<AppearanceMode> {
-    let bytes = fs::read(path).ok()?;
-    let stored: Stored = serde_json::from_slice(&bytes).ok()?;
-    Some(stored.appearance)
 }
 
 #[cfg(test)]
