@@ -127,14 +127,6 @@ pub(super) fn read_pending_deploy(
     .transpose()
 }
 
-pub(super) fn delete_pending_deploy(connection: &Connection, transaction_id: &str) -> Result<()> {
-    connection.execute(
-        "DELETE FROM pending_deploys WHERE transaction_id=?1",
-        [transaction_id],
-    )?;
-    Ok(())
-}
-
 pub(crate) fn managed_file_keys(
     connection: &Connection,
     installation: &Path,

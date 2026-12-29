@@ -1,17 +1,15 @@
-use super::super::journal::{restore_path, Journal, Roots};
+use super::super::journal::{restore_path, Journal, JournalStatus, Roots};
 use super::super::restore;
 use super::super::witness::{recover_create, recover_replace, remove_witness, WitnessSlots};
 use crate::state::Store;
-use anyhow::{bail, Result};
+use anyhow::Result;
 
 pub(in crate::transactions) fn recover_materialization(
     store: &Store,
     journal: &Journal,
+    status: JournalStatus,
     roots: &Roots,
 ) -> Result<()> {
-    if !matches!(journal.status.as_str(), "pending" | "committed") {
-        bail!("unknown transaction state for {}", journal.id);
-    }
     let restores = restore::pending_restores(store, &journal.id)?;
     for file in journal.files.iter().rev() {
         let dest = roots.target(file.root, &file.destination)?;
@@ -19,7 +17,7 @@ pub(in crate::transactions) fn recover_materialization(
             if file.blake3.is_empty() {
                 recover_create(
                     &journal.id,
-                    &journal.status,
+                    status,
                     WitnessSlots::Restore,
                     "profile toggle",
                     &dest,
@@ -29,7 +27,7 @@ pub(in crate::transactions) fn recover_materialization(
             } else {
                 recover_replace(
                     &journal.id,
-                    &journal.status,
+                    status,
                     WitnessSlots::Restore,
                     "profile toggle",
                     &dest,
@@ -43,7 +41,7 @@ pub(in crate::transactions) fn recover_materialization(
         } else {
             recover_replace(
                 &journal.id,
-                &journal.status,
+                status,
                 WitnessSlots::Restore,
                 "profile toggle",
                 &dest,
@@ -53,7 +51,7 @@ pub(in crate::transactions) fn recover_materialization(
             )?;
         }
     }
-    if journal.status == "pending" {
+    if status == JournalStatus::Pending {
         store.remove_journal_directories(roots, &journal.id)?;
     }
     Ok(())

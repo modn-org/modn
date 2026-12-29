@@ -65,20 +65,10 @@ pub(in crate::transactions) fn execute_materialize(
         if matches!(fault, Some(Fault::CrashAfter(_))) {
             return Err(err);
         }
-        if let Err(recovery_error) = store.recover_locked() {
-            bail!(
-                "{err:#}; profile change recovery incomplete: {recovery_error:#}; run 'modn recover'"
-            );
-        }
-        return Err(err);
+        return Err(store.roll_back(err, "profile change recovery"));
     }
     if let Err(err) = super::commit_materialize(store, &id, &prepared.write_back) {
-        if let Err(recovery_error) = store.recover_locked() {
-            bail!(
-                "{err:#}; profile change recovery incomplete: {recovery_error:#}; run 'modn recover'"
-            );
-        }
-        return Err(err);
+        return Err(store.roll_back(err, "profile change recovery"));
     }
     store
         .recover_locked()

@@ -42,7 +42,7 @@ pub(crate) async fn copy_diagnostics(state: &AppState) -> Result<(), CommandErro
 
 pub(crate) fn open_log_folder(state: &AppState) -> Result<(), CommandError> {
     let backend = state.backend()?;
-    reveal(&crate::backend::failure_log::path(&backend.state))
+    reveal(&modn_cli_protocol::diagnostics_log::path(&backend.state))
         .map_err(|()| CommandError::log_open_failed())
 }
 

@@ -1,20 +1,25 @@
-use super::super::journal::{parse_root_kind, Journal, JournalFile, Roots};
+use super::super::journal::{parse_root_kind, Journal, JournalFile, JournalStatus, Roots};
 use super::super::override_recovery::OverrideWitness;
 use super::super::witness::{recover_create, recover_replace, WitnessSlots};
 use crate::state::{recorded_root, RootKind, Store};
 use anyhow::{bail, Result};
 use std::collections::BTreeMap;
 
-pub(crate) fn recover_switch(store: &Store, journal: &Journal, roots: &Roots) -> Result<()> {
+pub(in crate::transactions) fn recover_switch(
+    store: &Store,
+    journal: &Journal,
+    status: JournalStatus,
+    roots: &Roots,
+) -> Result<()> {
     let overrides = store.pending_overrides(&journal.id)?;
     let roots = resolve_roots(store, journal, roots, &overrides)?;
-    if journal.status == "committed" {
+    if status == JournalStatus::Committed {
         for (ordinal, old) in &overrides {
             let root = parse_root_kind(&old.root)?;
             let dest = roots.target(root, &old.destination)?;
             recover_replace(
                 &journal.id,
-                "committed",
+                status,
                 WitnessSlots::Override,
                 "profile switch",
                 &dest,
@@ -30,7 +35,7 @@ pub(crate) fn recover_switch(store: &Store, journal: &Journal, roots: &Roots) ->
             let dest = roots.target(file.root, &file.destination)?;
             recover_create(
                 &journal.id,
-                "committed",
+                status,
                 WitnessSlots::Override,
                 "profile switch",
                 &dest,
@@ -40,9 +45,6 @@ pub(crate) fn recover_switch(store: &Store, journal: &Journal, roots: &Roots) ->
         }
         return Ok(());
     }
-    if journal.status != "pending" {
-        bail!("unknown transaction state for {}", journal.id);
-    }
     for file in journal.files.iter().rev() {
         let dest = roots.target(file.root, &file.destination)?;
         match overrides.get(&file.ordinal) {
@@ -50,7 +52,7 @@ pub(crate) fn recover_switch(store: &Store, journal: &Journal, roots: &Roots) ->
                 check_match(&journal.id, file, old)?;
                 recover_replace(
                     &journal.id,
-                    "pending",
+                    status,
                     WitnessSlots::Override,
                     "profile switch",
                     &dest,
@@ -61,7 +63,7 @@ pub(crate) fn recover_switch(store: &Store, journal: &Journal, roots: &Roots) ->
             }
             None => recover_create(
                 &journal.id,
-                "pending",
+                status,
                 WitnessSlots::Override,
                 "profile switch",
                 &dest,
@@ -78,7 +80,7 @@ pub(crate) fn recover_switch(store: &Store, journal: &Journal, roots: &Roots) ->
         let dest = roots.target(root, &old.destination)?;
         recover_replace(
             &journal.id,
-            "pending",
+            status,
             WitnessSlots::Override,
             "profile switch",
             &dest,

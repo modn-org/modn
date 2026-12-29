@@ -17,7 +17,7 @@ mod sevenz_tests;
 
 pub use execute::{profile_switch, ProfileSwitchOptions, ProfileSwitchOutcome};
 pub(crate) use plan::{PreparedSwitch, Remove, Write};
-pub(crate) use recover::recover_switch;
+pub(in crate::transactions) use recover::recover_switch;
 
 use crate::state::Store;
 use anyhow::Result;

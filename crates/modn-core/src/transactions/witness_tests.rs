@@ -121,7 +121,7 @@ fn symlinked_witness_in_restore_or_toggle_recovery_returns_conflict() {
 
     let error = recover_replace(
         "txn-sym",
-        "pending",
+        JournalStatus::Pending,
         WitnessSlots::Restore,
         "profile toggle",
         &dest,
@@ -140,7 +140,7 @@ fn symlinked_witness_in_restore_or_toggle_recovery_returns_conflict() {
     symlink(&outside, &staged).expect("symlink staged witness");
     let error = recover_create(
         "txn-sym2",
-        "pending",
+        JournalStatus::Pending,
         WitnessSlots::Restore,
         "profile toggle",
         &dest2,
@@ -171,7 +171,7 @@ fn recover_create_removes_partial_staged_copy_when_destination_is_absent() {
 
     recover_create(
         "txn-part1",
-        "pending",
+        JournalStatus::Pending,
         WitnessSlots::Restore,
         "profile toggle",
         &dest_restore,
@@ -184,7 +184,7 @@ fn recover_create_removes_partial_staged_copy_when_destination_is_absent() {
 
     recover_create(
         "txn-part2",
-        "pending",
+        JournalStatus::Pending,
         WitnessSlots::Override,
         "profile switch",
         &dest_override,
@@ -204,7 +204,7 @@ fn recover_create_removes_partial_staged_copy_when_destination_is_absent() {
 
     let error = recover_create(
         "txn-edited",
-        "pending",
+        JournalStatus::Pending,
         WitnessSlots::Restore,
         "profile toggle",
         &dest_edited,

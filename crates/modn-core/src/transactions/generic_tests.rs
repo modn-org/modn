@@ -263,7 +263,7 @@ fn pending_journal_blocks_new_generic_transaction_until_recovery() {
     store
         .insert_journal(
             "pending-test",
-            "install",
+            crate::transactions::journal::JournalAction::Install,
             &game,
             "pending-test",
             None,

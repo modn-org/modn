@@ -126,7 +126,7 @@ fn pending_directory_removal_is_restored_and_committed_removal_is_cleaned() {
     store
         .insert_journal(
             id,
-            "uninstall",
+            crate::transactions::journal::JournalAction::Uninstall,
             &game,
             &owned.id,
             None,
@@ -155,7 +155,7 @@ fn pending_directory_removal_is_restored_and_committed_removal_is_cleaned() {
     store
         .insert_journal(
             id,
-            "uninstall",
+            crate::transactions::journal::JournalAction::Uninstall,
             &game,
             &owned.id,
             None,
@@ -216,7 +216,7 @@ fn substituted_quarantine_directory_blocks_committed_recovery() {
     store
         .insert_journal(
             id,
-            "uninstall",
+            crate::transactions::journal::JournalAction::Uninstall,
             &game,
             &package.id,
             None,
@@ -290,7 +290,7 @@ fn committed_directory_cleanup_resumes_after_partial_removal() {
     store
         .insert_journal(
             id,
-            "uninstall",
+            crate::transactions::journal::JournalAction::Uninstall,
             &game,
             &installed.id,
             None,
@@ -319,7 +319,15 @@ fn interrupted_directory_preparation_only_removes_empty_unproven_staging() {
     let id = "txn-unproven-stage";
     let root = "data/mods";
     store
-        .insert_journal(id, "install", &game, id, None, &[], &[root.into()])
+        .insert_journal(
+            id,
+            crate::transactions::journal::JournalAction::Install,
+            &game,
+            id,
+            None,
+            &[],
+            &[root.into()],
+        )
         .unwrap();
     let staged = crate::transactions::directory::quarantine_path(&game, root, id, 0).unwrap();
     fs::create_dir(&staged).unwrap();

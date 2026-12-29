@@ -8,6 +8,7 @@
 //! that restore and keeps the deploy policy out of this module.
 
 use super::catalog::CatalogInstall;
+use super::stack::{close_stack, StackKind};
 use super::{lock_store, ManagedPackage};
 use crate::error::{coded, ErrorCode};
 use crate::history::{HistoryFile, HistoryKind, HistoryOperation, ReleaseMetadata};
@@ -185,20 +186,12 @@ impl Store {
             match self.withdraw_member_locked(&game, id, &allowed, &mut commit) {
                 Ok(journal) => journals.push((journal, id.clone())),
                 Err(err) => {
-                    if let Err(recovery) = self.recover_locked() {
-                        return Err(anyhow::anyhow!(
-                            "{err:#}; undo recovery incomplete: {recovery:#}; run 'modn recover'"
-                        ));
-                    }
-                    return Err(err);
+                    return Err(self.roll_back(err, "undo recovery"));
                 }
             }
         }
         if let Err(err) = self.commit_uninstall_many(&journals) {
-            if let Err(recovery) = self.recover_locked() {
-                bail!("{err:#}; undo recovery incomplete: {recovery:#}; run 'modn recover'");
-            }
-            return Err(err);
+            return Err(self.roll_back(err, "undo recovery"));
         }
         self.recover_locked()
             .context("undo committed; cleanup incomplete, run 'modn recover'")?;
@@ -244,80 +237,57 @@ impl Store {
             self.verify_restored_bytes(&restore.archive, &restore.plan, &restore.expected)?;
         }
         self.control.checkpoint()?;
-        let stack_id = self.begin_stack(&game)?;
+        self.run_stack(
+            &game,
+            StackKind::UndoRestore,
+            |store, stack_id| store.install_restores(&game, stack_id, target, restores),
+            |store, stack_id, installed| store.finish_undo_install(stack_id, target, installed),
+        )
+    }
+
+    fn install_restores(
+        &mut self,
+        game: &Path,
+        stack_id: &str,
+        target: &HistoryOperation,
+        restores: &[UndoRestore],
+    ) -> Result<Vec<ManagedPackage>> {
         let mut installed = Vec::new();
         for restore in restores {
-            let catalog = restore.release.as_ref().map(|release| CatalogInstall {
-                release,
-                replacing: None,
-            });
-            match self
-                .control
-                .checkpoint()
-                .map_err(anyhow::Error::from)
-                .and_then(|()| {
-                    self.install_locked(
-                        &game,
-                        &restore.archive,
-                        &restore.plan,
-                        None,
-                        &restore.approved_executables,
-                        catalog,
-                        restore.nexus.as_ref(),
-                        restore.policy,
-                        Some(&stack_id),
-                    )
-                }) {
-                Ok(package) => installed.push(package),
-                Err(err) => {
-                    return Err(match self.rollback_stack(&stack_id, &game) {
-                        Ok(count) => {
-                            err.context(format!("undo rolled back {count} restored package(s)"))
-                        }
-                        Err(rollback) => anyhow::anyhow!(
-                            "{err:#}; undo rollback incomplete: {rollback:#}; run 'modn recover'"
-                        ),
-                    });
-                }
+            self.control.checkpoint()?;
+            installed.push(self.install_locked(
+                game,
+                &restore.archive,
+                &restore.plan,
+                None,
+                &restore.approved_executables,
+                restore.release.as_ref().map(|release| CatalogInstall {
+                    release,
+                    replacing: None,
+                }),
+                restore.nexus.as_ref(),
+                restore.policy,
+                Some(stack_id),
+            )?);
+        }
+        for ((restore, package), recorded) in restores.iter().zip(&installed).zip(&target.packages)
+        {
+            if expected_digests(&restore.expected) != restored_digests(package) {
+                return Err(coded(
+                    ErrorCode::UndoFailed,
+                    format!(
+                        "restored files of {} do not match the recorded digests",
+                        recorded.package_id_before.as_deref().unwrap_or("package")
+                    ),
+                ));
             }
         }
-        for (ordering, restore) in restores.iter().enumerate() {
-            let expected = expected_digests(&restore.expected);
-            let actual = restored_digests(&installed[ordering]);
-            if expected != actual {
-                let package = target.packages[ordering]
-                    .package_id_before
-                    .as_deref()
-                    .unwrap_or("package");
-                return Err(match self.rollback_stack(&stack_id, &game) {
-                    Ok(_) => coded(
-                        ErrorCode::UndoFailed,
-                        format!(
-                            "restored files of {package} do not match the recorded digests; no change kept"
-                        ),
-                    ),
-                    Err(rollback) => anyhow::anyhow!(
-                        "restored files of {package} do not match the recorded digests; rollback incomplete: {rollback:#}; run 'modn recover'"
-                    ),
-                });
-            }
-        }
-        let commit_package = restores
-            .last()
-            .and_then(|restore| restore.release.as_ref())
-            .map(|release| release.reference.to_string());
-        if let Err(err) = self.control.advance(ProgressEvent::Commit {
-            package: commit_package,
-        }) {
-            return Err(match self.rollback_stack(&stack_id, &game) {
-                Ok(count) => anyhow::Error::from(err)
-                    .context(format!("undo rolled back {count} restored package(s)")),
-                Err(rollback) => anyhow::anyhow!(
-                    "{err:#}; undo rollback incomplete: {rollback:#}; run 'modn recover'"
-                ),
-            });
-        }
-        self.finish_undo_install(&stack_id, target, &installed)?;
+        self.control.advance(ProgressEvent::Commit {
+            package: restores
+                .last()
+                .and_then(|restore| restore.release.as_ref())
+                .map(|release| release.reference.to_string()),
+        })?;
         Ok(installed)
     }
 
@@ -411,11 +381,7 @@ impl Store {
                 files,
             });
         }
-        tx.execute(
-            "DELETE FROM pending_stack_packages WHERE stack_id=?1",
-            [stack_id],
-        )?;
-        tx.execute("DELETE FROM pending_stacks WHERE id=?1", [stack_id])?;
+        close_stack(&tx, stack_id)?;
         let record = HistoryOperation {
             id: stack_id.to_owned(),
             kind: HistoryKind::Install,

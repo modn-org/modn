@@ -1,10 +1,11 @@
 use super::manifest::{snapshot_file, DeployChangeAction, DeployFileChange, SnapshotManifest};
-use super::operation::{self, BeginDeploy, DeployAction, DeployOperation};
+use super::operation::{self, BeginDeploy, DeployOperation};
 use super::snapshot;
 use super::GeneratedFileRecord;
 use crate::error::{code_of, coded, ErrorCode};
 use crate::history::{HistoryKind, HistoryOperation};
 use crate::state::Store;
+use crate::transactions::journal::JournalAction;
 use crate::transactions::undo::ensure_undo_target;
 use crate::transactions::{lock_store, ownership_key};
 use anyhow::Result;
@@ -77,7 +78,7 @@ impl Store {
         let mut operation = DeployOperation::begin(
             self,
             &BeginDeploy {
-                action: DeployAction::Restore,
+                action: JournalAction::DeployRestore,
                 game_id: &target.game_id,
                 installation: &target.installation,
                 tool: "undo",

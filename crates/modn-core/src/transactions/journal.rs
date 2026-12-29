@@ -2,11 +2,16 @@ use crate::error::{coded, ErrorCode};
 use crate::state::{RootKind, Store};
 use anyhow::{bail, Context, Result};
 use fs2::FileExt;
-use rusqlite::params;
 use serde::Serialize;
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
+
+mod rows;
+
+pub(crate) use rows::{close, open, NewJournal};
+pub(super) use rows::{mark_committed, record_files, record_replaced, ReplacedFile};
+
 /// Installed package and its manager-owned file manifest.
 #[expect(missing_docs, reason = "Field and variant names state their meaning")]
 #[derive(Debug, Serialize)]
@@ -101,7 +106,7 @@ pub(crate) struct Journal {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum JournalAction {
+pub(crate) enum JournalAction {
     Install,
     Uninstall,
     Cleanup,
@@ -127,6 +132,19 @@ impl JournalAction {
         }
     }
 
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Install => "install",
+            Self::Uninstall => "uninstall",
+            Self::Cleanup => "cleanup",
+            Self::ProfileToggle => "profile_toggle",
+            Self::ProfileApply => "profile_apply",
+            Self::ProfileSwitch => "profile-switch",
+            Self::Deploy => "deploy",
+            Self::DeployRestore => "deploy_restore",
+        }
+    }
+
     fn allows(self, status: JournalStatus) -> bool {
         match self {
             Self::Deploy | Self::DeployRestore => status == JournalStatus::Pending,
@@ -143,7 +161,7 @@ impl JournalAction {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum JournalStatus {
+pub(crate) enum JournalStatus {
     Staging,
     Pending,
     Committed,
@@ -159,7 +177,7 @@ impl JournalStatus {
         }
     }
 
-    pub(super) const fn label(self) -> &'static str {
+    const fn label(self) -> &'static str {
         match self {
             Self::Staging => "staging",
             Self::Pending => "pending",
@@ -176,24 +194,11 @@ pub(super) fn parse_state(action: &str, status: &str) -> Result<(JournalAction, 
     if !action.allows(status) {
         bail!(
             "unknown transaction state: {} {}",
-            action_label(action),
+            action.label(),
             status.label()
         );
     }
     Ok((action, status))
-}
-
-const fn action_label(action: JournalAction) -> &'static str {
-    match action {
-        JournalAction::Install => "install",
-        JournalAction::Uninstall => "uninstall",
-        JournalAction::Cleanup => "cleanup",
-        JournalAction::ProfileToggle => "profile_toggle",
-        JournalAction::ProfileApply => "profile_apply",
-        JournalAction::ProfileSwitch => "profile-switch",
-        JournalAction::Deploy => "deploy",
-        JournalAction::DeployRestore => "deploy_restore",
-    }
 }
 
 pub(super) fn parse_root_kind(label: &str) -> Result<RootKind> {
@@ -275,6 +280,15 @@ impl Store {
         self.ensure_pending_only(None)
     }
 
+    pub(crate) fn has_unfinished(&self) -> Result<bool> {
+        Ok(self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM pending_transactions)
+                 OR EXISTS(SELECT 1 FROM pending_stacks)",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
     pub(crate) fn ensure_idle(&self) -> Result<()> {
         self.ensure_no_pending()?;
         let stacks: i64 =
@@ -300,137 +314,6 @@ impl Store {
                 ErrorCode::PendingTransaction,
                 "unfinished transaction detected; run 'modn recover' before another write",
             ));
-        }
-        Ok(())
-    }
-
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "journal keeps file and directory witnesses separately"
-    )]
-    pub(super) fn insert_journal(
-        &mut self,
-        id: &str,
-        action: &str,
-        game: &Path,
-        package_id: &str,
-        archive_hash: Option<&str>,
-        files: &[JournalFile],
-        directories: &[String],
-    ) -> Result<()> {
-        let tx = self.connection.transaction()?;
-        tx.execute(
-            "INSERT INTO pending_transactions(id,action,status,game_path,package_id,archive_blake3)
-            VALUES (?1,?2,'pending',?3,?4,?5)",
-            params![
-                id,
-                action,
-                game.to_string_lossy().as_ref(),
-                package_id,
-                archive_hash
-            ],
-        )?;
-        for f in files {
-            tx.execute(
-                "INSERT INTO pending_files(transaction_id,ord,root,relative_path,blake3,bytes)
-                VALUES (?1,?2,?3,?4,?5,?6)",
-                params![
-                    id,
-                    f.ordinal as i64,
-                    f.root.label(),
-                    f.destination,
-                    f.blake3,
-                    f.bytes as i64
-                ],
-            )?;
-        }
-        for (ordinal, directory) in directories.iter().enumerate() {
-            let identity: Option<String> = if matches!(action, "uninstall" | "cleanup") {
-                Some(tx.query_row(
-                    "SELECT identity FROM managed_directories WHERE package_id=?1 AND root=?2 AND relative_path=?3",
-                    params![package_id, RootKind::Game.label(), directory],
-                    |row| row.get::<_, Option<String>>(0),
-                )?.context("owned directory identity missing")?)
-            } else {
-                None
-            };
-            tx.execute(
-                "INSERT INTO pending_directories(transaction_id,ord,root,relative_path,identity) VALUES (?1,?2,?3,?4,?5)",
-                params![id, ordinal as i64, RootKind::Game.label(), directory, identity])?;
-        }
-        tx.commit()?;
-        Ok(())
-    }
-
-    pub(super) fn begin_staging(
-        &mut self,
-        id: &str,
-        game: &Path,
-        hash: &str,
-        allowed: Option<&str>,
-    ) -> Result<()> {
-        self.ensure_pending_only(allowed)?;
-        let tx = self.connection.transaction()?;
-        tx.execute(
-            "INSERT INTO pending_transactions(id,action,status,game_path,package_id,archive_blake3)
-             VALUES (?1,'install','staging',?2,?1,?3)",
-            params![id, game.to_string_lossy().as_ref(), hash],
-        )?;
-        tx.execute(
-            "INSERT INTO link_recorded_journals(transaction_id) VALUES (?1)",
-            [id],
-        )?;
-        tx.commit()?;
-        Ok(())
-    }
-    pub(super) fn stage_ready(
-        &mut self,
-        id: &str,
-        files: &[JournalFile],
-        directories: &[JournalDirectory],
-    ) -> Result<()> {
-        let tx = self.connection.transaction()?;
-        for f in files {
-            tx.execute(
-                "INSERT INTO pending_files(transaction_id,ord,root,relative_path,blake3,bytes)
-                VALUES (?1,?2,?3,?4,?5,?6)",
-                params![
-                    id,
-                    f.ordinal as i64,
-                    f.root.label(),
-                    f.destination,
-                    f.blake3,
-                    f.bytes as i64
-                ],
-            )?;
-        }
-        for (index, directory) in directories.iter().enumerate() {
-            tx.execute(
-                "INSERT INTO pending_directories(transaction_id,ord,root,relative_path) VALUES (?1,?2,?3,?4)",
-                params![id, index as i64, directory.root.label(), directory.path])?;
-        }
-        tx.execute(
-            "UPDATE pending_transactions SET status='pending' WHERE id=?1 AND status='staging'",
-            [id],
-        )?;
-        tx.commit()?;
-        Ok(())
-    }
-
-    pub(super) fn record_directory_identity(
-        &mut self,
-        journal_id: &str,
-        kind: RootKind,
-        root: &str,
-        identity: &str,
-    ) -> Result<()> {
-        let updated = self.connection.execute(
-            "UPDATE pending_directories SET identity=?4
-             WHERE transaction_id=?1 AND root=?2 AND relative_path=?3 AND identity IS NULL",
-            params![journal_id, kind.label(), root, identity],
-        )?;
-        if updated != 1 {
-            bail!("cannot persist exclusive directory identity: {root}");
         }
         Ok(())
     }

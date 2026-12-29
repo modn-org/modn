@@ -5,7 +5,7 @@ use crate::planning::InstallPlan;
 use crate::progress::{enter_critical_section, ProgressEvent};
 use crate::state::Store;
 use anyhow::{anyhow, bail, Context, Result};
-use rusqlite::params;
+use rusqlite::{params, Connection};
 use std::path::{Path, PathBuf};
 use tempfile::Builder;
 
@@ -35,6 +35,45 @@ impl StackMember {
             approved_executables,
         }
     }
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum StackKind {
+    Install,
+    UndoRestore,
+}
+
+impl StackKind {
+    const fn label(self) -> &'static str {
+        match self {
+            Self::Install => "stack",
+            Self::UndoRestore => "undo",
+        }
+    }
+
+    fn rolled_back(self, count: usize) -> String {
+        match self {
+            Self::Install => format!("rolled back {count} package(s) installed by this stack"),
+            Self::UndoRestore => format!("undo rolled back {count} restored package(s)"),
+        }
+    }
+
+    const fn not_finalized(self) -> &'static str {
+        match self {
+            Self::Install => {
+                "installation stack not finalized; 'modn recover' rolls back all of its packages"
+            }
+            Self::UndoRestore => {
+                "undo not finalized; 'modn recover' rolls back all restored packages"
+            }
+        }
+    }
+}
+
+pub(super) fn close_stack(connection: &Connection, id: &str) -> Result<()> {
+    connection.execute("DELETE FROM pending_stack_packages WHERE stack_id=?1", [id])?;
+    connection.execute("DELETE FROM pending_stacks WHERE id=?1", [id])?;
+    Ok(())
 }
 
 impl Store {
@@ -75,66 +114,73 @@ impl Store {
             bail!("installation stack is empty");
         }
         self.control.checkpoint()?;
-        let stack_id = self.begin_stack(&game)?;
-        let mut installed = Vec::new();
-        for member in members {
-            let reference = &member.release.reference;
-            let result = self
-                .control
-                .checkpoint()
-                .map_err(anyhow::Error::from)
-                .and_then(|()| plan(&*self, member))
-                .and_then(|proposal| {
-                    self.install_locked(
-                        &game,
-                        &member.archive,
-                        &proposal,
-                        None,
-                        &member.approved_executables,
-                        Some(CatalogInstall {
-                            release: &member.release,
-                            replacing: None,
-                        }),
-                        None,
-                        policy,
-                        Some(&stack_id),
-                    )
+        self.run_stack(
+            &game,
+            StackKind::Install,
+            |store, stack_id| {
+                let mut installed = Vec::new();
+                for member in members {
+                    let package = store
+                        .control
+                        .checkpoint()
+                        .map_err(anyhow::Error::from)
+                        .and_then(|()| plan(&*store, member))
+                        .and_then(|proposal| {
+                            store.install_locked(
+                                &game,
+                                &member.archive,
+                                &proposal,
+                                None,
+                                &member.approved_executables,
+                                Some(CatalogInstall {
+                                    release: &member.release,
+                                    replacing: None,
+                                }),
+                                None,
+                                policy,
+                                Some(stack_id),
+                            )
+                        })
+                        .with_context(|| {
+                            format!("{}: installation stack failed", member.release.reference)
+                        })?;
+                    installed.push(package);
+                }
+                store
+                    .control
+                    .advance(ProgressEvent::Commit {
+                        package: members
+                            .last()
+                            .map(|member| member.release.reference.to_string()),
+                    })
+                    .context("installation stack cancelled before commit")?;
+                Ok(installed)
+            },
+            |store, stack_id, installed| store.finish_stack(stack_id, Some(installed)),
+        )
+    }
+
+    pub(super) fn run_stack(
+        &mut self,
+        game: &Path,
+        kind: StackKind,
+        install: impl FnOnce(&mut Self, &str) -> Result<Vec<ManagedPackage>>,
+        finish: impl FnOnce(&mut Self, &str, &[ManagedPackage]) -> Result<()>,
+    ) -> Result<Vec<ManagedPackage>> {
+        let id = self.begin_stack(game)?;
+        let installed = match install(self, &id) {
+            Ok(installed) => installed,
+            Err(err) => {
+                return Err(match self.rollback_stack(&id, game) {
+                    Ok(count) => err.context(kind.rolled_back(count)),
+                    Err(rollback) => anyhow!(
+                        "{err:#}; {} rollback incomplete: {rollback:#}; run 'modn recover'",
+                        kind.label()
+                    ),
                 });
-            match result {
-                Ok(package) => installed.push(package),
-                Err(err) => {
-                    let err = err.context(format!("{reference}: installation stack failed"));
-                    return Err(match self.rollback_stack(&stack_id, &game) {
-                        Ok(count) => err.context(format!(
-                            "rolled back {count} package(s) installed by this stack"
-                        )),
-                        Err(rollback) => anyhow!(
-                            "{err:#}; stack rollback incomplete: {rollback:#}; run 'modn recover'"
-                        ),
-                    });
-                }
             }
-        }
-        let stack_commit = ProgressEvent::Commit {
-            package: members
-                .last()
-                .map(|member| member.release.reference.to_string()),
         };
-        if let Err(err) = self.control.advance(stack_commit) {
-            let err =
-                anyhow::Error::from(err).context("installation stack cancelled before commit");
-            return Err(match self.rollback_stack(&stack_id, &game) {
-                Ok(count) => err.context(format!(
-                    "rolled back {count} package(s) installed by this stack"
-                )),
-                Err(rollback) => {
-                    anyhow!("{err:#}; stack rollback incomplete: {rollback:#}; run 'modn recover'")
-                }
-            });
-        }
-        self.finish_stack(&stack_id, Some(&installed)).context(
-            "installation stack not finalized; 'modn recover' rolls back all of its packages",
-        )?;
+        finish(self, &id, &installed).context(kind.not_finalized())?;
         Ok(installed)
     }
 
@@ -190,8 +236,7 @@ impl Store {
                 crate::approval::write_staged(&tx, approval)?;
             }
         }
-        tx.execute("DELETE FROM pending_stack_packages WHERE stack_id=?1", [id])?;
-        tx.execute("DELETE FROM pending_stacks WHERE id=?1", [id])?;
+        close_stack(&tx, id)?;
         tx.commit()?;
         self.committed_operation = record.map(|record| record.id);
         Ok(())

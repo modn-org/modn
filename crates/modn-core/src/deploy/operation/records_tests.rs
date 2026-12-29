@@ -98,7 +98,7 @@ fn pending_deploys_round_trip_and_delete() {
         None,
         "an absent pending deploy is not an error"
     );
-    delete_pending_deploy(&store.connection, "tx").unwrap();
+    crate::transactions::journal::close(&store.connection, "tx").unwrap();
     assert_eq!(read_pending_deploy(&store.connection, "tx").unwrap(), None);
 }
 

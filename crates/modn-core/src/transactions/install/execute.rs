@@ -1,7 +1,8 @@
 use super::super::catalog::{CatalogInstall, CatalogRecord};
 use super::super::directory::exclusive_roots;
 use super::super::journal::{
-    digest, temp_path, JournalDirectory, JournalFile, ManagedPackage, OwnedFile, Roots,
+    digest, record_replaced, temp_path, JournalDirectory, JournalFile, ManagedPackage, OwnedFile,
+    ReplacedFile, Roots,
 };
 use super::super::native_injector::NativeInjectorPolicy;
 use super::super::validation::{
@@ -175,10 +176,7 @@ impl Store {
             Ok(files) => files,
             Err(err) => {
                 drop(staging);
-                if let Err(recovery_error) = self.recover_locked() {
-                    bail!("{err:#}; staging recovery incomplete: {recovery_error:#}; run 'modn recover'");
-                }
-                return Err(err);
+                return Err(self.roll_back(err, "staging recovery"));
             }
         };
         let journal_directories: Vec<JournalDirectory> = directories
@@ -211,12 +209,7 @@ impl Store {
         })();
         if let Err(err) = ready {
             drop(staging);
-            if let Err(recovery_error) = self.recover_locked() {
-                bail!(
-                    "{err:#}; staging recovery incomplete: {recovery_error:#}; run 'modn recover'"
-                );
-            }
-            return Err(err);
+            return Err(self.roll_back(err, "staging recovery"));
         }
         let stage_path = staging.keep();
         let by_destination: HashMap<String, &crate::transactions::claim::PlanOverride> = overrides
@@ -282,19 +275,17 @@ impl Store {
                             ),
                         ));
                     }
-                    self.connection.execute(
-                        "INSERT INTO pending_overrides
-                         (transaction_id,ord,root,relative_path,package_id,blake3,bytes)
-                         VALUES (?1,?2,?3,?4,?5,?6,?7)",
-                        rusqlite::params![
-                            id,
-                            f.ordinal as i64,
-                            f.root.label(),
-                            f.destination,
-                            entry.replaced_package,
-                            entry.replaced_blake3,
-                            f.bytes as i64
-                        ],
+                    record_replaced(
+                        &self.connection,
+                        &id,
+                        &ReplacedFile {
+                            ordinal: f.ordinal,
+                            root: f.root,
+                            destination: &f.destination,
+                            package_id: &entry.replaced_package,
+                            blake3: &entry.replaced_blake3,
+                            bytes: metadata.len(),
+                        },
                     )?;
                     backups.push(backup);
                     fs::remove_file(&dest)?;
@@ -331,6 +322,7 @@ impl Store {
             }
             self.commit_install(
                 &id,
+                super::super::commit::InstallJournal::Pending,
                 &game,
                 &inspection.blake3,
                 &files,
@@ -346,13 +338,7 @@ impl Store {
             if matches!(fault, Some(Fault::CrashAfter(_))) {
                 return Err(err);
             }
-            let recover = self.recover_locked();
-            if let Err(recovery_error) = recover {
-                bail!(
-                    "{err:#}; automatic rollback incomplete: {recovery_error:#}; run 'modn recover'"
-                );
-            }
-            return Err(err);
+            return Err(self.roll_back(err, "automatic rollback"));
         }
         for backup in backups {
             match fs::remove_file(&backup) {

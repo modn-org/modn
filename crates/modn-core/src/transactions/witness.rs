@@ -6,7 +6,7 @@
 // | install override, profile switch | `.old` | `.tmp` |
 // | uninstall, profile toggle/apply | `.tmp` | `.restore` |
 
-use super::journal::{backup_path, digest, restore_path, temp_path};
+use super::journal::{backup_path, digest, restore_path, temp_path, JournalStatus};
 use crate::error::{coded, ErrorCode};
 use anyhow::{bail, Context, Result};
 use std::fs::{self, File, OpenOptions};
@@ -121,7 +121,7 @@ pub(super) fn place_restore(
 )]
 pub(super) fn recover_replace(
     id: &str,
-    status: &str,
+    status: JournalStatus,
     slots: WitnessSlots,
     label: &str,
     dest: &Path,
@@ -131,12 +131,12 @@ pub(super) fn recover_replace(
 ) -> Result<()> {
     let backup = slots.backup(dest, id, ordinal)?;
     let staged = slots.staged(dest, id, ordinal)?;
-    if status == "committed" {
+    if status == JournalStatus::Committed {
         remove_witness(&backup)?;
         remove_witness(&staged)?;
         return Ok(());
     }
-    if status != "pending" {
+    if status != JournalStatus::Pending {
         bail!("unknown transaction state for {id}");
     }
     let witness = check_witness(&backup, old_blake3, id, label)?;
@@ -201,7 +201,7 @@ pub(super) fn recover_replace(
 
 pub(super) fn recover_create(
     id: &str,
-    status: &str,
+    status: JournalStatus,
     slots: WitnessSlots,
     label: &str,
     dest: &Path,
@@ -209,11 +209,11 @@ pub(super) fn recover_create(
     new_blake3: &str,
 ) -> Result<()> {
     let staged = slots.staged(dest, id, ordinal)?;
-    if status == "committed" {
+    if status == JournalStatus::Committed {
         remove_witness(&staged)?;
         return Ok(());
     }
-    if status != "pending" {
+    if status != JournalStatus::Pending {
         bail!("unknown transaction state for {id}");
     }
     let dest_present = match fs::symlink_metadata(dest) {

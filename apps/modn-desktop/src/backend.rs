@@ -2,8 +2,6 @@
 mod config;
 #[path = "backend/error.rs"]
 pub(crate) mod error;
-#[path = "backend/failure_log.rs"]
-pub(crate) mod failure_log;
 #[path = "backend/plan.rs"]
 mod plan;
 #[path = "backend/progress.rs"]
@@ -14,6 +12,7 @@ pub(crate) use config::{DEFAULT_THEME_FLAG, SILENT_FLAG};
 pub(crate) use config::{NXM_HANDLER_FLAGS, has_default_theme_flag, has_silent_flag};
 pub(crate) use error::{BackendError, BackendErrorKind};
 pub(crate) use modn_cli_protocol::ProgressEvent;
+use modn_cli_protocol::diagnostics_log::{self, LogEntry};
 pub(crate) use plan::PlanDocument;
 pub(crate) use progress::CancelToken;
 
@@ -179,7 +178,8 @@ impl Backend {
             (_, Some(code)) => code,
             (_, None) => "BACKEND_FAILED",
         };
-        failure_log::record(&self.state, code, &operation(args), error.log_details());
+        let entry = LogEntry::now("desktop", code, &operation(args), error.log_details());
+        let _ = diagnostics_log::append(&self.state, &entry);
     }
 
     pub fn games(&self) -> Result<Vec<Game>> {

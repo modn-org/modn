@@ -1,4 +1,4 @@
-use super::journal::JournalFile;
+use super::journal::{JournalFile, JournalStatus};
 use super::restore::PendingRestore;
 use super::witness::{recover_replace, WitnessSlots};
 use anyhow::{bail, Result};
@@ -7,7 +7,7 @@ use std::path::Path;
 
 pub(super) fn recover_restore(
     id: &str,
-    status: &str,
+    status: JournalStatus,
     file: &JournalFile,
     restore: &PendingRestore,
     dest: &Path,

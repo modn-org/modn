@@ -1,4 +1,4 @@
-use super::journal::{parse_root_kind, JournalFile};
+use super::journal::{parse_root_kind, JournalFile, JournalStatus};
 use super::witness::{recover_replace, WitnessSlots};
 use crate::state::Store;
 use anyhow::{bail, Result};
@@ -35,7 +35,7 @@ impl Store {
 
 pub(super) fn recover_override(
     id: &str,
-    status: &str,
+    status: JournalStatus,
     file: &JournalFile,
     old: &OverrideWitness,
     dest: &Path,

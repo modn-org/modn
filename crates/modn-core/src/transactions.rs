@@ -73,6 +73,8 @@ mod tests;
 mod undo_digests;
 #[cfg(test)]
 mod undo_digests_tests;
+#[cfg(test)]
+mod undo_stack_tests;
 mod uninstall;
 mod uninstall_plan;
 #[cfg(test)]

@@ -1,3 +1,4 @@
+use super::journal::JournalAction;
 use crate::state::Store;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -25,11 +26,11 @@ impl WithdrawalKind {
         !matches!(self, Self::StackRollback)
     }
 
-    pub(super) fn journal_action(self) -> &'static str {
+    pub(super) fn journal_action(self) -> JournalAction {
         if self.forced() {
-            "cleanup"
+            JournalAction::Cleanup
         } else {
-            "uninstall"
+            JournalAction::Uninstall
         }
     }
 }

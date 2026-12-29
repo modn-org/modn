@@ -1,4 +1,4 @@
-use super::super::journal::{JournalFile, Roots};
+use super::super::journal::{JournalAction, JournalFile, Roots};
 use super::super::restore::RestoreCandidate;
 use anyhow::{bail, Result};
 use rusqlite::{params, Transaction};
@@ -109,10 +109,10 @@ pub(in crate::transactions) enum WriteBack {
 }
 
 impl WriteBack {
-    pub(in crate::transactions) fn journal(&self) -> Option<(&'static str, &str)> {
+    pub(in crate::transactions) fn journal(&self) -> Option<(JournalAction, &str)> {
         match self {
-            Self::Toggle { package, .. } => Some(("profile_toggle", package)),
-            Self::Apply { .. } => Some(("profile_apply", "")),
+            Self::Toggle { package, .. } => Some((JournalAction::ProfileToggle, package)),
+            Self::Apply { .. } => Some((JournalAction::ProfileApply, "")),
             Self::Ranks { .. } => None,
         }
     }
