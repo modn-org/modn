@@ -5,6 +5,15 @@ use serde_json::Value;
 use std::ffi::OsString;
 use std::path::Path;
 
+const THUMBNAIL_BATCH_LIMIT: usize = 16;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CatalogMod {
+    pub(crate) bucket: String,
+    pub(crate) mod_id: String,
+}
+
 #[derive(Deserialize)]
 struct CatalogTarget {
     bucket: String,
@@ -107,6 +116,28 @@ pub(super) fn media(game_id: &str, mod_id: &str) -> Result<Vec<OsString>, Comman
         "media".into(),
         checked_id(mod_id)?.into(),
     ])
+}
+
+pub(super) fn thumbnails(
+    game_id: &str,
+    mods: &[CatalogMod],
+) -> Result<Vec<OsString>, CommandError> {
+    if mods.is_empty() || mods.len() > THUMBNAIL_BATCH_LIMIT {
+        return Err(CommandError::new("INVALID_ARGUMENTS"));
+    }
+    let game_id = checked_id(game_id)?;
+    let mut args: Vec<OsString> = vec![
+        "--game".into(),
+        game_id.into(),
+        "media".into(),
+        "--thumbnails".into(),
+    ];
+    for item in mods {
+        let bucket = checked_id(&item.bucket)?;
+        let mod_id = checked_id(&item.mod_id)?;
+        args.push(format!("{bucket}/{game_id}/{mod_id}").into());
+    }
+    Ok(args)
 }
 
 pub(super) fn pin(

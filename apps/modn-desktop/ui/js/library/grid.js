@@ -28,6 +28,7 @@ export function createModGrid(ctx, tileOptions) {
 
   function show(models, { filter, query }) {
     grid.replaceChildren();
+    tileOptions.thumbnails.reset();
     if (models.length === 0) {
       const empty = element('li', 'modn-card modn-card--empty modn-library__empty');
       empty.dataset.testid = 'library-empty';

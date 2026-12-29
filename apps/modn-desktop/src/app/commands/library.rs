@@ -1,3 +1,4 @@
+use super::args::CatalogMod;
 use super::{args, run_blocking};
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
@@ -29,6 +30,28 @@ pub(crate) async fn load_media(
     let busy = Arc::clone(&state.busy);
     let answer = run_blocking(&busy, move || backend.call(&args)).await?;
     state.media.accept(&answer)
+}
+
+pub(crate) async fn load_thumbnails(
+    state: &AppState,
+    game_id: String,
+    mods: Vec<CatalogMod>,
+    batch_id: String,
+) -> Result<Value, CommandError> {
+    let args = args::thumbnails(&game_id, &mods)?;
+    if !state.auto_images() {
+        return Ok(Value::Array(Vec::new()));
+    }
+    let backend = state.backend()?;
+    let batch = state.thumbnail_runs.start(&batch_id)?;
+    let cancel = batch.token();
+    let answer = tauri::async_runtime::spawn_blocking(move || {
+        backend.call_with_progress(&args, &cancel, &mut |_| {})
+    })
+    .await
+    .map_err(|_| CommandError::backend_failed())??;
+    drop(batch);
+    state.media.accept_thumbnails(&answer)
 }
 
 pub(crate) async fn diagnostics(state: &AppState) -> Result<String, CommandError> {

@@ -137,6 +137,7 @@ pub const STABLE_CLASSES: &[&str] = &[
     "modn-tile__actions",
     "modn-tile__art",
     "modn-tile__body",
+    "modn-tile__image",
     "modn-tile__initials",
     "modn-tile__name",
     "modn-tile__state",

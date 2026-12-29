@@ -243,6 +243,7 @@ const CLI_QUERY_OPS = new Set([
   'catalog',
   'plan_install',
   'load_media',
+  'load_thumbnails',
   'set_pin',
   'recover',
   'collection_suggestion',
@@ -295,6 +296,9 @@ const HOST_OPS = new Set([
   'copy_diagnostics',
   'open_log_folder',
   'set_appearance',
+  'auto_images',
+  'set_auto_images',
+  'cancel_thumbnails',
   'cancel_run',
 ]);
 

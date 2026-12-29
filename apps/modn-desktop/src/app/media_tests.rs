@@ -99,3 +99,35 @@ fn a_malformed_answer_is_refused() {
         assert!(files.accept(&answer).is_err(), "{answer}");
     }
 }
+
+#[test]
+fn a_thumbnail_answer_keeps_the_mods_with_a_verified_file() {
+    let temp = unique_folder();
+    let path = temp.join(pin(PNG));
+    fs::write(&path, PNG).expect("cache file");
+    let files = MediaFiles::default();
+    let answer = files
+        .accept_thumbnails(&json!({"mods": [
+            {
+                "target": "main/demo/pictured",
+                "bucket": "main",
+                "mod": "pictured",
+                "media": [{"index": 0, "blake3": pin(PNG), "type": "image/png", "path": path}],
+                "error": null,
+            },
+            {
+                "target": "main/demo/offline",
+                "bucket": "main",
+                "mod": "offline",
+                "media": [],
+                "error": {"code": "DOWNLOAD_FAILED", "message": "timeout"},
+            },
+        ]}))
+        .expect("accepted");
+    let src = format!("{MEDIA_BASE}{}", pin(PNG));
+    assert_eq!(
+        answer,
+        json!([{"bucket": "main", "modId": "pictured", "src": src}])
+    );
+    assert_eq!(files.load("GET", &format!("/{}", pin(PNG))).status, 200);
+}
