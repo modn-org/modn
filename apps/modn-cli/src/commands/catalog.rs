@@ -103,6 +103,19 @@ pub(crate) enum CatalogCommand {
         /// Archive file, such as a ZIP.
         archive: PathBuf,
     },
+    /// Download an image and pin it as the last `media` entry of a package manifest.
+    ///
+    /// The first entry of a manifest is the thumbnail. The command never signs
+    /// the catalog.
+    PinImage {
+        /// Package manifest, such as mods/<game-id>/<mod-id>.json.
+        manifest: PathBuf,
+        /// HTTPS URL of a PNG, JPEG, WebP or GIF image of at most 8 MiB.
+        url: String,
+        /// Print the entry without writing the manifest.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Scaffold a contract v2 bucket repository with a sample manifest and CI.
     Init {
         /// Empty or missing directory that receives the bucket.

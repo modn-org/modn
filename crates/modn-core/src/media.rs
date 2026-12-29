@@ -174,6 +174,50 @@ impl MediaCache {
     }
 }
 
+/// Download the image at `url` and compute the catalog entry that pins it.
+///
+/// Nothing is written to a cache or a manifest.
+///
+/// # Errors
+///
+/// Returns `DOWNLOAD_FAILED` when the source fails, and `MEDIA_INVALID` when
+/// the body is empty, exceeds [`MEDIA_FILE_LIMIT`] or is not a supported image.
+pub fn pin_media(
+    url: &str,
+    transport: &dyn SourceTransport,
+    policy: &SourcePolicy,
+) -> Result<(Media, MediaType)> {
+    let failed = |error: &dyn std::fmt::Display| {
+        coded(
+            ErrorCode::DownloadFailed,
+            format!("media download failed: {url}: {error}"),
+        )
+    };
+    let body = transport.open(url, policy).map_err(|e| failed(&e))?;
+    let mut bytes = Vec::new();
+    body.reader
+        .take(MEDIA_FILE_LIMIT + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| failed(&e))?;
+    let size = bytes.len() as u64;
+    if size > MEDIA_FILE_LIMIT {
+        return Err(coded(
+            ErrorCode::MediaInvalid,
+            format!("media from {url} is larger than {MEDIA_FILE_LIMIT} bytes"),
+        ));
+    }
+    let media_type = MediaType::sniff(&bytes).ok_or_else(|| not_an_image(url))?;
+    let blake3 = blake3::hash(&bytes).to_hex().to_string();
+    Ok((Media::new(url.to_owned(), blake3, size), media_type))
+}
+
+fn not_an_image(url: &str) -> anyhow::Error {
+    coded(
+        ErrorCode::MediaInvalid,
+        format!("media from {url} is not a PNG, JPEG, WebP or GIF image"),
+    )
+}
+
 fn valid_pin(pin: &str) -> bool {
     pin.len() == 64
         && pin
@@ -229,15 +273,7 @@ fn write_verified(body: Box<dyn Read>, partial: &Path, media: &Media) -> Result<
             ),
         ));
     }
-    let media_type = MediaType::sniff(&head).ok_or_else(|| {
-        coded(
-            ErrorCode::MediaInvalid,
-            format!(
-                "media from {} is not a PNG, JPEG, WebP or GIF image",
-                media.url
-            ),
-        )
-    })?;
+    let media_type = MediaType::sniff(&head).ok_or_else(|| not_an_image(&media.url))?;
     output.sync_all()?;
     Ok(media_type)
 }
