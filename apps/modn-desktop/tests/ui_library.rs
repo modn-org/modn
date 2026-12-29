@@ -38,9 +38,9 @@ fn js(files: &[(PathBuf, String)]) -> String {
 
 #[test]
 fn library_composes_the_shared_modules() {
-    let library = read("ui/js/library.js");
+    let library = read("ui/js/library.js") + &read("ui/js/library/install-archive.js");
     for specifier in [
-        "./op-button.js",
+        "../op-button.js",
         "./library/data.js",
         "./library/dom.js",
         "./library/recent.js",
@@ -209,7 +209,7 @@ fn undo_paths_send_the_approvals_the_ask_collected() {
 
 #[test]
 fn library_filter_tabs_support_keyboard_navigation() {
-    let library = read("ui/js/library.js");
+    let library = read("ui/js/library/toolbar.js");
     for fragment in [
         "addEventListener('keydown'",
         "'ArrowLeft'",
@@ -449,7 +449,7 @@ fn grid_refresh_keeps_running_buttons_and_live_toast_undo() {
         "the Library must own one registry of running operation buttons"
     );
     assert!(
-        library.contains("{ onChanged: refresh, operations, undoHost, onPending: showRecover }"),
+        library.contains("{ onChanged: refresh, operations, undoHost, onPending: recovery.show }"),
         "every grid tile must receive the registry and undo host"
     );
     let tile = read("ui/js/library/tile.js");
