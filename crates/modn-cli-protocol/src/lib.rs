@@ -3,8 +3,11 @@
 //!
 //! The CLI writes `--progress json` events and JSON error envelopes to stderr
 //! and reads one `cancel` line from stdin. This crate owns that wire format so
-//! each host keeps only its own transport and event adaptation.
+//! each host keeps only its own transport and event adaptation. It also owns the
+//! diagnostics log file that the CLI and its hosts append to.
 
+/// The rotated diagnostics log file of failed operations.
+pub mod diagnostics_log;
 pub mod envelope;
 pub mod event;
 pub mod line;

@@ -198,7 +198,7 @@ pub(super) fn doctor(
 ) -> Result<()> {
     let (store, game_id, path) = selected_store(roots, path, requested)?;
     let report = doctor_with_ownership_for(roots, &store, &game_id, &path)?;
-    let log = modn_core::diagnostics_log::path(roots.profile());
+    let log = modn_cli_protocol::diagnostics_log::path(roots.profile());
     if json {
         let mut value = serde_json::to_value(&report)?;
         value["log"] = serde_json::Value::String(log.display().to_string());

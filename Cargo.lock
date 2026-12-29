@@ -3757,6 +3757,7 @@ dependencies = [
  "keyring",
  "mainline",
  "minisign",
+ "modn-cli-protocol",
  "modn-core",
  "pkarr",
  "proptest",
@@ -3780,6 +3781,7 @@ version = "0.11.0"
 dependencies = [
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

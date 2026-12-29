@@ -28,6 +28,7 @@ iroh-blobs = "0.105.0"
 keyring = { version = "4.2", default-features = false, features = ["v1", "windows-native-keyring-store"] }
 mainline = { version = "8.0.1", default-features = false, features = ["async"] }
 minisign = "0.10"
+modn-cli-protocol = { path = "../../crates/modn-cli-protocol" }
 modn-core = { path = "../../crates/modn-core" }
 pkarr = { version = "9.0.0", default-features = false, features = ["dht"] }
 serde = { version = "1", features = ["derive"] }
