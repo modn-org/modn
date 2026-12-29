@@ -283,7 +283,7 @@ fn recovery_checks_the_layout_before_it_looks_for_unfinished_work() {
     let (_temp, db) = schema_ten();
     Connection::open(&db)
         .expect("database")
-        .execute_batch("DROP TABLE pending_transactions")
+        .execute_batch("DROP TABLE nexus_provenance; DROP TABLE pending_transactions")
         .expect("another layout");
     let error = Store::open_for_recovery(&db).err().expect("recovery open");
     assert_eq!(code_of(&error), Some(ErrorCode::StateSchemaMismatch));
