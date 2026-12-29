@@ -20,7 +20,7 @@ pub trait ProviderTransport {
     fn get(&self, url: &str, policy: &SourcePolicy) -> Result<ProviderResponse, FetchError>;
 }
 
-pub(super) fn host<'a>(url: &'a str) -> Option<&'a str> {
+pub(super) fn host(url: &str) -> Option<&str> {
     let clean = url
         .bytes()
         .all(|b| b.is_ascii_graphic() && !matches!(b, b'\\' | b'"' | b'<' | b'>'));

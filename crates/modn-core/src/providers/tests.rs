@@ -169,6 +169,17 @@ fn a_body_has_a_size_limit_and_a_broken_body_is_an_outage() {
 }
 
 #[test]
+fn an_answer_may_have_8_mib_and_not_one_byte_more() {
+    let mut answer = br#"{"items":[]}"#.to_vec();
+    answer.resize(8 * 1024 * 1024, b' ');
+    let world = World::new(&[(SEARCH, Answer::Body(answer.clone()))]);
+    assert!(world.search().is_ok());
+    answer.push(b' ');
+    let world = World::new(&[(SEARCH, Answer::Body(answer))]);
+    assert_eq!(world.code(), Some(ErrorCode::ProviderAnswerInvalid));
+}
+
+#[test]
 fn a_cancel_stops_before_the_next_read() {
     let world = World::new(&[(SEARCH, results(&[tool()]))]);
     world.control.token().cancel();
