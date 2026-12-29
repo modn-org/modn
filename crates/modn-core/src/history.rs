@@ -19,8 +19,8 @@ use std::path::PathBuf;
 mod persist;
 mod release;
 pub(crate) use persist::{
-    insert, install_operation, package_snapshot, read, stack_operation, uninstall_operation,
-    uninstall_operation_many,
+    claimed_snapshot, insert, install_operation, package_snapshot, read, stack_operation,
+    uninstall_operation, uninstall_operation_many,
 };
 pub(crate) use release::{
     archive_cache_for_state_root, ensure_schema as ensure_release_schema, metadata_for,

@@ -1,5 +1,6 @@
 use super::destination::existing_destination_issue;
 use super::types::{InstallPlan, PlanIssue, PlanStatus, PlannedFile};
+use crate::transactions::{path_key, Standing};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::PathBuf;
@@ -109,16 +110,26 @@ pub fn resolve(request: &super::ResolveRequest<'_>) -> anyhow::Result<InstallPla
         }
         let game = request.game.canonicalize()?;
         let managed = store.managed_claim_keys(&game, request.replaced_package)?;
-        let mut plan = resolve_inner(request, Some(&managed))?;
+        let standing = request
+            .replaced_package
+            .map(|package_id| Standing::of(store, &game, package_id))
+            .transpose()?;
+        let may_exist = |root: &str, destination: &str| {
+            managed.contains(&path_key(root, destination))
+                || standing
+                    .as_ref()
+                    .is_some_and(|standing| !standing.writes(root, destination))
+        };
+        let mut plan = resolve_inner(request, &may_exist)?;
         plan.overrides = store.claim_overrides(&game, &plan, request.replaced_package)?;
         return Ok(plan);
     }
-    resolve_inner(request, None)
+    resolve_inner(request, &|_, _| false)
 }
 
 fn resolve_inner(
     request: &super::ResolveRequest<'_>,
-    managed: Option<&BTreeSet<String>>,
+    may_exist: &dyn Fn(&str, &str) -> bool,
 ) -> anyhow::Result<InstallPlan> {
     let roots = request.roots;
     let game_id = request.game_id;
@@ -344,12 +355,7 @@ fn resolve_inner(
                 }
             },
         };
-        let managed_file = managed.is_some_and(|keys| {
-            keys.contains(&format!(
-                "{root_label}:{}",
-                crate::transactions::ownership_key(&request.destination)
-            ))
-        });
+        let managed_file = may_exist(root_label, &request.destination);
         if let Some(code) =
             existing_destination_issue(root_path, &request.destination, managed_file).filter(
                 |&code| code != "EXISTING_FILE" || !is_replaced(replaced, &request.destination),

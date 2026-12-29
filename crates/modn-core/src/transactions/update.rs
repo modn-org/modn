@@ -2,6 +2,7 @@ use super::catalog::{CatalogInstall, CatalogRelease};
 use super::install::Fault;
 use super::journal::{lock_store, mark_committed, ManagedPackage, Roots};
 use super::native_injector::NativeInjectorPolicy;
+use super::standing::Standing;
 use super::withdrawal::RemovalCommit;
 use crate::archive::inspect;
 use crate::error::{coded, ErrorCode};
@@ -50,6 +51,12 @@ impl Store {
     /// new package. A failure before that commit restores the old release
     /// under its package ID. After an interruption, [`Store::recover`] does
     /// the same. An update never overwrites a file that Modn does not own.
+    ///
+    /// The new release keeps the priority of the old one in every profile. It
+    /// writes only the shared files that it wins in the active profile. When it
+    /// no longer writes a shared file that the old release won, the next
+    /// claimant's verified bytes return. The update refuses before any change
+    /// when that claimant's archive is missing.
     ///
     /// A build with the `test-instruction-budget` feature may inject a stop
     /// through `MODN_TEST_UPDATE_FAULT_AFTER`, so integration tests can
@@ -239,17 +246,6 @@ impl Store {
             ));
         }
         self.check_pinned_dependents(game, &old, release)?;
-        if let Some(path) = self
-            .shadowed_claim_path(package_id)?
-            .or(self.shadowing_claim_path(package_id)?)
-        {
-            return Err(coded(
-                ErrorCode::Conflict,
-                format!(
-                    "cannot update {package_id}: it shares a file with another managed package; uninstall and reinstall the overlapping package first: {path}"
-                ),
-            ));
-        }
         if old.catalog.as_ref() != Some(&release.reference) {
             bail!(
                 "managed package {package_id} was not installed from {}",
@@ -279,7 +275,9 @@ impl Store {
         }
         self.control.checkpoint()?;
         let mut commit = RemovalCommit::default();
-        let journal_id = self.withdraw_for_update_locked(game, package_id, &mut commit)?;
+        let rewritten = Standing::of(self, game, package_id)?.written_paths(proposal);
+        let journal_id =
+            self.withdraw_for_update_locked(game, package_id, &rewritten, None, &mut commit)?;
         let catalog = CatalogInstall {
             release,
             replacing: Some(Replacement {

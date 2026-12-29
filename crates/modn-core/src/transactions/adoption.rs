@@ -122,7 +122,7 @@ impl Store {
             &proposal,
             &[],
             ExistingTargets::Adopt,
-            &[],
+            &std::collections::BTreeSet::new(),
         )?;
         let overrides = validate_ownership(self, &game, &proposal, None)?;
         if !overrides.is_empty() {
@@ -174,6 +174,7 @@ impl Store {
             &game,
             reviewed_blake3,
             &files,
+            &[],
             &[],
             roots.content.as_deref(),
             None,
