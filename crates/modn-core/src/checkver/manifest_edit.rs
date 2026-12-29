@@ -1,4 +1,4 @@
-use crate::buckets::ArchiveFormat;
+use crate::buckets::{ArchiveFormat, Media};
 use anyhow::{bail, Context, Result};
 use serde::de::{MapAccess, SeqAccess, Visitor};
 use serde::Deserialize;
@@ -21,6 +21,8 @@ pub struct ManifestUpdate<'a> {
     pub blake3: Option<&'a str>,
     /// Drop `upstream_sha256`, which describes the previous artifact.
     pub remove_upstream_sha256: bool,
+    /// The day upstream published the new release, when upstream states it.
+    pub released_on: Option<&'a str>,
 }
 
 /// The source fields a checkver update rewrites.
@@ -66,7 +68,15 @@ impl<'a> ManifestUpdate<'a> {
             archive_format: None,
             blake3: None,
             remove_upstream_sha256: false,
+            released_on: None,
         }
+    }
+
+    /// The day upstream published the new release.
+    #[must_use]
+    pub fn released_on(mut self, date: Option<&'a str>) -> Self {
+        self.released_on = date;
+        self
     }
 
     /// Also rewrite `archive_format` and `blake3`.
@@ -103,6 +113,10 @@ pub fn archive_format_for_asset(asset: &str) -> Result<ArchiveFormat> {
 
 /// Rewrite one manifest document, keeping its key order and layout.
 ///
+/// An existing `released_on` gets the new day, or goes away when upstream
+/// states none. A manifest without the field stays without it, because a Modn
+/// that does not know the field refuses the whole bucket.
+///
 /// # Errors
 ///
 /// Returns an error when the document is not a JSON object, lacks a field the
@@ -124,6 +138,12 @@ pub fn rewrite_manifest(text: &str, update: &ManifestUpdate<'_>) -> Result<Strin
     if update.remove_upstream_sha256 {
         object.retain(|(name, _)| name != "upstream_sha256");
     }
+    match update.released_on {
+        Some(date) if object.iter().any(|(name, _)| name == "released_on") => {
+            set_string(object, "released_on", date.to_owned())?;
+        }
+        _ => object.retain(|(name, _)| name != "released_on"),
+    }
     let sources = match object.iter_mut().find(|(name, _)| name == "sources") {
         Some((_, Node::Array(sources))) => sources,
         Some(_) => bail!("manifest sources must be a JSON array"),
@@ -144,6 +164,35 @@ pub fn rewrite_manifest(text: &str, update: &ManifestUpdate<'_>) -> Result<Strin
     }
     let style = Style::detect(text);
     Ok(style.render(&root))
+}
+
+/// Append one `media` entry to a manifest document, keeping its key order and
+/// layout. A manifest without `media` gets the field before `sources`.
+///
+/// # Errors
+///
+/// Returns an error when the document is not a JSON object, its `media` is not
+/// an array, or it has no `sources` field.
+pub fn append_media(text: &str, media: &Media) -> Result<String> {
+    let mut root: Node = serde_json::from_str(text).context("invalid package manifest JSON")?;
+    let object = object_mut(&mut root, "document")?;
+    let entry = Node::Object(vec![
+        ("url".into(), Node::String(media.url.clone())),
+        ("blake3".into(), Node::String(media.blake3.clone())),
+        ("size".into(), Node::Number(media.size.into())),
+    ]);
+    match object.iter_mut().find(|(name, _)| name == "media") {
+        Some((_, Node::Array(items))) => items.push(entry),
+        Some(_) => bail!("manifest media must be a JSON array"),
+        None => {
+            let sources = object
+                .iter()
+                .position(|(name, _)| name == "sources")
+                .context("manifest has no sources field")?;
+            object.insert(sources, ("media".into(), Node::Array(vec![entry])));
+        }
+    }
+    Ok(Style::detect(text).render(&root))
 }
 
 fn object_mut<'a>(node: &'a mut Node, what: &str) -> Result<&'a mut Vec<(String, Node)>> {
@@ -345,8 +394,43 @@ impl<'de> Visitor<'de> for NodeVisitor {
 
 #[cfg(test)]
 mod tests {
-    use super::{archive_format_for_asset, rewrite_manifest, ManifestUpdate, SourceUpdate};
-    use crate::buckets::ArchiveFormat;
+    use super::{
+        append_media, archive_format_for_asset, rewrite_manifest, ManifestUpdate, SourceUpdate,
+    };
+    use crate::buckets::{ArchiveFormat, Media};
+
+    #[test]
+    fn media_is_appended_in_order_and_created_before_sources() {
+        let original = "{\n  \"id\": \"top\",\n  \"tags\": [],\n  \"sources\": []\n}\n";
+        let first = Media::new("https://example.com/a.png".into(), "a".into(), 1);
+        let second = Media::new("https://example.com/b.png".into(), "b".into(), 2);
+        let once = append_media(original, &first).expect("first");
+        let twice = append_media(&once, &second).expect("second");
+        assert_eq!(
+            twice,
+            "{\n  \"id\": \"top\",\n  \"tags\": [],\n  \"media\": [\n    {\n      \"url\": \"https://example.com/a.png\",\n      \"blake3\": \"a\",\n      \"size\": 1\n    },\n    {\n      \"url\": \"https://example.com/b.png\",\n      \"blake3\": \"b\",\n      \"size\": 2\n    }\n  ],\n  \"sources\": []\n}\n"
+        );
+    }
+
+    #[test]
+    fn a_release_date_is_refreshed_or_dropped_and_never_added() {
+        let update =
+            |date| ManifestUpdate::new("git.b", 0, SourceUpdate::git("b")).released_on(date);
+        let dated =
+            "{\"version\":\"1\",\"released_on\":\"2026-01-01\",\"sources\":[{\"commit\":\"a\"}]}";
+        let refreshed = rewrite_manifest(dated, &update(Some("2026-12-01"))).expect("refresh");
+        assert!(refreshed.contains("\"released_on\": \"2026-12-01\""));
+        for (text, date) in [
+            (dated, None),
+            (
+                "{\"version\":\"1\",\"sources\":[{\"commit\":\"a\"}]}",
+                Some("2026-12-01"),
+            ),
+        ] {
+            let rewritten = rewrite_manifest(text, &update(date)).expect("rewrite");
+            assert!(!rewritten.contains("released_on"), "{rewritten}");
+        }
+    }
 
     #[test]
     fn checkver_archive_format_follows_the_asset_extension() {
@@ -381,6 +465,7 @@ mod tests {
             archive_format: Some(ArchiveFormat::SevenZ),
             blake3: Some("a"),
             remove_upstream_sha256: true,
+            released_on: Some("2026-12-01"),
         };
         let rewritten = rewrite_manifest(original, &update).expect("rewrite");
         let expected = "{\n    \"schema_version\": 2,\n    \"id\": \"top\",\n    \"version\": \"1.1.0\",\n    \"archive_format\": \"7z\",\n    \"blake3\": \"a\",\n    \"sources\": [\n        {\n            \"kind\": \"github-release\",\n            \"repository\": \"owner/repo\",\n            \"tag\": \"v1.1.0\",\n            \"asset\": \"Top-1.1.0.7z\"\n        },\n        {\n            \"kind\": \"https\",\n            \"url\": \"https://example.invalid/top.zip\"\n        }\n    ]\n}\n";
@@ -397,6 +482,7 @@ mod tests {
             archive_format: None,
             blake3: None,
             remove_upstream_sha256: false,
+            released_on: None,
         };
         let rewritten = rewrite_manifest(original, &update).expect("rewrite");
         assert_eq!(

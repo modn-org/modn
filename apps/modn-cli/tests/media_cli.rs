@@ -78,3 +78,55 @@ fn an_unreachable_source_is_a_download_failure_that_caches_nothing() {
     let left = fs::read_dir(&media).map_or(0, Iterator::count);
     assert_eq!(left, 0, "no partial or unverified file stays in the cache");
 }
+
+#[test]
+fn thumbnails_report_each_mod_on_its_own() {
+    let fixture = fixture("https://127.0.0.1:9/shot.png");
+    fixture.bucket("plain", "test-game", "wordy", ARCHIVE_PIN, &[]);
+    fixture.bucket_with(
+        "broken",
+        "test-game",
+        "offline",
+        ARCHIVE_PIN,
+        &[],
+        json!({"media": [{"url": "https://127.0.0.1:9/gone.png", "blake3": pin(b"gone"), "size": 4}]}),
+    );
+    let path = media_path(&fixture);
+    fs::create_dir_all(path.parent().expect("media folder")).expect("media folder");
+    fs::write(&path, PNG).expect("cached file");
+
+    let output = fixture.run(&[
+        "--json",
+        "media",
+        "--thumbnails",
+        "gallery/test-game/pictured",
+        "wordy",
+        "broken/test-game/offline",
+        "missing",
+    ]);
+    assert!(output.status.success(), "{}", error(&output));
+    let value: Value = serde_json::from_slice(&output.stdout).expect("JSON");
+    let mods = value["mods"].as_array().expect("one result per mod");
+    assert_eq!(mods.len(), 4);
+    assert_eq!(mods[0]["mod"], "pictured");
+    assert_eq!(mods[0]["bucket"], "gallery");
+    assert_eq!(mods[0]["media"][0]["blake3"], pin(PNG));
+    assert_eq!(mods[0]["error"], Value::Null);
+    assert_eq!(mods[1]["media"], json!([]));
+    assert_eq!(mods[1]["error"], Value::Null);
+    assert_eq!(mods[2]["error"]["code"], "DOWNLOAD_FAILED");
+    assert_eq!(mods[3]["target"], "missing");
+    assert_eq!(mods[3]["error"]["code"], "MOD_NOT_FOUND");
+}
+
+#[test]
+fn several_mods_need_the_thumbnails_option() {
+    let fixture = fixture("https://127.0.0.1:9/shot.png");
+    let output = fixture.run(&["--json", "media", "pictured", "pictured"]);
+    assert!(!output.status.success());
+    assert!(
+        error(&output).contains("INVALID_ARGUMENTS"),
+        "{}",
+        error(&output)
+    );
+}

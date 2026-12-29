@@ -63,6 +63,7 @@ pub(super) enum Upstream {
         tag: String,
         asset: String,
         version: String,
+        released_on: Option<String>,
     },
     Git {
         repository: String,
@@ -77,6 +78,7 @@ pub(super) struct UpdateResult {
     pub(super) marker: Marker,
     pub(super) kept_previous: Option<String>,
     pub(super) removed_upstream_sha256: bool,
+    pub(super) removed_released_on: bool,
     pub(super) other_sources: usize,
 }
 

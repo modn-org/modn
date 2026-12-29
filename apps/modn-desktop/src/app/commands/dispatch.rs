@@ -35,6 +35,11 @@ pub(crate) async fn cli_query(
         CliQuery::LoadMedia { game_id, mod_id } => {
             library::load_media(&state, game_id, mod_id).await
         }
+        CliQuery::LoadThumbnails {
+            game_id,
+            mods,
+            batch_id,
+        } => library::load_thumbnails(&state, game_id, mods, batch_id).await,
         CliQuery::SetPin {
             installation,
             package_id,
@@ -305,6 +310,15 @@ pub(crate) async fn host(
             Ok(Value::Null)
         }
         HostOp::SetAppearance { mode } => appearance::set_appearance(&app, &state, mode),
+        HostOp::AutoImages {} => Ok(json!({"enabled": state.auto_images()})),
+        HostOp::SetAutoImages { enabled } => {
+            state.set_auto_images(enabled)?;
+            Ok(json!({"enabled": enabled}))
+        }
+        HostOp::CancelThumbnails { batch_id } => {
+            state.thumbnail_runs.cancel(&batch_id);
+            Ok(Value::Null)
+        }
         HostOp::CancelRun { run_id } => {
             state.runs.cancel(&run_id);
             Ok(Value::Null)

@@ -1,3 +1,4 @@
+use super::args::CatalogMod;
 use super::fomod;
 use crate::backend::Game;
 use serde::Deserialize;
@@ -56,6 +57,12 @@ pub(crate) enum CliQuery {
     LoadMedia {
         game_id: String,
         mod_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    LoadThumbnails {
+        game_id: String,
+        mods: Vec<CatalogMod>,
+        batch_id: String,
     },
     #[serde(rename_all = "camelCase")]
     SetPin {
@@ -240,6 +247,14 @@ pub(crate) enum HostOp {
     OpenLogFolder {},
     SetAppearance {
         mode: String,
+    },
+    AutoImages {},
+    SetAutoImages {
+        enabled: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    CancelThumbnails {
+        batch_id: String,
     },
     #[serde(rename_all = "camelCase")]
     CancelRun {

@@ -7,48 +7,17 @@ use modn_core::catalog_pipeline::{
     CatalogPlan, DependentRequirement, InstalledPackage, PlanRefusal, PlannedDependent,
 };
 use modn_core::planning::InstallPlan;
-use modn_core::transactions::DependencyState;
+use modn_core::transactions::{DependencyState, UpdateChanges};
 use serde_json::{json, Value};
-use std::collections::BTreeSet;
 
-pub(super) struct FileChanges {
-    added: Vec<String>,
-    removed: Vec<String>,
-    replaced: Vec<String>,
-}
-
-impl FileChanges {
-    pub(super) fn new(owned: &[String], plan: &InstallPlan) -> Self {
-        let key = |path: &str| path.to_lowercase();
-        let old_paths: BTreeSet<String> = owned.iter().map(|path| key(path)).collect();
-        let new_paths: BTreeSet<String> = plan
-            .operations
-            .iter()
-            .map(|op| key(&op.destination))
-            .collect();
-        let mut changes = Self {
-            added: Vec::new(),
-            removed: Vec::new(),
-            replaced: Vec::new(),
-        };
-        for operation in &plan.operations {
-            if old_paths.contains(&key(&operation.destination)) {
-                changes.replaced.push(operation.destination.clone());
-            } else {
-                changes.added.push(operation.destination.clone());
-            }
-        }
-        for path in owned {
-            if !new_paths.contains(&key(path)) {
-                changes.removed.push(path.clone());
-            }
-        }
-        changes
-    }
-
-    fn as_json(&self) -> Value {
-        json!({"added": self.added, "removed": self.removed, "replaced": self.replaced})
-    }
+fn files_json(files: &UpdateChanges) -> Value {
+    json!({
+        "added": files.added,
+        "claimed": files.claimed,
+        "removed": files.removed,
+        "replaced": files.replaced,
+        "restored": files.restored,
+    })
 }
 
 pub(super) fn dependent_label(dependent: &PlannedDependent) -> String {
@@ -113,7 +82,7 @@ pub(super) struct Preview<'a> {
     pub(super) installed_version: Option<&'a str>,
     pub(super) target: &'a BucketPackage,
     pub(super) up_to_date: bool,
-    pub(super) files: Option<FileChanges>,
+    pub(super) files: Option<UpdateChanges>,
     pub(super) plan: Option<&'a InstallPlan>,
     pub(super) archive_needed: Option<String>,
     pub(super) dependents: &'a [PlannedDependent],
@@ -146,6 +115,8 @@ impl Preview<'_> {
                 ("add", &files.added),
                 ("replace", &files.replaced),
                 ("remove", &files.removed),
+                ("restore", &files.restored),
+                ("claim", &files.claimed),
             ] {
                 for path in paths {
                     println!("  {label} {path}");
@@ -193,7 +164,7 @@ impl Preview<'_> {
                 "source": self.target.package.primary_source().clone(),
             },
             "up_to_date": self.up_to_date,
-            "files": self.files.as_ref().map(FileChanges::as_json),
+            "files": self.files.as_ref().map(files_json),
             "archive_needed": self.archive_needed,
             "downloads": download::downloads_json(self.downloads),
             "dependents": self.dependents.iter().map(|check| json!({

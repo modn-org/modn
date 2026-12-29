@@ -11,6 +11,17 @@ pub(crate) fn package_snapshot(
     connection: &Connection,
     package_id: &str,
 ) -> Result<HistoryPackage> {
+    snapshot(connection, package_id, "managed_files")
+}
+
+pub(crate) fn claimed_snapshot(
+    connection: &Connection,
+    package_id: &str,
+) -> Result<HistoryPackage> {
+    snapshot(connection, package_id, "file_claims")
+}
+
+fn snapshot(connection: &Connection, package_id: &str, table: &str) -> Result<HistoryPackage> {
     let archive_blake3: String = connection.query_row(
         "SELECT archive_blake3 FROM managed_packages WHERE id=?1",
         [package_id],
@@ -18,10 +29,10 @@ pub(crate) fn package_snapshot(
     )?;
     let metadata = package_metadata(connection, package_id)?;
     let recorded_nexus = crate::transactions::nexus::of_connection(connection, package_id)?;
-    let mut statement = connection.prepare(
-        "SELECT root, relative_path, blake3 FROM managed_files
+    let mut statement = connection.prepare(&format!(
+        "SELECT root, relative_path, blake3 FROM {table}
          WHERE package_id=?1 ORDER BY root, path_key",
-    )?;
+    ))?;
     let files = statement
         .query_map([package_id], |row| {
             Ok(HistoryFile {

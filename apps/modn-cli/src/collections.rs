@@ -145,6 +145,7 @@ fn summary(item: &BucketCollection) -> Value {
         "summary": collection.summary,
         "mods": collection.mods,
         "suggested": item.suggests(),
+        "image": collection.image,
     })
 }
 
