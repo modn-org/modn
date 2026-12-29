@@ -104,6 +104,9 @@ fn print_updates(reports: &[Report]) {
         if applied.removed_upstream_sha256 {
             println!("warning: {name}: removed upstream_sha256, which described the old artifact");
         }
+        if applied.removed_released_on {
+            println!("warning: {name}: removed released_on, which described the old release; add the new day by hand");
+        }
         if applied.other_sources > 0 {
             println!(
                 "warning: {name}: {} other source(s) were not updated and no longer match the new pin",

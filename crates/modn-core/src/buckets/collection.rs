@@ -1,4 +1,4 @@
-use super::manifest::valid_id;
+use super::manifest::{valid_id, Media};
 use super::store::bounded_json;
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -36,6 +36,9 @@ pub struct Collection {
     /// Modn honors it only in `main`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suggest_on_first_install: bool,
+    /// Pinned image for the collection card. Modn downloads it only on request.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<Media>,
 }
 
 fn one_line(text: &str, limit: usize) -> bool {
@@ -48,8 +51,8 @@ impl Collection {
     /// # Errors
     ///
     /// Returns an error for a wrong schema version or location, a bad name or
-    /// summary, or a mod list that is empty, too long, repeated or holds an
-    /// invalid ID.
+    /// summary, a mod list that is empty, too long, repeated or holds an
+    /// invalid ID, or an image that breaks the rules of a `media` entry.
     pub fn validate(&self, game: &str, id: &str) -> Result<()> {
         if self.schema_version != COLLECTION_SCHEMA_VERSION {
             bail!(
@@ -75,6 +78,11 @@ impl Collection {
                 .all(|id| valid_id(id) && seen.insert(id.as_str()))
         {
             bail!("collection mods must be 1 to {COLLECTION_MOD_LIMIT} unique mod IDs");
+        }
+        if let Some(image) = &self.image {
+            image
+                .validate()
+                .with_context(|| format!("collection {game}/{id} image"))?;
         }
         Ok(())
     }

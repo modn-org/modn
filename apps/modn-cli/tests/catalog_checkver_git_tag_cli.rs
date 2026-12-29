@@ -27,17 +27,15 @@ fn checkver_git_tag_reports_and_updates_to_the_highest_tag() {
         "tag_pattern": "release-*",
         "version_regex": "release-(.+)"
     });
-    fixture.write(
+    let mut dated = git_manifest(
         "test-game",
         "tagged",
-        &git_manifest(
-            "test-game",
-            "tagged",
-            "1.0",
-            &repository.commit,
-            checkver.clone(),
-        ),
+        "1.0",
+        &repository.commit,
+        checkver.clone(),
     );
+    dated["released_on"] = json!("2026-01-01");
+    fixture.write("test-game", "tagged", &dated);
     let host = git_fixture::file_url(&repository.base);
     let env = [("MODN_TEST_CHECKVER_GITHUB_HOST", host.as_str())];
 
@@ -56,6 +54,11 @@ fn checkver_git_tag_reports_and_updates_to_the_highest_tag() {
         stderr(&output),
         stdout(&output)
     );
+    assert!(
+        stdout(&output).contains("warning: test-game/tagged: removed released_on"),
+        "{}",
+        stdout(&output)
+    );
     let manifest: Value = serde_json::from_slice(
         &fs::read(fixture.manifest_path("test-game", "tagged")).expect("manifest"),
     )
@@ -63,6 +66,7 @@ fn checkver_git_tag_reports_and_updates_to_the_highest_tag() {
     assert_eq!(manifest["version"], "1.2", "{manifest}");
     assert_eq!(manifest["sources"][0]["commit"], repository.later);
     assert_eq!(manifest["checkver"], checkver);
+    assert!(manifest.get("released_on").is_none(), "{manifest}");
 
     let check = fixture.run(&env, &["catalog", "checkver"]);
     assert!(check.status.success(), "{}", stderr(&check));

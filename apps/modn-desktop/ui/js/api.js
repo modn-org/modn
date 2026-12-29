@@ -111,6 +111,7 @@ export {
   installNxmDirect,
   listPackages,
   loadMedia,
+  loadThumbnails,
   planInstall,
   recover,
   setPin,
@@ -128,13 +129,16 @@ export {
 } from './api/collections.js';
 
 export {
+  autoImages,
   cancelRun,
+  cancelThumbnails,
   copyDiagnostics,
   diagnostics,
   openLogFolder,
   pickArchive,
   pickPack,
   setAppearance,
+  setAutoImages,
 } from './api/host.js';
 
 export {

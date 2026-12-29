@@ -1,5 +1,6 @@
 use crate::collections::CollectionCommand;
 use crate::conflicts::ConflictsArgs;
+use crate::media::MediaArgs;
 use crate::pack::PackCommand;
 use crate::profile::ProfileCommand;
 use clap::{Args, Parser, Subcommand};
@@ -59,13 +60,7 @@ pub(super) enum Command {
         query: Option<String>,
     },
     /// Download the pinned media of a cataloged mod into the cache.
-    Media {
-        /// Catalog mod ID or display name.
-        target: String,
-        /// Fetch only the media entry at this zero-based index.
-        #[arg(long)]
-        index: Option<usize>,
-    },
+    Media(MediaArgs),
     /// List and show the curated mod collections of the buckets.
     Collection {
         #[command(subcommand)]

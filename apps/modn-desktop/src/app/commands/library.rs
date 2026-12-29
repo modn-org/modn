@@ -1,3 +1,4 @@
+use super::args::CatalogMod;
 use super::{args, run_blocking};
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
@@ -29,6 +30,28 @@ pub(crate) async fn load_media(
     let busy = Arc::clone(&state.busy);
     let answer = run_blocking(&busy, move || backend.call(&args)).await?;
     state.media.accept(&answer)
+}
+
+pub(crate) async fn load_thumbnails(
+    state: &AppState,
+    game_id: String,
+    mods: Vec<CatalogMod>,
+    batch_id: String,
+) -> Result<Value, CommandError> {
+    let args = args::thumbnails(&game_id, &mods)?;
+    if !state.auto_images() {
+        return Ok(Value::Array(Vec::new()));
+    }
+    let backend = state.backend()?;
+    let batch = state.thumbnail_runs.start(&batch_id)?;
+    let cancel = batch.token();
+    let answer = tauri::async_runtime::spawn_blocking(move || {
+        backend.call_with_progress(&args, &cancel, &mut |_| {})
+    })
+    .await
+    .map_err(|_| CommandError::backend_failed())??;
+    drop(batch);
+    state.media.accept_thumbnails(&answer)
 }
 
 pub(crate) async fn diagnostics(state: &AppState) -> Result<String, CommandError> {
@@ -143,7 +166,61 @@ async fn pick_file(
 
 #[cfg(test)]
 mod tests {
-    use super::write_clipboard;
+    use super::{CatalogMod, load_thumbnails, write_clipboard};
+    use crate::app::appearance::Appearance;
+    use crate::app::auto_images::AutoImages;
+    use crate::app::error::CommandError;
+    use crate::app::state::AppState;
+    use crate::backend::Backend;
+    use std::path::PathBuf;
+
+    fn state(backend: Option<Backend>) -> AppState {
+        AppState::new(
+            backend,
+            false,
+            Appearance::load(None),
+            AutoImages::load(None),
+        )
+    }
+
+    fn load(state: &AppState) -> Result<serde_json::Value, CommandError> {
+        let mods = vec![CatalogMod {
+            bucket: "main".into(),
+            mod_id: "lovely".into(),
+        }];
+        tauri::async_runtime::block_on(load_thumbnails(
+            state,
+            "balatro".into(),
+            mods,
+            "batch".into(),
+        ))
+    }
+
+    #[test]
+    fn thumbnails_reach_the_backend_only_while_automatic_images_are_on() {
+        let state = state(None);
+        assert!(load(&state).is_err());
+        state.set_auto_images(false).expect("turn off");
+        assert_eq!(load(&state).expect("no download"), serde_json::json!([]));
+    }
+
+    #[test]
+    fn a_thumbnail_batch_is_not_active_work() {
+        let state = state(Some(Backend {
+            binary: PathBuf::from("missing-modn-backend"),
+            state: PathBuf::new(),
+            data: None,
+            modules: None,
+            evidence: None,
+            inactivity_timeout: None,
+        }));
+        let running = state.thumbnail_runs.start("batch").expect("batch");
+        assert!(!state.has_active_work());
+        assert_eq!(load(&state).expect_err("in use").code(), "RUN_ID_IN_USE");
+        drop(running);
+        let _operation = state.runs.start("batch").expect("operation");
+        assert_ne!(load(&state).expect_err("no binary").code(), "RUN_ID_IN_USE");
+    }
 
     #[test]
     fn clipboard_write_passes_the_report_text() {

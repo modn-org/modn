@@ -13,6 +13,7 @@ import { createPackImport } from './library/pack-import.js';
 import { createRecentMenu } from './library/recent.js';
 import { createRecovery } from './library/recovery.js';
 import { createSuggestionHost } from './library/suggestion-host.js';
+import { createThumbnails } from './library/thumbnails.js';
 import { createUndoLauncher, undoHooks } from './library/tile.js';
 import { createFilterTabs, createSearch } from './library/toolbar.js';
 import { createUpdateAll } from './library/update-all.js';
@@ -89,8 +90,9 @@ export async function render(root, ctx, signal) {
   const browse = createBrowseControls(() => renderGrid());
   const toolbar = element('div', 'modn-library__toolbar');
   toolbar.append(tabs.element, browse.element, search.element);
+  const thumbnails = createThumbnails(ctx);
   const tileOptions = { onChanged: refresh, operations, undoHost, onPending: recovery.show };
-  const grid = createModGrid(ctx, tileOptions);
+  const grid = createModGrid(ctx, { ...tileOptions, thumbnails });
   const suggestion = createSuggestionHost(ctx, {
     hooks,
     launchUndo,
@@ -105,6 +107,7 @@ export async function render(root, ctx, signal) {
     packButton.destroy();
     collections?.destroy();
     suggestion.destroy();
+    thumbnails.destroy();
     for (const entry of operations.values()) {
       entry.button.destroy();
     }

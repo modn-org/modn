@@ -170,6 +170,8 @@ mod tests {
                 authors: Vec::new(),
                 tags: Vec::new(),
                 media: Vec::new(),
+                released_on: None,
+                listed_on: None,
                 executables: Vec::new(),
                 dependency_versions: BTreeMap::new(),
                 conflicts: Vec::new(),

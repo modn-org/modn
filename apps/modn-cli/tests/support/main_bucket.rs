@@ -209,6 +209,7 @@ pub fn command(binary: impl AsRef<OsStr>) -> SeededCommand {
     let mut command = Command::new(program(binary.as_ref()));
     command
         .env("LOCALAPPDATA", data.path())
+        .env_remove("MODN_CACHE")
         .env("MODN_TEST_MAIN_BUCKET_PUBLIC_KEY", test_public_key());
     SeededCommand {
         command,

@@ -69,6 +69,21 @@ impl MediaFiles {
         Ok(Value::Array(accepted))
     }
 
+    pub(crate) fn accept_thumbnails(&self, answer: &Value) -> Result<Value, CommandError> {
+        let mods = answer
+            .get("mods")
+            .and_then(Value::as_array)
+            .ok_or_else(CommandError::backend_failed)?;
+        let mut accepted = Vec::new();
+        for item in mods {
+            let files = self.accept(item)?;
+            if let Some(src) = files.get(0).and_then(|file| file.get("src")) {
+                accepted.push(json!({"bucket": item["bucket"], "modId": item["mod"], "src": src}));
+            }
+        }
+        Ok(Value::Array(accepted))
+    }
+
     fn path(&self, pin: &str) -> Option<PathBuf> {
         self.files.lock().ok()?.get(pin).cloned()
     }

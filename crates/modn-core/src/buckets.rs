@@ -44,6 +44,7 @@ pub use expectation::CatalogExpectation;
 pub use followed::{FollowedCatalog, OriginSource};
 pub use git::{CatalogSigner, GitCatalogRevision, GitCatalogSource};
 pub use known::{KnownBucket, KnownBuckets, KnownSourceKind};
+pub(crate) use manifest::valid_date;
 pub use manifest::{
     ArchiveFormat, Media, PackageManifest, PackageSource, MEDIA_COUNT_LIMIT, MEDIA_FILE_LIMIT,
     MEDIA_MOD_LIMIT,

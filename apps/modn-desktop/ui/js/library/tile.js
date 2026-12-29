@@ -69,13 +69,14 @@ function runningEntries(operations, subject, offered) {
  *   operations: Map<string, {button: ReturnType<typeof createOperationButton>}>,
  *   undoHost?: HTMLElement|null,
  *   onPending?: () => void,
+ *   thumbnails?: {watch: (model: Object, art: HTMLElement) => void}|null,
  * }} options
  * @returns {HTMLLIElement}
  */
 export function createTile(
   model,
   ctx,
-  { onChanged, operations, undoHost = null, onPending = null },
+  { onChanged, operations, undoHost = null, onPending = null, thumbnails = null },
 ) {
   const hooks = undoHooks(ctx.gameId);
   const installed = model.installedPackage;
@@ -87,6 +88,7 @@ export function createTile(
   const art = element('div', 'modn-tile__art');
   art.setAttribute('aria-hidden', 'true');
   art.append(element('span', 'modn-tile__initials', initials(model.name)));
+  thumbnails?.watch(model, art);
 
   const body = element('div', 'modn-tile__body');
   const name = element('a', 'modn-tile__name', model.name);
