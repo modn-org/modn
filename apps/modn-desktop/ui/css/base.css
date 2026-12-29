@@ -93,6 +93,7 @@ a {
 
 .modn-rail__link:hover {
   background: var(--modn-color-surface);
+  box-shadow: inset 0 0 0 1px var(--modn-color-border);
 }
 
 .modn-main {

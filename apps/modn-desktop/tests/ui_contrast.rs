@@ -145,6 +145,11 @@ fn each_control_state_uses_a_checked_colour_pair() {
             "border: 1px solid var(--modn-color-text-muted);",
         ),
         (
+            "base",
+            ".modn-rail__link:hover {",
+            "background: var(--modn-color-surface);\n  box-shadow: inset 0 0 0 1px var(--modn-color-border);",
+        ),
+        (
             "library",
             ".modn-tab--active {",
             "background: var(--modn-color-surface-raised);\n  color: var(--modn-color-text);",
