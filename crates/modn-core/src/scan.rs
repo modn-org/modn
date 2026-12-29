@@ -262,7 +262,7 @@ fn scan_bounded_with_health(
         .and_then(|spec| {
             let base = appdata
                 .map(Path::to_path_buf)
-                .or_else(|| content_root::appdata_directory().ok())?;
+                .or_else(|| content_root::appdata_directory(installation).ok())?;
             Some(content_root::inspect(installation, &spec, &base, None))
         });
     let content = health.as_ref().and_then(|health| health.root.as_deref());

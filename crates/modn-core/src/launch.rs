@@ -20,6 +20,7 @@ use std::process::{Command, Stdio};
 
 #[cfg(test)]
 mod tests;
+mod wine;
 
 /// Validated action that starts one game.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -82,11 +83,20 @@ pub fn plan_launch(
     let selection = ModuleSelection::resolve(roots, game_id)?;
     let targets = game_modules::launch_targets(&selection)?;
     let target = select_target(game_id, &targets, &installation, detected)?;
+    let mut warnings = drift_warnings(store, &installation);
+    if let (true, Some(store)) = (cfg!(target_os = "linux"), store) {
+        match wine::override_warning(store, &installation) {
+            Ok(warning) => warnings.extend(warning),
+            Err(error) => warnings.push(format!(
+                "LAUNCH_WINE_CHECK_FAILED: cannot check the DLL overrides of Proton: {error:#}"
+            )),
+        }
+    }
     Ok(LaunchPlan {
         game_id: game_id.to_owned(),
         installation: installation.clone(),
         target,
-        warnings: drift_warnings(store, &installation),
+        warnings,
     })
 }
 

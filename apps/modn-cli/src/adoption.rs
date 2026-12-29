@@ -25,7 +25,7 @@ pub(super) fn run(
         }
         (None, None) => bail!("name an archive or --catalog <mod>"),
     };
-    let appdata = content_root_appdata(roots, &selected.game_id)?;
+    let appdata = content_root_appdata(roots, &selected.game_id, &selected.root)?;
     let plan = preview(
         &PlanRequest::new(roots, &selected.game_id, &selected.root, &archive)
             .with_mode(PreviewMode::Adoption)

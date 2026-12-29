@@ -81,6 +81,22 @@ pub struct InstallPlan {
     pub overrides: Vec<crate::transactions::claim::PlanOverride>,
 }
 
+impl InstallPlan {
+    /// The blockers as text to append to an error, or an empty string.
+    #[must_use]
+    pub fn blocker_details(&self) -> String {
+        if self.blockers.is_empty() {
+            return String::new();
+        }
+        let blockers: Vec<String> = self
+            .blockers
+            .iter()
+            .map(|blocker| format!("{}: {}", blocker.code, blocker.message))
+            .collect();
+        format!(": {}", blockers.join("; "))
+    }
+}
+
 /// Whether a preview installs a new release, replaces an installed one, or
 /// previews manual files for adoption.
 #[non_exhaustive]

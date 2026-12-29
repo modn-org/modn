@@ -1,6 +1,8 @@
 //! Resolution and validation of a module-declared content root.
 
 use crate::game_modules::ContentRootSpec;
+use crate::planning::case_collision;
+use crate::proton::SteamGame;
 use anyhow::{bail, Context, Result};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
@@ -70,6 +72,15 @@ impl ContentRootHealth {
             ),
         };
         Some((code, message, action))
+    }
+}
+
+pub(crate) fn unresolved(spec: &ContentRootSpec, error: &anyhow::Error) -> ContentRootHealth {
+    ContentRootHealth {
+        path: PathBuf::from(&spec.path),
+        root: None,
+        status: ContentRootStatus::Unavailable,
+        detail: Some(format!("{error:#}")),
     }
 }
 
@@ -248,18 +259,37 @@ fn inspect_declared(game: &Path, spec: &ContentRootSpec, appdata: &Path) -> Cont
     }
 }
 
-/// Resolve the production known-folder base for an `appdata` content root.
+/// Resolve the base folder for the `appdata` content root of one game.
+///
+/// On Windows this is `%APPDATA%`. On Linux it is the roaming folder in the
+/// Proton prefix of the Steam game at `game`. For a game outside a Steam
+/// library, `APPDATA` names the folder in the Wine prefix that runs it.
+///
+/// # Errors
+///
+/// Fails when the Steam game has no Proton prefix yet, when the prefix
+/// contains a link, or when no base is known.
 ///
 /// `MODN_APPDATA` is a test-only override; it is compiled out of release
 /// builds and never read on behalf of an API 1 module.
-pub fn appdata_directory() -> Result<PathBuf> {
+pub fn appdata_directory(game: &Path) -> Result<PathBuf> {
     #[cfg(any(test, feature = "test-instruction-budget"))]
     if let Some(path) = std::env::var_os("MODN_APPDATA") {
         return Ok(PathBuf::from(path));
     }
+    if cfg!(target_os = "linux") {
+        if let Some(steam) = SteamGame::locate(game) {
+            return steam.appdata();
+        }
+    }
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
-        .context("APPDATA is not set; cannot resolve the module content root")
+        .with_context(|| {
+            format!(
+                "cannot resolve the module content root: {} is not in a Steam library and APPDATA is not set",
+                game.display()
+            )
+        })
 }
 
 pub(crate) fn resolve(
@@ -309,6 +339,17 @@ pub(crate) fn resolve(
                 }
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                if case_collision::HOST_KEEPS_BOTH_SPELLINGS {
+                    if let (Some(parent), Some(name)) = (current.parent(), part.to_str()) {
+                        if case_collision::existing_spelling(parent, name).is_some() {
+                            bail!(
+                                "{}: {}",
+                                case_collision::CODE,
+                                case_collision::message(&current.display().to_string())
+                            );
+                        }
+                    }
+                }
                 missing = true;
             }
             Err(error) => return Err(error.into()),
