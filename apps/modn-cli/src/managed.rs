@@ -263,15 +263,15 @@ pub(super) fn recover(
     requested: Option<&str>,
     json: bool,
 ) -> Result<()> {
-    let mut store = ManagerState::load(roots)?
-        .require_existing("no manager state database to recover")?
-        .open_for_recovery(&ProtectedTarget {
-            game: requested.map(str::to_owned),
-            root: None,
-        })?;
+    let state =
+        ManagerState::load(roots)?.require_existing("no manager state database to recover")?;
     if !yes {
         bail!("recovery may roll back interrupted game changes; rerun with --yes");
     }
+    let mut store = state.open_for_recovery(&ProtectedTarget {
+        game: requested.map(str::to_owned),
+        root: None,
+    })?;
     let count = store.recover()?;
     if json {
         println!("{}", serde_json::json!({"recovered": count}));

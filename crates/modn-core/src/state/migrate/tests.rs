@@ -147,6 +147,10 @@ fn a_read_only_open_reads_schema_ten_without_changing_it() {
 
         assert_eq!(store.list().expect("installations").len(), 1);
         assert_eq!(version(&store.connection), 11);
+        store
+            .connection
+            .execute("DELETE FROM game_installations", [])
+            .expect_err("a write to the copy");
         assert_eq!(fs::read(&db).expect("bytes"), bytes);
         assert_eq!(files(temp.path()), names);
     }
@@ -212,6 +216,31 @@ fn a_failure_at_each_step_keeps_the_old_database() {
 }
 
 #[test]
+fn a_failed_commit_keeps_the_backup() {
+    let (temp, db) = schema_ten();
+    let before = rows(&read(&db));
+    let mut connection = Connection::open(&db).expect("database");
+    connection
+        .busy_timeout(std::time::Duration::ZERO)
+        .expect("timeout");
+    let reader = read(&db);
+    reader
+        .execute_batch("BEGIN; SELECT count(*) FROM game_installations;")
+        .expect("open read");
+
+    let error = run(&mut connection, &db, &mut |_| Ok(())).expect_err("blocked commit");
+
+    let backup = temp.path().join("state.sqlite.schema-10.backup");
+    let message = format!("{error:#}");
+    assert!(message.contains(&backup.display().to_string()), "{message}");
+    assert!(!message.contains("unchanged"), "{message}");
+    assert_eq!(rows(&read(&backup)), before);
+    drop((reader, connection));
+    let store = Store::open(&db).expect("the next open succeeds");
+    assert_eq!(version(&store.connection), 11);
+}
+
+#[test]
 fn an_earlier_backup_is_never_replaced() {
     let (temp, db) = schema_ten();
     let first = temp.path().join("state.sqlite.schema-10.backup");
@@ -227,6 +256,7 @@ fn an_earlier_backup_is_never_replaced() {
 #[test]
 fn a_schema_ten_database_with_another_layout_is_refused_unchanged() {
     let (temp, db) = schema_ten();
+    add_pending(&db);
     Connection::open(&db)
         .expect("database")
         .execute_batch("DROP TABLE nexus_provenance")
@@ -236,12 +266,35 @@ fn a_schema_ten_database_with_another_layout_is_refused_unchanged() {
 
     for error in [
         Store::open(&db).err().expect("read-write open"),
+        Store::open_for_recovery(&db).err().expect("recovery open"),
         Store::open_readonly(&db).err().expect("read-only open"),
     ] {
         assert_eq!(code_of(&error), Some(ErrorCode::StateSchemaMismatch));
+        let message = format!("{error:#}");
+        assert!(message.contains("has schema version 10"), "{message}");
     }
     assert_eq!(fs::read(&db).expect("bytes"), bytes);
     assert_eq!(files(temp.path()), names);
+}
+
+#[test]
+fn recovery_refuses_an_earlier_schema_unchanged() {
+    for earlier in [0, 1, 9] {
+        let (temp, db) = schema_ten();
+        add_pending(&db);
+        Connection::open(&db)
+            .expect("database")
+            .pragma_update(None, "user_version", earlier)
+            .expect("earlier version");
+        let bytes = fs::read(&db).expect("bytes");
+        let names = files(temp.path());
+
+        let error = Store::open_for_recovery(&db).err().expect("earlier schema");
+
+        assert_eq!(code_of(&error), Some(ErrorCode::StateSchemaMismatch));
+        assert_eq!(fs::read(&db).expect("bytes"), bytes);
+        assert_eq!(files(temp.path()), names);
+    }
 }
 
 #[test]

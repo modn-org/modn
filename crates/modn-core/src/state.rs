@@ -2,7 +2,7 @@ use crate::manager_roots::ManagerRoots;
 use crate::progress::OperationControl;
 use anyhow::{bail, Context, Result};
 use fs2::FileExt;
-use rusqlite::{params, Connection, OpenFlags, TransactionBehavior};
+use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::path::{Component, Path, PathBuf};
@@ -95,9 +95,11 @@ impl Store {
             .canonicalize()?;
         if existing_state {
             if migrate::is_needed(&connection)? {
-                if recovering && migrate::has_unfinished(&connection)? {
+                if recovering {
                     schema::validate_layout(&connection, path, migrate::FROM)?;
-                    return Ok(Self::with(connection, state_root));
+                    if migrate::has_unfinished(&connection)? {
+                        return Ok(Self::with(connection, state_root));
+                    }
                 }
                 migrate::database(&mut connection, path)?;
             }
@@ -146,7 +148,8 @@ impl Store {
     /// Read existing registrations without creating or migrating manager state.
     ///
     /// A schema 10 database is read through a copy in memory that has the
-    /// current schema. The file does not change.
+    /// current schema. The file does not change, except that SQLite rolls back
+    /// a commit that a stopped process left half written.
     pub fn open_readonly(path: &Path) -> Result<Self> {
         let lock = File::open(path.with_file_name(".schema.lock")).with_context(|| {
             format!(
@@ -155,7 +158,7 @@ impl Store {
             )
         })?;
         FileExt::lock_shared(&lock)?;
-        let mut connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        let mut connection = readonly::open(path)
             .with_context(|| format!("cannot read existing state database {}", path.display()))?;
         if migrate::is_needed(&connection)? {
             connection = migrate::in_memory(&connection, path)?;
@@ -343,7 +346,7 @@ fn migrate_ownership_keys(connection: &Connection) -> Result<()> {
         for (game, root, _, relative) in &rows {
             let key = path_key(relative);
             if let Some(previous) = keys.insert((game, root, key), relative) {
-                bail!("ownership key migration collision in {table} for game {game}: {previous:?} and {relative:?}; state unchanged");
+                bail!("ownership key migration collision in {table} for game {game}: {previous:?} and {relative:?}; no ownership record changed");
             }
         }
         for (game, root, old_key, relative) in rows {
@@ -377,6 +380,7 @@ fn ensure_history_undoes(connection: &Connection) -> Result<()> {
 mod ddl;
 mod migrate;
 pub(crate) mod profiles;
+mod readonly;
 mod roots;
 mod schema;
 #[cfg(test)]
