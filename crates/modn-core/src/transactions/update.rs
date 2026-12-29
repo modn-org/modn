@@ -1,6 +1,6 @@
 use super::catalog::{CatalogInstall, CatalogRelease};
 use super::install::Fault;
-use super::journal::{lock_store, ManagedPackage, Roots};
+use super::journal::{lock_store, mark_committed, ManagedPackage, Roots};
 use super::native_injector::NativeInjectorPolicy;
 use super::withdrawal::RemovalCommit;
 use crate::archive::inspect;
@@ -445,13 +445,6 @@ pub(super) fn retire(
         "DELETE FROM managed_packages WHERE id=?1",
         [replaced.package_id],
     )?;
-    let committed = tx.execute(
-        "UPDATE pending_transactions SET status='committed'
-         WHERE id=?1 AND action='uninstall' AND status='pending'",
-        [replaced.journal_id],
-    )?;
-    if committed != 1 {
-        bail!("the replaced release is no longer withdrawn; run 'modn recover'");
-    }
+    mark_committed(tx, replaced.journal_id, "replaced release")?;
     Ok(())
 }

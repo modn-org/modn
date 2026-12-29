@@ -1,5 +1,5 @@
 use super::manifest::DeployFileChange;
-use super::operation::{BeginDeploy, DeployAction, DeployOperation};
+use super::operation::{BeginDeploy, DeployOperation};
 use super::plan::plan_deploy;
 use super::prepare;
 use crate::error::{code_of, coded, with_code, ErrorCode};
@@ -7,6 +7,7 @@ use crate::manager_roots::ManagerRoots;
 use crate::process::{self, RunError};
 use crate::progress::OperationControl;
 use crate::state::Store;
+use crate::transactions::journal::JournalAction;
 use crate::transactions::lock_store;
 use anyhow::Result;
 use serde::Serialize;
@@ -73,7 +74,7 @@ pub fn run_deploy(
     let mut operation = DeployOperation::begin(
         store,
         &BeginDeploy {
-            action: DeployAction::Deploy,
+            action: JournalAction::Deploy,
             game_id: &plan.game_id,
             installation: &plan.installation,
             tool: &plan.tool,

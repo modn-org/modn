@@ -3,9 +3,8 @@ use super::snapshot;
 use crate::error::{coded, ErrorCode};
 use crate::history::{self, HistoryFile, HistoryKind, HistoryOperation, HistoryPackage};
 use crate::state::Store;
-use crate::transactions::journal::Journal;
+use crate::transactions::journal::{self, Journal, JournalAction, JournalStatus, NewJournal};
 use anyhow::Result;
-use rusqlite::Connection;
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::io;
@@ -18,23 +17,8 @@ pub(crate) use records::{
     insert_pending_deploy, replace_generated_files, GeneratedFileRecord, PendingDeployRecord,
 };
 
-#[derive(Clone, Copy)]
-pub(super) enum DeployAction {
-    Deploy,
-    Restore,
-}
-
-impl DeployAction {
-    const fn journal_label(self) -> &'static str {
-        match self {
-            Self::Deploy => "deploy",
-            Self::Restore => "deploy_restore",
-        }
-    }
-}
-
 pub(super) struct BeginDeploy<'request> {
-    pub(super) action: DeployAction,
+    pub(super) action: JournalAction,
     pub(super) game_id: &'request str,
     pub(super) installation: &'request Path,
     pub(super) tool: &'request str,
@@ -101,7 +85,7 @@ impl<'store> DeployOperation<'store> {
         let tx = self.store.connection.transaction()?;
         replace_generated_files(&tx, &self.installation, generated)?;
         history::insert(&tx, &operation)?;
-        delete_journal(&tx, &self.manifest.id)?;
+        journal::close(&tx, &self.manifest.id)?;
         tx.commit()?;
         let _ = prune_snapshots(self.store, &self.installation);
         Ok(())
@@ -169,15 +153,16 @@ pub(crate) fn recover_pending(store: &Store, journal: &Journal) -> Result<()> {
 
 fn record_pending(store: &mut Store, request: &BeginDeploy<'_>, id: &str) -> Result<()> {
     let tx = store.connection.transaction()?;
-    tx.execute(
-        "INSERT INTO pending_transactions
-             (id, action, status, game_path, package_id, archive_blake3)
-         VALUES (?1, ?2, 'pending', ?3, 'deploy', NULL)",
-        rusqlite::params![
+    journal::open(
+        &tx,
+        &NewJournal {
             id,
-            request.action.journal_label(),
-            request.installation.to_string_lossy().as_ref()
-        ],
+            action: request.action,
+            status: JournalStatus::Pending,
+            game: request.installation,
+            package_id: "deploy",
+            archive_blake3: None,
+        },
     )?;
     insert_pending_deploy(
         &tx,
@@ -195,14 +180,8 @@ fn record_pending(store: &mut Store, request: &BeginDeploy<'_>, id: &str) -> Res
 
 fn discard_journal(store: &mut Store, id: &str) -> Result<()> {
     let tx = store.connection.transaction()?;
-    delete_journal(&tx, id)?;
+    journal::close(&tx, id)?;
     tx.commit()?;
-    Ok(())
-}
-
-fn delete_journal(connection: &Connection, id: &str) -> Result<()> {
-    records::delete_pending_deploy(connection, id)?;
-    connection.execute("DELETE FROM pending_transactions WHERE id=?1", [id])?;
     Ok(())
 }
 

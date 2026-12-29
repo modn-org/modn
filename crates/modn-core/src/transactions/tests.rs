@@ -197,7 +197,7 @@ fn recovering_crashed_install_removes_only_proven_hardlinks() {
         store
             .insert_journal(
                 id,
-                "install",
+                crate::transactions::journal::JournalAction::Install,
                 &game,
                 id,
                 Some("archive"),
@@ -228,7 +228,7 @@ fn recovering_crashed_uninstall_restores_original_file() {
         store
             .insert_journal(
                 id,
-                "uninstall",
+                crate::transactions::journal::JournalAction::Uninstall,
                 &game,
                 id,
                 None,
@@ -256,7 +256,7 @@ fn changed_witness_blocks_recovery_and_preserves_files() {
         store
             .insert_journal(
                 id,
-                "install",
+                crate::transactions::journal::JournalAction::Install,
                 &game,
                 id,
                 None,
@@ -291,7 +291,7 @@ fn older_linked_install(
     store
         .insert_journal(
             id,
-            "install",
+            crate::transactions::journal::JournalAction::Install,
             game,
             id,
             Some("archive"),
@@ -370,7 +370,7 @@ fn locked_staging_cleanup_keeps_journal_for_retry() {
         store
             .insert_journal(
                 id,
-                "install",
+                crate::transactions::journal::JournalAction::Install,
                 &game,
                 id,
                 None,
@@ -406,7 +406,7 @@ fn recovery_never_deletes_preexisting_empty_directories() {
         store
             .insert_journal(
                 "txn-empty-dir",
-                "install",
+                crate::transactions::journal::JournalAction::Install,
                 &game,
                 "txn-empty-dir",
                 None,

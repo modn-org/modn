@@ -170,6 +170,7 @@ impl Store {
             .to_string();
         self.commit_install(
             &id,
+            super::commit::InstallJournal::Unjournaled,
             &game,
             reviewed_blake3,
             &files,

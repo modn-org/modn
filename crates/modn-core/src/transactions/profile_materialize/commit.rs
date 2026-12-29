@@ -1,4 +1,5 @@
 use super::super::created_dirs;
+use super::super::journal::mark_committed;
 use super::super::ownership_key;
 use super::super::restore::{self, PendingRestore};
 use super::plan::active_profile_id;
@@ -65,13 +66,7 @@ pub(in crate::transactions) fn commit_materialize(
     )?;
     write_back.apply_state(&tx)?;
     created_dirs::commit(&tx, id, &game, None)?;
-    let committed = tx.execute(
-        "UPDATE pending_transactions SET status='committed' WHERE id=?1 AND status='pending'",
-        [id],
-    )?;
-    if committed != 1 {
-        bail!("{label} journal {id} is no longer pending; run 'modn recover'");
-    }
+    mark_committed(&tx, id, label)?;
     tx.commit()?;
     Ok(())
 }

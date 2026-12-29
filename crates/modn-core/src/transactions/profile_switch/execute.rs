@@ -1,3 +1,6 @@
+use super::super::journal::{
+    self, JournalAction, JournalFile, JournalStatus, NewJournal, ReplacedFile,
+};
 use super::super::verified_members::{Member, VerifiedMembers};
 use super::super::witness::PlaceFailure;
 use super::plan::{prepare, PreparedSwitch, Remove, Write};
@@ -160,12 +163,7 @@ fn rollback(
     if fault.is_some() && crate::error::code_of(&error) != Some(ErrorCode::Cancelled) {
         return Err(error);
     }
-    if let Err(recovery_error) = store.recover_locked() {
-        bail!(
-            "{error:#}; profile switch recovery incomplete: {recovery_error:#}; run 'modn recover'"
-        );
-    }
-    Err(error)
+    Err(store.roll_back(error, "profile switch recovery"))
 }
 
 fn stage_writes(
@@ -193,80 +191,64 @@ fn stage_writes(
 fn insert_journal(store: &mut Store, id: &str, prepared: &PreparedSwitch) -> Result<()> {
     let game = prepared.game.to_string_lossy();
     let tx = store.connection.transaction()?;
-    tx.execute(
-        "INSERT INTO pending_transactions(id,action,status,game_path,package_id,archive_blake3)
-         VALUES (?1,'profile-switch','pending',?2,'',NULL)",
-        params![id, game.as_ref()],
+    journal::open(
+        &tx,
+        &NewJournal {
+            id,
+            action: JournalAction::ProfileSwitch,
+            status: JournalStatus::Pending,
+            game: &prepared.game,
+            package_id: "",
+            archive_blake3: None,
+        },
     )?;
     tx.execute(
         "INSERT INTO pending_profile_switches(transaction_id,game_path,from_profile,to_profile)
          VALUES (?1,?2,?3,?4)",
         params![id, game.as_ref(), prepared.from.name, prepared.to.name],
     )?;
-    for write in &prepared.writes {
-        tx.execute(
-            "INSERT INTO pending_files(transaction_id,ord,root,relative_path,blake3,bytes)
-             VALUES (?1,?2,?3,?4,?5,?6)",
-            params![
-                id,
-                write.ordinal as i64,
-                write.root.label(),
-                write.relative_path,
-                write.blake3,
-                write.bytes as i64
-            ],
-        )?;
-    }
-    for path in overrides(prepared) {
-        tx.execute(
-            "INSERT INTO pending_overrides
-             (transaction_id,ord,root,relative_path,package_id,blake3,bytes)
-             VALUES (?1,?2,?3,?4,?5,?6,?7)",
-            params![
-                id,
-                path.ordinal as i64,
-                path.root.label(),
-                path.relative_path,
-                path.package_id,
-                path.blake3,
-                path.bytes as i64
-            ],
-        )?;
+    let files: Vec<JournalFile> = prepared
+        .writes
+        .iter()
+        .map(|write| JournalFile {
+            ordinal: write.ordinal,
+            root: write.root,
+            destination: write.relative_path.clone(),
+            archive_entry: write.archive_entry.clone(),
+            blake3: write.blake3.clone(),
+            bytes: write.bytes,
+        })
+        .collect();
+    journal::record_files(&tx, id, &files)?;
+    for (file, _) in replaced_files(prepared) {
+        journal::record_replaced(&tx, id, &file)?;
     }
     tx.commit()?;
     Ok(())
 }
 
-struct Override<'a> {
-    ordinal: usize,
-    root: crate::state::RootKind,
-    relative_path: &'a str,
-    package_id: &'a str,
-    blake3: &'a str,
-    bytes: u64,
-    target: &'a Path,
-}
-
-fn overrides(prepared: &PreparedSwitch) -> impl Iterator<Item = Override<'_>> {
+fn replaced_files(prepared: &PreparedSwitch) -> impl Iterator<Item = (ReplacedFile<'_>, &Path)> {
     let replaced = prepared.writes.iter().filter_map(|write| {
-        Some(Override {
+        let file = ReplacedFile {
             ordinal: write.ordinal,
             root: write.root,
-            relative_path: &write.relative_path,
+            destination: &write.relative_path,
             package_id: write.replaces.as_deref()?,
             blake3: write.replaces_blake3.as_deref()?,
             bytes: write.replaces_bytes?,
-            target: &write.target,
-        })
+        };
+        Some((file, write.target.as_path()))
     });
-    let removed = prepared.removes.iter().map(|remove: &Remove| Override {
-        ordinal: remove.ordinal,
-        root: remove.root,
-        relative_path: &remove.relative_path,
-        package_id: &remove.package_id,
-        blake3: &remove.blake3,
-        bytes: remove.bytes,
-        target: &remove.target,
+    let removed = prepared.removes.iter().map(|remove: &Remove| {
+        let file = ReplacedFile {
+            ordinal: remove.ordinal,
+            root: remove.root,
+            destination: &remove.relative_path,
+            package_id: &remove.package_id,
+            blake3: &remove.blake3,
+            bytes: remove.bytes,
+        };
+        (file, remove.target.as_path())
     });
     replaced.chain(removed)
 }
@@ -278,9 +260,9 @@ fn place(
     control: &OperationControl,
     fault: Option<SwitchFault>,
 ) -> Result<()> {
-    for (index, path) in overrides(prepared).enumerate() {
+    for (index, (file, target)) in replaced_files(prepared).enumerate() {
         control.checkpoint()?;
-        quarantine(path.target, id, path.ordinal, path.blake3)?;
+        quarantine(target, id, file.ordinal, file.blake3)?;
         simulate(fault, SwitchFault::AfterQuarantines(index + 1))?;
     }
     for write in &prepared.writes {
@@ -306,13 +288,13 @@ fn quarantine(dest: &Path, id: &str, ordinal: usize, blake3: &str) -> Result<()>
             dest.display()
         );
     }
-    if super::super::journal::digest(dest)? != blake3 {
+    if journal::digest(dest)? != blake3 {
         bail!(
             "PROFILE_DRIFT: a managed file changed during the profile switch; run 'modn doctor': {}",
             dest.display()
         );
     }
-    let backup = super::super::journal::backup_path(dest, id, ordinal)?;
+    let backup = journal::backup_path(dest, id, ordinal)?;
     if !super::super::witness::keep(dest, &backup, blake3)? {
         bail!(
             "PROFILE_DRIFT: a managed file changed while it was backed up: {}",
@@ -323,14 +305,9 @@ fn quarantine(dest: &Path, id: &str, ordinal: usize, blake3: &str) -> Result<()>
     Ok(())
 }
 
-fn place_write(
-    store: &mut Store,
-    roots: &super::super::journal::Roots,
-    id: &str,
-    write: &Write,
-) -> Result<()> {
+fn place_write(store: &mut Store, roots: &journal::Roots, id: &str, write: &Write) -> Result<()> {
     store.create_parents(id, roots, write.root, &write.relative_path)?;
-    let temp = super::super::journal::temp_path(&write.target, id, write.ordinal)?;
+    let temp = journal::temp_path(&write.target, id, write.ordinal)?;
     let staged = store
         .state_root
         .join(id)

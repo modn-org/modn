@@ -142,7 +142,7 @@ fn pending_journal_refuses_before_the_closure_runs() {
         .store
         .insert_journal(
             "pending-planned",
-            "install",
+            crate::transactions::journal::JournalAction::Install,
             &game,
             "pending-planned",
             None,

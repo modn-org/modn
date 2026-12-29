@@ -79,27 +79,11 @@ impl Store {
         fault: Option<Fault>,
         commit: &mut RemovalCommit,
     ) -> Result<()> {
-        let game = self.transaction_root(game)?;
-        let content = if self
-            .installed(&game)?
-            .iter()
-            .find(|package| package.id == package_id)
-            .is_some_and(|package| package.files.iter().any(|file| file.root == "content"))
-        {
-            Some(resolve_root(&self.connection, &game, RootKind::Content)?)
-        } else {
-            None
-        };
-        let roots = Roots { game, content };
+        let roots = self.withdrawal_roots(game, package_id)?;
         let id =
             self.withdraw_kind_locked(&roots, package_id, kind, fault, &BTreeSet::new(), commit)?;
         if let Err(err) = self.commit_uninstall(&id, package_id) {
-            if let Err(recovery_error) = self.recover_locked() {
-                bail!(
-                    "{err:#}; uninstall recovery incomplete: {recovery_error:#}; run 'modn recover'"
-                );
-            }
-            return Err(err);
+            return Err(self.roll_back(err, "uninstall recovery"));
         }
         self.recover_locked()
             .context("uninstall committed; cleanup incomplete, run 'modn recover'")?;
@@ -114,18 +98,7 @@ impl Store {
         package_id: &str,
         commit: &mut RemovalCommit,
     ) -> Result<String> {
-        let game = self.transaction_root(game)?;
-        let content = if self
-            .installed(&game)?
-            .iter()
-            .find(|package| package.id == package_id)
-            .is_some_and(|package| package.files.iter().any(|file| file.root == "content"))
-        {
-            Some(resolve_root(&self.connection, &game, RootKind::Content)?)
-        } else {
-            None
-        };
-        let roots = Roots { game, content };
+        let roots = self.withdrawal_roots(game, package_id)?;
         self.withdraw_kind_locked(
             &roots,
             package_id,
@@ -143,6 +116,18 @@ impl Store {
         allowed: &BTreeSet<String>,
         commit: &mut RemovalCommit,
     ) -> Result<String> {
+        let roots = self.withdrawal_roots(game, package_id)?;
+        self.withdraw_kind_locked(
+            &roots,
+            package_id,
+            WithdrawalKind::StackRollback,
+            None,
+            allowed,
+            commit,
+        )
+    }
+
+    fn withdrawal_roots(&self, game: &Path, package_id: &str) -> Result<Roots> {
         let game = self.transaction_root(game)?;
         let content = if self
             .installed(&game)?
@@ -154,15 +139,7 @@ impl Store {
         } else {
             None
         };
-        let roots = Roots { game, content };
-        self.withdraw_kind_locked(
-            &roots,
-            package_id,
-            WithdrawalKind::StackRollback,
-            None,
-            allowed,
-            commit,
-        )
+        Ok(Roots { game, content })
     }
 
     fn withdraw_kind_locked(
@@ -359,12 +336,7 @@ impl Store {
             if matches!(fault, Some(Fault::CrashAfter(_))) {
                 return Err(err);
             }
-            if let Err(recovery_error) = self.recover_locked() {
-                bail!(
-                    "{err:#}; uninstall recovery incomplete: {recovery_error:#}; run 'modn recover'"
-                );
-            }
-            return Err(err);
+            return Err(self.roll_back(err, "uninstall recovery"));
         }
         Ok(id)
     }

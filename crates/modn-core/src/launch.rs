@@ -124,13 +124,7 @@ where
 }
 
 fn ensure_no_pending(store: &Store) -> Result<()> {
-    let pending: bool = store.connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM pending_transactions)
-             OR EXISTS(SELECT 1 FROM pending_stacks)",
-        [],
-        |row| row.get(0),
-    )?;
-    if pending {
+    if store.has_unfinished()? {
         return Err(coded(
             ErrorCode::LaunchRecoveryPending,
             "LAUNCH_RECOVERY_PENDING: an unfinished transaction must be recovered first; run 'modn recover'",

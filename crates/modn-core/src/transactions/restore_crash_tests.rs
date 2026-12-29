@@ -16,7 +16,7 @@ fn restore_crash_before_witness_rolls_back() {
         .store
         .insert_journal(
             "txn-restore-before-witness",
-            "uninstall",
+            crate::transactions::journal::JournalAction::Uninstall,
             &fixture.game,
             &second.id,
             None,
@@ -44,7 +44,7 @@ fn restore_crash_after_witness_before_placement_rolls_back() {
         .store
         .insert_journal(
             id,
-            "uninstall",
+            crate::transactions::journal::JournalAction::Uninstall,
             &fixture.game,
             &second.id,
             None,
@@ -114,7 +114,7 @@ fn restore_pending_rows_name_the_claimant() {
         .store
         .insert_journal(
             id,
-            "uninstall",
+            crate::transactions::journal::JournalAction::Uninstall,
             &fixture.game,
             &second.id,
             None,

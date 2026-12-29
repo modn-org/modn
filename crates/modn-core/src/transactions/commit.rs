@@ -1,10 +1,18 @@
-use super::journal::{JournalDirectory, JournalFile};
+use super::journal::{mark_committed, JournalDirectory, JournalFile};
 use super::profile_switch::{PreparedSwitch, Remove, Write};
 use crate::state::{record_root, RootKind, Store};
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection};
 use std::collections::BTreeMap;
 use std::path::Path;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum InstallJournal {
+    Pending,
+    // PM-20261229-e0b7f4cd: recovery of a pending install would remove the
+    // user's own files, so an adoption opens no journal.
+    Unjournaled,
+}
 
 impl Store {
     #[expect(
@@ -14,6 +22,7 @@ impl Store {
     pub(super) fn commit_install(
         &mut self,
         id: &str,
+        journal: InstallJournal,
         game: &Path,
         hash: &str,
         files: &[JournalFile],
@@ -171,10 +180,9 @@ impl Store {
             }
             (approval, _) => approval,
         };
-        tx.execute(
-            "UPDATE pending_transactions SET status='committed' WHERE id=?1",
-            [id],
-        )?;
+        if journal == InstallJournal::Pending {
+            mark_committed(&tx, id, "install")?;
+        }
         tx.commit()?;
         self.committed_operation = record.map(|record| record.id);
         if let Some(approval) = deferred {
@@ -216,13 +224,7 @@ impl Store {
             super::restore_recovery::move_winners(&tx, journal_id, package_id)?;
             crate::state::profiles::delete_package_records(&tx, package_id)?;
             tx.execute("DELETE FROM managed_packages WHERE id=?1", [package_id])?;
-            let committed = tx.execute(
-                "UPDATE pending_transactions SET status='committed' WHERE id=?1 AND status='pending'",
-                [journal_id],
-            )?;
-            if committed != 1 {
-                bail!("removal journal {journal_id} is no longer pending; run 'modn recover'");
-            }
+            mark_committed(&tx, journal_id, "removal")?;
         }
         if let Some(record) = &record {
             crate::history::insert(&tx, record)?;
@@ -284,13 +286,7 @@ impl Store {
             params![id, game.as_ref(), prepared.from.name, prepared.to.name],
         )?;
         super::created_dirs::commit(&tx, id, &prepared.game, None)?;
-        let committed = tx.execute(
-            "UPDATE pending_transactions SET status='committed' WHERE id=?1 AND status='pending'",
-            [id],
-        )?;
-        if committed != 1 {
-            bail!("profile switch journal {id} is no longer pending; run 'modn recover'");
-        }
+        mark_committed(&tx, id, "profile switch")?;
         tx.commit()?;
         self.committed_operation = Some(record.id.clone());
         Ok(record.id)

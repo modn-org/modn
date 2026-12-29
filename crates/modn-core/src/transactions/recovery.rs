@@ -1,93 +1,13 @@
 use super::journal::{
-    digest, lock_store, parse_root_kind, parse_state, temp_path, Journal, JournalAction,
-    JournalDirectory, JournalFile, JournalStatus, Roots,
+    digest, lock_store, parse_state, temp_path, Journal, JournalAction, JournalStatus, Roots,
 };
 use crate::state::Store;
 use crate::state::{recorded_root, resolve_root, RootKind};
-use anyhow::{bail, Context, Result};
+use anyhow::{anyhow, bail, Context, Error, Result};
 use std::fs;
 use std::io;
-use std::path::PathBuf;
 
 impl Store {
-    pub(super) fn pending(&self) -> Result<Vec<Journal>> {
-        let mut statement = self.connection.prepare(
-            "SELECT id, action, status, game_path FROM pending_transactions
-             ORDER BY action = 'uninstall', id",
-        )?;
-        let entries = statement
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                ))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        let mut journals = Vec::with_capacity(entries.len());
-        for (id, action, status, game) in entries {
-            let mut statement = self.connection.prepare(
-                "SELECT ord, root, relative_path, blake3, bytes FROM pending_files
-                 WHERE transaction_id=?1 ORDER BY ord",
-            )?;
-            let rows = statement
-                .query_map([&id], |row| {
-                    Ok((
-                        row.get::<_, i64>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, String>(2)?,
-                        row.get::<_, String>(3)?,
-                        row.get::<_, i64>(4)?,
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            drop(statement);
-            let mut files = Vec::with_capacity(rows.len());
-            for (ordinal, root, destination, blake3, bytes) in rows {
-                files.push(JournalFile {
-                    ordinal: ordinal as usize,
-                    root: parse_root_kind(&root)?,
-                    destination,
-                    archive_entry: String::new(),
-                    blake3,
-                    bytes: bytes as u64,
-                });
-            }
-            let mut statement = self.connection.prepare(
-                "SELECT root,relative_path,identity FROM pending_directories
-                 WHERE transaction_id=?1 ORDER BY ord",
-            )?;
-            let rows = statement
-                .query_map([&id], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, String>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                    ))
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            drop(statement);
-            let mut directories = Vec::with_capacity(rows.len());
-            for (root, path, identity) in rows {
-                directories.push(JournalDirectory {
-                    root: parse_root_kind(&root)?,
-                    path,
-                    identity,
-                });
-            }
-            journals.push(Journal {
-                id,
-                action,
-                status,
-                game: PathBuf::from(game),
-                files,
-                directories,
-            });
-        }
-        Ok(journals)
-    }
-
     fn never_linked(&self, id: &str, ordinal: usize) -> Result<bool> {
         Ok(self.connection.query_row(
             "SELECT EXISTS(SELECT 1 FROM link_recorded_journals WHERE transaction_id=?1)
@@ -108,31 +28,7 @@ impl Store {
             })?;
         }
         let tx = self.connection.transaction()?;
-        tx.execute("DELETE FROM pending_deploys WHERE transaction_id=?1", [id])?;
-        tx.execute(
-            "DELETE FROM pending_directories WHERE transaction_id=?1",
-            [id],
-        )?;
-        tx.execute(
-            "DELETE FROM pending_created_directories WHERE transaction_id=?1",
-            [id],
-        )?;
-        tx.execute("DELETE FROM pending_links WHERE transaction_id=?1", [id])?;
-        tx.execute(
-            "DELETE FROM link_recorded_journals WHERE transaction_id=?1",
-            [id],
-        )?;
-        tx.execute(
-            "DELETE FROM pending_overrides WHERE transaction_id=?1",
-            [id],
-        )?;
-        tx.execute("DELETE FROM pending_restores WHERE transaction_id=?1", [id])?;
-        tx.execute(
-            "DELETE FROM pending_profile_switches WHERE transaction_id=?1",
-            [id],
-        )?;
-        tx.execute("DELETE FROM pending_files WHERE transaction_id=?1", [id])?;
-        tx.execute("DELETE FROM pending_transactions WHERE id=?1", [id])?;
+        super::journal::close(&tx, id)?;
         tx.commit()?;
         Ok(())
     }
@@ -162,11 +58,11 @@ impl Store {
             action,
             JournalAction::ProfileToggle | JournalAction::ProfileApply
         ) {
-            super::profile_materialize::recover_materialization(self, journal, &roots)?;
+            super::profile_materialize::recover_materialization(self, journal, status, &roots)?;
             return self.finish_journal(&journal.id);
         }
         if action == JournalAction::ProfileSwitch {
-            super::profile_switch::recover_switch(self, journal, &roots)?;
+            super::profile_switch::recover_switch(self, journal, status, &roots)?;
             return self.finish_journal(&journal.id);
         }
         if action == JournalAction::Install && status == JournalStatus::Staging {
@@ -200,23 +96,11 @@ impl Store {
         for f in journal.files.iter().rev() {
             let dest = roots.target(f.root, &f.destination)?;
             if let Some(restore) = restores.get(&f.ordinal) {
-                super::restore_recovery::recover_restore(
-                    &journal.id,
-                    status.label(),
-                    f,
-                    restore,
-                    &dest,
-                )?;
+                super::restore_recovery::recover_restore(&journal.id, status, f, restore, &dest)?;
                 continue;
             }
             if let Some(old) = overrides.get(&f.ordinal) {
-                super::override_recovery::recover_override(
-                    &journal.id,
-                    status.label(),
-                    f,
-                    old,
-                    &dest,
-                )?;
+                super::override_recovery::recover_override(&journal.id, status, f, old, &dest)?;
                 continue;
             }
             let temp = temp_path(&dest, &journal.id, f.ordinal)?;
@@ -330,6 +214,15 @@ impl Store {
         let recovered = self.recover_locked()? + self.recover_stacks_locked()?;
         self.prune_all_created()?;
         Ok(recovered)
+    }
+
+    pub(super) fn roll_back(&mut self, error: Error, rollback: &str) -> Error {
+        match self.recover_locked() {
+            Ok(_) => error,
+            Err(recovery) => {
+                anyhow!("{error:#}; {rollback} incomplete: {recovery:#}; run 'modn recover'")
+            }
+        }
     }
 
     pub(crate) fn recover_locked(&mut self) -> Result<usize> {

@@ -129,6 +129,7 @@ impl Fixture {
         self.store
             .commit_install(
                 id,
+                super::commit::InstallJournal::Pending,
                 &self.game,
                 "archive",
                 &journal.files,
@@ -261,7 +262,7 @@ fn override_recovery_before_witness_leaves_state_unchanged() {
         .store
         .insert_journal(
             id,
-            "install",
+            crate::transactions::journal::JournalAction::Install,
             &fixture.game,
             id,
             Some("archive"),
@@ -306,6 +307,26 @@ fn override_recovery_after_placement_before_commit_restores_old_owner() {
     assert_eq!(fixture.store.recover().expect("recover"), 1);
     fixture.assert_old_owner(ONE, &first, 1);
     fixture.assert_no_witnesses(&id, ONE, 0);
+}
+
+#[test]
+fn an_override_row_records_the_replaced_file() {
+    let mut fixture = Fixture::new();
+    let first_archive = fixture.archive("first", &[("pack/one.bin", OLD)]);
+    let first = fixture.install(&first_archive, &[("pack/one.bin", ONE)]);
+    let second_archive = fixture.archive("second", &[("pack/one.bin", NEW)]);
+    let id = fixture.crash(&second_archive, &[("pack/one.bin", ONE)]);
+    let row: (String, String, i64) = fixture
+        .store
+        .connection
+        .query_row(
+            "SELECT package_id, blake3, bytes FROM pending_overrides WHERE transaction_id=?1",
+            [&id],
+            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+        )
+        .expect("override row");
+    let digest = blake3::hash(OLD).to_hex().to_string();
+    assert_eq!(row, (first.id, digest, OLD.len() as i64));
 }
 
 #[test]
