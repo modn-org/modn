@@ -44,8 +44,7 @@ def main():
     options = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     document = load(options.file)
-    listed = document["nodes"]
-    nodes = list(listed.values()) if isinstance(listed, dict) else listed
+    nodes = document["nodes"]
     pages = [node for node in nodes if node["type"] == "page"]
     names = [page["name"] for page in pages]
     if options.page is not None and options.page not in names:
