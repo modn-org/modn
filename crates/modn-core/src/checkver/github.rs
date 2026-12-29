@@ -127,6 +127,25 @@ mod tests {
     }
 
     #[test]
+    fn checkver_github_release_ignores_a_date_that_is_no_calendar_day() {
+        for published_at in [
+            serde_json::Value::Null,
+            "".into(),
+            "2026-02-30T00:00:00Z".into(),
+            "yesterday at noon".into(),
+            "2026-12-0\u{e9}T00:00:00Z".into(),
+        ] {
+            let bytes = releases(serde_json::json!([
+                {"tag_name": "v1.0.0", "published_at": published_at,
+                 "assets": [{"name": "Mod.zip"}]}
+            ]));
+            let selected = select_github_release(&bytes, false, "Mod.zip", VersionRule::default())
+                .expect("release");
+            assert_eq!(selected.released_on, None, "{published_at}");
+        }
+    }
+
+    #[test]
     fn checkver_github_release_honours_the_prerelease_flag() {
         let bytes = releases(serde_json::json!([
             {"tag_name": "v2.0.0-beta.1", "prerelease": true,

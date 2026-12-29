@@ -1,4 +1,3 @@
-/// Whether `text` is one calendar day written as `YYYY-MM-DD`.
 pub(crate) fn valid_date(text: &str) -> bool {
     let bytes = text.as_bytes();
     if bytes.len() != 10

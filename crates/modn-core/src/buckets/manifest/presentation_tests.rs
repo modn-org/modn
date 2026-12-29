@@ -63,6 +63,9 @@ fn valid_metadata_is_accepted_and_kept() {
     assert_eq!(manifest.media[1].size, MEDIA_FILE_LIMIT);
     assert_eq!(manifest.released_on.as_deref(), Some("2026-12-01"));
     assert_eq!(manifest.listed_on.as_deref(), Some("2026-11-07"));
+    let encoded = serde_json::to_value(&manifest).expect("encode");
+    assert_eq!(encoded["released_on"], "2026-12-01");
+    assert_eq!(encoded["listed_on"], "2026-11-07");
 }
 
 #[test]

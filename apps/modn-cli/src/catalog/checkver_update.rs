@@ -100,6 +100,7 @@ pub(super) fn apply(
         marker,
         kept_previous,
         removed_upstream_sha256,
+        removed_released_on: manifest.released_on.is_some() && reread.released_on.is_none(),
         other_sources: manifest.sources.len().saturating_sub(1),
     })
 }

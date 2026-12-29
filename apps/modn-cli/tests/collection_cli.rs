@@ -14,14 +14,16 @@ fn image() -> Value {
     json!({"url": "https://example.com/card.png", "blake3": ARCHIVE_PIN, "size": 1024})
 }
 
-fn write_collection(bucket: &Path, game: &str, id: &str, mods: &[&str]) {
+fn write_collection(bucket: &Path, game: &str, id: &str, mods: &[&str], image: Option<Value>) {
     let folder = bucket.join("collections").join(game);
     fs::create_dir_all(&folder).expect("collection folder");
-    let collection = json!({
+    let mut collection = json!({
         "schema_version": 1, "id": id, "game": game, "name": "Essentials",
         "summary": "Frameworks first.", "mods": mods, "suggest_on_first_install": true,
-        "image": image(),
     });
+    if let Some(image) = image {
+        collection["image"] = image;
+    }
     fs::write(
         folder.join(format!("{id}.json")),
         serde_json::to_vec(&collection).expect("JSON"),
@@ -43,6 +45,7 @@ fn only_main_collections_are_suggested() {
         "balatro",
         "essentials",
         &["lovely", "steamodded"],
+        Some(image()),
     );
     fixture.bucket_with(
         "community",
@@ -57,6 +60,7 @@ fn only_main_collections_are_suggested() {
         "test-game",
         "starter",
         &["helper", "absent"],
+        None,
     );
 
     let list = json_of(&fixture, &["--json", "collection", "list"]);
@@ -68,7 +72,13 @@ fn only_main_collections_are_suggested() {
             .clone()
     };
     assert_eq!(suggested("main"), true);
-    assert!(list.iter().all(|item| item["image"] == image()));
+    let image_of = |bucket: &str| {
+        list.iter()
+            .find(|item| item["bucket"] == bucket)
+            .and_then(|item| item.get("image"))
+    };
+    assert_eq!(image_of("main"), Some(&image()));
+    assert_eq!(image_of("community"), Some(&Value::Null));
     assert_eq!(suggested("community"), false, "other buckets never suggest");
 
     let main = json_of(
