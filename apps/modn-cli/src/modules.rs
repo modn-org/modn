@@ -5,12 +5,18 @@ use modn_core::game_modules::{
     check_module_with_roots, content_root_spec, ModuleRegistry, ModuleSelection, ModuleTrust,
 };
 use modn_core::manager_roots::ManagerRoots;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-pub(super) fn content_root_appdata(roots: &ManagerRoots, game_id: &str) -> Result<Option<PathBuf>> {
+pub(super) fn content_root_appdata(
+    roots: &ManagerRoots,
+    game_id: &str,
+    installation: &Path,
+) -> Result<Option<PathBuf>> {
     let selection = ModuleSelection::resolve(roots, game_id)?;
     if content_root_spec(&selection)?.is_some() {
-        Ok(Some(modn_core::content_root::appdata_directory()?))
+        Ok(Some(modn_core::content_root::appdata_directory(
+            installation,
+        )?))
     } else {
         Ok(None)
     }

@@ -2,6 +2,7 @@ use super::claim::{ClaimedPath, PlanOverride};
 use super::journal::Roots;
 use crate::archive::{validated_name, Inspection};
 use crate::error::{coded, ErrorCode};
+use crate::planning::case_collision::{self, Spellings};
 use crate::planning::{
     approved_tool_executable, existing_destination_issue, insert_destination,
     prohibited_archive_entry, prohibited_payload, InstallPlan,
@@ -116,6 +117,7 @@ pub(super) fn validate_plan(
         .collect();
     let mut selected = HashSet::new();
     let mut targets = BTreeSet::new();
+    let mut spellings = Spellings::default();
     let mut total = 0u64;
     for operation in &proposal.operations {
         if operation.source.len() > 4_096 || !selected.insert(operation.source.as_str()) {
@@ -166,6 +168,16 @@ pub(super) fn validate_plan(
             &operation.destination,
         ) {
             bail!("{code}: {}", operation.destination);
+        }
+        if case_collision::HOST_KEEPS_BOTH_SPELLINGS {
+            if spellings.conflicts(&operation.root, &operation.destination) {
+                bail!(
+                    "{}: {}",
+                    case_collision::CODE,
+                    case_collision::message(&operation.destination)
+                );
+            }
+            spellings.insert(&operation.root, &operation.destination);
         }
         let managed = overridden.contains(&format!(
             "{}:{}",
@@ -243,6 +255,15 @@ fn validate_ownership_paths<'a>(
         "managed_directories",
         replaced,
     )?;
+    let mut claimed = Spellings::default();
+    if case_collision::HOST_KEEPS_BOTH_SPELLINGS {
+        for path in owned_paths(store, game, root, "relative_path", "file_claims", replaced)? {
+            claimed.insert(root.label(), &path);
+        }
+        for path in &directories {
+            claimed.insert(root.label(), path);
+        }
+    }
     let mut targets = BTreeSet::new();
     let mut overrides = Vec::new();
     for path in paths {
@@ -256,6 +277,13 @@ fn validate_ownership_paths<'a>(
         }
         if let Some(code) = insert_destination(&mut targets, root.label(), destination) {
             bail!("{code}: {destination}");
+        }
+        if claimed.conflicts(root.label(), destination) {
+            bail!(
+                "{}: {}",
+                case_collision::CODE,
+                case_collision::message(destination)
+            );
         }
         let Some(reservation) = reservations.get(&super::ownership_key(destination)) else {
             continue;

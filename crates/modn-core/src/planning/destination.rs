@@ -1,3 +1,4 @@
+use super::case_collision;
 use std::fs;
 use std::path::Path;
 
@@ -53,7 +54,16 @@ pub(crate) fn existing_destination_issue(
                     }
                 }
             }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => break,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                if case_collision::HOST_KEEPS_BOTH_SPELLINGS
+                    && current.parent().is_some_and(|parent| {
+                        case_collision::existing_spelling(parent, component).is_some()
+                    })
+                {
+                    return Some(case_collision::CODE);
+                }
+                break;
+            }
             Err(_) => return Some("DESTINATION_UNREADABLE"),
         }
     }

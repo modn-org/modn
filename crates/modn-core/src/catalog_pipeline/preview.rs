@@ -218,7 +218,7 @@ pub(crate) fn preview_release(
 ) -> Result<InstallPlan> {
     let selection = ModuleSelection::resolve(roots, game_id)?;
     let appdata = match content_root_spec(&selection)? {
-        Some(_) => Some(appdata_directory()?),
+        Some(_) => Some(appdata_directory(installation)?),
         None => None,
     };
     preview(
@@ -282,7 +282,7 @@ pub(crate) fn preview_update(
 ) -> Result<InstallPlan> {
     let selection = ModuleSelection::resolve(roots, game_id)?;
     let appdata = match content_root_spec(&selection)? {
-        Some(_) => Some(appdata_directory()?),
+        Some(_) => Some(appdata_directory(installation)?),
         None => None,
     };
     preview(

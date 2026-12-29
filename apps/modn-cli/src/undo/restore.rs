@@ -175,7 +175,7 @@ pub(super) fn restores(
                     .map(|file| file.destination.clone())
                     .collect();
                 replaced.extend(current.directories.iter().cloned());
-                let appdata = content_root_appdata(roots, &target.game_id)?;
+                let appdata = content_root_appdata(roots, &target.game_id, &target.installation)?;
                 preview(
                     &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)
                         .with_mode(PreviewMode::Update {
@@ -187,7 +187,7 @@ pub(super) fn restores(
                 )?
             }
             HistoryKind::Uninstall => {
-                let appdata = content_root_appdata(roots, &target.game_id)?;
+                let appdata = content_root_appdata(roots, &target.game_id, &target.installation)?;
                 preview(
                     &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)
                         .with_appdata(appdata.as_deref())

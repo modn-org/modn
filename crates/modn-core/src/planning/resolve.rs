@@ -1,3 +1,4 @@
+use super::case_collision;
 use super::destination::existing_destination_issue;
 use super::types::{InstallPlan, PlanIssue, PlanStatus, PlannedFile};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -218,6 +219,7 @@ fn resolve_inner(
     let mut operations = Vec::new();
     let mut selected_sources = HashSet::new();
     let mut destinations = BTreeSet::new();
+    let mut spellings = case_collision::Spellings::default();
     let mut root_key: Option<String> = None;
     let mut total = 0u64;
     for request in proposed.operations {
@@ -330,6 +332,17 @@ fn resolve_inner(
             );
             continue;
         }
+        if case_collision::HOST_KEEPS_BOTH_SPELLINGS {
+            if spellings.conflicts(root_label, &request.destination) {
+                issue(
+                    &mut blockers,
+                    case_collision::CODE,
+                    case_collision::message(&request.destination),
+                );
+                continue;
+            }
+            spellings.insert(root_label, &request.destination);
+        }
         let root_path = match request.root {
             crate::state::RootKind::Game => &game,
             crate::state::RootKind::Content => match &content_root {
@@ -358,7 +371,11 @@ fn resolve_inner(
             issue(
                 &mut blockers,
                 code,
-                format!("Occupied or unsafe target: {}", request.destination),
+                if code == case_collision::CODE {
+                    case_collision::message(&request.destination)
+                } else {
+                    format!("Occupied or unsafe target: {}", request.destination)
+                },
             );
         }
         operations.push(PlannedFile {

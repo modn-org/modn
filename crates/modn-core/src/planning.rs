@@ -1,6 +1,7 @@
 //! Deterministic, metadata-only plans. No game writes or extraction.
 mod adoption;
 pub use adoption::*;
+pub(crate) mod case_collision;
 mod destination;
 pub(crate) use destination::existing_destination_issue;
 mod preview;

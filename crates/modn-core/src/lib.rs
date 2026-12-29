@@ -54,6 +54,7 @@ mod profile_priority;
 /// Named per-game profiles and their package priority order.
 pub mod profiles;
 pub mod progress;
+mod proton;
 /// Inventory detected game files and produce diagnostic findings.
 pub mod scan;
 /// The archives this PC seeds to peers, and the limits on seeding.
