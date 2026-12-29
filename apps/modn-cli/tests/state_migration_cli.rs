@@ -50,6 +50,9 @@ fn reads_keep_schema_ten_and_the_next_write_changes_it() {
 
     assert_eq!(before.as_array().map(Vec::len), Some(1));
     assert_eq!(fs::read(&db).expect("bytes"), bytes);
+    let unconfirmed = fixture.run(&["recover"]);
+    assert!(error(&unconfirmed).contains("--yes"));
+    assert_eq!(fs::read(&db).expect("bytes"), bytes);
     assert!(!backup.exists());
     fixture.register();
     assert_eq!(version(&db), 11);

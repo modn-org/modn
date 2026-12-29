@@ -41,8 +41,8 @@ pub(super) fn in_memory(source: &Connection, path: &Path) -> Result<Connection> 
     copy_pages(source, &mut copy)?;
     let tx = copy.transaction()?;
     change(&tx)?;
-    schema::validate_layout(&tx, path, TO)?;
     tx.commit()?;
+    copy.pragma_update(None, "query_only", true)?;
     Ok(copy)
 }
 
@@ -66,17 +66,24 @@ fn run(
     let changed = after(Step::BackedUp)
         .and_then(|()| change(&tx))
         .and_then(|()| schema::validate_layout(&tx, path, TO))
-        .and_then(|()| after(Step::Changed))
-        .and_then(|()| tx.commit().map_err(anyhow::Error::from));
-    changed.map_err(|error| {
+        .and_then(|()| after(Step::Changed));
+    if let Err(error) = changed {
+        drop(tx);
         let kept = match fs::remove_file(&backup) {
             Ok(()) => String::new(),
             Err(_) => format!(" An unused backup stays at {}.", backup.display()),
         };
-        error.context(format!(
+        return Err(error.context(format!(
             "cannot change state database {} from schema version {FROM} to {TO}. The database is unchanged.{kept}",
             path.display()
-        ))
+        )));
+    }
+    tx.commit().with_context(|| {
+        format!(
+            "cannot finish the change of state database {} from schema version {FROM} to {TO}. A backup of the schema {FROM} database stays at {}",
+            path.display(),
+            backup.display()
+        )
     })
 }
 
