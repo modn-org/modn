@@ -5,6 +5,7 @@ use crate::error::{code_of, ErrorCode};
 use std::cell::Cell;
 use std::fs;
 use std::io::Cursor;
+use std::time::{Duration, SystemTime};
 
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n-fixture-image-bytes";
 
@@ -214,4 +215,35 @@ fn an_impossible_declared_size_is_refused_before_the_cache_is_read() {
         );
         assert_eq!(transport.opened.get(), 0, "no impossible size downloads");
     }
+}
+
+#[test]
+fn pruning_removes_the_files_used_longest_ago_first() {
+    let cache_root = tempfile::tempdir().expect("cache");
+    let cache = MediaCache::new(cache_root.path());
+    cache.prune(0).expect("a cache without a folder");
+    let images: Vec<Vec<u8>> = (0..4).map(|index| [PNG, &[index]].concat()).collect();
+    let policy = SourcePolicy::default();
+    for (index, image) in images.iter().enumerate() {
+        let cached = cache
+            .fetch(&media_for(image), &Fake::serving(image), &policy)
+            .expect("fetch");
+        let used = SystemTime::now() - Duration::from_secs(1000 - index as u64);
+        fs::File::options()
+            .write(true)
+            .open(cached.path)
+            .and_then(|file| file.set_modified(used))
+            .expect("an older use");
+    }
+    cache
+        .fetch(&media_for(&images[0]), &Fake::offline(), &policy)
+        .expect("a cache hit is a new use");
+
+    let two_files = images[0].len() as u64 * 2;
+    cache.prune(two_files).expect("prune");
+    let held: Vec<bool> = images
+        .iter()
+        .map(|image| cache.path(&media_for(image)).exists())
+        .collect();
+    assert_eq!(held, [true, false, false, true]);
 }

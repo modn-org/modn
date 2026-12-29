@@ -10,12 +10,16 @@ use crate::buckets::{Media, MEDIA_FILE_LIMIT};
 use crate::error::{coded, ErrorCode};
 use anyhow::{Context, Result};
 use blake3::Hasher;
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 /// The cache folder for media, inside the archive cache root.
 pub const MEDIA_FOLDER: &str = "media";
+
+/// The size that [`MediaCache::prune`] keeps the media cache under, in bytes.
+pub const MEDIA_CACHE_LIMIT: u64 = 256 * 1024 * 1024;
 
 /// The image types a front end may show.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -150,6 +154,7 @@ impl MediaCache {
             ));
         };
         if let Some(cached) = self.cached(media)? {
+            mark_used(&cached.path);
             return Ok(cached);
         }
         let body = transport.open(&media.url, policy).map_err(|error| {
@@ -160,17 +165,65 @@ impl MediaCache {
         })?;
         fs::create_dir_all(&self.root)
             .with_context(|| format!("cannot create {}", self.root.display()))?;
-        let partial = self.root.join(format!("{}.partial", media.blake3));
-        let result = write_verified(body.reader, &partial, media);
-        let media_type = match result {
-            Ok(media_type) => media_type,
+        let mut partial = tempfile::Builder::new()
+            .prefix(&media.blake3)
+            .suffix(".partial")
+            .tempfile_in(&self.root)
+            .with_context(|| format!("cannot write in {}", self.root.display()))?;
+        let media_type = write_verified(body.reader, partial.as_file_mut(), media)?;
+        if let Err(error) = partial.persist(&path) {
+            return match self.cached(media)? {
+                Some(cached) => Ok(cached),
+                None => Err(error).with_context(|| format!("cannot store {}", path.display())),
+            };
+        }
+        Ok(CachedMedia { path, media_type })
+    }
+
+    /// Removes the files that were used longest ago until the cache holds at
+    /// most `limit` bytes.
+    ///
+    /// A file that another process holds open stays in the cache.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the cache folder exists and cannot be read.
+    pub fn prune(&self, limit: u64) -> Result<()> {
+        let entries = match fs::read_dir(&self.root) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             Err(error) => {
-                let _ = fs::remove_file(&partial);
-                return Err(error);
+                return Err(error).with_context(|| format!("cannot read {}", self.root.display()))
             }
         };
-        fs::rename(&partial, &path).with_context(|| format!("cannot store {}", path.display()))?;
-        Ok(CachedMedia { path, media_type })
+        let mut files = Vec::new();
+        for entry in entries {
+            let entry = entry.with_context(|| format!("cannot read {}", self.root.display()))?;
+            let Ok(metadata) = entry.metadata() else {
+                continue;
+            };
+            if metadata.is_file() {
+                let used = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+                files.push((used, metadata.len(), entry.path()));
+            }
+        }
+        let mut total: u64 = files.iter().map(|(_, bytes, _)| bytes).sum();
+        files.sort();
+        for (_, bytes, path) in files {
+            if total <= limit {
+                break;
+            }
+            if fs::remove_file(&path).is_ok() {
+                total -= bytes;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn mark_used(path: &Path) {
+    if let Ok(file) = OpenOptions::new().write(true).open(path) {
+        let _ = file.set_modified(SystemTime::now());
     }
 }
 
@@ -181,9 +234,8 @@ fn valid_pin(pin: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-fn write_verified(body: Box<dyn Read>, partial: &Path, media: &Media) -> Result<MediaType> {
+fn write_verified(body: Box<dyn Read>, output: &mut File, media: &Media) -> Result<MediaType> {
     let mut reader = body.take(media.size + 1);
-    let mut output = File::create(partial)?;
     let mut hasher = Hasher::new();
     let mut head = Vec::new();
     let mut buffer = vec![0; 64 * 1024];
