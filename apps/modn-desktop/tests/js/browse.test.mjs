@@ -17,7 +17,7 @@ import {
 import { GAME, mountGame } from './support/game-view.mjs';
 
 const MODS = [
-  { id: 'alpha', bucket: 'main', name: 'Alpha', version: '2.0', tags: ['ui', 'qol'] },
+  { id: 'alpha', bucket: 'main', name: 'Alpha', version: '2.0', tags: ['ui', 'qol'], released_on: '2026-05-01' },
   { id: 'beta', bucket: 'main', name: 'Beta', version: '1.0', tags: ['qol'] },
   { id: 'gamma', bucket: 'main', name: 'Gamma', version: '1.0' },
 ];

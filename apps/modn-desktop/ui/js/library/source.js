@@ -3,6 +3,7 @@ import { pageOf } from './data.js';
 import { noFilters } from './filters.js';
 
 const PAGE_SIZE = 30;
+const ROW_SIZE = 12;
 
 /**
  * The mods that a game page shows, from `modn browse`. Answers stay in memory
@@ -45,7 +46,23 @@ export function createModSource(ctx) {
     return result;
   }
 
-  return { kept, load, clear: () => answers.clear() };
+  /**
+   * @param {string} sort
+   * @returns {Promise<import('./data.js').LibraryModel[]>} the first mods in this order
+   */
+  async function first(sort) {
+    const request = { ...requestFor('home', noFilters()), sort, pageSize: ROW_SIZE };
+    const key = JSON.stringify(request);
+    const known = answers.get(key);
+    if (known) {
+      return known.models;
+    }
+    const result = pageOf(await browse(request));
+    answers.set(key, result);
+    return result.models;
+  }
+
+  return { kept, load, first, clear: () => answers.clear() };
 }
 
 /**

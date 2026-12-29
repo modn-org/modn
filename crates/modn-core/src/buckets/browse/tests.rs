@@ -267,6 +267,48 @@ fn a_dependency_counts_only_in_its_own_bucket() {
 }
 
 #[test]
+fn equal_dependency_counts_are_in_name_order() {
+    let needs = json!({"dependencies": ["one", "two", "two", "user"]});
+    let tied = BucketSnapshot::new(
+        vec![
+            release("main", "two", &json!({})),
+            release("main", "one", &json!({})),
+            release("main", "user", &needs),
+        ],
+        Vec::new(),
+    );
+
+    let page = tied.browse(
+        GAME,
+        &[],
+        &BrowseQuery {
+            sort: BrowseSort::Required,
+            ..BrowseQuery::default()
+        },
+    );
+
+    let counts: Vec<_> = page
+        .items
+        .iter()
+        .map(|item| (item.name.as_str(), item.required_by))
+        .collect();
+    assert_eq!(counts, [("one", 1), ("two", 1), ("user", 0)]);
+}
+
+#[test]
+fn only_the_main_collection_marks_featured_mods() {
+    let marked: Vec<_> = browse(&BrowseQuery::default())
+        .items
+        .into_iter()
+        .filter(|item| item.featured)
+        .filter_map(|item| item.release)
+        .map(|release| format!("{}/{}", release.bucket, release.package.id))
+        .collect();
+
+    assert_eq!(marked, ["main/beta", "main/alpha"]);
+}
+
+#[test]
 fn an_order_without_data_is_not_offered() {
     let plain = BucketSnapshot::new(vec![release("main", "alpha", &json!({}))], Vec::new());
 

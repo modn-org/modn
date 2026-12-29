@@ -14,6 +14,7 @@ import { createPager } from './library/pager.js';
 import { createPageNavigation, pageHref } from './library/pages.js';
 import { createRecentMenu } from './library/recent.js';
 import { createRecovery } from './library/recovery.js';
+import { createHomeRows } from './library/rows.js';
 import { createSidebar } from './library/sidebar.js';
 import { countText, createModSource } from './library/source.js';
 import { createSuggestionHost } from './library/suggestion-host.js';
@@ -116,6 +117,7 @@ export async function render(root, ctx, signal) {
   const collections = ctx.path ? createCollectionsCard(ctx, operationDeps) : null;
   const navigation = createPageNavigation(ctx, gameLabel(ctx.gameId));
   const summary = createSummary(ctx);
+  const rows = createHomeRows(ctx, source);
   const page = element('section', 'modn-library__page');
   onViewAbort(signal, () => {
     if (mounted === followRoute) {
@@ -127,6 +129,7 @@ export async function render(root, ctx, signal) {
     suggestion.destroy();
     thumbnails.destroy();
     sidebar.destroy();
+    rows.destroy();
     for (const entry of operations.values()) {
       entry.button.destroy();
     }
@@ -203,7 +206,7 @@ export async function render(root, ctx, signal) {
   function mountPage() {
     navigation.select(state.page, state.filters);
     const content = {
-      home: [summary.element],
+      home: [summary.element, rows.element],
       browse: [listing],
       installed: [installedActions, listing],
       collections: [collections.element],
@@ -241,6 +244,9 @@ export async function render(root, ctx, signal) {
       count.textContent = countText(result);
       grid.show(result.models, shown);
       pager.show(result.page, result.pages);
+    }
+    if (state.page === 'home') {
+      void rows.show(result.sorts);
     }
   }
 

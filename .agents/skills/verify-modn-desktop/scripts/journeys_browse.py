@@ -1,4 +1,4 @@
-"""Browse journey: 1,000 mods, tags, paging, and the time that each one takes."""
+"""Browse journey: the Home rows, 1,000 mods, tags, paging, and two times."""
 
 import json
 import time
@@ -10,6 +10,7 @@ from lifecycle import GAME_ID, _app, _assert_clean_ui, _cli, _cli_path, _open_ga
 
 MODS = 1000
 PAGE = 30
+DATED = 20
 SLOWEST = 5.0
 
 
@@ -30,6 +31,9 @@ def _publish(bucket):
             "sources": [{"kind": "https", "url": f"https://fixture.invalid/{mod_id}.zip"}],
             "tags": tags,
         }
+        if index < DATED:
+            record["released_on"] = f"2026-01-{index + 1:02}"
+            record["dependencies"] = ["mod-0999"]
         write(folder / f"{mod_id}.json", json.dumps(record))
 
 
@@ -55,8 +59,34 @@ def _link(session, name):
     session.activate(session.wait_control(name=name, control_type="HyperlinkControl"))
 
 
+def _enabled(session, name):
+    return any(button.IsEnabled for button in session.find_all(name=name))
+
+
+def _check_rows(runner, session, every):
+    session.wait_control(name="View all: Recently updated", control_type="HyperlinkControl")
+    session.wait_control(name="View all: Most required by other mods")
+    runner.check(
+        not session.exists(name="View all: Featured"),
+        "Home shows a Featured row without a featured collection",
+    )
+    earlier, more = "Earlier mods: Recently updated", "More mods: Recently updated"
+    runner.check(not _enabled(session, earlier), "The row starts with an earlier part")
+    session.click(name=more)
+    session.wait_for(lambda s: _enabled(s, earlier), "the next part of the row")
+    _assert_clean_ui(runner, session, "browse-0-home-rows")
+    _link(session, "View all: Recently updated")
+    session.wait_control(name=_count(1, PAGE, every))
+    newest = session.find_all(prefix="Open details for ", control_type="HyperlinkControl")[0]
+    runner.check(
+        newest.Name == f"Open details for Mod {DATED - 1:04}",
+        f"View all does not start with the newest mod: {newest.Name}",
+    )
+    open_page(session, "Home")
+
+
 def journey_browse(runner):
-    """18. A catalog of 1,000 mods: tags, paging, the way back and both times."""
+    """18. The Home rows, then 1,000 mods: tags, paging, the way back and both times."""
     fx = Fixture()
     runner.cleanup.append(fx.remove)
     _publish(fx.main_bucket())
@@ -77,6 +107,7 @@ def journey_browse(runner):
     runner.cleanup.append(app.kill)
     session = app.session
     _open_game(session, "Balatro", "Home")
+    _check_rows(runner, session, every)
     page = _timed(session, lambda: _link(session, "Browse"), _count(1, PAGE, every))
     runner.measure("first page", page)
     rows = session.find_all(prefix="Open details for ", control_type="HyperlinkControl")

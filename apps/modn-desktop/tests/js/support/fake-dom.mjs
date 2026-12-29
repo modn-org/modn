@@ -235,6 +235,10 @@ export function installDom() {
     removeEventListener() {},
   };
   globalThis.document = document;
+  globalThis.ResizeObserver = class {
+    observe() {}
+    disconnect() {}
+  };
   globalThis.Node = FakeNode;
   return document;
 }

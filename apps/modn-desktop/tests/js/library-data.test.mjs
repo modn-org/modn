@@ -15,11 +15,14 @@ test('a listed mod joins its release with its installed package', () => {
           version: '2.0',
           authors: ['Ann'],
           tags: ['ui'],
+          released_on: '2026-05-01',
           native_injector: true,
           media: [{ url: 'https://example.invalid/a.png' }],
         },
         package: pkg,
         update_available: true,
+        featured: true,
+        required_by: 3,
       },
     ],
   }).models;
@@ -33,6 +36,9 @@ test('a listed mod joins its release with its installed package', () => {
     authors: ['Ann'],
     tags: ['ui'],
     hasImage: true,
+    featured: true,
+    releasedOn: '2026-05-01',
+    requiredBy: 3,
     installedPackage: pkg,
   });
 });
