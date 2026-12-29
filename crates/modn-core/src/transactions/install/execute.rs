@@ -5,6 +5,7 @@ use super::super::journal::{
     ReplacedFile, Roots,
 };
 use super::super::native_injector::NativeInjectorPolicy;
+use super::super::standing::{path_key, Standing};
 use super::super::validation::{
     validate_directory_reservations, validate_execution_plan, validate_ownership,
 };
@@ -15,7 +16,7 @@ use crate::planning::InstallPlan;
 use crate::progress::ProgressEvent;
 use crate::state::Store;
 use anyhow::{bail, Context, Result};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::Path;
@@ -85,7 +86,26 @@ impl Store {
             .is_some()
             .then(|| format!("blake3:{}", inspection.blake3));
         let overrides = validate_ownership(self, &game, proposal, replaced_package)?;
-        validate_execution_plan(&inspection, &roots, proposal, approved, &overrides)?;
+        let standing = replaced_package
+            .map(|package_id| Standing::of(self, &game, package_id))
+            .transpose()?;
+        let writes = |root: &str, destination: &str| {
+            standing
+                .as_ref()
+                .is_none_or(|standing| standing.writes(root, destination))
+        };
+        let managed: BTreeSet<String> = overrides
+            .iter()
+            .map(|entry| path_key(&entry.root, &entry.destination))
+            .chain(
+                proposal
+                    .operations
+                    .iter()
+                    .filter(|operation| !writes(&operation.root, &operation.destination))
+                    .map(|operation| path_key(&operation.root, &operation.destination)),
+            )
+            .collect();
+        validate_execution_plan(&inspection, &roots, proposal, approved, &managed)?;
         let directories = exclusive_roots(&game, proposal)?;
         validate_directory_reservations(self, &game, &directories, replaced_package)?;
         let release = catalog.map(|catalog| catalog.release);
@@ -179,6 +199,9 @@ impl Store {
                 return Err(self.roll_back(err, "staging recovery"));
             }
         };
+        let (written, shadowed): (Vec<JournalFile>, Vec<JournalFile>) = files
+            .into_iter()
+            .partition(|file| writes(file.root.label(), &file.destination));
         let journal_directories: Vec<JournalDirectory> = directories
             .iter()
             .map(|path| JournalDirectory {
@@ -205,7 +228,7 @@ impl Store {
                     content,
                 )?;
             }
-            self.stage_ready(&id, &files, &journal_directories)
+            self.stage_ready(&id, &written, &journal_directories)
         })();
         if let Err(err) = ready {
             drop(staging);
@@ -214,16 +237,7 @@ impl Store {
         let stage_path = staging.keep();
         let by_destination: HashMap<String, &crate::transactions::claim::PlanOverride> = overrides
             .iter()
-            .map(|entry| {
-                (
-                    format!(
-                        "{}:{}",
-                        entry.root,
-                        super::super::ownership_key(&entry.destination)
-                    ),
-                    entry,
-                )
-            })
+            .map(|entry| (path_key(&entry.root, &entry.destination), entry))
             .collect();
         let mut backups = Vec::new();
         let attempt = (|| -> Result<()> {
@@ -232,14 +246,10 @@ impl Store {
                 self.record_directory_identity(&id, crate::state::RootKind::Game, root, &identity)?;
                 super::super::directory::activate_install(&game, root, &id, ordinal, &identity)?;
             }
-            for f in &files {
+            for f in &written {
                 self.create_parents(&id, &roots, f.root, &f.destination)?;
                 let dest = roots.target(f.root, &f.destination)?;
-                let key = format!(
-                    "{}:{}",
-                    f.root.label(),
-                    super::super::ownership_key(&f.destination)
-                );
+                let key = path_key(f.root.label(), &f.destination);
                 if let Some(entry) = by_destination.get(&key) {
                     let metadata = fs::symlink_metadata(&dest).with_context(|| {
                         format!(
@@ -325,7 +335,8 @@ impl Store {
                 super::super::commit::InstallJournal::Pending,
                 &game,
                 &inspection.blake3,
-                &files,
+                &written,
+                &shadowed,
                 &journal_directories,
                 roots.content.as_deref(),
                 catalog.as_ref(),
@@ -339,6 +350,9 @@ impl Store {
                 return Err(err);
             }
             return Err(self.roll_back(err, "automatic rollback"));
+        }
+        if matches!(fault, Some(Fault::CrashAfter(step)) if step > written.len()) {
+            bail!("injected interruption after the commit");
         }
         for backup in backups {
             match fs::remove_file(&backup) {
@@ -380,7 +394,7 @@ impl Store {
                 .as_ref()
                 .and_then(|metadata| metadata.source.clone()),
             declarations: release.map(super::super::catalog::ReleaseDeclarations::of),
-            files: files
+            files: written
                 .into_iter()
                 .map(|f| OwnedFile {
                     root: f.root.label().to_owned(),

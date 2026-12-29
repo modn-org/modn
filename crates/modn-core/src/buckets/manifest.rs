@@ -2,10 +2,12 @@ use super::checkver::Checkver;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
+mod date;
 mod nexus;
 mod presentation;
 mod validation;
 
+pub(crate) use date::valid_date;
 pub use presentation::{Media, MEDIA_COUNT_LIMIT, MEDIA_FILE_LIMIT, MEDIA_MOD_LIMIT};
 
 /// One immutable package version, independent of installer policy.
@@ -57,6 +59,12 @@ pub struct PackageManifest {
     /// Pinned images. Modn downloads them only on request.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub media: Vec<Media>,
+    /// Day upstream published this release, as `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub released_on: Option<String>,
+    /// Day the bucket first listed this mod, as `YYYY-MM-DD`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub listed_on: Option<String>,
     /// Game-relative tool executables the archive installs. A declaration
     /// lets Modn name them in its confirmation prompt; it never approves them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

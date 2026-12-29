@@ -41,6 +41,7 @@ pub(super) fn check_upstream(
                 tag: selected.tag,
                 asset: selected.asset,
                 version: selected.version.clone(),
+                released_on: selected.released_on,
             };
             Ok((Some(selected.version), update, Some(upstream)))
         }

@@ -352,7 +352,7 @@ fn override_uninstall_shadowed_package_leaves_winner_bytes() {
 }
 
 #[test]
-fn override_update_is_refused_for_a_shadowed_claim() {
+fn override_update_of_a_shadowed_claim_keeps_the_winner() {
     let mut fixture = Fixture::new();
     let first_archive = fixture.archive("first", b"first-bytes");
     let second_archive = fixture.archive("second", b"second-bytes");
@@ -361,7 +361,7 @@ fn override_update_is_refused_for_a_shadowed_claim() {
     fixture
         .install_release(&first_archive, &release)
         .expect("first");
-    fixture.install(&second_archive).expect("second");
+    let second = fixture.install(&second_archive).expect("second");
     let old = fixture
         .store
         .installed(&fixture.game)
@@ -372,7 +372,7 @@ fn override_update_is_refused_for_a_shadowed_claim() {
     let game = fixture.game.clone();
     let plan = fixture.plan(&update_archive, SHARED);
 
-    let error = fixture
+    let updated = fixture
         .store
         .update_catalog_release_planned(
             &game,
@@ -383,9 +383,19 @@ fn override_update_is_refused_for_a_shadowed_claim() {
             &[],
             |_archive, _package, _store| Ok(plan),
         )
-        .expect_err("refuse");
-    assert!(error.to_string().contains(SHARED), "{error}");
+        .expect("update");
     assert_eq!(fs::read(fixture.path()).expect("bytes"), b"second-bytes");
+    assert_eq!(fixture.winner(), Some(second.id));
+    let claimed: String = fixture
+        .store
+        .connection
+        .query_row(
+            "SELECT blake3 FROM file_claims WHERE package_id=?1",
+            [&updated.id],
+            |row| row.get(0),
+        )
+        .expect("claim");
+    assert_eq!(claimed, blake3::hash(b"update-bytes").to_hex().to_string());
 }
 
 #[test]

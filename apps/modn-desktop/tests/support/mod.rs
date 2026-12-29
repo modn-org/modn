@@ -15,10 +15,12 @@ pub(crate) mod backend;
 #[path = "../../src/app"]
 pub(crate) mod app {
     pub(crate) mod appearance;
+    pub(crate) mod auto_images;
     pub(crate) mod blocking;
     pub(crate) mod error;
     pub(crate) mod media;
     pub(crate) mod nxm_links;
+    pub(crate) mod setting_file;
     pub(crate) mod state;
     pub(crate) mod theme_diagnostics;
 }

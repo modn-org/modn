@@ -174,9 +174,17 @@
   display: grid;
   place-items: center;
   aspect-ratio: 4 / 3;
+  overflow: hidden;
   border-radius: var(--modn-radius-s);
   background: var(--modn-color-surface);
   color: var(--modn-color-primary);
+}
+
+.modn-tile__image {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
 }
 
 .modn-tile__initials {

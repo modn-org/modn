@@ -438,3 +438,58 @@ fn a_cancel_line_stops_undo_before_the_commit_point() {
     assert!(fixture.game.join("addons/example.plugin").exists());
     assert_eq!(history(&fixture).len(), 1);
 }
+
+#[test]
+fn undo_update_restores_a_release_that_another_package_shadows() {
+    let fixture = Fixture::new();
+    let shared = "example.plugin";
+    let (v1, v1_hash) = archive(
+        &fixture,
+        "v1",
+        &[(shared, "one"), ("dropped.plugin", "one")],
+    );
+    let (v2, v2_hash) = archive(&fixture, "v2", &[(shared, "two")]);
+    let (top, top_hash) = archive(&fixture, "top", &[(shared, "top")]);
+    let url = "https://example.invalid/example-1.0.zip";
+    fixture.bucket("deps", "test-game", "example", &v1_hash, &[]);
+    manifest(&fixture, "example", "1.0", &v1_hash, https(url));
+    manifest(
+        &fixture,
+        "top",
+        "1.0",
+        &top_hash,
+        https("https://example.invalid/top-1.0.zip"),
+    );
+    fixture.register();
+    cache(&fixture, "example", "1.0", url, &v1);
+    assert!(install(&fixture, "example", &[]).status.success());
+    let installed = install(&fixture, "top", &[&top]);
+    assert!(installed.status.success(), "{}", error(&installed));
+
+    manifest(
+        &fixture,
+        "example",
+        "2.0",
+        &v2_hash,
+        https("https://example.invalid/example-2.0.zip"),
+    );
+    let updated = fixture.run_paths(
+        &["--json", "update", "example", "--yes", "--file"],
+        &[v2.as_path()],
+    );
+    assert!(updated.status.success(), "{}", error(&updated));
+    let shared = fixture.game.join("addons").join(shared);
+    let dropped = fixture.game.join("addons/dropped.plugin");
+    assert_eq!(fs::read_to_string(&shared).expect("winner"), "top");
+    assert!(!dropped.exists());
+
+    let target = id_of(&history(&fixture)[0]);
+    let preview = fixture.run(&["--json", "undo", &target, "--dry-run"]);
+    assert!(preview.status.success(), "{}", error(&preview));
+    let undone = fixture.run(&["--json", "undo", &target, "--yes"]);
+    assert!(undone.status.success(), "{}", error(&undone));
+    assert_eq!(fs::read_to_string(&shared).expect("winner"), "top");
+    assert_eq!(fs::read_to_string(&dropped).expect("restored"), "one");
+    assert!(fixture.run(&["uninstall", "top", "--yes"]).status.success());
+    assert_eq!(fs::read_to_string(&shared).expect("claimant"), "one");
+}

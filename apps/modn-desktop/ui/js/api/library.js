@@ -37,6 +37,17 @@ export async function loadMedia({ gameId, modId }) {
 }
 
 /**
+ * Download the first pinned image of several cataloged mods into the cache.
+ * Modn answers with an empty list when automatic images are off.
+ * @param {{gameId: string, mods: {bucket: string, modId: string}[], batchId: string}} args
+ * @returns {Promise<{bucket: string, modId: string, src: string}[]>} the mods
+ *   with a verified file; a failed mod is not in the list.
+ */
+export async function loadThumbnails({ gameId, mods, batchId }) {
+  return invoke('cli_query', { request: { op: 'load_thumbnails', gameId, mods, batchId } });
+}
+
+/**
  * Installs the packages of a pack lockfile as one stack.
  * @param {{gameId: string, path: string, pack: string,
  *   allowNativeInjector: boolean, allowExecutables?: string[], runId: string}} args

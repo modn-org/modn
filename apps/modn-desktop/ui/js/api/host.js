@@ -43,6 +43,24 @@ export async function setAppearance(mode) {
   return invoke('host', { request: { op: 'set_appearance', mode } });
 }
 
+/** @returns {Promise<{enabled: boolean}>} whether the Library loads images without a click. */
+export async function autoImages() {
+  return invoke('host', { request: { op: 'auto_images' } });
+}
+
+/**
+ * @param {{enabled: boolean}} args
+ * @returns {Promise<{enabled: boolean}>}
+ */
+export async function setAutoImages({ enabled }) {
+  return invoke('host', { request: { op: 'set_auto_images', enabled } });
+}
+
+/** Stops the downloads of one `loadThumbnails` call. */
+export async function cancelThumbnails({ batchId }) {
+  return invoke('host', { request: { op: 'cancel_thumbnails', batchId } });
+}
+
 export async function cancelRun({ runId }) {
   return invoke('host', { request: { op: 'cancel_run', runId } });
 }

@@ -1,4 +1,5 @@
 use super::{read_collections, BucketCollection, Collection};
+use crate::buckets::MEDIA_FILE_LIMIT;
 use serde_json::{json, Value};
 use std::fs;
 
@@ -34,6 +35,35 @@ fn a_valid_collection_is_accepted() {
     assert!(!quiet.suggest_on_first_install);
     let encoded = serde_json::to_value(&quiet).expect("encode");
     assert!(encoded.get("suggest_on_first_install").is_none());
+}
+
+#[test]
+fn a_collection_image_follows_the_media_rules() {
+    let image = json!({
+        "url": "https://example.com/essentials.png",
+        "blake3": "a".repeat(64),
+        "size": 1024,
+    });
+    let mut collection = essentials();
+    collection["image"] = image.clone();
+    let parsed = parse(collection.clone()).expect("valid image");
+    assert_eq!(serde_json::to_value(&parsed).expect("encode"), collection);
+
+    for (field, value, needle) in [
+        ("url", json!("http://example.com/essentials.png"), "HTTPS"),
+        ("blake3", json!("A".repeat(64)), "blake3"),
+        ("size", json!(0), "size"),
+        ("size", json!(MEDIA_FILE_LIMIT + 1), "size"),
+    ] {
+        let mut broken = essentials();
+        broken["image"] = image.clone();
+        broken["image"][field] = value;
+        let error = format!("{:#}", parse(broken).expect_err("refused"));
+        assert!(error.contains(needle), "{error}");
+    }
+
+    let plain = serde_json::to_value(parse(essentials()).expect("no image")).expect("encode");
+    assert!(plain.get("image").is_none());
 }
 
 #[test]

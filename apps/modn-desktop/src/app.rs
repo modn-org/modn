@@ -1,10 +1,12 @@
 mod appearance;
+mod auto_images;
 mod blocking;
 mod commands;
 mod error;
 mod media;
 mod nxm_handler;
 mod nxm_links;
+mod setting_file;
 mod state;
 mod theme_assets;
 mod theme_diagnostics;
@@ -35,9 +37,10 @@ pub(crate) fn run() {
         Ok(backend) => (Some(backend), None),
         Err(error) => (None, Some(format!("{error:#}"))),
     };
-    let appearance =
-        appearance::Appearance::load(backend.as_ref().map(|backend| backend.state.as_path()));
-    let state = AppState::new(backend, default_theme, appearance);
+    let profile = backend.as_ref().map(|backend| backend.state.as_path());
+    let appearance = appearance::Appearance::load(profile);
+    let auto_images = auto_images::AutoImages::load(profile);
+    let state = AppState::new(backend, default_theme, appearance, auto_images);
     let launch: Vec<String> = std::env::args().skip(1).collect();
     if let Some(link) = nxm_links::link_in(&launch) {
         state.nxm.receive(link);

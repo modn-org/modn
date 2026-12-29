@@ -180,8 +180,9 @@ pub(super) fn restores(
                     &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)
                         .with_mode(PreviewMode::Update {
                             replaced: &replaced,
-                            replaced_package: None,
+                            replaced_package: Some(&current.id),
                         })
+                        .with_store(Some(store))
                         .with_appdata(appdata.as_deref())
                         .with_approved(&approved),
                 )?
