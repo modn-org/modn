@@ -68,6 +68,7 @@ mod restore_tests;
 mod roots_tests;
 mod stack;
 mod staging;
+mod standing;
 #[cfg(test)]
 mod tests;
 mod undo_digests;
@@ -80,6 +81,8 @@ mod uninstall_plan;
 #[cfg(test)]
 mod uninstall_plan_tests;
 mod update;
+#[cfg(test)]
+mod update_shared_tests;
 #[cfg(test)]
 mod update_tests;
 mod validation;

@@ -4,7 +4,8 @@ use super::install::Fault;
 use super::journal::{
     lock_store, parse_root_kind, restore_path, target_path, temp_path, JournalFile, Roots,
 };
-use super::withdrawal::{RemovalCommit, TransactionContext, WithdrawalKind};
+use super::standing::path_key;
+use super::withdrawal::{RemovalCommit, TransactionContext, Withdrawal, WithdrawalKind};
 use crate::error::{coded, ErrorCode};
 use crate::progress::ProgressEvent;
 use crate::state::{resolve_root, RootKind, Store};
@@ -80,8 +81,17 @@ impl Store {
         commit: &mut RemovalCommit,
     ) -> Result<()> {
         let roots = self.withdrawal_roots(game, package_id)?;
-        let id =
-            self.withdraw_kind_locked(&roots, package_id, kind, fault, &BTreeSet::new(), commit)?;
+        let id = self.withdraw_kind_locked(
+            &roots,
+            package_id,
+            &Withdrawal {
+                kind,
+                fault,
+                allowed_dependents: &BTreeSet::new(),
+                rewritten_paths: &BTreeSet::new(),
+            },
+            commit,
+        )?;
         if let Err(err) = self.commit_uninstall(&id, package_id) {
             return Err(self.roll_back(err, "uninstall recovery"));
         }
@@ -96,15 +106,20 @@ impl Store {
         &mut self,
         game: &Path,
         package_id: &str,
+        rewritten_paths: &BTreeSet<String>,
+        fault: Option<Fault>,
         commit: &mut RemovalCommit,
     ) -> Result<String> {
         let roots = self.withdrawal_roots(game, package_id)?;
         self.withdraw_kind_locked(
             &roots,
             package_id,
-            WithdrawalKind::UpdateReplacement,
-            None,
-            &BTreeSet::new(),
+            &Withdrawal {
+                kind: WithdrawalKind::UpdateReplacement,
+                fault,
+                allowed_dependents: &BTreeSet::new(),
+                rewritten_paths,
+            },
             commit,
         )
     }
@@ -120,9 +135,12 @@ impl Store {
         self.withdraw_kind_locked(
             &roots,
             package_id,
-            WithdrawalKind::StackRollback,
-            None,
-            allowed,
+            &Withdrawal {
+                kind: WithdrawalKind::StackRollback,
+                fault: None,
+                allowed_dependents: allowed,
+                rewritten_paths: &BTreeSet::new(),
+            },
             commit,
         )
     }
@@ -146,11 +164,15 @@ impl Store {
         &mut self,
         roots: &Roots,
         package_id: &str,
-        kind: WithdrawalKind,
-        fault: Option<Fault>,
-        allowed: &BTreeSet<String>,
+        withdrawal: &Withdrawal<'_>,
         commit: &mut RemovalCommit,
     ) -> Result<String> {
+        let &Withdrawal {
+            kind,
+            fault,
+            allowed_dependents: allowed,
+            rewritten_paths,
+        } = withdrawal;
         let package_label = commit.take_package();
         if kind.requires_idle() {
             self.ensure_no_pending()?;
@@ -260,7 +282,20 @@ impl Store {
         }
         let (id, staging) = self.staging(commit.journal_id())?;
         let restores = if kind.restores_shared() {
-            super::restore::stage_restores(self, &roots.game, &files, staging.path(), &excluding)?
+            let released: Vec<JournalFile> = files
+                .iter()
+                .filter(|file| {
+                    !rewritten_paths.contains(&path_key(file.root.label(), &file.destination))
+                })
+                .cloned()
+                .collect();
+            super::restore::stage_restores(
+                self,
+                &roots.game,
+                &released,
+                staging.path(),
+                &excluding,
+            )?
         } else {
             std::collections::BTreeMap::new()
         };

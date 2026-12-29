@@ -1,5 +1,7 @@
+use super::install::Fault;
 use super::journal::JournalAction;
 use crate::state::Store;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum WithdrawalKind {
@@ -15,7 +17,7 @@ impl WithdrawalKind {
     }
 
     pub(super) fn restores_shared(self) -> bool {
-        matches!(self, Self::StandaloneUninstall | Self::ForcedCleanup)
+        !matches!(self, Self::StackRollback)
     }
 
     pub(super) fn repoints_dependents(self) -> bool {
@@ -33,6 +35,13 @@ impl WithdrawalKind {
             JournalAction::Uninstall
         }
     }
+}
+
+pub(super) struct Withdrawal<'a> {
+    pub(super) kind: WithdrawalKind,
+    pub(super) fault: Option<Fault>,
+    pub(super) allowed_dependents: &'a BTreeSet<String>,
+    pub(super) rewritten_paths: &'a BTreeSet<String>,
 }
 
 #[derive(Default)]
