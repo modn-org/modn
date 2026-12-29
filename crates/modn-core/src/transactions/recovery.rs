@@ -100,7 +100,15 @@ impl Store {
                 continue;
             }
             if let Some(old) = overrides.get(&f.ordinal) {
-                super::override_recovery::recover_override(&journal.id, status, f, old, &dest)?;
+                let never_linked = self.never_linked(&journal.id, f.ordinal)?;
+                super::override_recovery::recover_override(
+                    &journal.id,
+                    status,
+                    f,
+                    old,
+                    &dest,
+                    never_linked,
+                )?;
                 continue;
             }
             let temp = temp_path(&dest, &journal.id, f.ordinal)?;
