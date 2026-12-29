@@ -216,9 +216,9 @@ fn details_wire_the_commands_and_the_clipboard() {
     );
     let pages = read("ui/js/library/pages.js");
     assert!(
-        read("ui/js/details.js").contains("back.href = pageHref(ctx);")
+        read("ui/js/details.js").contains("back.href = lastPageHref(ctx);")
             && pages.contains("#/game/")
-            && pages.contains("?path="),
+            && pages.contains("params.set('path', ctx.path)"),
         "the back link must return to the Library route"
     );
 }

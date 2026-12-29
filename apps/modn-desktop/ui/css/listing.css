@@ -1,3 +1,4 @@
+@layer app {
 .modn-library__toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -111,4 +112,5 @@
   flex-direction: column;
   gap: var(--modn-space-2xs);
   width: 100%;
+}
 }

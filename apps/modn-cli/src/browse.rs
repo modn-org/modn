@@ -99,18 +99,16 @@ pub(super) fn run(
     };
     let game_id = selected.game_id;
     let packages = store.installed(&selected.root)?;
-    let page = BucketStore::new(roots).snapshot(Some(&game_id))?.browse(
-        &game_id,
-        &packages,
-        &BrowseQuery {
-            text: args.query.unwrap_or_default(),
-            tags: args.tags,
-            state: args.state.map(Into::into),
-            sort: args.sort.into(),
-            page: usize::try_from(args.page).context("page number")?,
-            page_size: usize::try_from(args.page_size).context("page size")?,
-        },
-    );
+    let mut query = BrowseQuery::default();
+    query.text = args.query.unwrap_or_default();
+    query.tags = args.tags;
+    query.state = args.state.map(Into::into);
+    query.sort = args.sort.into();
+    query.page = usize::try_from(args.page).context("page number")?;
+    query.page_size = usize::try_from(args.page_size).context("page size")?;
+    let page = BucketStore::new(roots)
+        .snapshot(Some(&game_id))?
+        .browse(&game_id, &packages, &query);
     if json {
         println!("{}", serde_json::to_string_pretty(&page)?);
     } else {

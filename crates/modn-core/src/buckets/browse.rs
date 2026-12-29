@@ -11,6 +11,7 @@ const FEATURED: &str = "featured";
 
 /// Which mods of one game to show, in which order and which page of them.
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct BrowseQuery {
     /// Part of the mod ID or display name, in any letter case.
     pub text: String,

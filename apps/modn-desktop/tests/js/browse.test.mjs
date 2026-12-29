@@ -55,8 +55,9 @@ function runTimers(timers) {
 }
 
 test('several tags keep only the mods that have them all, and show how many remain', async () => {
-  const { root } = await mountGame({ page: 'browse', mods: MODS });
-  assert.equal(findByTestId(root, 'library-count').textContent, 'Showing 1–3 of 3 mods');
+  const themed = { id: 'delta', bucket: 'main', name: 'Delta', version: '1.0', tags: ['ui'] };
+  const { root } = await mountGame({ page: 'browse', mods: [...MODS, themed] });
+  assert.equal(findByTestId(root, 'library-count').textContent, 'Showing 1–4 of 4 mods');
   tick(root, 'qol');
   await flush();
   assert.deepEqual(names(root), ['Alpha', 'Beta']);
@@ -66,6 +67,7 @@ test('several tags keep only the mods that have them all, and show how many rema
   assert.equal(findByTestId(root, 'library-count').textContent, 'Showing 1–1 of 1 mod');
   tick(root, 'qol', false);
   await flush();
+  assert.deepEqual(names(root), ['Alpha', 'Delta']);
   assert.equal(findByTestId(root, 'tag-ui').checked, true);
   assert.equal(findByTestId(root, 'tag-qol').checked, false);
 });

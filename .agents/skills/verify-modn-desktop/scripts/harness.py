@@ -228,16 +228,22 @@ class Runner:
         self.assertions = 0
         self.results = []
         self.cleanup = []
+        self.measures = {}
 
     def check(self, condition, message):
         uia.require(condition, message)
         self.assertions += 1
+
+    def measure(self, name, seconds):
+        self.measures[name] = seconds
+        print(f"    {name}: {seconds} s")
 
     def journey(self, name, function):
         started = time.monotonic()
         mark = len(self.cleanup)
         evidence_mark = len(fixtures.CREATED)
         error_message = None
+        self.measures = {}
         try:
             function()
         except Exception as error:  # noqa: BLE001 - every failure is recorded
@@ -259,6 +265,7 @@ class Runner:
             "status": status,
             "seconds": round(time.monotonic() - started, 1),
             "evidence": evidence,
+            **({"measures": self.measures} if self.measures else {}),
         })
         print(f"  {name}: {status}")
         for path in evidence:
