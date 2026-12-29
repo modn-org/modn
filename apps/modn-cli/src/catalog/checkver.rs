@@ -63,6 +63,7 @@ pub(super) enum Upstream {
         tag: String,
         asset: String,
         version: String,
+        released_on: Option<String>,
     },
     Git {
         repository: String,

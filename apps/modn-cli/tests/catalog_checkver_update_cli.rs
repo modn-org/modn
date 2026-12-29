@@ -19,6 +19,30 @@ use std::collections::BTreeMap;
 use std::fs;
 
 #[test]
+fn checkver_update_refreshes_a_release_date_that_the_manifest_records() {
+    let fixture = Fixture::new();
+    let mut routes = BTreeMap::new();
+    let asset = "Alpha-1.2.0.zip";
+    add_release(&mut routes, "alpha", "v1.2.0", asset, Some(b"archive"));
+    let server = MockServer::new(routes);
+    let old = manifest_text(
+        "alpha",
+        "1.0.0",
+        "v1.0.0",
+        "Alpha-1.0.0.zip",
+        &zeros(),
+        None,
+    );
+    let dated = old.replacen('{', "{\"released_on\": \"2026-01-01\",", 1);
+    fixture.write_text("test-game", "alpha", &dated);
+    let output = fixture.run(&server_env(&server), &["catalog", "checkver", "--update"]);
+    assert!(output.status.success(), "{}", stderr(&output));
+    let text = fs::read_to_string(fixture.manifest_path("test-game", "alpha")).expect("manifest");
+    let manifest: Value = serde_json::from_str(&text).expect("manifest JSON");
+    assert_eq!(manifest["released_on"], "2026-12-01");
+}
+
+#[test]
 fn checkver_update_rewrites_a_github_release_and_keeps_unrelated_bytes() {
     let fixture = Fixture::new();
     let bytes = b"new upstream archive bytes";

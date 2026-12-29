@@ -1,6 +1,7 @@
 use super::extract::VersionRule;
 use super::glob::glob_matches;
 use super::version::github_tag_version;
+use crate::buckets::valid_date;
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 
@@ -11,6 +12,8 @@ struct Release {
     draft: bool,
     #[serde(default)]
     prerelease: bool,
+    #[serde(default)]
+    published_at: Option<String>,
     #[serde(default)]
     assets: Vec<Asset>,
 }
@@ -31,6 +34,8 @@ pub struct SelectedGithubRelease {
     pub version: String,
     /// The one asset whose name matches the pattern.
     pub asset: String,
+    /// The UTC day GitHub published the release, as `YYYY-MM-DD`.
+    pub released_on: Option<String>,
 }
 
 /// Select the newest eligible release and its single matching asset.
@@ -85,6 +90,12 @@ pub fn select_github_release(
                 .with_context(|| format!("GitHub release {}", release.tag_name))?
         },
         asset: asset.name.clone(),
+        released_on: release
+            .published_at
+            .as_deref()
+            .and_then(|time| time.get(..10))
+            .filter(|date| valid_date(date))
+            .map(str::to_owned),
     })
 }
 
@@ -104,11 +115,12 @@ mod tests {
              "assets": [{"name": "Mod-2.0.0.zip"}]},
             {"tag_name": "v1.2.0", "prerelease": true,
              "assets": [{"name": "Mod-1.2.0.zip"}]},
-            {"tag_name": "v1.1.0",
+            {"tag_name": "v1.1.0", "published_at": "2026-12-01T23:59:00Z",
              "assets": [{"name": "Mod-1.1.0.zip"}]}
         ]));
         let selected = select_github_release(&bytes, false, "Mod-*.zip", VersionRule::default())
             .expect("release");
+        assert_eq!(selected.released_on.as_deref(), Some("2026-12-01"));
         assert_eq!(selected.tag, "v1.1.0");
         assert_eq!(selected.version, "1.1.0");
         assert_eq!(selected.asset, "Mod-1.1.0.zip");
