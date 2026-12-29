@@ -184,7 +184,7 @@ impl MediaCache {
     }
 
     /// Removes the images that were used longest ago until they hold at most
-    /// `limit` bytes, and the partial downloads that an earlier run left.
+    /// `limit` bytes. Also removes partial downloads older than one hour.
     ///
     /// Only names that [`fetch`](Self::fetch) writes count. Any other file in
     /// the folder stays.
