@@ -232,6 +232,8 @@ mod sevenz_cli;
 mod source_fallback_cli;
 #[path = "../stack_install_cli.rs"]
 mod stack_install_cli;
+#[path = "../state_migration_cli.rs"]
+mod state_migration_cli;
 #[path = "../state_selection_cli.rs"]
 mod state_selection_cli;
 #[path = "../theme_cli.rs"]

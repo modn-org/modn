@@ -265,7 +265,7 @@ pub(super) fn recover(
 ) -> Result<()> {
     let mut store = ManagerState::load(roots)?
         .require_existing("no manager state database to recover")?
-        .open_writable(&ProtectedTarget {
+        .open_for_recovery(&ProtectedTarget {
             game: requested.map(str::to_owned),
             root: None,
         })?;
