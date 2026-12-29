@@ -4,11 +4,11 @@
   width: min(100% - 24px, 480px);
   max-height: calc(100% - 24px);
   padding: 20px;
-  border: 1px solid light-dark(#d8dfdc, #34403b);
-  border-radius: 12px;
+  border: 1px solid light-dark(#d8dfdc, #2c3934);
+  border-radius: 4px;
   outline-color: light-dark(#1f6f5c, #58c2a6);
-  background-color: light-dark(#f5f7f6, #1c2421);
-  color: light-dark(#14201c, #f2f5f4);
+  background-color: light-dark(#f5f7f6, #1a2421);
+  color: light-dark(#14201c, #e3ebe8);
   font: 400 15px/22px system-ui, sans-serif;
   letter-spacing: normal;
   word-spacing: normal;
@@ -24,14 +24,14 @@
   border-color: transparent;
   outline-color: light-dark(#1f6f5c, #58c2a6);
   background-color: transparent;
-  color: light-dark(#14201c, #f2f5f4);
+  color: light-dark(#14201c, #e3ebe8);
   font-family: system-ui, sans-serif;
 }
 
 .modn-review {
-  border-radius: 12px;
-  border-color: light-dark(#d8dfdc, #34403b);
-  background-color: light-dark(#f5f7f6, #1c2421);
+  border-radius: 4px;
+  border-color: light-dark(#d8dfdc, #2c3934);
+  background-color: light-dark(#f5f7f6, #1a2421);
   display: flex;
   gap: 2px;
   padding: 20px;
@@ -43,7 +43,7 @@
 }
 
 .modn-review__close {
-  border-radius: 6px;
+  border-radius: 2px;
   color: light-dark(#1f6f5c, #58c2a6);
   min-height: 32px;
   padding: 4px 8px;
@@ -52,7 +52,7 @@
 }
 
 .modn-review__close:hover {
-  background-color: light-dark(#ffffff, #121816);
+  background-color: light-dark(#ffffff, #0f1614);
 }
 
 .modn-review__close:focus-visible {
@@ -67,17 +67,17 @@
 }
 
 .modn-review__approval {
-  color: light-dark(#5c6b66, #9fada8);
+  color: light-dark(#5c6b66, #96a6a0);
 }
 
 .modn-review__muted {
-  color: light-dark(#5c6b66, #9fada8);
+  color: light-dark(#5c6b66, #96a6a0);
   font-size: 13px;
   line-height: 18px;
 }
 
 .modn-review__status {
-  color: light-dark(#5c6b66, #9fada8);
+  color: light-dark(#5c6b66, #96a6a0);
   min-height: 22px;
   font-size: 13px;
   line-height: 18px;
@@ -93,8 +93,8 @@
 }
 
 .modn-review__row {
-  border-radius: 6px;
-  background-color: light-dark(#ffffff, #121816);
+  border-radius: 2px;
+  background-color: light-dark(#ffffff, #0f1614);
   display: flex;
   gap: 8px;
   padding: 4px 8px;
@@ -106,7 +106,7 @@
 }
 
 .modn-review__tag {
-  color: light-dark(#5c6b66, #9fada8);
+  color: light-dark(#5c6b66, #96a6a0);
   font-size: 12px;
   line-height: 16px;
 }
@@ -150,7 +150,7 @@
 }
 
 .modn-approval__button {
-  border-radius: 6px;
+  border-radius: 2px;
   background-color: light-dark(#1f6f5c, #58c2a6);
   color: light-dark(#ffffff, #0c1a16);
   display: inline-flex;
@@ -182,6 +182,6 @@
 }
 
 .modn-approval__button--quiet:hover {
-  background-color: light-dark(#ffffff, #121816);
+  background-color: light-dark(#ffffff, #0f1614);
 }
 }

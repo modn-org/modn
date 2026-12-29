@@ -10,7 +10,7 @@
 .modn-details__header {
   align-items: flex-start;
   padding: var(--modn-space-xl);
-  border: 1px solid var(--modn-color-border);
+  border: thin solid var(--modn-color-border);
   border-radius: var(--modn-radius-l);
   background: var(--modn-color-surface-raised);
 }
