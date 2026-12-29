@@ -90,7 +90,7 @@ def journey_pages(runner):
     runner.cleanup.append(app.kill)
     session = app.session
     _open_game(session, "Balatro", "Home")
-    session.wait_control(name="2 mods to install", control_type="HyperlinkControl")
+    session.wait_control(name="3 mods to install", control_type="HyperlinkControl")
     runner.check(session.exists(name="0 installed mods"), "Home does not count the installed mods")
     for page in PAGES:
         open_page(session, page)
