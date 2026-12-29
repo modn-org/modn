@@ -43,12 +43,14 @@ fn library_composes_the_shared_modules() {
         "../op-button.js",
         "./library/data.js",
         "./library/dom.js",
+        "./library/install-archive.js",
         "./library/recent.js",
         "./library/tile.js",
+        "./library/toolbar.js",
     ] {
         assert!(
             library.contains(&format!("from '{specifier}'")),
-            "library.js must import {specifier}"
+            "the Library must import {specifier}"
         );
     }
     for command in [
@@ -229,9 +231,7 @@ fn library_filter_tabs_support_keyboard_navigation() {
         .find("tabs.setAttribute('role', 'tablist')")
         .expect("tablist");
     let toolbar = &library[tabs..];
-    let keys = toolbar
-        .find("addEventListener('keydown'")
-        .expect("arrow-key handler");
+    let keys = toolbar.find("'keydown'").expect("arrow-key handler");
     let filter = toolbar.find("function setFilter(").expect("setFilter");
     assert!(
         keys < filter,
