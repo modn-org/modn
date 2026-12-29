@@ -7,17 +7,17 @@ use rusqlite::{params, OptionalExtension};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-pub(super) fn path_key(root: &str, destination: &str) -> String {
+pub(crate) fn path_key(root: &str, destination: &str) -> String {
     format!("{root}:{}", ownership_key(destination))
 }
 
-pub(super) enum Standing {
+pub(crate) enum Standing {
     Active { outranked: BTreeSet<String> },
     Inactive,
 }
 
 impl Standing {
-    pub(super) fn of(store: &Store, game: &Path, package_id: &str) -> Result<Self> {
+    pub(crate) fn of(store: &Store, game: &Path, package_id: &str) -> Result<Self> {
         let game_path = game.to_string_lossy();
         let member: Option<(String, i64, bool)> = store
             .connection
@@ -59,7 +59,7 @@ impl Standing {
         Ok(Self::Active { outranked })
     }
 
-    pub(super) fn writes(&self, root: &str, destination: &str) -> bool {
+    pub(crate) fn writes(&self, root: &str, destination: &str) -> bool {
         match self {
             Self::Active { outranked } => !outranked.contains(&path_key(root, destination)),
             Self::Inactive => false,

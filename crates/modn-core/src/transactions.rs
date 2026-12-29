@@ -69,6 +69,7 @@ mod roots_tests;
 mod stack;
 mod staging;
 mod standing;
+pub(crate) use standing::{path_key, Standing};
 #[cfg(test)]
 mod tests;
 mod undo_digests;
@@ -81,6 +82,7 @@ mod uninstall_plan;
 #[cfg(test)]
 mod uninstall_plan_tests;
 mod update;
+mod update_changes;
 #[cfg(test)]
 mod update_shared_tests;
 #[cfg(test)]
@@ -116,6 +118,7 @@ pub use profile_switch::{
 };
 pub use stack::StackMember;
 pub use uninstall_plan::{PlannedRemoval, PlannedRestore, UninstallScope};
+pub use update_changes::UpdateChanges;
 pub(crate) use validation::validate_transaction_root;
 
 pub mod undo;
