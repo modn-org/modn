@@ -38,17 +38,19 @@ fn js(files: &[(PathBuf, String)]) -> String {
 
 #[test]
 fn library_composes_the_shared_modules() {
-    let library = read("ui/js/library.js");
+    let library = read("ui/js/library.js") + &read("ui/js/library/install-archive.js");
     for specifier in [
-        "./op-button.js",
+        "../op-button.js",
         "./library/data.js",
         "./library/dom.js",
+        "./library/install-archive.js",
         "./library/recent.js",
         "./library/tile.js",
+        "./library/toolbar.js",
     ] {
         assert!(
             library.contains(&format!("from '{specifier}'")),
-            "library.js must import {specifier}"
+            "the Library must import {specifier}"
         );
     }
     for command in [
@@ -209,7 +211,7 @@ fn undo_paths_send_the_approvals_the_ask_collected() {
 
 #[test]
 fn library_filter_tabs_support_keyboard_navigation() {
-    let library = read("ui/js/library.js");
+    let library = read("ui/js/library/toolbar.js");
     for fragment in [
         "addEventListener('keydown'",
         "'ArrowLeft'",
@@ -229,9 +231,7 @@ fn library_filter_tabs_support_keyboard_navigation() {
         .find("tabs.setAttribute('role', 'tablist')")
         .expect("tablist");
     let toolbar = &library[tabs..];
-    let keys = toolbar
-        .find("addEventListener('keydown'")
-        .expect("arrow-key handler");
+    let keys = toolbar.find("'keydown'").expect("arrow-key handler");
     let filter = toolbar.find("function setFilter(").expect("setFilter");
     assert!(
         keys < filter,
@@ -449,7 +449,7 @@ fn grid_refresh_keeps_running_buttons_and_live_toast_undo() {
         "the Library must own one registry of running operation buttons"
     );
     assert!(
-        library.contains("{ onChanged: refresh, operations, undoHost, onPending: showRecover }"),
+        library.contains("{ onChanged: refresh, operations, undoHost, onPending: recovery.show }"),
         "every grid tile must receive the registry and undo host"
     );
     let tile = read("ui/js/library/tile.js");
