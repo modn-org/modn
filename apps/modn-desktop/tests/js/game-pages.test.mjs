@@ -4,6 +4,7 @@ import test from 'node:test';
 import { showPage } from '../../ui/js/library.js';
 import { pageFor, pageHref } from '../../ui/js/library/pages.js';
 import { deferred, find, findAllByClass, findByTestId, fire, flush } from './support/fake-dom.mjs';
+import { browseAnswer } from './support/browse-answer.mjs';
 import { GAME, mountGame } from './support/game-view.mjs';
 
 const PAGES = ['home', 'browse', 'installed', 'collections'];
@@ -119,6 +120,72 @@ test('a running install survives a page change and keeps its toast', async () =>
   const toast = findByTestId(document.body, 'toast');
   assert.ok(toast, 'the install that ran on Browse reports on Collections');
   assert.match(toast.textContent, /Install done/);
+});
+
+test('a refusal that comes after a page change is not lost', async () => {
+  const refused = deferred();
+  const { root } = await mount({
+    page: 'browse',
+    answers: { install_mod: () => refused.promise },
+  });
+  find(root, (node) => node.getAttribute('aria-label') === 'Install Beta').click();
+  await flush();
+  showPage({ ...GAME, page: 'collections' });
+  refused.reject({ code: 'DIGEST_MISMATCH', message: 'changed' });
+  await flush();
+  assert.match(findByTestId(document.body, 'toast').textContent, /^Beta: The archive changed/);
+});
+
+test('a refusal on the page that shows the mod stays on its button', async () => {
+  const { root } = await mount({
+    page: 'browse',
+    answers: {
+      install_mod: () => {
+        throw { code: 'DIGEST_MISMATCH', message: 'changed' };
+      },
+    },
+  });
+  const button = find(root, (node) => node.getAttribute('aria-label') === 'Install Beta');
+  button.click();
+  await flush();
+  assert.equal(button.dataset.state, 'blocked');
+  assert.equal(findByTestId(document.body, 'toast'), null);
+});
+
+test('Home shows no counts before the mods load or when they do not', async () => {
+  const { root } = await mount({
+    answers: {
+      browse: () => {
+        throw { code: 'BACKEND_FAILED', message: 'no' };
+      },
+    },
+  });
+  assert.equal(findByTestId(root, 'library-summary').hidden, true);
+});
+
+test('Home counts no pinned update, and new counts keep the focused link', async () => {
+  let packages = [{ ...PACKAGES[0], pinned: true }];
+  const { root } = await mount({
+    page: 'browse',
+    answers: {
+      browse: ({ filters }) => browseAnswer(MODS, packages, filters),
+      install_mod: { operationId: 'op-1' },
+    },
+  });
+  showPage({ ...GAME, page: 'home' });
+  await flush();
+  const updates = findByTestId(root, 'summary-updates');
+  assert.equal(updates.textContent, '0 updates');
+  assert.equal(updates.href, pageHref(GAME, 'installed'));
+  packages = PACKAGES;
+  showPage({ ...GAME, page: 'browse' });
+  await flush();
+  find(root, (node) => node.getAttribute('aria-label') === 'Install Beta').click();
+  showPage({ ...GAME, page: 'home' });
+  updates.focus();
+  await flush();
+  assert.equal(findByTestId(root, 'summary-updates'), updates);
+  assert.equal(updates.textContent, '1 update');
 });
 
 test('Recover, the suggestion and the installer wizard show on every page', async () => {
