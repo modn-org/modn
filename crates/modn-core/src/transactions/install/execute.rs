@@ -266,15 +266,6 @@ impl Store {
                         ));
                     }
                     let backup = super::super::journal::backup_path(&dest, &id, f.ordinal)?;
-                    if !super::super::witness::keep(&dest, &backup, &entry.replaced_blake3)? {
-                        return Err(coded(
-                            crate::error::ErrorCode::Conflict,
-                            format!(
-                                "CONFLICT: owned file changed while backing it up: {}",
-                                dest.display()
-                            ),
-                        ));
-                    }
                     record_replaced(
                         &self.connection,
                         &id,
@@ -287,6 +278,15 @@ impl Store {
                             bytes: metadata.len(),
                         },
                     )?;
+                    if !super::super::witness::keep(&dest, &backup, &entry.replaced_blake3)? {
+                        return Err(coded(
+                            crate::error::ErrorCode::Conflict,
+                            format!(
+                                "CONFLICT: owned file changed while backing it up: {}",
+                                dest.display()
+                            ),
+                        ));
+                    }
                     backups.push(backup);
                     fs::remove_file(&dest)?;
                 } else if fs::symlink_metadata(&dest).is_ok() {
