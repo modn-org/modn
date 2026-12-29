@@ -1,5 +1,6 @@
 import { installCollection, listCollections } from '../api.js';
 import { createOperationButton } from '../op-button.js';
+import { messageFor } from '../messages.js';
 import { element } from './dom.js';
 
 function row(collection, ctx, options) {
@@ -54,6 +55,7 @@ export function createCollectionsCard(ctx, options) {
   const card = element('section', 'modn-card modn-collections');
   card.dataset.testid = 'library-collections';
   card.setAttribute('aria-label', 'Collections');
+  card.append(element('p', 'modn-muted', 'Loading collections…'));
   const buttons = [];
   let destroyed = false;
 
@@ -70,16 +72,22 @@ export function createCollectionsCard(ctx, options) {
 
   async function load() {
     let collections = [];
+    let failure = '';
     try {
       const answer = await listCollections({ gameId: ctx.gameId });
       collections = Array.isArray(answer) ? answer : [];
-    } catch {
-      collections = [];
+    } catch (error) {
+      failure = messageFor(error);
     }
     if (destroyed) {
       return;
     }
     clear();
+    if (failure) {
+      const text = `The collections did not load. ${failure}`;
+      card.replaceChildren(element('p', 'modn-status modn-status--error', text));
+      return;
+    }
     const list = element('ul', 'modn-collections__list');
     for (const collection of collections) {
       const entry = row(collection, ctx, options);

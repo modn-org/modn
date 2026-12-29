@@ -53,6 +53,7 @@ export async function render(root, ctx, signal) {
     filter: 'all',
     query: '',
     loadToken: 0,
+    loaded: false,
   };
   let installations = [];
   try {
@@ -211,7 +212,9 @@ export async function render(root, ctx, signal) {
 
   function renderGrid() {
     const all = mergeLibrary(state.entries, state.packages);
-    summary.show(all);
+    if (state.loaded) {
+      summary.show(all);
+    }
     if (state.page === 'installed') {
       const filter = 'installed';
       grid.show(visibleModels(all, filter, state.query), { filter, query: state.query });
@@ -238,6 +241,7 @@ export async function render(root, ctx, signal) {
       }
       state.entries = Array.isArray(entries) ? entries : [];
       state.packages = Array.isArray(packages) ? packages : [];
+      state.loaded = true;
       status.textContent = '';
       browse.setTags(tagsOf(mergeLibrary(state.entries, state.packages)));
       updateAll.sync();

@@ -131,24 +131,26 @@ export function createTile(
   const undoToast = undoHost
     ? createUndoLauncher({ host: undoHost, ...hooks, onSettled: onChanged })
     : null;
-  const settings = {
+  const buttons = [];
+  const subject = operationSubject(model);
+  const settingsFor = (kind) => ({
     onSettled: onChanged,
     runUndo: hooks.runUndo,
     launchUndo: undoToast,
-    onBlocked: (_reason, code) => {
+    onBlocked: (reason, code) => {
       if (code === 'PENDING_TRANSACTION' && onPending) {
         onPending();
+      } else if (!operations.get(`${kind}:${subject}`)?.button.element.isConnected) {
+        showToast(`${model.name}: ${reason}`);
       }
     },
-  };
-  const buttons = [];
-  const subject = operationSubject(model);
+  });
 
   if (installed) {
     buttons.push(
       operationEntry(operations, `uninstall:${subject}`, () =>
         createOperationButton({
-          ...settings,
+          ...settingsFor('uninstall'),
           ask: true,
           label: 'Uninstall',
           action: 'Uninstall',
@@ -167,7 +169,7 @@ export function createTile(
       buttons.push(
         operationEntry(operations, `update:${subject}`, () =>
           createOperationButton({
-            ...settings,
+            ...settingsFor('update'),
             ask: true,
             label: 'Update',
             action: 'Update',
@@ -195,7 +197,7 @@ export function createTile(
     buttons.push(
       operationEntry(operations, `install:${subject}`, () =>
         createOperationButton({
-          ...settings,
+          ...settingsFor('install'),
           ask: true,
           label: 'Install',
           action: 'Install',

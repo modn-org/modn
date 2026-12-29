@@ -70,6 +70,7 @@ pub const STABLE_CLASSES: &[&str] = &[
     "modn-library__label",
     "modn-library__nav",
     "modn-library__nav-link",
+    "modn-library__nav-link--current",
     "modn-library__nav-list",
     "modn-library__page",
     "modn-library__page-title",
