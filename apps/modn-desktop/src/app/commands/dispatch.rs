@@ -22,6 +22,16 @@ pub(crate) async fn cli_query(
             installation,
             query,
         } => library::catalog(&state, installation.game_id, query).await,
+        CliQuery::Browse {
+            installation,
+            filters,
+        } => {
+            call_cli(
+                &state,
+                args::browse::browse(&installation.into_game(), &filters),
+            )
+            .await
+        }
         CliQuery::PlanInstall {
             installation,
             mod_id,

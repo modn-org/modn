@@ -1,4 +1,3 @@
-import { updatable } from './data.js';
 import { element } from './dom.js';
 import { pageHref } from './pages.js';
 
@@ -11,7 +10,7 @@ function plural(count, one, many) {
  * shows its mods.
  * @param {{gameId: string, path: string}} ctx
  * @returns {{element: HTMLElement,
- *   show: (models: import('./data.js').LibraryModel[]) => void}}
+ *   show: (result: import('./data.js').LibraryPage) => void}}
  */
 export function createSummary(ctx) {
   const list = element('ul', 'modn-library__summary');
@@ -30,10 +29,9 @@ export function createSummary(ctx) {
     return item;
   }
 
-  function show(models) {
-    const installed = models.filter((model) => model.installedPackage).length;
-    const updates = updatable(models).length;
-    const available = models.length - installed;
+  function show(result) {
+    const { installed, available } = result.game;
+    const updates = result.updates.length;
     list.replaceChildren(
       entry('installed', 'summary-installed', installed, plural(installed, 'installed mod', 'installed mods')),
       entry('installed', 'summary-updates', updates, plural(updates, 'update', 'updates')),

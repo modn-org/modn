@@ -20,6 +20,23 @@ export async function catalog({ gameId, path, query }) {
   });
 }
 
+/**
+ * One page of the mods of a game: the current catalog releases joined with
+ * the installed packages.
+ * @param {{gameId: string, path: string, text: string, tags: string[],
+ *   state: string|null, sort: string, page: number, pageSize: number}} args
+ * @returns {Promise<Object>} the JSON of `modn browse`
+ */
+export async function browse({ gameId, path, text, tags, state, sort, page, pageSize }) {
+  return invoke('cli_query', {
+    request: {
+      op: 'browse',
+      installation: installation(gameId, path),
+      filters: { text, tags, state, sort, page, pageSize },
+    },
+  });
+}
+
 export async function planInstall({ gameId, path, modId }) {
   return invoke('cli_query', {
     request: { op: 'plan_install', installation: installation(gameId, path), modId },

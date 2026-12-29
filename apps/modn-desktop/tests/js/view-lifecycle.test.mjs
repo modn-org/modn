@@ -84,11 +84,9 @@ test('library destroys its operation buttons when the view aborts', async () => 
       if (command === 'list_installations') {
         return [{ game_id: 'demo', path: 'C:/game' }];
       }
-      if (command === 'catalog') {
-        return [{ id: 'alpha', bucket: 'main', name: 'Alpha', version: '1.0' }];
-      }
-      if (command === 'list_packages') {
-        return [];
+      if (command === 'browse') {
+        const release = { id: 'alpha', bucket: 'main', version: '1.0' };
+        return { items: [{ name: 'Alpha', release }], total: 1 };
       }
       return {};
     },
@@ -125,14 +123,15 @@ test('an aborted library stops watching its tiles for images', async () => {
       if (command === 'list_installations') {
         return [{ game_id: 'demo', path: 'C:/game' }];
       }
-      if (command === 'catalog') {
+      if (command === 'browse') {
         const media = [{ url: 'https://example.invalid/a.png' }];
-        return [{ id: 'alpha', bucket: 'main', name: 'Alpha', version: '1.0', media }];
+        const release = { id: 'alpha', bucket: 'main', version: '1.0', media };
+        return { items: [{ name: 'Alpha', release }], total: 1 };
       }
       if (command === 'auto_images') {
         return { enabled: true };
       }
-      return command === 'list_packages' ? [] : {};
+      return {};
     },
   });
   const root = document.createElement('div');
@@ -259,11 +258,8 @@ test('a suggestion install keeps its completion toast and Undo', async () => {
       if (command === 'list_installations') {
         return [{ game_id: 'demo', path: 'C:/game' }];
       }
-      if (command === 'catalog') {
-        return [];
-      }
-      if (command === 'list_packages') {
-        return installed ? [{ id: 'pkg-lovely', mod_id: 'lovely' }] : [];
+      if (command === 'browse') {
+        return { game: { installed: installed ? 1 : 0 } };
       }
       if (command === 'collection_suggestion') {
         return {

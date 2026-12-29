@@ -99,6 +99,9 @@ export class FakeNode {
   }
 
   replaceChildren(...nodes) {
+    if (this.contains(globalThis.document?.activeElement)) {
+      globalThis.document.activeElement.blur();
+    }
     for (const child of this.children) {
       child.parentNode = null;
     }
@@ -241,6 +244,7 @@ const CLI_QUERY_OPS = new Set([
   'list_installations',
   'list_packages',
   'catalog',
+  'browse',
   'plan_install',
   'load_media',
   'load_thumbnails',
@@ -364,6 +368,12 @@ export function installWindow({ invoke = async () => ({}), listen = async () => 
     clearTimeout(id) {
       timers.delete(id);
     },
+    location: { hash: '' },
+    history: {
+      replaceState(_state, _title, url) {
+        window.location.hash = url;
+      },
+    },
   };
   globalThis.window = window;
   return { window, timers };
@@ -377,6 +387,12 @@ export function deferred() {
     reject = rej;
   });
   return { promise, resolve, reject };
+}
+
+export function fire(node, type) {
+  for (const listener of [...(node.listeners.get(type) || [])]) {
+    listener({ type, target: node });
+  }
 }
 
 export async function flush(rounds = 20) {

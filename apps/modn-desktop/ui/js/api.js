@@ -101,6 +101,7 @@ export {
 
 export {
   adoptCatalog,
+  browse,
   catalog,
   fomodInstaller,
   history,

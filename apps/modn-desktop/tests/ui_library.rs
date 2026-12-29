@@ -45,8 +45,9 @@ fn library_composes_the_shared_modules() {
         "./library/dom.js",
         "./library/install-archive.js",
         "./library/recent.js",
+        "./library/sidebar.js",
+        "./library/source.js",
         "./library/tile.js",
-        "./library/toolbar.js",
     ] {
         assert!(
             library.contains(&format!("from '{specifier}'")),
@@ -54,6 +55,7 @@ fn library_composes_the_shared_modules() {
         );
     }
     for command in [
+        "browse(",
         "catalog(",
         "listPackages(",
         "listInstallations(",
@@ -124,8 +126,8 @@ fn op_button_handles_progress_cancel_and_approval() {
     );
     let data = read("ui/js/library/data.js");
     assert!(
-        data.contains("installedPackage") && data.contains("visibleModels"),
-        "the grid must merge installed packages and filter by name"
+        data.contains("installedPackage: installed"),
+        "a listed mod must carry its installed package"
     );
 }
 
@@ -369,7 +371,7 @@ fn library_css_uses_tokens_and_fills_the_grid() {
             defined.push(format!("--modn-{name}"));
         }
     }
-    let css = read("ui/css/library.css");
+    let css = read("ui/css/library.css") + &read("ui/css/listing.css");
     let mut rest = css.as_str();
     while let Some(index) = rest.find("var(--modn-") {
         let after = &rest[index + "var(".len()..];
@@ -377,7 +379,7 @@ fn library_css_uses_tokens_and_fills_the_grid() {
         let usage = &after[..end];
         assert!(
             defined.iter().any(|token| token == usage),
-            "library.css uses undefined {usage}"
+            "the library styles use undefined {usage}"
         );
         rest = &after[end..];
     }
@@ -393,52 +395,6 @@ fn library_css_uses_tokens_and_fills_the_grid() {
         css.contains(".modn-tile__warning") && css.contains("var(--modn-color-text)"),
         "the warning badge uses the text colour"
     );
-}
-
-#[test]
-fn catalog_less_installed_packages_stay_in_the_grid() {
-    let data = read("ui/js/library/data.js");
-    assert!(
-        data.contains("const installed = new Map()"),
-        "mergeLibrary must group installed packages by mod ID"
-    );
-    assert!(
-        data.contains("installed.set(modId, [pkg])"),
-        "a second package of the same mod ID must join the first"
-    );
-    assert!(
-        data.contains("for (const [modId, list] of installed)"),
-        "mergeLibrary must append every package the catalog rows did not bind"
-    );
-    assert!(
-        data.contains("if (!matched.has(pkg))"),
-        "only packages without a catalog row may become extra tiles"
-    );
-    let start = data
-        .find("for (const [modId, list] of installed)")
-        .expect("unmatched package loop");
-    let rest = &data[start..];
-    let end = rest.find("for (const pkg of manual)").expect("manual loop");
-    let block = &rest[..end];
-    assert!(
-        block.contains("packageModel(pkg, modId)"),
-        "an unmatched package keeps its package and bucket"
-    );
-    let builder = data
-        .find("function packageModel(")
-        .expect("the package row builder");
-    let model = &data[builder..];
-    for fragment in [
-        "key: `package-${pkg.id}`",
-        "bucket: catalog ? catalog.bucket : ''",
-        "installedPackage: pkg",
-        "hasUpdate: false",
-    ] {
-        assert!(
-            model.contains(fragment),
-            "a package row must set {fragment}"
-        );
-    }
 }
 
 #[test]
@@ -485,6 +441,7 @@ fn edited_files_stay_within_the_size_limit() {
         Path::new(ROOT).join("ui/js/op-button.js"),
         Path::new(ROOT).join("ui/js/operation-runtime.js"),
         Path::new(ROOT).join("ui/css/library.css"),
+        Path::new(ROOT).join("ui/css/listing.css"),
         Path::new(ROOT).join("tests/ui_library.rs"),
     ];
     for (path, _) in ui_sources() {

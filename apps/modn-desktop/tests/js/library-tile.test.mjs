@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { mergeLibrary } from '../../ui/js/library/data.js';
+import { pageOf } from '../../ui/js/library/data.js';
 import { createTile } from '../../ui/js/library/tile.js';
 import {
   findAllByClass,
@@ -12,9 +12,8 @@ import {
 
 const CTX = { gameId: 'demo', path: 'C:/game' };
 
-function installedModel(key, pkg) {
+function installedModel(pkg) {
   return {
-    key,
     modId: 'demo',
     name: 'Demo Mod',
     version: '1.0.0',
@@ -46,7 +45,7 @@ test('a running uninstall survives a re-render that drops its catalog entry', as
   const operations = new Map();
   const options = { onChanged: () => {}, operations };
   const catalogTile = createTile(
-    installedModel('catalog-main-demo-pkg-1', pkg),
+    installedModel(pkg),
     CTX,
     options,
   );
@@ -56,7 +55,7 @@ test('a running uninstall survives a re-render that drops its catalog entry', as
   assert.equal(running.dataset.state, 'running');
   catalogTile.remove();
 
-  const packageTile = createTile(installedModel('package-pkg-1', pkg), CTX, options);
+  const packageTile = createTile(installedModel(pkg), CTX, options);
   const buttons = findAllByClass(packageTile, 'modn-op__button');
   assert.equal(buttons.length, 1, 'the package view shows one Uninstall button');
   assert.equal(
@@ -70,7 +69,7 @@ test('a running uninstall survives a re-render that drops its catalog entry', as
   assert.equal(runs, 1, 'a click on the reused button must not start a second uninstall');
 });
 
-test('a running update survives a search that drops its catalog entry', async () => {
+test('a running update survives a bucket update that drops its catalog entry', async () => {
   installDom();
   const writing = new Promise(() => {});
   let updates = 0;
@@ -90,10 +89,10 @@ test('a running update survives a search that drops its catalog entry', async ()
   };
   const operations = new Map();
   const options = { onChanged: () => {}, operations };
-  const [catalogModel] = mergeLibrary(
-    [{ id: 'demo', name: 'Demo Mod', version: '2.0.0', bucket: 'main' }],
-    [pkg],
-  );
+  const release = { id: 'demo', version: '2.0.0', bucket: 'main' };
+  const [catalogModel] = pageOf({
+    items: [{ name: 'Demo Mod', release, package: pkg, update_available: true }],
+  }).models;
   assert.equal(catalogModel.hasUpdate, true, 'the catalog row offers an Update');
   const catalogTile = createTile(catalogModel, CTX, options);
   const catalogButtons = findAllByClass(catalogTile, 'modn-op__button');
@@ -104,7 +103,7 @@ test('a running update survives a search that drops its catalog entry', async ()
   assert.equal(running.dataset.state, 'running');
   catalogTile.remove();
 
-  const [packageModel] = mergeLibrary([], [pkg]);
+  const [packageModel] = pageOf({ items: [{ name: 'Demo Mod', package: pkg }] }).models;
   assert.equal(packageModel.hasUpdate, false, 'the package-only row has no update metadata');
   const packageTile = createTile(packageModel, CTX, options);
   const buttons = findAllByClass(packageTile, 'modn-op__button');

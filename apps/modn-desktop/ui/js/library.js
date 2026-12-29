@@ -1,33 +1,35 @@
-import { catalog, featuredCollection, listInstallations, listPackages } from './api.js';
+import { listInstallations } from './api.js';
 import { messageFor } from './messages.js';
-import { createBrowseControls } from './library/browse.js';
 import { createCollectionsCard } from './library/collections.js';
-import { mergeLibrary, tagsOf, viewModels, visibleModels } from './library/data.js';
+import { pageOf } from './library/data.js';
 import { element, installationList, onViewAbort } from './library/dom.js';
+import { noFilters } from './library/filters.js';
 import { createFomodSheet } from './library/fomod.js';
 import { createModGrid } from './library/grid.js';
 import { createHeader } from './library/header.js';
 import { createInstallArchive } from './library/install-archive.js';
 import { openNxmDirect } from './library/nxm-direct.js';
 import { createPackImport } from './library/pack-import.js';
-import { createPageNavigation } from './library/pages.js';
+import { createPager } from './library/pager.js';
+import { createPageNavigation, pageHref } from './library/pages.js';
 import { createRecentMenu } from './library/recent.js';
 import { createRecovery } from './library/recovery.js';
+import { createSidebar } from './library/sidebar.js';
+import { countText, createModSource } from './library/source.js';
 import { createSuggestionHost } from './library/suggestion-host.js';
 import { createSummary } from './library/summary.js';
 import { createThumbnails } from './library/thumbnails.js';
 import { createUndoLauncher, undoHooks } from './library/tile.js';
 import { gameLabel } from './home/data.js';
-import { createFilterTabs, createSearch } from './library/toolbar.js';
 import { createUpdateAll } from './library/update-all.js';
 
 let mounted = null;
 
 /**
- * Shows another page of the mounted game. The view, its running operations
- * and an open wizard or review stay.
+ * Shows another page, or other filters, of the mounted game. The view, its
+ * running operations and an open wizard or review stay.
  * @param {{gameId: string, path: string, page: import('./library/pages.js').PageId,
- *   nxm?: string|null}} ctx
+ *   filters?: import('./library/filters.js').Filters, nxm?: string|null}} ctx
  * @returns {boolean} false when the route needs a new view
  */
 export function showPage(ctx) {
@@ -39,7 +41,7 @@ export function showPage(ctx) {
  * Collections pages and one-click operations.
  * @param {HTMLElement} root
  * @param {{gameId: string, path: string, page: import('./library/pages.js').PageId,
- *   nxm?: string|null}} ctx
+ *   filters?: import('./library/filters.js').Filters, nxm?: string|null}} ctx
  * @param {AbortSignal} [signal]
  */
 export async function render(root, ctx, signal) {
@@ -47,11 +49,9 @@ export async function render(root, ctx, signal) {
     return;
   }
   const state = {
-    entries: [],
-    packages: [],
+    result: pageOf(null),
     page: ctx.page,
-    filter: 'all',
-    query: '',
+    filters: ctx.filters || noFilters(),
     loadToken: 0,
   };
   let installations = [];
@@ -82,7 +82,7 @@ export async function render(root, ctx, signal) {
   const packButton = createPackImport({ ctx, undoHost, status, onSettled: refresh, onBlocked });
   const updateAll = createUpdateAll({
     ctx,
-    models: () => mergeLibrary(state.entries, state.packages),
+    updates: () => state.result.updates,
     status,
     onSettled: refresh,
   });
@@ -91,23 +91,25 @@ export async function render(root, ctx, signal) {
   const installedActions = element('div', 'modn-actions');
   installedActions.append(installButton.element, packButton.element, updateAll.element);
 
-  const tabs = createFilterTabs((id) => {
-    state.filter = id;
-    renderGrid();
-  });
-  const search = createSearch((query) => {
-    state.query = query;
-    renderGrid();
-  });
-  const browse = createBrowseControls(() => renderGrid());
-  const toolbar = element('div', 'modn-library__toolbar');
+  const source = createModSource(ctx);
+  const sidebar = createSidebar(changeFilters);
+  const pager = createPager((page) => pageHref(ctx, state.page, { ...state.filters, page }));
+  const count = element('p', 'modn-library__count');
+  count.setAttribute('role', 'status');
+  count.dataset.testid = 'library-count';
   const thumbnails = createThumbnails(ctx);
   const tileOptions = { onChanged: refresh, operations, undoHost, onPending: recovery.show };
   const grid = createModGrid(ctx, { ...tileOptions, thumbnails });
+  const results = element('div', 'modn-library__results');
+  const toolbar = element('div', 'modn-library__toolbar');
+  toolbar.append(count, sidebar.sort);
+  results.append(toolbar, grid.element, pager.element);
+  const listing = element('div', 'modn-library__listing');
+  listing.append(sidebar.element, results);
   const suggestion = createSuggestionHost(ctx, {
     hooks,
     launchUndo,
-    hasPackages: () => state.packages.length > 0,
+    hasPackages: () => state.result.game.installed > 0,
     onAnswered: refresh,
     signal,
   });
@@ -124,6 +126,7 @@ export async function render(root, ctx, signal) {
     collections?.destroy();
     suggestion.destroy();
     thumbnails.destroy();
+    sidebar.destroy();
     for (const entry of operations.values()) {
       entry.button.destroy();
     }
@@ -156,7 +159,6 @@ export async function render(root, ctx, signal) {
     back,
   );
   root.append(view);
-  tabs.setFilter('all');
   mountPage();
   mounted = followRoute;
   if (ctx.nxm) {
@@ -168,26 +170,45 @@ export async function render(root, ctx, signal) {
     if (!sameView || (next.nxm && next.nxm !== ctx.nxm)) {
       return false;
     }
-    state.page = next.page;
-    mountPage();
-    navigation.heading.focus();
+    const filters = next.filters || noFilters();
+    const sameList = next.page === state.page && filters.page === state.filters.page;
+    state.filters = filters;
+    if (next.page !== state.page) {
+      state.page = next.page;
+      count.textContent = '';
+      grid.clear();
+      mountPage();
+    }
+    navigation.select(state.page, filters);
+    if (!sameList) {
+      navigation.heading.focus();
+    }
+    void showMods();
     return true;
   }
 
+  function changeFilters(change, typing) {
+    const filters = { ...state.filters, page: 1, ...change };
+    const href = pageHref(ctx, state.page, filters);
+    state.filters = filters;
+    if (!typing) {
+      window.location.hash = href;
+      return;
+    }
+    window.history.replaceState(null, '', href);
+    navigation.select(state.page, filters);
+    void showMods();
+  }
+
   function mountPage() {
-    navigation.select(state.page);
-    toolbar.replaceChildren(
-      ...(state.page === 'browse' ? [tabs.element, browse.element] : []),
-      search.element,
-    );
+    navigation.select(state.page, state.filters);
     const content = {
       home: [summary.element],
-      browse: [toolbar, grid.element],
-      installed: [installedActions, toolbar, grid.element],
+      browse: [listing],
+      installed: [installedActions, listing],
       collections: [collections.element],
     }[state.page];
     page.replaceChildren(navigation.heading, ...content);
-    renderGrid();
   }
 
   function showError(message) {
@@ -209,63 +230,62 @@ export async function render(root, ctx, signal) {
     );
   }
 
-  function renderGrid() {
-    const all = mergeLibrary(state.entries, state.packages);
-    summary.show(all);
-    if (state.page === 'installed') {
-      const filter = 'installed';
-      grid.show(visibleModels(all, filter, state.query), { filter, query: state.query });
-      return;
+  function show(result) {
+    state.result = result;
+    summary.show(result);
+    updateAll.sync();
+    if (state.page === 'browse' || state.page === 'installed') {
+      const shown =
+        state.page === 'installed' ? { ...state.filters, state: 'installed' } : state.filters;
+      sidebar.show(state.filters, result, state.page === 'browse');
+      count.textContent = countText(result);
+      grid.show(result.models, shown);
+      pager.show(result.page, result.pages);
     }
-    const models = viewModels(all, browse.state.view, browse.state.featured);
-    grid.show(visibleModels(models, state.filter, state.query, browse.state.tag), state);
   }
 
-  async function refresh() {
-    if (signal?.aborted) {
+  async function showMods() {
+    const token = ++state.loadToken;
+    const kept = source.kept(state.page, state.filters);
+    if (kept) {
+      stopLoading();
+      show(kept);
       return;
     }
-    const token = ++state.loadToken;
+    grid.element.setAttribute('aria-busy', 'true');
     status.classList.remove('modn-status--error');
     status.textContent = 'Loading mods…';
     try {
-      const [entries, packages] = await Promise.all([
-        catalog({ gameId: ctx.gameId, path: ctx.path }),
-        listPackages({ gameId: ctx.gameId, path: ctx.path }),
-      ]);
+      const result = await source.load(state.page, state.filters);
       if (token !== state.loadToken || signal?.aborted) {
         return;
       }
-      state.entries = Array.isArray(entries) ? entries : [];
-      state.packages = Array.isArray(packages) ? packages : [];
-      status.textContent = '';
-      browse.setTags(tagsOf(mergeLibrary(state.entries, state.packages)));
-      updateAll.sync();
-      renderGrid();
+      stopLoading();
+      show(result);
     } catch (error) {
       if (token !== state.loadToken || signal?.aborted) {
         return;
       }
+      stopLoading();
       showError(messageFor(error));
       recovery.showWhenPending(error?.code);
     }
   }
 
-  featuredCollection({ gameId: ctx.gameId })
-    .then((featured) => {
-      if (signal?.aborted) {
-        return;
-      }
-      const ids = (featured && Array.isArray(featured.mods) ? featured.mods : [])
-        .map((mod) => mod.id)
-        .filter((id) => typeof id === 'string');
-      browse.setFeatured(ids);
-    })
-    .catch(() => {
-      if (!signal?.aborted) {
-        browse.setFeatured([]);
-      }
-    });
+  function stopLoading() {
+    if (grid.element.getAttribute('aria-busy')) {
+      grid.element.removeAttribute('aria-busy');
+      status.textContent = '';
+    }
+  }
+
+  async function refresh() {
+    if (!signal?.aborted) {
+      source.clear();
+      await showMods();
+    }
+  }
+
   await refresh();
   if (signal?.aborted) {
     return;

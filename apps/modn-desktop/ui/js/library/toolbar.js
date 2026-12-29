@@ -1,10 +1,12 @@
 import { element } from './dom.js';
 
 const FILTERS = [
-  { id: 'all', label: 'All', testId: 'filter-all' },
+  { id: '', label: 'All', testId: 'filter-all' },
   { id: 'installed', label: 'Installed', testId: 'filter-installed' },
-  { id: 'available', label: 'Available', testId: 'filter-available' },
+  { id: 'not-installed', label: 'Available', testId: 'filter-available' },
+  { id: 'update-available', label: 'Updates', testId: 'filter-updates' },
 ];
+const TYPING_PAUSE = 150;
 
 export function createFilterTabs(onSelect) {
   let current = FILTERS[0].id;
@@ -17,7 +19,7 @@ export function createFilterTabs(onSelect) {
     tab.type = 'button';
     tab.setAttribute('role', 'tab');
     tab.dataset.testid = filter.testId;
-    tab.id = `library-tab-${filter.id}`;
+    tab.id = `library-tab-${filter.testId}`;
     tab.addEventListener('click', () => setFilter(filter.id));
     buttons.set(filter.id, tab);
     tabs.append(tab);
@@ -43,6 +45,11 @@ export function createFilterTabs(onSelect) {
   });
 
   function setFilter(id) {
+    show(id);
+    onSelect(id);
+  }
+
+  function show(id) {
     current = id;
     for (const [filterId, tab] of buttons) {
       const active = filterId === id;
@@ -50,10 +57,9 @@ export function createFilterTabs(onSelect) {
       tab.setAttribute('aria-selected', active ? 'true' : 'false');
       tab.tabIndex = active ? 0 : -1;
     }
-    onSelect(id);
   }
 
-  return { element: tabs, setFilter };
+  return { element: tabs, show };
 }
 
 export function createSearch(onInput) {
@@ -65,7 +71,20 @@ export function createSearch(onInput) {
   input.dataset.testid = 'library-search';
   input.setAttribute('aria-label', 'Search mods');
   input.placeholder = 'Search mods';
-  input.addEventListener('input', () => onInput(input.value.trim()));
+  let timer = null;
+  const stop = () => window.clearTimeout(timer);
+  input.addEventListener('input', () => {
+    stop();
+    timer = window.setTimeout(() => onInput(input.value.trim()), TYPING_PAUSE);
+  });
   field.append(input);
-  return { element: field };
+
+  function show(text) {
+    if (input.value.trim() !== text) {
+      stop();
+      input.value = text;
+    }
+  }
+
+  return { element: field, show, destroy: stop };
 }
