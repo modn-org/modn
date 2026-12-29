@@ -247,3 +247,46 @@ fn pruning_removes_the_files_used_longest_ago_first() {
         .collect();
     assert_eq!(held, [true, false, false, true]);
 }
+
+#[test]
+fn pruning_removes_only_files_that_the_cache_wrote() {
+    let cache_root = tempfile::tempdir().expect("cache");
+    let cache = MediaCache::new(cache_root.path());
+    let image = cache
+        .fetch(
+            &media_for(PNG),
+            &Fake::serving(PNG),
+            &SourcePolicy::default(),
+        )
+        .expect("fetch")
+        .path;
+    let folder = image.parent().expect("media folder");
+    let pin = "a".repeat(64);
+    let file = |name: &str, age: u64| {
+        let path = folder.join(name);
+        fs::write(&path, b"bytes").expect("file");
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .and_then(|file| file.set_modified(SystemTime::now() - Duration::from_secs(age)))
+            .expect("age");
+        path
+    };
+    let day = 24 * 60 * 60;
+    let kept = [
+        file("family-video.mp4", day),
+        file("notes.partial", day),
+        file(&format!("{pin}.png"), day),
+        file(&format!("{pin}new.partial"), 0),
+    ];
+    let abandoned = file(&format!("{pin}old.partial"), day);
+
+    cache.prune(u64::MAX).expect("prune");
+    assert!(!abandoned.exists());
+    assert!(image.exists());
+    cache.prune(0).expect("prune");
+    assert!(!image.exists());
+    for path in kept {
+        assert!(path.exists(), "{}", path.display());
+    }
+}

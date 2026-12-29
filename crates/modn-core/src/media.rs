@@ -13,7 +13,7 @@ use blake3::Hasher;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 /// The cache folder for media, inside the archive cache root.
 pub const MEDIA_FOLDER: &str = "media";
@@ -64,6 +64,9 @@ impl MediaType {
         }
     }
 }
+
+const PARTIAL_SUFFIX: &str = ".partial";
+const ABANDONED_PARTIAL_AGE: Duration = Duration::from_secs(60 * 60);
 
 /// One verified media file in the cache.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -167,7 +170,7 @@ impl MediaCache {
             .with_context(|| format!("cannot create {}", self.root.display()))?;
         let mut partial = tempfile::Builder::new()
             .prefix(&media.blake3)
-            .suffix(".partial")
+            .suffix(PARTIAL_SUFFIX)
             .tempfile_in(&self.root)
             .with_context(|| format!("cannot write in {}", self.root.display()))?;
         let media_type = write_verified(body.reader, partial.as_file_mut(), media)?;
@@ -180,10 +183,11 @@ impl MediaCache {
         Ok(CachedMedia { path, media_type })
     }
 
-    /// Removes the files that were used longest ago until the cache holds at
-    /// most `limit` bytes.
+    /// Removes the images that were used longest ago until they hold at most
+    /// `limit` bytes, and the partial downloads that an earlier run left.
     ///
-    /// A file that another process holds open stays in the cache.
+    /// Only names that [`fetch`](Self::fetch) writes count. Any other file in
+    /// the folder stays.
     ///
     /// # Errors
     ///
@@ -202,9 +206,18 @@ impl MediaCache {
             let Ok(metadata) = entry.metadata() else {
                 continue;
             };
-            if metadata.is_file() {
-                let used = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            if !metadata.is_file() {
+                continue;
+            }
+            let used = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if valid_pin(&name) {
                 files.push((used, metadata.len(), entry.path()));
+            } else if is_partial(&name)
+                && used.elapsed().is_ok_and(|age| age > ABANDONED_PARTIAL_AGE)
+            {
+                let _ = fs::remove_file(entry.path());
             }
         }
         let mut total: u64 = files.iter().map(|(_, bytes, _)| bytes).sum();
@@ -225,6 +238,10 @@ fn mark_used(path: &Path) {
     if let Ok(file) = OpenOptions::new().write(true).open(path) {
         let _ = file.set_modified(SystemTime::now());
     }
+}
+
+fn is_partial(name: &str) -> bool {
+    name.ends_with(PARTIAL_SUFFIX) && name.get(..64).is_some_and(valid_pin)
 }
 
 fn valid_pin(pin: &str) -> bool {
