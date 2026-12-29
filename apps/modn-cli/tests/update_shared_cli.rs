@@ -46,6 +46,18 @@ fn update(fixture: &Fixture, id: &str) {
     assert!(result.status.success(), "{}", error(&result));
 }
 
+fn package_id(fixture: &Fixture, id: &str) -> String {
+    let packages = json_of(&fixture.run(&["--json", "list"]));
+    packages
+        .as_array()
+        .expect("packages")
+        .iter()
+        .find(|package| package["catalog"]["mod_id"] == id)
+        .and_then(|package| package["id"].as_str())
+        .expect("package ID")
+        .to_owned()
+}
+
 fn addon(fixture: &Fixture, name: &str) -> Option<String> {
     fs::read_to_string(fixture.game.join("addons").join(name)).ok()
 }
@@ -104,9 +116,8 @@ fn dry_run_lists_a_dropped_file_as_restored() {
 #[test]
 fn a_disabled_package_updates_beside_a_user_file() {
     let fixture = installed(&[("example", &[("own.plugin", "v1")])]);
-    let packages = json_of(&fixture.run(&["--json", "list"]));
-    let id = packages[0]["id"].as_str().expect("package ID");
-    let disabled = fixture.run(&["profile", "disable", id, "--yes"]);
+    let id = package_id(&fixture, "example");
+    let disabled = fixture.run(&["profile", "disable", &id, "--yes"]);
     assert!(disabled.status.success(), "{}", error(&disabled));
     fs::create_dir_all(fixture.game.join("addons")).expect("folder");
     fs::write(fixture.game.join("addons/own.plugin"), "user").expect("user file");
@@ -121,4 +132,61 @@ fn a_disabled_package_updates_beside_a_user_file() {
     }
     update(&fixture, "example");
     assert_eq!(addon(&fixture, "own.plugin").as_deref(), Some("user"));
+}
+
+#[test]
+fn dry_run_lists_a_file_lost_to_a_new_priority_as_claimed_and_restored() {
+    let fixture = installed(&[
+        ("below", &[("shared.plugin", "below")]),
+        ("top", &[("shared.plugin", "top"), ("own.plugin", "v1")]),
+    ]);
+    let below = package_id(&fixture, "below");
+    let raised = fixture.run(&["profile", "priority", &below, "--rank", "1"]);
+    assert!(raised.status.success(), "{}", error(&raised));
+    assert_eq!(addon(&fixture, "shared.plugin").as_deref(), Some("top"));
+    publish(
+        &fixture,
+        "top",
+        "2.0",
+        &[("shared.plugin", "v2"), ("own.plugin", "v2")],
+    );
+
+    let report = preview(&fixture, "top");
+
+    for both in ["claimed", "restored"] {
+        assert_eq!(
+            report["files"][both],
+            json!(["addons/shared.plugin"]),
+            "{both}"
+        );
+    }
+    assert_eq!(report["files"]["replaced"], json!(["addons/own.plugin"]));
+    update(&fixture, "top");
+    assert_eq!(addon(&fixture, "shared.plugin").as_deref(), Some("below"));
+}
+
+#[test]
+fn an_update_that_adds_a_path_of_a_user_file_is_blocked() {
+    let fixture = installed(&[("example", &[("own.plugin", "v1")])]);
+    fs::write(fixture.game.join("addons/new.plugin"), "user").expect("user file");
+    publish(
+        &fixture,
+        "example",
+        "2.0",
+        &[("own.plugin", "v2"), ("new.plugin", "v2")],
+    );
+
+    let report = preview(&fixture, "example");
+
+    let blockers = report["plan"]["blockers"].as_array().expect("blockers");
+    assert!(
+        blockers
+            .iter()
+            .any(|blocker| blocker["code"] == "EXISTING_FILE"),
+        "{blockers:?}"
+    );
+    let result = fixture.run(&["--json", "update", "example", "--yes"]);
+    assert!(!result.status.success());
+    assert_eq!(addon(&fixture, "new.plugin").as_deref(), Some("user"));
+    assert_eq!(addon(&fixture, "own.plugin").as_deref(), Some("v1"));
 }
