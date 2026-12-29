@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use tempfile::{tempdir, TempDir};
 use zip::write::SimpleFileOptions;
 
+mod untouched;
+
 const ONE: &str = "addons/shared-one.plugin";
 const TWO: &str = "addons/shared-two.plugin";
 const UNMANAGED: &str = "addons/user-notes.txt";

@@ -15,6 +15,7 @@ mod checkver_upstream;
 mod init;
 mod keys;
 mod maintenance;
+mod pin_image;
 pub(crate) mod sequence;
 
 pub(crate) use self::keys::{decrypt_secret, encoded_public, fingerprint};
@@ -63,6 +64,11 @@ pub(super) fn run(command: &CatalogCommand, json_output: bool) -> Result<()> {
         } => announce::run(dir, key, password_env.as_deref(), origins, json_output),
         CatalogCommand::Verify { dir, key } => verify(dir, key, json_output),
         CatalogCommand::Hash { archive } => hash(archive, json_output),
+        CatalogCommand::PinImage {
+            manifest,
+            url,
+            dry_run,
+        } => pin_image::run(manifest, url, *dry_run, json_output),
         CatalogCommand::Init { dir, name, title } => init::run(dir, name, title, json_output),
         CatalogCommand::Checkver {
             dir,
