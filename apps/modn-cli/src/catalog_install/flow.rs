@@ -158,8 +158,7 @@ pub(super) fn install_mod(
         ));
     }
     let members = plan.members()?;
-    let stack = members.len() > 1;
-    if stack {
+    if members.len() > 1 {
         missing_dependency_archives(&plan, &members)?;
     } else if let Some(PlanRefusal::DependencyNotReady { reference, .. }) = plan
         .refusals
@@ -187,12 +186,7 @@ pub(super) fn install_mod(
         progress,
         json,
     };
-    if stack {
-        super::commit::install_stack(&mut plan, ctx)?;
-    } else {
-        super::commit::install_release(&mut plan, ctx)?;
-    }
-    Ok(())
+    super::commit::install(&mut plan, ctx)
 }
 
 fn missing_dependency_archives(plan: &CatalogPlan, members: &[&PlannedRelease]) -> Result<()> {

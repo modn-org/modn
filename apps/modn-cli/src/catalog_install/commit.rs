@@ -33,7 +33,7 @@ pub(super) struct CommitContext<'a> {
     pub(super) json: bool,
 }
 
-pub(super) fn install_release(plan: &mut CatalogPlan, ctx: CommitContext<'_>) -> Result<()> {
+pub(super) fn install(plan: &mut CatalogPlan, ctx: CommitContext<'_>) -> Result<()> {
     let CommitContext {
         selected,
         catalog,
@@ -49,41 +49,42 @@ pub(super) fn install_release(plan: &mut CatalogPlan, ctx: CommitContext<'_>) ->
         progress,
         json,
     } = ctx;
-    let reference = plan.selected.to_string();
+    let stack = plan.members()?.len() > 1;
     let mut report = io::stderr();
     let resolver = download::resolver(&args.nxm_links, !json && !progress.enabled(), &mut report);
     let mut prompter = install_consent::TerminalPrompter;
-    let prepared = prepare_release_consent(
-        plan,
-        PrepareConsent::new(
+    let request = PrepareConsent::new(
+        state.existing(),
+        roots,
+        flags,
+        &args.allow_executable,
+        interactive,
+        cache,
+        cache_use,
+        download::transport(),
+        &resolver,
+        SourcePolicy::default(),
+        progress.control(),
+    );
+    let replan = |reuse| {
+        plan_data::plan(
+            selected,
+            catalog,
             state.existing(),
-            roots,
-            flags,
-            &args.allow_executable,
-            interactive,
+            game_id,
+            installation,
+            &args.file,
             cache,
-            cache_use,
-            download::transport(),
-            &resolver,
-            SourcePolicy::default(),
-            progress.control(),
-        ),
-        &mut prompter,
-        |reuse| {
-            plan_data::plan(
-                selected,
-                catalog,
-                state.existing(),
-                game_id,
-                installation,
-                &args.file,
-                cache,
-                reuse,
-                flags,
-                &args.companions,
-            )
-        },
-    )?;
+            reuse,
+            flags,
+            &args.companions,
+        )
+    };
+    let prepared = if stack {
+        prepare_stack_consent(plan, request, &mut prompter, replan)?
+    } else {
+        prepare_release_consent(plan, request, &mut prompter, replan)?
+    };
     let mut store = state.open_writable(&ProtectedTarget {
         game: Some(game_id.to_owned()),
         root: Some(installation.to_path_buf()),
@@ -102,91 +103,20 @@ pub(super) fn install_release(plan: &mut CatalogPlan, ctx: CommitContext<'_>) ->
     ))?;
     let mut attempts = prepared.attempts;
     attempts.extend(outcome.attempts.iter().cloned());
+    if stack {
+        return print_stack(&plan.selected, &plan.members()?, &outcome, &attempts, json);
+    }
     let package = outcome
         .packages
         .first()
         .context("the commit installed no package")?;
     print_release(
-        &reference,
+        &plan.selected.to_string(),
         package,
         outcome.operation_id.as_deref(),
         &attempts,
         json,
-    )?;
-    Ok(())
-}
-
-pub(super) fn install_stack(plan: &mut CatalogPlan, ctx: CommitContext<'_>) -> Result<()> {
-    let CommitContext {
-        selected,
-        catalog,
-        args,
-        roots,
-        cache,
-        cache_use,
-        state,
-        game_id,
-        installation,
-        flags,
-        interactive,
-        progress,
-        json,
-    } = ctx;
-    let mut report = io::stderr();
-    let resolver = download::resolver(&args.nxm_links, !json && !progress.enabled(), &mut report);
-    let mut prompter = install_consent::TerminalPrompter;
-    let prepared = prepare_stack_consent(
-        plan,
-        PrepareConsent::new(
-            state.existing(),
-            roots,
-            flags,
-            &args.allow_executable,
-            interactive,
-            cache,
-            cache_use,
-            download::transport(),
-            &resolver,
-            SourcePolicy::default(),
-            progress.control(),
-        ),
-        &mut prompter,
-        |reuse| {
-            plan_data::plan(
-                selected,
-                catalog,
-                state.existing(),
-                game_id,
-                installation,
-                &args.file,
-                cache,
-                reuse,
-                flags,
-                &args.companions,
-            )
-        },
-    )?;
-    let mut store = state.open_writable(&ProtectedTarget {
-        game: Some(game_id.to_owned()),
-        root: Some(installation.to_path_buf()),
-    })?;
-    let outcome = commit_plan(CommitRequest::new(
-        roots,
-        cache,
-        plan,
-        &prepared.consent,
-        download::transport(),
-        &resolver,
-        SourcePolicy::default(),
-        CacheUse::Reuse,
-        progress.control(),
-        &mut store,
-    ))?;
-    let mut attempts = prepared.attempts;
-    attempts.extend(outcome.attempts.iter().cloned());
-    let members = plan.members()?;
-    print_stack(&plan.selected, &members, &outcome, &attempts, json)?;
-    Ok(())
+    )
 }
 
 fn print_stack(
