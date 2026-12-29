@@ -40,6 +40,11 @@ fn checkver_update_refreshes_a_release_date_that_the_manifest_records() {
     let text = fs::read_to_string(fixture.manifest_path("test-game", "alpha")).expect("manifest");
     let manifest: Value = serde_json::from_str(&text).expect("manifest JSON");
     assert_eq!(manifest["released_on"], "2026-12-01");
+    assert!(
+        !stdout(&output).contains("removed released_on"),
+        "{}",
+        stdout(&output)
+    );
 }
 
 #[test]
@@ -88,6 +93,11 @@ fn checkver_update_rewrites_a_github_release_and_keeps_unrelated_bytes() {
         output.status.success(),
         "{}\n{}",
         stderr(&output),
+        stdout(&output)
+    );
+    assert!(
+        !stdout(&output).contains("removed released_on"),
+        "{}",
         stdout(&output)
     );
     let hash = blake3::hash(bytes).to_hex().to_string();
