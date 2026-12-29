@@ -83,6 +83,7 @@ export function createPageNavigation(ctx, gameName) {
   function select(current, filters) {
     last = { gameId: ctx.gameId, page: current, filters };
     for (const [id, link] of links) {
+      link.classList.toggle('modn-library__nav-link--current', id === current);
       if (id === current) {
         link.setAttribute('aria-current', 'page');
       } else {

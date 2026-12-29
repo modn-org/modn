@@ -46,7 +46,7 @@
   color: var(--modn-color-text);
 }
 
-.modn-library__nav-link[aria-current="page"] {
+.modn-library__nav-link--current {
   border-bottom-color: var(--modn-color-primary);
   color: var(--modn-color-text);
   font-weight: 600;

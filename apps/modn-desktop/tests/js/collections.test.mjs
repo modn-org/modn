@@ -48,8 +48,9 @@ test('the card lists every bucket and installs a community collection in one cli
   assert.equal(settled(), 1);
 });
 
-test('the card says so when the game has no collection or the list fails', async () => {
+test('the card tells a game without collections from a list that failed', async () => {
   const empty = card([]);
+  assert.match(empty.view.element.textContent, /Loading/);
   await empty.view.load();
   assert.match(empty.view.element.textContent, /no collection for this game/);
 
@@ -61,5 +62,6 @@ test('the card says so when the game has no collection or the list fails', async
   });
   const failing = createCollectionsCard(CTX, { hooks: {}, launchUndo: null, onSettled: () => {} });
   await failing.load();
-  assert.match(failing.element.textContent, /no collection for this game/);
+  assert.match(failing.element.textContent, /did not load/);
+  assert.doesNotMatch(failing.element.textContent, /no collection/);
 });
