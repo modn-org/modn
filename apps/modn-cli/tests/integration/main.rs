@@ -258,6 +258,8 @@ mod update_cli;
 mod update_fallback_current_cli;
 #[path = "../update_refresh_cli.rs"]
 mod update_refresh_cli;
+#[path = "../update_shared_cli.rs"]
+mod update_shared_cli;
 #[path = "../zip_catalog_cli.rs"]
 mod zip_catalog_cli;
 #[path = "../zip_catalog_hostile_cli.rs"]

@@ -1,5 +1,6 @@
 use super::claim::{ClaimedPath, PlanOverride};
 use super::journal::Roots;
+use super::standing::{path_key, Standing};
 use crate::archive::{validated_name, Inspection};
 use crate::error::{coded, ErrorCode};
 use crate::planning::{
@@ -39,7 +40,7 @@ pub(super) fn validate_execution_plan(
     roots: &Roots,
     proposal: &InstallPlan,
     approved: &[String],
-    overrides: &[PlanOverride],
+    managed: &BTreeSet<String>,
 ) -> Result<()> {
     validate_plan(
         inspection,
@@ -47,7 +48,7 @@ pub(super) fn validate_execution_plan(
         proposal,
         approved,
         ExistingTargets::Refuse,
-        overrides,
+        managed,
     )
 }
 
@@ -63,7 +64,7 @@ pub(super) fn validate_plan(
     proposal: &InstallPlan,
     approved: &[String],
     existing: ExistingTargets,
-    overrides: &[PlanOverride],
+    managed: &BTreeSet<String>,
 ) -> Result<()> {
     if !inspection.format.is_installable() {
         bail!("transaction executor supports only ZIP and 7z operations");
@@ -104,16 +105,6 @@ pub(super) fn validate_plan(
         }
         sources.insert(entry.entry.as_str(), entry.bytes);
     }
-    let overridden: BTreeSet<String> = overrides
-        .iter()
-        .map(|entry| {
-            format!(
-                "{}:{}",
-                entry.root,
-                super::ownership_key(&entry.destination)
-            )
-        })
-        .collect();
     let mut selected = HashSet::new();
     let mut targets = BTreeSet::new();
     let mut total = 0u64;
@@ -167,13 +158,11 @@ pub(super) fn validate_plan(
         ) {
             bail!("{code}: {}", operation.destination);
         }
-        let managed = overridden.contains(&format!(
-            "{}:{}",
-            operation.root,
-            super::ownership_key(&operation.destination)
-        ));
-        if let Some(code) = existing_destination_issue(root_path, &operation.destination, managed)
-            .filter(|code| *code != "EXISTING_FILE" || matches!(existing, ExistingTargets::Refuse))
+        let managed_file = managed.contains(&path_key(&operation.root, &operation.destination));
+        if let Some(code) =
+            existing_destination_issue(root_path, &operation.destination, managed_file).filter(
+                |code| *code != "EXISTING_FILE" || matches!(existing, ExistingTargets::Refuse),
+            )
         {
             bail!("{code}: {}", operation.destination);
         }
@@ -200,6 +189,10 @@ impl Store {
                     bytes: operation.bytes,
                 });
             overrides.extend(validate_ownership_paths(self, game, root, paths, replaced)?);
+        }
+        if let Some(replaced) = replaced {
+            let standing = Standing::of(self, game, replaced)?;
+            overrides.retain(|entry| standing.writes(&entry.root, &entry.destination));
         }
         Ok(overrides)
     }

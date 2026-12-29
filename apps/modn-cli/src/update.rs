@@ -6,7 +6,7 @@ use crate::install_consent::{self, TerminalPrompter};
 use crate::progress::Progress;
 use crate::selection::selected_installation;
 use crate::state_access::{ManagerState, ProtectedTarget};
-use crate::update_report::{self, FileChanges, Preview};
+use crate::update_report::{self, Preview};
 use anyhow::{bail, Context, Result};
 use modn_core::acquisition::{ArchiveCache, CacheUse, SourcePolicy};
 use modn_core::approval::Capabilities;
@@ -295,7 +295,11 @@ pub(super) fn run(
         files: review
             .preview
             .as_ref()
-            .map(|preview| FileChanges::new(&update.installed.files, &preview.plan)),
+            .zip(state.existing())
+            .map(|(preview, store)| {
+                store.update_changes(&game, &update.installed.id, &preview.plan)
+            })
+            .transpose()?,
         plan: review.preview.as_ref().map(|preview| &preview.plan),
         archive_needed: (archive.is_none() && !update.up_to_date)
             .then(|| dependency_plan::acquisition(planned_source(&target))),

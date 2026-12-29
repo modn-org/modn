@@ -136,6 +136,7 @@ impl Fixture {
                 "archive",
                 &journal.files,
                 &[],
+                &[],
                 None,
                 None,
                 None,

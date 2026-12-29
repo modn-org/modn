@@ -25,7 +25,8 @@ impl Store {
         journal: InstallJournal,
         game: &Path,
         hash: &str,
-        files: &[JournalFile],
+        written: &[JournalFile],
+        shadowed: &[JournalFile],
         directories: &[JournalDirectory],
         content: Option<&Path>,
         catalog: Option<&super::catalog::CatalogRecord>,
@@ -41,7 +42,10 @@ impl Store {
         self.committed_operation = None;
         let approval = catalog.and_then(|catalog| {
             self.approvals.take(&catalog.release.reference, |path| {
-                files.iter().any(|file| file.destination == path)
+                written
+                    .iter()
+                    .chain(shadowed)
+                    .any(|file| file.destination == path)
             })
         });
         let tx = self.connection.transaction()?;
@@ -59,12 +63,13 @@ impl Store {
             (Some(context), Some(metadata)) if stack_id.is_none() => {
                 let previous = match replaced {
                     Some(replaced) => {
-                        Some(crate::history::package_snapshot(&tx, replaced.package_id)?)
+                        Some(crate::history::claimed_snapshot(&tx, replaced.package_id)?)
                     }
                     None => None,
                 };
-                let specs: Vec<crate::history::FileSpec> = files
+                let specs: Vec<crate::history::FileSpec> = written
                     .iter()
+                    .chain(shadowed)
                     .map(|file| crate::history::FileSpec {
                         root: file.root.label().to_owned(),
                         destination: file.destination.clone(),
@@ -84,6 +89,7 @@ impl Store {
             _ => None,
         };
         if let Some(replaced) = replaced {
+            super::restore_recovery::move_winners(&tx, replaced.journal_id, replaced.package_id)?;
             super::update::vacate(&tx, replaced)?;
         }
         record_root(&tx, game, RootKind::Game, game)?;
@@ -107,7 +113,7 @@ impl Store {
         if let Some(metadata) = &metadata {
             crate::history::record_metadata(&tx, id, metadata)?;
         }
-        for f in files {
+        for f in written {
             let path_key = super::ownership_key(&f.destination);
             tx.execute(
                 "DELETE FROM managed_files
@@ -124,6 +130,8 @@ impl Store {
                 params![game.to_string_lossy().as_ref(), f.root.label(),
                     path_key,
                     f.destination, id, f.blake3, f.bytes as i64, profile.id, f.archive_entry])?;
+        }
+        for f in written.iter().chain(shadowed) {
             tx.execute(
                 "INSERT OR REPLACE INTO file_claims
                  (package_id,game_path,root,path_key,relative_path,archive_entry,blake3,bytes)
@@ -132,7 +140,7 @@ impl Store {
                     id,
                     game.to_string_lossy().as_ref(),
                     f.root.label(),
-                    path_key,
+                    super::ownership_key(&f.destination),
                     f.destination,
                     f.archive_entry,
                     f.blake3,
