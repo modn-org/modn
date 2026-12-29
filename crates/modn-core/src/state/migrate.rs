@@ -80,7 +80,7 @@ fn run(
     }
     tx.commit().with_context(|| {
         format!(
-            "cannot finish the change of state database {} from schema version {FROM} to {TO}. A backup of the schema {FROM} database stays at {}",
+            "cannot finish the change of state database {} from schema version {FROM} to {TO}. Close other programs that use this file and run the command again. A backup of the schema {FROM} database stays at {}",
             path.display(),
             backup.display()
         )
