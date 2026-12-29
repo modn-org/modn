@@ -105,6 +105,42 @@ def _click_enabled(session, name, timeout=90):
     session.click(name=name)
 
 
+def _pin_button(session, mod_id):
+    return session.exists(name=f"Keep {MAIN_MODS[mod_id]} at this version")
+
+
+def _select_filter(session, name):
+    session.activate(session.wait_control(name=name, control_type="TabItemControl"))
+
+
+def _check_toolbar(runner, session):
+    session.wait_for(lambda s: _pin_button(s, "alpha-kit"), "the installed tiles")
+    _select_filter(session, "Available")
+    session.wait_for(
+        lambda s: not _pin_button(s, "alpha-kit") and not _pin_button(s, "beta-kit"),
+        "the Available filter without installed mods",
+    )
+    _select_filter(session, "Installed")
+    session.wait_for(
+        lambda s: _pin_button(s, "alpha-kit") and _pin_button(s, "beta-kit"),
+        "the Installed filter with both mods",
+    )
+    search = session.wait_control(name="Search mods", control_type="EditControl")
+    session.set_text(search, "beta")
+    session.wait_for(
+        lambda s: _pin_button(s, "beta-kit") and not _pin_button(s, "alpha-kit"),
+        "the search result for beta",
+    )
+    _assert_clean_ui(runner, session, "workshop-toolbar")
+    session.set_text(search, "")
+    _select_filter(session, "All")
+    session.wait_for(lambda s: _pin_button(s, "alpha-kit"), "the full grid")
+    runner.check(
+        session.exists(prefix="Play ", control_type="ButtonControl"),
+        "The Library header has no Play button",
+    )
+
+
 def journey_workshop(runner):
     """14. Suggestion, community collection, pin, Update all and Recover."""
     fx = Fixture()
@@ -151,6 +187,7 @@ def journey_workshop(runner):
         not session.exists(name="Suggested collection: Essentials"),
         "The answered suggestion came back",
     )
+    _check_toolbar(runner, session)
 
     _click_enabled(session, "Install the collection Extras from community")
     _wait_toast(session, "Install done", "the community collection install")
