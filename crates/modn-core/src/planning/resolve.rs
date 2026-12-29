@@ -1,4 +1,4 @@
-use super::case_collision;
+use super::case_collision::{self, Spellings};
 use super::destination::existing_destination_issue;
 use super::types::{InstallPlan, PlanIssue, PlanStatus, PlannedFile};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -110,16 +110,18 @@ pub fn resolve(request: &super::ResolveRequest<'_>) -> anyhow::Result<InstallPla
         }
         let game = request.game.canonicalize()?;
         let managed = store.managed_claim_keys(&game, request.replaced_package)?;
-        let mut plan = resolve_inner(request, Some(&managed))?;
+        let claimed = store.claimed_spellings(&game, request.replaced_package)?;
+        let mut plan = resolve_inner(request, Some(&managed), claimed)?;
         plan.overrides = store.claim_overrides(&game, &plan, request.replaced_package)?;
         return Ok(plan);
     }
-    resolve_inner(request, None)
+    resolve_inner(request, None, Spellings::default())
 }
 
 fn resolve_inner(
     request: &super::ResolveRequest<'_>,
     managed: Option<&BTreeSet<String>>,
+    mut spellings: Spellings,
 ) -> anyhow::Result<InstallPlan> {
     let roots = request.roots;
     let game_id = request.game_id;
@@ -219,7 +221,6 @@ fn resolve_inner(
     let mut operations = Vec::new();
     let mut selected_sources = HashSet::new();
     let mut destinations = BTreeSet::new();
-    let mut spellings = case_collision::Spellings::default();
     let mut root_key: Option<String> = None;
     let mut total = 0u64;
     for request in proposed.operations {

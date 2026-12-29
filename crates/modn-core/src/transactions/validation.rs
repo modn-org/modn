@@ -215,6 +215,24 @@ impl Store {
         }
         Ok(overrides)
     }
+
+    pub(crate) fn claimed_spellings(
+        &self,
+        game: &Path,
+        replaced: Option<&str>,
+    ) -> Result<Spellings> {
+        let mut claimed = Spellings::default();
+        if case_collision::HOST_KEEPS_BOTH_SPELLINGS {
+            for root in [RootKind::Game, RootKind::Content] {
+                for table in ["file_claims", "managed_directories"] {
+                    for path in owned_paths(self, game, root, "relative_path", table, replaced)? {
+                        claimed.insert(root.label(), &path);
+                    }
+                }
+            }
+        }
+        Ok(claimed)
+    }
 }
 
 pub(super) fn validate_ownership(
@@ -223,6 +241,16 @@ pub(super) fn validate_ownership(
     proposal: &InstallPlan,
     replaced: Option<&str>,
 ) -> Result<Vec<PlanOverride>> {
+    let claimed = store.claimed_spellings(game, replaced)?;
+    for operation in &proposal.operations {
+        if claimed.conflicts(&operation.root, &operation.destination) {
+            bail!(
+                "{}: {}",
+                case_collision::CODE,
+                case_collision::message(&operation.destination)
+            );
+        }
+    }
     store.claim_overrides(game, proposal, replaced)
 }
 
@@ -255,15 +283,6 @@ fn validate_ownership_paths<'a>(
         "managed_directories",
         replaced,
     )?;
-    let mut claimed = Spellings::default();
-    if case_collision::HOST_KEEPS_BOTH_SPELLINGS {
-        for path in owned_paths(store, game, root, "relative_path", "file_claims", replaced)? {
-            claimed.insert(root.label(), &path);
-        }
-        for path in &directories {
-            claimed.insert(root.label(), path);
-        }
-    }
     let mut targets = BTreeSet::new();
     let mut overrides = Vec::new();
     for path in paths {
@@ -277,13 +296,6 @@ fn validate_ownership_paths<'a>(
         }
         if let Some(code) = insert_destination(&mut targets, root.label(), destination) {
             bail!("{code}: {destination}");
-        }
-        if claimed.conflicts(root.label(), destination) {
-            bail!(
-                "{}: {}",
-                case_collision::CODE,
-                case_collision::message(destination)
-            );
         }
         let Some(reservation) = reservations.get(&super::ownership_key(destination)) else {
             continue;
