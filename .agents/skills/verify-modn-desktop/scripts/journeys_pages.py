@@ -1,0 +1,128 @@
+"""Game page journey: the banner, the four pages and the smallest window."""
+
+import ctypes
+
+import uiautomation as automation
+from catalog_fixture import add_catalog_release
+from fixtures import Fixture
+from harness import open_page
+from lifecycle import (
+    GAME_ID,
+    _app,
+    _assert_clean_ui,
+    _cli,
+    _cli_path,
+    _open_game,
+    _packages,
+    _wait_toast,
+)
+
+PAGES = ("Home", "Browse", "Installed", "Collections")
+BANNER = ("Play balatro", "Recent")
+INSTALLED_ACTIONS = (f"Install a local archive in {GAME_ID}", f"Import a pack lockfile into {GAME_ID}")
+SMALLEST = (980, 720)
+
+
+def _current_pages(session):
+    links = session.find_all(control_type="HyperlinkControl")
+    return [
+        link.Name
+        for link in links
+        if "current=page"
+        in (link.GetPropertyValue(automation.PropertyId.AriaPropertiesProperty) or "")
+    ]
+
+
+def _shrink(session):
+    """Asks for a tiny window, so Windows gives the smallest one Modn allows."""
+    handle = session.window.NativeWindowHandle
+    ctypes.windll.user32.MoveWindow(handle, 40, 40, 200, 200, True)
+    scale = ctypes.windll.user32.GetDpiForWindow(handle) / 96
+
+    def smallest(current):
+        box = current.window.BoundingRectangle
+        return box.width() <= (SMALLEST[0] + 40) * scale
+
+    session.wait_for(smallest, "the smallest window")
+
+
+def _outside(session, name, control_type):
+    window = session.window.BoundingRectangle
+    controls = session.find_all(name=name, control_type=control_type)
+    if not controls:
+        return f"{name}: missing"
+    box = controls[0].BoundingRectangle
+    if box.width() <= 0 or box.left < window.left or box.right > window.right:
+        return f"{name}: {box} outside {window}"
+    return None
+
+
+def _check_smallest(runner, session):
+    _shrink(session)
+    for page in PAGES:
+        open_page(session, page)
+        wanted = [(name, "HyperlinkControl") for name in PAGES]
+        wanted += [(name, "ButtonControl") for name in BANNER]
+        if page == "Installed":
+            wanted += [(name, "ButtonControl") for name in INSTALLED_ACTIONS]
+            wanted.append(("Search mods", "EditControl"))
+        problems = [found for name, kind in wanted if (found := _outside(session, name, kind))]
+        runner.check(not problems, f"{page} does not fit the smallest window: {problems}")
+        _assert_clean_ui(runner, session, f"pages-small-{page.lower()}")
+
+
+def journey_pages(runner):
+    """17. The game pages, an install that outlives a page change, the smallest window."""
+    fx = Fixture()
+    runner.cleanup.append(fx.remove)
+    fx.main_bucket()
+    game = fx.root / "game"
+    game.mkdir()
+    (game / "Balatro.exe").write_bytes(b"fixture")
+    registered = _cli(fx, "game", "add", GAME_ID, "--path", game)
+    runner.check(registered.returncode == 0, f"game add failed: {registered.stderr}")
+    for mod_id, name in (("alpha-kit", "Alpha Kit"), ("beta-kit", "Beta Kit")):
+        add_catalog_release(
+            fx, GAME_ID, mod_id, "1.0.0", {f"Mods/{mod_id}/main.lua": "-- mod\n"}, name=name
+        )
+
+    app = _app(fx, _cli_path()).launch()
+    runner.cleanup.append(app.kill)
+    session = app.session
+    _open_game(session, "Balatro", "Home")
+    session.wait_control(name="2 mods to install", control_type="HyperlinkControl")
+    runner.check(session.exists(name="0 installed mods"), "Home does not count the installed mods")
+    for page in PAGES:
+        open_page(session, page)
+        runner.check(
+            _current_pages(session) == [page],
+            f"The current page is {_current_pages(session)}, not {page}",
+        )
+        runner.check(
+            session.exists(name=INSTALLED_ACTIONS[0]) == (page == "Installed"),
+            f"Install archive is on the wrong page: {page}",
+        )
+
+    open_page(session, "Browse")
+    session.activate(session.wait_control(name="Install Alpha Kit", control_type="ButtonControl"))
+    open_page(session, "Collections")
+    _wait_toast(session, "Install done", "the install that started on Browse")
+    runner.check(
+        [package.get("mod_id") for package in _packages(fx, game)] == ["alpha-kit"],
+        "The install that started on Browse is not in the CLI list",
+    )
+    open_page(session, "Home")
+    session.wait_control(name="1 installed mod", control_type="HyperlinkControl")
+
+    open_page(session, "Installed")
+    session.wait_control(name="Uninstall Alpha Kit", control_type="ButtonControl")
+    runner.check(not session.exists(name="Install Beta Kit"), "Installed lists a mod to install")
+    session.click(name="Open details for Alpha Kit", control_type="HyperlinkControl")
+    session.activate(
+        session.wait_control(name=f"Back to the {GAME_ID} library", control_type="HyperlinkControl")
+    )
+    session.wait_for(lambda s: _current_pages(s) == ["Installed"], "the page before the details")
+    _assert_clean_ui(runner, session, "pages-1-installed")
+
+    _check_smallest(runner, session)
+    app.close()

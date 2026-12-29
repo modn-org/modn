@@ -396,6 +396,14 @@ uia.answer_dialog = answer_dialog
 uia.dismiss = dismiss
 
 
+def open_page(session, name):
+    """Opens one page of the current game: Home, Browse, Installed or Collections."""
+    session.activate(session.wait_control(name=name, control_type="HyperlinkControl"))
+    session.wait_for(
+        lambda s: s.find_all(name=name, control_type="TextControl"), f"the {name} page"
+    )
+
+
 def install_via_dialog(session, archive):
     session.click(prefix="Install a local archive in")
     uia.set_file_dialog(uia.dialog_for(session), archive, session)

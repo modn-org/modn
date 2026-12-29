@@ -42,8 +42,9 @@ def _cli_path():
     return _driver().BINARIES.cli
 
 
-def _open_game(session, name):
+def _open_game(session, name, page="Browse"):
     session.activate(session.wait_cards(f"Open {name} at"))
+    _driver().open_page(session, page)
 
 
 def _back_home(session):
@@ -206,7 +207,7 @@ def journey_lifecycle(runner):
     app = _app(fx, _cli_path()).launch()
     runner.cleanup.append(app.kill)
     session = app.session
-    _open_game(session, "Balatro")
+    _open_game(session, "Balatro", "Installed")
 
     session.click(name=f"Install a local archive in {GAME_ID}")
     dialog = uia.dialog_for(session)
