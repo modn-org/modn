@@ -1,5 +1,6 @@
 use super::case_collision::{self, Spellings};
 use super::destination::existing_destination_issue;
+use super::disk_names::DiskNames;
 use super::types::{InstallPlan, PlanIssue, PlanStatus, PlannedFile};
 use crate::transactions::{path_key, Standing};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -156,6 +157,7 @@ fn resolve_inner(
             (Some(base.clone()), Some(root.clone()))
         });
     let mut blockers = Vec::new();
+    let mut disk = DiskNames::default();
     let mut sources = HashMap::new();
     let approved_sources: HashSet<_> = proposed
         .operations
@@ -378,11 +380,13 @@ fn resolve_inner(
             issue(
                 &mut blockers,
                 code,
-                if code == case_collision::CODE {
-                    case_collision::message(&request.destination)
-                } else {
-                    format!("Occupied or unsafe target: {}", request.destination)
-                },
+                format!("Occupied or unsafe target: {}", request.destination),
+            );
+        } else if let Some(found) = disk.second_name(root_path, &request.destination) {
+            issue(
+                &mut blockers,
+                case_collision::CODE,
+                case_collision::same_name_message(&request.destination, &found),
             );
         }
         operations.push(PlannedFile {

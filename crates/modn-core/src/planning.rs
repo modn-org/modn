@@ -3,6 +3,7 @@ mod adoption;
 pub use adoption::*;
 pub(crate) mod case_collision;
 mod destination;
+pub(crate) mod disk_names;
 pub(crate) use destination::existing_destination_issue;
 mod preview;
 pub use preview::{preview, preview_fomod_install, FomodPreview};

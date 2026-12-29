@@ -85,7 +85,12 @@ pub fn plan_launch(
     let target = select_target(game_id, &targets, &installation, detected)?;
     let mut warnings = drift_warnings(store, &installation);
     if let (true, Some(store)) = (cfg!(target_os = "linux"), store) {
-        warnings.extend(wine::override_warning(store, &installation)?);
+        match wine::override_warning(store, &installation) {
+            Ok(warning) => warnings.extend(warning),
+            Err(error) => warnings.push(format!(
+                "LAUNCH_WINE_CHECK_FAILED: cannot check the DLL overrides of Proton: {error:#}"
+            )),
+        }
     }
     Ok(LaunchPlan {
         game_id: game_id.to_owned(),

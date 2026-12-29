@@ -4,6 +4,7 @@ use super::standing::{path_key, Standing};
 use crate::archive::{validated_name, Inspection};
 use crate::error::{coded, ErrorCode};
 use crate::planning::case_collision::{self, Spellings};
+use crate::planning::disk_names::DiskNames;
 use crate::planning::{
     approved_tool_executable, existing_destination_issue, insert_destination,
     prohibited_archive_entry, prohibited_payload, InstallPlan,
@@ -76,7 +77,10 @@ pub(super) fn validate_plan(
     {
         return Err(coded(
             ErrorCode::PlanBlocked,
-            "blocked or invalid installation proposal cannot be executed",
+            format!(
+                "blocked or invalid installation proposal cannot be executed{}",
+                proposal.blocker_details()
+            ),
         ));
     }
     if proposal.archive_blake3 != inspection.blake3 {
@@ -109,6 +113,7 @@ pub(super) fn validate_plan(
     let mut selected = HashSet::new();
     let mut targets = BTreeSet::new();
     let mut spellings = Spellings::default();
+    let mut disk = DiskNames::default();
     let mut total = 0u64;
     for operation in &proposal.operations {
         if operation.source.len() > 4_096 || !selected.insert(operation.source.as_str()) {
@@ -177,6 +182,13 @@ pub(super) fn validate_plan(
             )
         {
             bail!("{code}: {}", operation.destination);
+        }
+        if let Some(found) = disk.second_name(root_path, &operation.destination) {
+            bail!(
+                "{}: {}",
+                case_collision::CODE,
+                case_collision::same_name_message(&operation.destination, &found)
+            );
         }
     }
     Ok(())
@@ -310,7 +322,7 @@ fn validate_ownership_paths<'a>(
     Ok(overrides)
 }
 
-fn owned_paths(
+pub(super) fn owned_paths(
     store: &Store,
     game: &Path,
     root: RootKind,

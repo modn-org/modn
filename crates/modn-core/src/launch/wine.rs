@@ -12,6 +12,7 @@ const PROXY_LIBRARIES: &[&str] = &[
     "d3d9",
     "dinput8",
     "dsound",
+    "dwmapi",
     "dxgi",
     "version",
     "winhttp",

@@ -296,7 +296,10 @@ pub fn prepare_release_consent(
     if !preview.reviewable() {
         return Err(coded(
             ErrorCode::PlanBlocked,
-            format!("{reference}: installation blocked; inspect with --dry-run first"),
+            format!(
+                "{reference}: installation blocked; inspect with --dry-run first{}",
+                preview.plan.blocker_details()
+            ),
         ));
     }
     if interactive {

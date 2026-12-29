@@ -5,6 +5,7 @@ use crate::approval::Capabilities;
 use crate::content_root::appdata_directory;
 use crate::game_modules::{content_root_spec, ModuleSelection};
 use crate::manager_roots::ManagerRoots;
+use crate::planning::case_collision::{block_across, HOST_KEEPS_BOTH_SPELLINGS};
 use crate::planning::{preview, InstallPlan, PlanRequest, PreviewMode};
 use crate::state::Store;
 use crate::transactions::CatalogReference;
@@ -54,6 +55,7 @@ pub fn preview_catalog_install(
             )?,
         });
     }
+    block_across(previews.iter_mut().map(|preview| &mut preview.plan));
     Ok(previews)
 }
 
@@ -113,9 +115,37 @@ pub fn preview_selected_release(
     let Some(served) = &selected.served else {
         return Ok(None);
     };
-    let preview =
+    let mut preview =
         preview_catalog_release(store, roots, plan, &plan.selected, &served.path, approved)?;
+    let mut dependencies = available_dependencies(store, roots, plan);
+    block_across(dependencies.iter_mut().chain([&mut preview.plan]));
     Ok(Some(preview))
+}
+
+fn available_dependencies(
+    store: Option<&Store>,
+    roots: &ManagerRoots,
+    plan: &CatalogPlan,
+) -> Vec<InstallPlan> {
+    if !HOST_KEEPS_BOTH_SPELLINGS {
+        return Vec::new();
+    }
+    let dependencies = plan.order.len().saturating_sub(1);
+    plan.order[..dependencies]
+        .iter()
+        .filter_map(|dependency| dependency.served.as_ref())
+        .filter_map(|served| {
+            preview_release(
+                store,
+                roots,
+                &plan.game_id,
+                &plan.installation,
+                &served.path,
+                &[],
+            )
+            .ok()
+        })
+        .collect()
 }
 
 /// The declared executables a speculative preview actually places.

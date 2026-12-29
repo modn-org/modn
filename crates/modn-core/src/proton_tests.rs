@@ -68,6 +68,16 @@ fn appdata_is_the_roaming_folder_of_the_game_prefix() {
 }
 
 #[test]
+fn a_folder_beside_common_is_no_steam_game() {
+    let library = Library::new(&["2379780"]);
+    let beside = library.root.join("steamapps/downloading/Balatro");
+    fs::create_dir_all(&beside).expect("folder");
+
+    assert!(SteamGame::locate(&library.game).is_some());
+    assert!(SteamGame::locate(&beside).is_none());
+}
+
+#[test]
 fn a_game_that_never_ran_asks_for_one_start() {
     let library = Library::new(&["2379780"]);
     library.prefix("1091500");

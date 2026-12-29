@@ -1,3 +1,4 @@
+use super::types::{InstallPlan, PlanIssue, PlanStatus};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
@@ -8,7 +9,7 @@ pub(crate) const CODE: &str = "CASE_COLLISION";
 // two spellings of one name hide each other from the game.
 pub(crate) const HOST_KEEPS_BOTH_SPELLINGS: bool = cfg!(target_os = "linux");
 
-fn folded(name: &str) -> String {
+pub(super) fn folded(name: &str) -> String {
     name.chars().flat_map(char::to_uppercase).collect()
 }
 
@@ -25,6 +26,33 @@ pub(crate) fn message(path: &str) -> String {
     format!(
         "{path} differs only in upper and lower case from a name that another file uses. The game reads both as one name, and Linux keeps them apart."
     )
+}
+
+pub(crate) fn same_name_message(path: &str, found: &str) -> String {
+    format!(
+        "{path} differs only in upper and lower case from {found}, which is already there. The game reads both as one name, and Linux keeps them apart. Rename or remove {found} first."
+    )
+}
+
+pub(crate) fn block_across<'a>(plans: impl Iterator<Item = &'a mut InstallPlan>) {
+    if !HOST_KEEPS_BOTH_SPELLINGS {
+        return;
+    }
+    let mut known = Spellings::default();
+    for plan in plans {
+        for operation in &plan.operations {
+            if known.conflicts(&operation.root, &operation.destination) {
+                plan.blockers.push(PlanIssue {
+                    code: CODE.into(),
+                    message: message(&operation.destination),
+                    executable: None,
+                });
+                plan.status = PlanStatus::Blocked;
+            } else {
+                known.insert(&operation.root, &operation.destination);
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -52,7 +80,7 @@ fn key(root: &str, path: &str) -> String {
     format!("{root}:{}", folded(path))
 }
 
-fn prefixes(path: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn prefixes(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/')
         .map(|(index, _)| &path[..index])
         .chain(std::iter::once(path))
