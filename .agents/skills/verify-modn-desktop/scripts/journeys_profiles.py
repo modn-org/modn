@@ -33,6 +33,10 @@ def _profiles(fx, game):
     return {item["name"]: item["active"] for item in json.loads(result.stdout)["profiles"]}
 
 
+def _click(session, name, control_type="ButtonControl"):
+    session.activate(session.wait_control(name=name, control_type=control_type))
+
+
 def _active_link(session, name):
     session.wait_control(name=f"Profile: {name}", control_type="HyperlinkControl")
 
@@ -48,12 +52,12 @@ def _delete(runner, session, answer):
 
 
 def _switch(runner, session, fx, game, full):
-    session.click(name=f"Switch to {PROFILE}…")
+    _click(session, name=f"Switch to {PROFILE}…")
     session.wait_text("Turns off 2 mods: Alpha Kit, Beta Kit")
     session.wait_text("The switch removes 2 files.")
     _assert_clean_ui(runner, session, "profiles-1-review")
     runner.check(_bytes_state(fx, game) == full, "The review changed the game")
-    session.click(name=f"Switch to {PROFILE}")
+    _click(session, name=f"Switch to {PROFILE}")
     _wait_toast(session, f"Switched to {PROFILE}", "the switch")
     _active_link(session, PROFILE)
     runner.check(_profiles(fx, game)[PROFILE], "The CLI does not list the new profile as active")
@@ -81,10 +85,10 @@ def journey_profiles(runner):
     runner.cleanup.append(app.kill)
     session = app.session
     _open_game(session, "Balatro", "Home")
-    session.click(name="Profile: default", control_type="HyperlinkControl")
+    _click(session, name="Profile: default", control_type="HyperlinkControl")
     session.set_text(session.wait_control(name="Name", control_type="EditControl"), PROFILE)
     session.activate(session.wait_control(name="No mods", control_type="RadioButtonControl"))
-    session.click(name="Create profile")
+    _click(session, name="Create profile")
     _wait_toast(session, f"Profile {PROFILE} created", "the new profile")
     runner.check(
         _profiles(fx, game) == {"default": True, PROFILE: False},
@@ -92,20 +96,20 @@ def journey_profiles(runner):
     )
 
     _switch(runner, session, fx, game, full)
-    session.click(name="Switch back")
+    _click(session, name="Switch back")
     _wait_toast(session, "Switched to default", "the way back")
     _active_link(session, "default")
     runner.check(_bytes_state(fx, game) == full, "The way back did not restore every file")
 
     open_page(session, "Installed")
-    session.click(name="Open details for Beta Kit", control_type="HyperlinkControl")
-    session.click(name="Disable Beta Kit")
+    _click(session, name="Open details for Beta Kit", control_type="HyperlinkControl")
+    _click(session, name="Disable Beta Kit")
     session.wait_text("Installed 1.0.0 · Disabled")
     runner.check(_enabled(fx, game) == ["alpha-kit"], f"The CLI enables {_enabled(fx, game)}")
-    session.click(name=f"Back to the {GAME_ID} library", control_type="HyperlinkControl")
+    _click(session, name=f"Back to the {GAME_ID} library", control_type="HyperlinkControl")
     session.wait_text("Installed · Disabled")
     _assert_clean_ui(runner, session, "profiles-2-disabled")
-    session.click(name="Enable Beta Kit")
+    _click(session, name="Enable Beta Kit")
     _wait_toast(session, "Beta Kit enabled", "the enabled mod")
     runner.check(_bytes_state(fx, game) == full, "Enable did not restore every file")
 
