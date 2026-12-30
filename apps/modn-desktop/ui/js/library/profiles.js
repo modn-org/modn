@@ -202,6 +202,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
 
   async function load() {
     const token = ++loads;
+    priority.hold();
     if (profiles.length === 0) {
       status.textContent = 'Loading profiles…';
     }

@@ -60,14 +60,6 @@ pub(super) fn next_claim(
         }))
 }
 
-pub(super) fn verified_archive(
-    store: &Store,
-    cache: &ArchiveCache,
-    candidate: &RestoreCandidate,
-) -> Result<Option<PathBuf>> {
-    VerifiedMembers::with_cache(store, cache.clone()).archive(&candidate.package_id)
-}
-
 pub(super) fn unrestorable<'a>(
     store: &Store,
     packages: impl IntoIterator<Item = &'a str>,

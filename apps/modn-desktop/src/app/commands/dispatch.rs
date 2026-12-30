@@ -102,7 +102,7 @@ pub(crate) async fn cli_query(
             name,
             packages,
         } => {
-            call_cli(
+            profiles::call(
                 &state,
                 args::profile::plan_profile_order(&installation.into_game(), &name, &packages)?,
             )
