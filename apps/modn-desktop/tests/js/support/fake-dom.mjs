@@ -286,6 +286,10 @@ const CLI_QUERY_OPS = new Set([
   'play',
   'fomod_installer',
   'diagnostics',
+  'bucket_status',
+  'cache_status',
+  'nexus_auth_status',
+  'nexus_auth_clear',
 ]);
 
 const CLI_WRITE_OPS = new Set([
@@ -299,6 +303,8 @@ const CLI_WRITE_OPS = new Set([
   'install_fomod',
   'install_nxm_direct',
   'adopt_catalog',
+  'update_main_bucket',
+  'nexus_auth_login',
 ]);
 
 const THEME_OPS = {
@@ -331,6 +337,9 @@ const HOST_OPS = new Set([
   'set_auto_images',
   'cancel_thumbnails',
   'cancel_run',
+  'prune_cache',
+  'update_settings',
+  'set_update_settings',
 ]);
 
 function resolvedCommand(command, args, op) {

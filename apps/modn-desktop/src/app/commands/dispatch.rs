@@ -1,7 +1,7 @@
 use super::domain::{CliQuery, CliWrite, HostOp, NxmOp, ThemeOp};
 use super::{
-    adoption, appearance, args, call_cli, fomod, games, library, link, nxm, operations, themes,
-    write_cli,
+    adoption, appearance, args, call_cli, fomod, games, library, link, nxm, operations, settings,
+    themes, write_cli,
 };
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
@@ -105,6 +105,10 @@ pub(crate) async fn cli_query(
         CliQuery::Play { installation } => games::play(&state, installation.into_game()).await,
         CliQuery::FomodInstaller { archive } => fomod::fomod_installer(&state, archive).await,
         CliQuery::Diagnostics {} => Ok(Value::String(library::diagnostics(&state).await?)),
+        CliQuery::BucketStatus {} => settings::bucket_status(&state).await,
+        CliQuery::CacheStatus {} => settings::cache_status(&state).await,
+        CliQuery::NexusAuthStatus {} => settings::nexus_auth_status(&state).await,
+        CliQuery::NexusAuthClear {} => settings::nexus_auth_clear(&state).await,
     }
 }
 
@@ -270,6 +274,8 @@ pub(crate) async fn cli_write(
             )
             .await
         }
+        CliWrite::UpdateMainBucket {} => settings::update_main_bucket(&app, &state, run).await,
+        CliWrite::NexusAuthLogin {} => settings::nexus_auth_login(&app, &state, run).await,
     }
 }
 
@@ -352,5 +358,11 @@ pub(crate) async fn host(
             state.runs.cancel(&run_id);
             Ok(Value::Null)
         }
+        HostOp::PruneCache {} => settings::prune_cache(&app, &state).await,
+        HostOp::UpdateSettings {} => Ok(settings::update_settings(&state)),
+        HostOp::SetUpdateSettings {
+            channel,
+            check_on_startup,
+        } => settings::set_update_settings(&state, channel, check_on_startup),
     }
 }

@@ -7,6 +7,7 @@ pub(crate) mod games;
 pub(crate) mod library;
 pub(crate) mod nxm;
 pub(crate) mod operations;
+pub(crate) mod settings;
 pub(crate) mod themes;
 
 mod args;

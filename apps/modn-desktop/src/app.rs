@@ -11,6 +11,7 @@ mod state;
 mod theme_assets;
 mod theme_diagnostics;
 mod theme_protocol;
+mod update_settings;
 mod window;
 
 use crate::backend::{Backend, has_default_theme_flag, has_silent_flag};
@@ -40,7 +41,9 @@ pub(crate) fn run() {
     let profile = backend.as_ref().map(|backend| backend.state.as_path());
     let appearance = appearance::Appearance::load(profile);
     let auto_images = auto_images::AutoImages::load(profile);
-    let state = AppState::new(backend, default_theme, appearance, auto_images);
+    let update_settings = update_settings::UpdateSettings::load(profile);
+    let state = AppState::new(backend, default_theme, appearance, auto_images)
+        .with_update_settings(update_settings);
     let launch: Vec<String> = std::env::args().skip(1).collect();
     if let Some(link) = nxm_links::link_in(&launch) {
         state.nxm.receive(link);

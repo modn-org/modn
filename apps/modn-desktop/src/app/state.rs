@@ -9,12 +9,14 @@ use super::auto_images::AutoImages;
 use super::error::CommandError;
 use super::media::MediaFiles;
 use super::nxm_links::NxmLinks;
+use super::update_settings::{UpdatePreferences, UpdateSettings};
 
 pub(crate) struct AppState {
     backend: Option<Backend>,
     default_theme: bool,
     appearance: Mutex<Appearance>,
     auto_images: Mutex<AutoImages>,
+    update_settings: Mutex<UpdateSettings>,
     themes: Mutex<ThemeAssets>,
     theme_ticket: AtomicU64,
     pub(crate) busy: Arc<Busy>,
@@ -36,6 +38,7 @@ impl AppState {
             default_theme,
             appearance: Mutex::new(appearance),
             auto_images: Mutex::new(auto_images),
+            update_settings: Mutex::new(UpdateSettings::load(None)),
             themes: Mutex::new(ThemeAssets::default()),
             theme_ticket: AtomicU64::new(0),
             busy: Arc::new(Busy::default()),
@@ -86,6 +89,29 @@ impl AppState {
             .lock()
             .map_err(|_| CommandError::new("IO_ERROR"))?
             .set(enabled)
+            .map_err(|_| CommandError::new("IO_ERROR"))
+    }
+
+    pub(crate) fn with_update_settings(mut self, settings: UpdateSettings) -> Self {
+        self.update_settings = Mutex::new(settings);
+        self
+    }
+
+    pub(crate) fn update_settings(&self) -> UpdatePreferences {
+        self.update_settings
+            .lock()
+            .map(|settings| settings.preferences())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn set_update_settings(
+        &self,
+        preferences: UpdatePreferences,
+    ) -> Result<(), CommandError> {
+        self.update_settings
+            .lock()
+            .map_err(|_| CommandError::new("IO_ERROR"))?
+            .set(preferences)
             .map_err(|_| CommandError::new("IO_ERROR"))
     }
 

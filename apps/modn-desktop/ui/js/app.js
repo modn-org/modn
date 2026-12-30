@@ -2,13 +2,14 @@ import * as collection from './collection.js';
 import * as details from './details.js';
 import * as home from './home.js';
 import * as library from './library.js';
+import * as settings from './settings.js';
 import { startNxmRouting } from './nxm.js';
 import { parseRoute } from './route.js';
 import { showToast } from './toast.js';
 import { clearTheme, loadThemeForGame } from './theme/controller.js';
 import { createThemePanel } from './theme/panel.js';
 
-const SCREENS = { home, library, details, collection };
+const SCREENS = { home, library, details, collection, settings };
 const mount = document.getElementById('modn-view');
 const themePanel = createThemePanel(document.getElementById('modn-theme-host'));
 let navigation = 0;
@@ -45,6 +46,7 @@ function applyThemeFor(gameId) {
 async function renderRoute() {
   const ctx = parseRoute(window.location.hash);
   const module = SCREENS[ctx.view];
+  updateRailCurrent(ctx.view);
   if (module === library && library.showPage(ctx)) {
     return;
   }
@@ -80,6 +82,23 @@ async function renderRoute() {
       !mount.contains(document.activeElement)
     ) {
       mount.focus({ preventScroll: true });
+    }
+  }
+}
+
+function updateRailCurrent(view) {
+  const rail = document.body?.querySelector?.('.modn-rail');
+  if (!rail) {
+    return;
+  }
+  for (const link of rail.querySelectorAll('.modn-rail__link')) {
+    const active =
+      (link.dataset.testid === 'nav-home' && view === 'home') ||
+      (link.dataset.testid === 'nav-settings' && view === 'settings');
+    if (active) {
+      link.setAttribute('aria-current', 'page');
+    } else {
+      link.removeAttribute('aria-current');
     }
   }
 }

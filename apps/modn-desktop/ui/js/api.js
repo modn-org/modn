@@ -163,3 +163,15 @@ export {
   setNxmHandler,
   takeNxmLinks,
 } from './api/nxm.js';
+
+export {
+  bucketStatus,
+  cacheStatus,
+  nexusAuthClear,
+  nexusAuthLogin,
+  nexusAuthStatus,
+  pruneCache,
+  setUpdateSettings,
+  updateMainBucket,
+  updateSettings,
+} from './api/settings.js';
