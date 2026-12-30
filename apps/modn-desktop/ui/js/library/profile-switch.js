@@ -17,7 +17,10 @@ function modLine(verb, ids, names, result = '') {
   if (ids.length === 0) {
     return null;
   }
-  const shown = ids.slice(0, LISTED).map((id) => names.get(id) || id);
+  const shown = ids
+    .map((id) => names.get(id) || id)
+    .sort((one, other) => one.localeCompare(other))
+    .slice(0, LISTED);
   const rest = ids.length - shown.length;
   const text = rest > 0 ? `${shown.join(', ')} and ${rest} more` : shown.join(', ');
   return element('p', undefined, `${verb} ${countOf(ids.length, 'mod')}: ${text}${result}`);
