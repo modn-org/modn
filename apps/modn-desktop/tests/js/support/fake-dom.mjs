@@ -1,3 +1,5 @@
+export const ROW_HEIGHT = 20;
+
 export class FakeNode {
   constructor(tag) {
     this.tagName = String(tag).toUpperCase();
@@ -107,6 +109,7 @@ export class FakeNode {
     }
     this.children = [];
     this._text = '';
+    this.scrollTop = 0;
     this.append(...nodes);
   }
 
@@ -159,8 +162,8 @@ export class FakeNode {
     }
   }
 
-  scrollIntoView() {
-    globalThis.document.scrolledTo = this;
+  get offsetTop() {
+    return this.parentNode ? this.parentNode.children.indexOf(this) * ROW_HEIGHT : 0;
   }
 
   blur() {
