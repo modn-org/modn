@@ -6,7 +6,8 @@ use modn_core::buckets::{
 };
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::state::Store;
-use std::path::PathBuf;
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
 
 const PAGE_SIZE_LIMIT: i64 = BROWSE_PAGE_LIMIT as i64;
 
@@ -99,6 +100,7 @@ pub(super) fn run(
     };
     let game_id = selected.game_id;
     let packages = store.installed(&selected.root)?;
+    let enabled = enabled_packages(&store, &selected.root)?;
     let mut query = BrowseQuery::default();
     query.text = args.query.unwrap_or_default();
     query.tags = args.tags;
@@ -106,15 +108,26 @@ pub(super) fn run(
     query.sort = args.sort.into();
     query.page = usize::try_from(args.page).context("page number")?;
     query.page_size = usize::try_from(args.page_size).context("page size")?;
-    let page = BucketStore::new(roots)
+    let mut page = BucketStore::new(roots)
         .snapshot(Some(&game_id))?
         .browse(&game_id, &packages, &query);
+    page.set_enabled_packages(&enabled);
     if json {
         println!("{}", serde_json::to_string_pretty(&page)?);
     } else {
         print_page(&page);
     }
     Ok(())
+}
+
+fn enabled_packages(store: &Store, game: &Path) -> Result<BTreeSet<String>> {
+    Ok(modn_core::profiles::list(store, game)?
+        .into_iter()
+        .filter(|profile| profile.active)
+        .flat_map(|profile| profile.packages)
+        .filter(|package| package.enabled)
+        .map(|package| package.package_id)
+        .collect())
 }
 
 fn print_page(page: &BrowsePage) {
@@ -147,6 +160,9 @@ fn line(item: &BrowseItem) -> String {
         match &package.version {
             Some(version) => line.push_str(&format!(" [installed {version}]")),
             None => line.push_str(" [installed]"),
+        }
+        if !package.enabled {
+            line.push_str(" [disabled]");
         }
     }
     if item.update_available {

@@ -119,6 +119,9 @@ pub struct BrowsePackage {
     pub mod_id: Option<String>,
     pub version: Option<String>,
     pub pinned: bool,
+    /// False when the active profile does not use this package. It is true
+    /// until [`BrowsePage::set_enabled_packages`] names the used packages.
+    pub enabled: bool,
     pub catalog: Option<CatalogReference>,
 }
 
@@ -149,6 +152,15 @@ pub struct BrowseCounts {
 pub struct BrowseUpdate {
     pub package_id: String,
     pub name: String,
+}
+
+impl BrowsePage {
+    /// Marks each package that is not in `enabled` as disabled.
+    pub fn set_enabled_packages(&mut self, enabled: &BTreeSet<String>) {
+        for package in self.items.iter_mut().filter_map(|i| i.package.as_mut()) {
+            package.enabled = enabled.contains(&package.id);
+        }
+    }
 }
 
 impl BrowseItem {
@@ -323,6 +335,7 @@ impl From<&ManagedPackage> for BrowsePackage {
             mod_id: package.mod_id.clone(),
             version: package.version.clone(),
             pinned: package.pinned,
+            enabled: true,
             catalog: package.catalog.clone(),
         }
     }
