@@ -466,6 +466,7 @@ fn profile_switch_json_shape_is_stable() {
             "to",
             "unchanged",
             "unchanged_paths",
+            "unrestorable",
             "write",
         ]
     );
