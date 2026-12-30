@@ -140,17 +140,18 @@
   position: absolute;
   right: 0;
   left: 0;
+  z-index: 2;
   height: var(--modn-space-2xs);
   background: var(--modn-color-primary);
   content: "";
 }
 
 .modn-priority__item--drop::before {
-  bottom: 100%;
+  bottom: calc(100% + var(--modn-space-2xs));
 }
 
 .modn-priority__item--drop-end::after {
-  top: 100%;
+  top: calc(100% + var(--modn-space-2xs));
 }
 
 .modn-priority__handle {
