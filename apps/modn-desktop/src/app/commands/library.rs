@@ -2,7 +2,8 @@ use super::args::CatalogMod;
 use super::{args, run_blocking};
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
-use serde_json::Value;
+use crate::backend::Game;
+use serde_json::{Value, json};
 use std::ffi::OsString;
 use std::sync::Arc;
 use tauri_plugin_dialog::DialogExt;
@@ -71,11 +72,31 @@ async fn download_images(
 }
 
 pub(crate) async fn diagnostics(state: &AppState) -> Result<String, CommandError> {
-    doctor_report(state).await
+    doctor_report(state, args::diagnostics()).await
 }
 
-pub(crate) async fn copy_diagnostics(state: &AppState) -> Result<(), CommandError> {
-    let report = doctor_report(state).await?;
+pub(crate) async fn check_health(state: &AppState, game: &Game) -> Result<Value, CommandError> {
+    let backend = state.backend()?;
+    let args = args::doctor(game);
+    let report =
+        tauri::async_runtime::spawn_blocking(move || backend.call_with_inactivity_timeout(&args))
+            .await
+            .map_err(|_| CommandError::backend_failed())??;
+    findings_of(report)
+}
+
+fn findings_of(mut report: Value) -> Result<Value, CommandError> {
+    match report["findings"].take() {
+        Value::Array(findings) => Ok(json!({ "findings": findings })),
+        _ => Err(CommandError::backend_failed()),
+    }
+}
+
+pub(crate) async fn copy_diagnostics(
+    state: &AppState,
+    game: Option<&Game>,
+) -> Result<(), CommandError> {
+    let report = doctor_report(state, game.map_or_else(args::diagnostics, args::doctor)).await?;
     write_clipboard(&report, destination)
 }
 
@@ -136,10 +157,10 @@ fn system_clipboard(text: &str) -> Result<(), ()> {
     clipboard_win::set_clipboard_string(text).map_err(|_| ())
 }
 
-async fn doctor_report(state: &AppState) -> Result<String, CommandError> {
+async fn doctor_report(state: &AppState, args: Vec<OsString>) -> Result<String, CommandError> {
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
-    let report = run_blocking(&busy, move || backend.call(&args::diagnostics())).await?;
+    let report = run_blocking(&busy, move || backend.call(&args)).await?;
     serde_json::to_string_pretty(&report)
         .map_err(|error| CommandError::from(anyhow::Error::from(error)))
 }
@@ -182,7 +203,7 @@ async fn pick_file(
 
 #[cfg(test)]
 mod tests {
-    use super::{CatalogMod, load_collection_image, load_thumbnails, write_clipboard};
+    use super::{CatalogMod, findings_of, load_collection_image, load_thumbnails, write_clipboard};
     use crate::app::appearance::Appearance;
     use crate::app::auto_images::AutoImages;
     use crate::app::error::CommandError;
@@ -197,6 +218,15 @@ mod tests {
             Appearance::load(None),
             AutoImages::load(None),
         )
+    }
+
+    #[test]
+    fn the_health_answer_holds_only_the_findings() {
+        let findings = serde_json::json!([{"code": "LOVELY_MISSING"}]);
+        let report = serde_json::json!({"scan": {"mods": []}, "findings": findings});
+        let answer = findings_of(report).expect("findings");
+        assert_eq!(answer, serde_json::json!({"findings": findings}));
+        assert!(findings_of(serde_json::json!({"scan": {}})).is_err());
     }
 
     fn load(state: &AppState) -> Result<serde_json::Value, CommandError> {

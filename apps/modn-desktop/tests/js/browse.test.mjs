@@ -284,7 +284,7 @@ test('a list that does not load shows its filters and no old rows', async () => 
   await flush();
   assert.equal(names(root).length, MODS.length);
   assert.equal(findAllByClass(root, 'modn-status--error').length, 0);
-  assert.equal(findAllByClass(root, 'modn-status')[0].textContent, '');
+  assert.equal(findByTestId(root, 'library-status').textContent, '');
 
   window.location.hash = '#/game/demo/browse?path=C%3A%2Fgame&tag=qol';
   await flush();
@@ -332,11 +332,11 @@ test('the progress of Update all stays while another page loads', async () => {
   await flush();
   window.location.hash = '#/game/demo/browse?path=C%3A%2Fgame';
   await flush();
-  assert.equal(findAllByClass(root, 'modn-status')[0].textContent, 'Updating 1 of 1: Alpha');
+  assert.equal(findByTestId(root, 'library-status').textContent, 'Updating 1 of 1: Alpha');
   running.resolve({});
   await flush();
   await flush();
-  assert.equal(findAllByClass(root, 'modn-status')[0].textContent, '');
+  assert.equal(findByTestId(root, 'library-status').textContent, '');
 });
 
 test('the progress of Update all is no error after a list fails to load', async () => {
@@ -361,7 +361,7 @@ test('the progress of Update all is no error after a list fails to load', async 
   assert.equal(findAllByClass(root, 'modn-status--error').length, 1);
   running[0].resolve({});
   await flush();
-  const [status] = findAllByClass(root, 'modn-status');
+  const status = findByTestId(root, 'library-status');
   assert.match(status.textContent, /^Updating 2 of 2: /);
   assert.equal(status.classList.contains('modn-status--error'), false);
   running[1].resolve({});

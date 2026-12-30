@@ -342,6 +342,12 @@ pub(super) fn diagnostics() -> Vec<OsString> {
     vec!["doctor".into()]
 }
 
+pub(super) fn doctor(game: &Game) -> Vec<OsString> {
+    let mut args = selected(game);
+    args.push("doctor".into());
+    with_path(args, &game.path)
+}
+
 pub(super) fn valid_id(value: &str) -> bool {
     value.len() <= 64
         && value.split('-').all(|part| {

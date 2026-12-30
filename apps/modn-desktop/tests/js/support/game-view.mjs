@@ -21,6 +21,7 @@ export async function mountGame({
   const replies = {
     list_installations: [{ game_id: 'demo', path: 'C:/game' }],
     browse: ({ filters }) => browseAnswer(mods, packages, filters),
+    check_health: { findings: [] },
     list_collections: [{ bucket: 'main', id: 'extras', name: 'Extras', mods: ['beta'] }],
     ...answers,
   };

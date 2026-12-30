@@ -144,6 +144,8 @@ export {
   setAutoImages,
 } from './api/host.js';
 
+export { checkHealth } from './api/health.js';
+
 export {
   importTheme,
   listThemes,

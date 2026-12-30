@@ -202,7 +202,11 @@ fn domain_enums_reject_unknown_ops_and_unknown_fields() {
         .is_err()
     );
 
-    serde_json::from_value::<HostOp>(json!({"op": "copy_diagnostics"})).expect("valid host op");
+    let game = json!({"gameId": "balatro", "path": "C:/game"});
+    for installation in [Value::Null, game] {
+        let op = json!({"op": "copy_diagnostics", "installation": installation});
+        serde_json::from_value::<HostOp>(op).expect("valid host op");
+    }
     assert!(
         serde_json::from_value::<HostOp>(json!({"op": "copy_diagnostics", "extra": 1})).is_err()
     );

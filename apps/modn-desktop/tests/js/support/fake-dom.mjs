@@ -300,6 +300,7 @@ const CLI_QUERY_OPS = new Set([
   'diagnostics',
   'apply_profile',
   'list_conflicts',
+  'check_health',
   'list_profiles',
   'create_profile',
   'plan_profile_order',

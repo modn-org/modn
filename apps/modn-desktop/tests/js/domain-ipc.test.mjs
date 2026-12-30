@@ -55,7 +55,8 @@ const WRAPPER_CONTRACTS = [
   ['pickArchive', () => api.pickArchive(), 'host', 'pick_archive'],
   ['pickPack', () => api.pickPack(), 'host', 'pick_pack'],
   ['diagnostics', () => api.diagnostics(), 'cli_query', 'diagnostics'],
-  ['copyDiagnostics', () => api.copyDiagnostics(), 'host', 'copy_diagnostics'],
+  ['copyDiagnostics', () => api.copyDiagnostics(INSTALL), 'host', 'copy_diagnostics'],
+  ['checkHealth', () => api.checkHealth(INSTALL), 'cli_query', 'check_health'],
   ['openLogFolder', () => api.openLogFolder(), 'host', 'open_log_folder'],
   ['openLink', () => api.openLink({ url: 'https://example.com' }), 'host', 'open_link'],
   ['autoImages', () => api.autoImages(), 'host', 'auto_images'],
@@ -136,7 +137,7 @@ test('every webview API wrapper invokes its expected domain command and op', asy
   });
   assert.deepEqual(byOp.get('copy_diagnostics'), {
     command: 'host',
-    args: { request: { op: 'copy_diagnostics' } },
+    args: { request: { op: 'copy_diagnostics', installation: INSTALL } },
   });
   assert.deepEqual(byOp.get('install_nxm_direct'), {
     command: 'cli_write',

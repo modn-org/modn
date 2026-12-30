@@ -1,4 +1,4 @@
-import { invoke } from './invoke.js';
+import { installation, invoke } from './invoke.js';
 
 /** @returns {Promise<string|null>} chosen `.zip` or `.7z` path; null on cancel. */
 export async function pickArchive() {
@@ -19,11 +19,14 @@ export async function diagnostics() {
 }
 
 /**
- * Copies the doctor report to the system clipboard in the Tauri process.
+ * Copies the doctor report of one installation to the system clipboard in the
+ * Tauri process. Without a path the report is about the default installation.
+ * @param {{gameId: string, path: string}} args
  * @returns {Promise<void>}
  */
-export async function copyDiagnostics() {
-  return invoke('host', { request: { op: 'copy_diagnostics' } });
+export async function copyDiagnostics({ gameId, path }) {
+  const game = path ? installation(gameId, path) : null;
+  return invoke('host', { request: { op: 'copy_diagnostics', installation: game } });
 }
 
 /**

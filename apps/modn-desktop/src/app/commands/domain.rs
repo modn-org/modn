@@ -164,6 +164,9 @@ pub(crate) enum CliQuery {
     FomodInstaller {
         archive: String,
     },
+    CheckHealth {
+        installation: Installation,
+    },
     Diagnostics {},
 }
 
@@ -314,7 +317,10 @@ pub(crate) enum HostOp {
         package_id: String,
         name: String,
     },
-    CopyDiagnostics {},
+    CopyDiagnostics {
+        #[serde(default)]
+        installation: Option<Installation>,
+    },
     OpenLogFolder {},
     OpenLink {
         url: String,

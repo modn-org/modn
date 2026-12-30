@@ -7,6 +7,7 @@ import { noFilters } from './library/filters.js';
 import { createFomodSheet } from './library/fomod.js';
 import { createModGrid } from './library/grid.js';
 import { createHeader } from './library/header.js';
+import { createHealth } from './library/health.js';
 import { createInstallArchive } from './library/install-archive.js';
 import { openNxmDirect } from './library/nxm-direct.js';
 import { createPackImport } from './library/pack-import.js';
@@ -69,6 +70,7 @@ export async function render(root, ctx, signal) {
   const view = element('div', 'modn-view modn-library');
   const status = element('p', 'modn-status');
   status.setAttribute('role', 'status');
+  status.dataset.testid = 'library-status';
   const undoHost = element('div', 'modn-actions');
   const fomodHost = element('div');
   const operations = new Map();
@@ -92,6 +94,10 @@ export async function render(root, ctx, signal) {
     onSettled: refresh,
   });
   const header = createHeader(ctx, installations, () => state.page);
+  const health = ctx.path ? createHealth(ctx) : null;
+  if (health) {
+    header.actions.append(health.button);
+  }
   header.actions.append(createRecentMenu({ gameId: ctx.gameId, onChanged: refresh, undoHost }));
   const installedActions = element('div', 'modn-actions');
   installedActions.append(installButton.element, packButton.element, updateAll.element);
@@ -140,6 +146,7 @@ export async function render(root, ctx, signal) {
     sidebar.destroy();
     rows.destroy();
     profiles.destroy();
+    health?.destroy();
     for (const entry of operations.values()) {
       entry.button.destroy();
     }
@@ -162,6 +169,7 @@ export async function render(root, ctx, signal) {
   }
 
   view.append(
+    health.panel,
     navigation.element,
     status,
     recovery.element,
@@ -325,6 +333,9 @@ export async function render(root, ctx, signal) {
     if (!signal?.aborted) {
       source.clear();
       await Promise.all([showMods(), profiles.load()]);
+    }
+    if (!signal?.aborted) {
+      void health.check();
     }
   }
 

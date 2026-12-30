@@ -158,7 +158,7 @@ async function renderPage(root, ctx, signal, kept) {
 
   async function copyReport() {
     try {
-      await copyDiagnostics();
+      await copyDiagnostics(ctx);
       showToast('Diagnostics copied.');
     } catch (error) {
       showToast(messageFor(error));

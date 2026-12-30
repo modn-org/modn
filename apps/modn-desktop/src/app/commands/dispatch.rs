@@ -1,4 +1,4 @@
-use super::domain::{CliQuery, CliWrite, HostOp, NxmOp, ThemeOp};
+use super::domain::{CliQuery, CliWrite, HostOp, Installation, NxmOp, ThemeOp};
 use super::{
     adoption, appearance, args, call_cli, fomod, games, library, link, nxm, operations, profiles,
     themes, write_cli,
@@ -165,6 +165,9 @@ pub(crate) async fn cli_query(
         }
         CliQuery::Play { installation } => games::play(&state, installation.into_game()).await,
         CliQuery::FomodInstaller { archive } => fomod::fomod_installer(&state, archive).await,
+        CliQuery::CheckHealth { installation } => {
+            library::check_health(&state, &installation.into_game()).await
+        }
         CliQuery::Diagnostics {} => Ok(Value::String(library::diagnostics(&state).await?)),
     }
 }
@@ -407,8 +410,9 @@ pub(crate) async fn host(
             profiles::disable_mod(&app, &state, installation.into_game(), &package_id, name)
                 .await?
         )),
-        HostOp::CopyDiagnostics {} => {
-            library::copy_diagnostics(&state).await?;
+        HostOp::CopyDiagnostics { installation } => {
+            let game = installation.map(Installation::into_game);
+            library::copy_diagnostics(&state, game.as_ref()).await?;
             Ok(Value::Null)
         }
         HostOp::OpenLogFolder {} => {
