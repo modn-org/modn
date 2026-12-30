@@ -1,4 +1,4 @@
-use crate::backend::{Backend, NXM_HANDLER_FLAGS};
+use crate::backend::{Backend, LaunchProfile, NXM_HANDLER_FLAGS};
 use anyhow::{Context, Result, bail};
 use std::ffi::OsString;
 use std::path::Path;
@@ -58,8 +58,15 @@ pub(crate) fn action_in(args: &[OsString]) -> Option<Action> {
     })
 }
 
-pub(crate) fn command_line(exe: &Path, backend: &Backend) -> Result<String> {
+pub(crate) fn command_line(
+    exe: &Path,
+    backend: &Backend,
+    launch_profile: LaunchProfile,
+) -> Result<String> {
     let mut parts = vec![quote(exe)?];
+    if launch_profile.is_dev() {
+        parts.push("--dev".to_owned());
+    }
     let options = [
         ("--backend", Some(&backend.binary)),
         ("--state-dir", Some(&backend.state)),

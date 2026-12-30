@@ -62,15 +62,29 @@ fn backend() -> Backend {
 
 #[test]
 fn the_command_replays_the_backend_configuration_and_the_link() {
-    let command =
-        command_line(Path::new(r"C:\Modn\modn-desktop.exe"), &backend()).expect("command");
+    let command = command_line(
+        Path::new(r"C:\Modn\modn-desktop.exe"),
+        &backend(),
+        LaunchProfile::Standard,
+    )
+    .expect("command");
     assert_eq!(
         command,
         r#""C:\Modn\modn-desktop.exe" --backend "C:\Modn\modn.exe" --state-dir "C:\Modn State\state" --evidence-dir "C:\Modn\evidence" "%1""#
     );
+    let dev_command = command_line(
+        Path::new(r"C:\Modn\modn-desktop.exe"),
+        &backend(),
+        LaunchProfile::Dev,
+    )
+    .expect("dev command");
+    assert_eq!(
+        dev_command,
+        r#""C:\Modn\modn-desktop.exe" --dev --backend "C:\Modn\modn.exe" --state-dir "C:\Modn State\state" --evidence-dir "C:\Modn\evidence" "%1""#
+    );
     let mut odd = backend();
     odd.state = PathBuf::from(r"C:\100%\state");
-    assert!(command_line(Path::new(r"C:\m.exe"), &odd).is_err());
+    assert!(command_line(Path::new(r"C:\m.exe"), &odd, LaunchProfile::Standard).is_err());
     let args = [
         OsString::from("--state-dir"),
         OsString::from(NXM_HANDLER_FLAGS[1]),

@@ -99,7 +99,10 @@ pub(crate) fn nxm_handler_status() -> Result<Value, CommandError> {
 pub(crate) fn set_nxm_handler(state: &AppState, register: bool) -> Result<Value, CommandError> {
     let (action, command) = if register {
         let exe = std::env::current_exe().map_err(anyhow::Error::from)?;
-        (Action::Register, command_line(&exe, &state.backend()?)?)
+        (
+            Action::Register,
+            command_line(&exe, &state.backend()?, state.launch_profile())?,
+        )
     } else {
         (Action::Unregister, String::new())
     };

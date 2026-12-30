@@ -408,3 +408,53 @@ fn explicit_args_override_defaults_and_silent_flag_is_bare() {
 
     let _ = fs::remove_dir_all(&root);
 }
+
+#[test]
+fn dev_launch_profile_isolates_identifier_title_and_default_state_dir() {
+    assert_eq!(LaunchProfile::from_args(&[]), LaunchProfile::Standard);
+    assert_eq!(LaunchProfile::Standard.identifier(), None);
+    assert_eq!(LaunchProfile::Standard.window_title(), "Modn");
+    assert_eq!(LaunchProfile::Standard.state_dir_name(), "modn");
+    assert!(!LaunchProfile::Standard.is_dev());
+
+    let dev = LaunchProfile::from_args(&args(&["--backend", "modn.exe", DEV_FLAG]));
+    assert_eq!(dev, LaunchProfile::Dev);
+    assert_eq!(dev.identifier(), Some("org.modn.desktop.dev"));
+    assert_eq!(dev.window_title(), "Modn (Dev)");
+    assert_eq!(dev.state_dir_name(), "modn-dev");
+    assert!(dev.is_dev());
+
+    let root = scratch_dir("dev-defaults");
+    let bin_dir = root.join("bin");
+    let local_app_data = root.join("local");
+    let custom_state = root.join("custom-dev-state");
+    fs::create_dir_all(&bin_dir).expect("bin dir");
+    fs::create_dir_all(&local_app_data).expect("local dir");
+    fs::write(bin_dir.join("modn.exe"), b"stub").expect("sibling modn.exe");
+
+    let backend = config::parse_args_with(
+        args(&[DEV_FLAG]),
+        config::LaunchDefaults {
+            exe_dir: Some(&bin_dir),
+            local_app_data: Some(&local_app_data),
+        },
+    )
+    .expect("dev defaults resolve isolated modn-dev state");
+    assert_eq!(backend.state, local_app_data.join("modn-dev"));
+
+    let explicit = config::parse_args_with(
+        vec![
+            OsString::from(DEV_FLAG),
+            OsString::from("--state-dir"),
+            custom_state.clone().into_os_string(),
+        ],
+        config::LaunchDefaults {
+            exe_dir: Some(&bin_dir),
+            local_app_data: Some(&local_app_data),
+        },
+    )
+    .expect("explicit state-dir overrides dev default");
+    assert_eq!(explicit.state, custom_state);
+
+    let _ = fs::remove_dir_all(&root);
+}

@@ -13,23 +13,27 @@ mod theme_diagnostics;
 mod theme_protocol;
 mod window;
 
-use crate::backend::{Backend, has_default_theme_flag, has_silent_flag};
+use crate::backend::{Backend, LaunchProfile, has_default_theme_flag, has_silent_flag};
 use state::AppState;
 use tauri::{Emitter, Manager, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 pub(crate) fn run() {
     let launch_args: Vec<_> = std::env::args_os().collect();
+    let launch_profile = LaunchProfile::from_args(&launch_args);
     let nxm_action = nxm_handler::action_in(&launch_args);
     if let Some(action) = nxm_action
         && has_silent_flag(&launch_args)
     {
-        run_silent_nxm_handler(action);
+        run_silent_nxm_handler(action, launch_profile);
         return;
     }
-    let context = tauri::generate_context!();
+    let mut context = tauri::generate_context!();
+    if let Some(identifier) = launch_profile.identifier() {
+        context.config_mut().identifier = identifier.to_owned();
+    }
     if let Some(action) = nxm_action {
-        change_nxm_handler(action, context);
+        change_nxm_handler(action, launch_profile, context);
         return;
     }
     let default_theme = has_default_theme_flag(&launch_args);
@@ -40,7 +44,8 @@ pub(crate) fn run() {
     let profile = backend.as_ref().map(|backend| backend.state.as_path());
     let appearance = appearance::Appearance::load(profile);
     let auto_images = auto_images::AutoImages::load(profile);
-    let state = AppState::new(backend, default_theme, appearance, auto_images);
+    let state = AppState::new(backend, default_theme, appearance, auto_images)
+        .with_launch_profile(launch_profile);
     let launch: Vec<String> = std::env::args().skip(1).collect();
     if let Some(link) = nxm_links::link_in(&launch) {
         state.nxm.receive(link);
@@ -59,17 +64,17 @@ pub(crate) fn run() {
     ])
     .setup(move |app| {
         let appearance = app.state::<AppState>().appearance();
-        window::create(app, appearance)?;
+        window::create(app, appearance, launch_profile)?;
         if let Some(message) = startup_error.as_deref() {
             app.dialog()
                 .message(format!("Cannot start Modn Desktop: {message}"))
-                .title("Modn")
+                .title(launch_profile.window_title())
                 .kind(MessageDialogKind::Error)
                 .blocking_show();
             app.handle().exit(1);
             return Ok(());
         }
-        guard_close(app);
+        guard_close(app, launch_profile);
         Ok(())
     })
     .run(context);
@@ -94,8 +99,8 @@ fn forward_launch(app: &tauri::AppHandle, args: Vec<String>, _cwd: String) {
 
 const NXM_EVENT: &str = "modn://nxm";
 
-fn run_silent_nxm_handler(action: nxm_handler::Action) {
-    let result = nxm_handler_command(action)
+fn run_silent_nxm_handler(action: nxm_handler::Action, launch_profile: LaunchProfile) {
+    let result = nxm_handler_command(action, launch_profile)
         .and_then(|command| nxm_handler::Handler::current_user().apply(action, &command));
     if let Err(error) = result {
         eprintln!("Modn could not change the nxm:// handler: {error:#}");
@@ -103,8 +108,12 @@ fn run_silent_nxm_handler(action: nxm_handler::Action) {
     }
 }
 
-fn change_nxm_handler(action: nxm_handler::Action, context: tauri::Context) {
-    let result = nxm_handler_command(action)
+fn change_nxm_handler(
+    action: nxm_handler::Action,
+    launch_profile: LaunchProfile,
+    context: tauri::Context,
+) {
+    let result = nxm_handler_command(action, launch_profile)
         .and_then(|command| nxm_handler::Handler::current_user().apply(action, &command));
     let (message, kind, code) = match result {
         Ok(outcome) => (outcome.message().to_owned(), MessageDialogKind::Info, 0),
@@ -119,7 +128,7 @@ fn change_nxm_handler(action: nxm_handler::Action, context: tauri::Context) {
         .setup(move |app| {
             app.dialog()
                 .message(message)
-                .title("Modn")
+                .title(launch_profile.window_title())
                 .kind(kind)
                 .blocking_show();
             app.handle().exit(code);
@@ -132,15 +141,18 @@ fn change_nxm_handler(action: nxm_handler::Action, context: tauri::Context) {
     }
 }
 
-fn nxm_handler_command(action: nxm_handler::Action) -> anyhow::Result<String> {
+fn nxm_handler_command(
+    action: nxm_handler::Action,
+    launch_profile: LaunchProfile,
+) -> anyhow::Result<String> {
     if action == nxm_handler::Action::Unregister {
         return Ok(String::new());
     }
     let backend = Backend::from_args()?;
-    nxm_handler::command_line(&std::env::current_exe()?, &backend)
+    nxm_handler::command_line(&std::env::current_exe()?, &backend, launch_profile)
 }
 
-fn guard_close(app: &mut tauri::App) {
+fn guard_close(app: &mut tauri::App, launch_profile: LaunchProfile) {
     let Some(window) = app.get_webview_window("main") else {
         return;
     };
@@ -153,7 +165,7 @@ fn guard_close(app: &mut tauri::App) {
             handle
                 .dialog()
                 .message("Modn is still working. Wait for the operation to finish.")
-                .title("Modn")
+                .title(launch_profile.window_title())
                 .kind(MessageDialogKind::Warning)
                 .show(|_| {});
         }
