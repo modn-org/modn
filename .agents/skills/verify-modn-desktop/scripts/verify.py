@@ -49,6 +49,7 @@ JOURNEYS = [
     (21, "priority", "journeys_priority:journey_priority"),
     (22, "conflicts", "journeys_conflicts:journey_conflicts"),
     (23, "health", "journeys_health:journey_health"),
+    (24, "online", "journeys_online:journey_online"),
 ]
 
 
@@ -297,7 +298,7 @@ def selftest():
 
     with tempfile.TemporaryDirectory() as folder:
         both = Path(folder) / "both.exe"
-        both.write_bytes(b"x MODN_APPDATA y MODN_STORE_LIBRARIES z")
+        both.write_bytes(b"x MODN_APPDATA y MODN_STORE_LIBRARIES z MODN_TEST_PROVIDER_SERVER")
         bare = Path(folder) / "bare.md"
         bare.write_text("# A skill without front matter\n", encoding="utf-8")
         open_only = Path(folder) / "open-only.md"
@@ -306,8 +307,8 @@ def selftest():
             front_matter(bare) == {} and front_matter(open_only) == {}
         )
         one = Path(folder) / "one.exe"
-        one.write_bytes(b"MODN_APPDATA")
-        results["accepts_a_cli_with_both_overrides"] = harness.lacks_test_overrides(both) == []
+        one.write_bytes(b"MODN_APPDATA MODN_TEST_PROVIDER_SERVER")
+        results["accepts_a_cli_with_every_override"] = harness.lacks_test_overrides(both) == []
         results["rejects_a_cli_without_one_override"] = harness.lacks_test_overrides(one) == [
             "MODN_STORE_LIBRARIES"
         ]
@@ -326,10 +327,13 @@ def selftest():
     return 0 if passed else 1
 
 
+CLI_FEATURES = "modn-core/test-instruction-budget,modn-core/test-provider-server"
+
+
 def build():
     commands = [
         ["cargo", "build", "-p", "modn-desktop", "--features", "verification", "--locked"],
-        ["cargo", "build", "-p", "modn-cli", "--features", "modn-core/test-instruction-budget", "--locked"],
+        ["cargo", "build", "-p", "modn-cli", "--features", CLI_FEATURES, "--locked"],
     ]
     for command in commands:
         print("+ " + " ".join(command))
@@ -365,9 +369,10 @@ def main():
     absent = harness.lacks_test_overrides(harness.BINARIES.cli)
     if absent:
         parser.error(
-            f"{harness.BINARIES.cli} was built without modn-core/test-instruction-budget "
-            f"({', '.join(absent)} not found). It would read the real Steam library and "
-            "install into real game folders. Build the verifier CLI with --build."
+            f"{harness.BINARIES.cli} was built without the features {CLI_FEATURES} "
+            f"({', '.join(absent)} not found). It would read the real Steam library, "
+            "install into real game folders or ask the real online mod site. Build the "
+            "verifier CLI with --build."
         )
     if harness.lacks_verification_feature(harness.BINARIES.app):
         parser.error(

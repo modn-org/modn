@@ -20,8 +20,9 @@ uv run --no-project python .agents/skills/verify-modn-desktop/scripts/verify.py 
 Options:
 
 - `--build` runs `cargo build -p modn-desktop --features verification --locked`
-  and `cargo build -p modn-cli --features modn-core/test-instruction-budget
-  --locked` first.
+  and `cargo build -p modn-cli --features
+  modn-core/test-instruction-budget,modn-core/test-provider-server --locked`
+  first.
 - `--list` prints each journey number and name in run order, then exits.
 - `--only <names or numbers>` selects journeys; separate several with a comma.
 - `--keep` keeps the fixture directory of the run and prints every kept path.
@@ -34,12 +35,14 @@ Options:
 Without `--build`, the verifier reads `modn-desktop.exe`, `modn.exe` and
 `modn-desktop-test-backend.exe` from `$CARGO_TARGET_DIR/debug` when
 `CARGO_TARGET_DIR` is set, otherwise from `target/debug`.
-Use a `modn.exe` built with `modn-core/test-instruction-budget` for `--cli`.
-That feature supplies the fixture store and content-root overrides. A CLI
-without them would read the real Steam library and install into real game
-folders. The verifier searches the CLI binary for the `MODN_APPDATA` and
-`MODN_STORE_LIBRARIES` names. It exits with status 2 before any journey runs
-when a name is missing.
+Use a `modn.exe` built with `modn-core/test-instruction-budget` and
+`modn-core/test-provider-server` for `--cli`. The first feature supplies the
+fixture store and content-root overrides, and the second one sends each request
+for an online mod site to a local server. A CLI without them would read the
+real Steam library, install into real game folders and ask the real site. The
+verifier searches the CLI binary for the `MODN_APPDATA`, `MODN_STORE_LIBRARIES`
+and `MODN_TEST_PROVIDER_SERVER` names. It exits with status 2 before any
+journey runs when a name is missing.
 
 Use a `modn-desktop.exe` built with the `verification` feature for the app.
 Under that feature the Copy diagnostics command writes the report to the file
@@ -106,6 +109,7 @@ Each result carries the same `evidence` paths as a list.
 | 21 | `priority` | the Profiles page lists three mods that write one shared file, winner first; each move says the new place and how many files change their winner, and the review names both mods; `Discard moves` brings the saved order back; two moves apply with one `Apply order`; an edited file shows a refusal | `modn profile list` shows the new order after Apply and the old order after a refusal | the moves change no byte before Apply; after it the shared file has the bytes of the new winner |
 | 22 | `conflicts` | the Profiles page names the winner of each shared file and marks each mod in the priority list; `Repair` shows only while a file is not from its winner, and it writes that file; the Files tab of a mod lists the mods that win over it; an edited file shows a refusal | `modn conflicts` reports each file as consistent after Repair | the report changes no byte; Repair changes only the file with the wrong winner; a refused Repair changes nothing |
 | 23 | `health` | the health button of the game header says how many problems and warnings the game check found; the panel names each finding and its mod in plain text; after a file goes missing, `Check again` shows one problem, and the start button stays enabled; `Repair` writes the missing file at once; after an outside edit it asks in a native dialog, where `No` keeps the edit and `Yes` brings the file back; an uninstall starts a new check; `Copy diagnostics` copies the report of the open game | the copied report has the same finding codes | the check changes no byte, and after each repair every byte is as Modn installed it |
+| 24 | `online` | a game whose module names Thunderstore has a page with that name; the page lists the mods of a local server with their downloads, categories and image, and says that Modn does not review them; a search goes out only with the `Search` button; the page of a mod shows its versions, and `Open on Thunderstore` asks for exactly its address; the way back keeps the search; a server that fails shows one sentence and `Try again` | the server gets no request before the page opens, a repeated search asks it only once, and each request has only the headers `Accept`, `Accept-Encoding`, `Host` and `User-Agent`; CLI lists no package | the game folder is unchanged |
 
 Journey 7 proves the policy of issue #152. A native-code or executable mod asks
 once per mod. A new release that adds native code asks again.
