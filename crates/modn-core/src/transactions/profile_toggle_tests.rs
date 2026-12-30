@@ -214,8 +214,8 @@ fn profile_toggle_names_each_package_that_loses_a_file_without_an_archive() {
             .unrestorable
     };
 
-    assert_eq!(plan(&fixture, &first.id, false), [first.id.clone()]);
-    assert_eq!(plan(&fixture, &second.id, true), [first.id.clone()]);
+    assert_eq!(plan(&fixture, &first.id, false), [first.id.as_str()]);
+    assert_eq!(plan(&fixture, &second.id, true), [first.id.as_str()]);
     toggle(&mut fixture, &second.id, true).expect("enable");
     assert!(plan(&fixture, &first.id, false).is_empty());
 }
