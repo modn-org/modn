@@ -34,8 +34,9 @@ impl ProviderClient<'_> {
     /// # Errors
     ///
     /// Returns `DIGEST_MISMATCH` when the provider now sends other bytes than
-    /// `pin`, `PROVIDER_UNAVAILABLE` when it does not answer, `DOWNLOAD_FAILED`
-    /// for a broken or too large download, and `CANCELLED` after a cancel. A
+    /// `pin`, `PROVIDER_UNAVAILABLE` when it does not answer, `MOD_NOT_FOUND`
+    /// when it has no such file, `DOWNLOAD_FAILED` for a broken or too large
+    /// download, and `CANCELLED` after a cancel. A
     /// failed call leaves no cache entry.
     pub fn download(
         &self,

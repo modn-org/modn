@@ -71,6 +71,46 @@ fn a_shared_dependency_installs_once_with_the_highest_version() {
 }
 
 #[test]
+fn the_versions_do_not_depend_on_the_order_of_the_names() {
+    for needs in [["t/a", "t/b"], ["t/b", "t/a"]] {
+        let world = site(&[
+            ("t/top", "1.0.0", &needs.map(|name| (name, "1.0.0"))),
+            ("t/a", "1.0.0", &[("t/lib", "1.0.0")]),
+            ("t/b", "1.0.0", &[("t/lib", "2.0.0")]),
+            (
+                "t/lib",
+                "1.0.0",
+                &[("t/x", "3.0.0"), ("t/gone", "1.0.0"), ("t/have", "9.0.0")],
+            ),
+            ("t/lib", "2.0.0", &[("t/x", "1.0.0"), ("t/have", "1.0.0")]),
+            ("t/x", "1.0.0", &[]),
+            ("t/x", "3.0.0", &[]),
+        ]);
+        let mut order = resolve_with(&world, "t/top", &|need| {
+            if need.package.as_str() != "t/have" {
+                return Ok(false);
+            }
+            if need.version.as_str() == "9.0.0" {
+                return Err(coded(ErrorCode::DependencyMissing, "too old"));
+            }
+            Ok(true)
+        })
+        .expect("a release that a newer one replaces stops nothing");
+        order.sort();
+        assert_eq!(
+            order,
+            [
+                "t/a 1.0.0",
+                "t/b 1.0.0",
+                "t/lib 2.0.0",
+                "t/top 1.0.0",
+                "t/x 3.0.0"
+            ]
+        );
+    }
+}
+
+#[test]
 fn packages_that_need_each_other_are_refused() {
     let world = site(&[
         ("t/top", "1.0.0", &[("t/a", "1.0.0")]),

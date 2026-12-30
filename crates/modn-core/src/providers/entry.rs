@@ -210,7 +210,7 @@ impl SearchPage {
 }
 
 /// One dependency of a provider version, by exact version.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
 #[non_exhaustive]
 pub struct ProviderDependency {
     /// The package on the same provider.
