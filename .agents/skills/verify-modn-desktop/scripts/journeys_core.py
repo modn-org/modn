@@ -434,7 +434,8 @@ def journey_play(runner):
         )
         open_page(session, "Browse")
         session.activate(session.wait_control(prefix="Open details for", control_type="HyperlinkControl"))
-        session.wait_for(lambda s: s.find_all(name="Copy diagnostics"), "details view")
+        session.activate(session.wait_control(name="More actions", control_type="ButtonControl"))
+        session.wait_for(lambda s: s.find_all(name="Copy diagnostics"), "the menu of the mod page")
         runner.check(session.exists(name="Operation history"), "History section is missing")
         fx.clipboard_file.unlink(missing_ok=True)
         toast, report = copy_diagnostics(session, fx.clipboard_file)
@@ -444,7 +445,8 @@ def journey_play(runner):
             f"Doctor report names {installation!r}, not {game}",
         )
         fx.open_file.unlink(missing_ok=True)
-        session.activate(session.find(name="Open log folder"))
+        session.activate(session.find(name="More actions"))
+        session.activate(session.wait_control(name="Open log folder"))
         session.wait_for(lambda s: fx.open_file.exists(), "Open log folder request")
         opened = fx.open_file.read_text(encoding="utf-8")
         runner.check(

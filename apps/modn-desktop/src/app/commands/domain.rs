@@ -251,6 +251,9 @@ pub(crate) enum HostOp {
     },
     CopyDiagnostics {},
     OpenLogFolder {},
+    OpenLink {
+        url: String,
+    },
     SetAppearance {
         mode: String,
     },

@@ -1,79 +1,155 @@
-import { loadMedia } from '../api.js';
+import { autoImages, cancelThumbnails, loadMedia, loadThumbnails } from '../api.js';
+import { newRunId } from '../api/invoke.js';
+import { initials } from '../library/dom.js';
 import { messageFor } from '../messages.js';
 import { element } from './dom.js';
 
 /**
- * Authors and tags of a catalog entry, as one line.
- * @param {Object|null} entry
- * @returns {string}
- */
-export function creditsOf(entry) {
-  if (!entry || typeof entry !== 'object') {
-    return '';
-  }
-  const names = (list) =>
-    Array.isArray(list) ? list.filter((item) => typeof item === 'string') : [];
-  const authors = names(entry.authors);
-  const tags = names(entry.tags);
-  return [
-    authors.length ? `By ${authors.join(', ')}` : '',
-    tags.length ? tags.map((tag) => `#${tag}`).join(' ') : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
-}
-
-/**
- * The image gallery of a mod. Modn downloads the pinned images only when the
- * user asks, and the webview reads them from the `modn-media` protocol.
+ * The pictures of a mod: a large one, and small ones to choose from. The
+ * first picture follows the automatic image setting. Modn downloads the other
+ * ones only when the user asks. The webview reads each picture from the
+ * `modn-media` protocol.
  * @param {{gameId: string, modId: string}} ctx
+ * @returns {{element: HTMLElement,
+ *   show: (entry: Object|null, name: string) => Promise<void>,
+ *   destroy: () => void}}
  */
 export function createMediaSection(ctx) {
   const section = element('section', 'modn-details__media');
   section.dataset.testid = 'details-media';
-  section.hidden = true;
-  const show = element('button', 'modn-button modn-button--secondary', 'Show images');
-  show.type = 'button';
-  show.dataset.testid = 'show-media';
+  section.setAttribute('aria-label', 'Images');
+  section.tabIndex = -1;
+  const stage = element('div', 'modn-details__stage modn-details__stage--empty');
+  stage.dataset.testid = 'media-stage';
   const gallery = element('div', 'modn-details__gallery');
+  gallery.dataset.testid = 'media-gallery';
+  gallery.hidden = true;
+  const more = element('button', 'modn-button modn-button--secondary', 'Show images');
+  more.type = 'button';
+  more.dataset.testid = 'show-media';
+  more.hidden = true;
   const note = element('p', 'modn-muted');
   note.dataset.testid = 'media-note';
-  section.append(show, gallery, note);
+  note.setAttribute('role', 'status');
+  section.append(stage, gallery, more, note);
 
-  show.addEventListener('click', async () => {
-    show.disabled = true;
+  let name = ctx.modId;
+  let current = null;
+  let batchId = null;
+
+  function showPlaceholder() {
+    const letters = element('span', 'modn-tile__initials', initials(name));
+    letters.setAttribute('aria-hidden', 'true');
+    stage.classList.add('modn-details__stage--empty');
+    stage.replaceChildren(letters);
+  }
+
+  function showImage(src, alt) {
+    const image = element('img', 'modn-details__image');
+    image.alt = alt;
+    image.addEventListener('error', () => {
+      if (stage.contains(image)) {
+        showPlaceholder();
+        note.textContent = 'Modn could not show this image.';
+      }
+    });
+    image.src = src;
+    note.textContent = '';
+    stage.classList.remove('modn-details__stage--empty');
+    stage.replaceChildren(image);
+  }
+
+  function showGallery(files) {
+    const thumbs = files.map(({ src }, index) => {
+      const thumb = element('button', 'modn-details__thumb');
+      thumb.type = 'button';
+      thumb.setAttribute('aria-label', `Show image ${index + 1} of ${files.length}`);
+      const image = element('img');
+      image.src = src;
+      image.alt = '';
+      thumb.append(image);
+      thumb.addEventListener('click', () => select(index));
+      return thumb;
+    });
+    function select(index) {
+      showImage(files[index].src, `${name}, image ${index + 1} of ${files.length}`);
+      thumbs.forEach((thumb, position) => {
+        thumb.classList.toggle('modn-details__thumb--current', position === index);
+        thumb.setAttribute('aria-current', String(position === index));
+      });
+    }
+    gallery.replaceChildren(...thumbs);
+    gallery.hidden = files.length < 2;
+    select(0);
+  }
+
+  async function firstImage(entry) {
+    const { enabled } = await autoImages();
+    if (enabled !== true || current !== entry) {
+      return null;
+    }
+    batchId = newRunId();
+    const files = await loadThumbnails({
+      gameId: ctx.gameId,
+      mods: [{ bucket: entry.bucket, modId: ctx.modId }],
+      batchId,
+    });
+    batchId = null;
+    return files[0]?.src;
+  }
+
+  more.addEventListener('click', async () => {
+    const hadFocus = document.activeElement === more;
+    more.disabled = true;
     note.textContent = 'Downloading images…';
     try {
-      const answer = await loadMedia({ gameId: ctx.gameId, modId: ctx.modId });
-      const files = Array.isArray(answer) ? answer : [];
+      const files = await loadMedia({ gameId: ctx.gameId, modId: ctx.modId });
+      more.hidden = true;
       if (files.length === 0) {
-        gallery.replaceChildren();
-        show.hidden = true;
         note.textContent = 'No images available for this mod.';
         return;
       }
-      gallery.replaceChildren(
-        ...files.map((file) => {
-          const image = element('img', 'modn-details__image');
-          image.src = file.src;
-          image.alt = `${ctx.modId} image ${Number(file.index) + 1}`;
-          image.loading = 'lazy';
-          return image;
-        }),
-      );
-      show.hidden = true;
-      note.textContent = '';
+      showGallery(files);
+      if (hadFocus) {
+        (files.length > 1 ? gallery.children[0] : section).focus();
+      }
     } catch (error) {
       note.textContent = messageFor(error);
-      show.disabled = false;
+      more.disabled = false;
     }
   });
 
+  showPlaceholder();
   return {
     element: section,
-    /** @param {Object|null} entry */
-    show(entry) {
-      section.hidden = !(entry && Array.isArray(entry.media) && entry.media.length > 0);
+    async show(entry, title) {
+      const count = Array.isArray(entry?.media) ? entry.media.length : 0;
+      if (current && entry && current.blake3 === entry.blake3 && current.bucket === entry.bucket) {
+        return;
+      }
+      current = entry;
+      name = title;
+      showPlaceholder();
+      gallery.hidden = true;
+      more.hidden = true;
+      if (count === 0) {
+        return;
+      }
+      const src = await firstImage(entry).catch(() => null);
+      if (current !== entry) {
+        return;
+      }
+      if (src) {
+        showImage(src, `${name} image`);
+      }
+      more.textContent = src ? `Show all ${count} images` : 'Show images';
+      more.hidden = Boolean(src) && count === 1;
+    },
+    destroy() {
+      current = null;
+      if (batchId) {
+        cancelThumbnails({ batchId }).catch(() => {});
+      }
     },
   };
 }

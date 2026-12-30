@@ -45,6 +45,7 @@ const WRAPPER_CONTRACTS = [
   ['diagnostics', () => api.diagnostics(), 'cli_query', 'diagnostics'],
   ['copyDiagnostics', () => api.copyDiagnostics(), 'host', 'copy_diagnostics'],
   ['openLogFolder', () => api.openLogFolder(), 'host', 'open_log_folder'],
+  ['openLink', () => api.openLink({ url: 'https://example.com' }), 'host', 'open_link'],
   ['autoImages', () => api.autoImages(), 'host', 'auto_images'],
   ['setAutoImages', () => api.setAutoImages({ enabled: false }), 'host', 'set_auto_images'],
   ['cancelThumbnails', () => api.cancelThumbnails({ batchId: 'b1' }), 'host', 'cancel_thumbnails'],

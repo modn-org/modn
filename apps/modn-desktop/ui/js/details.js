@@ -1,96 +1,22 @@
-import { catalog, copyDiagnostics, installMod, openLogFolder, listPackages, planInstall, uninstall, update } from './api.js';
+import { catalog, copyDiagnostics, listPackages, openLogFolder, planInstall } from './api.js';
+import { createMenu } from './menu.js';
 import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { showToast } from './toast.js';
+import { actionFor } from './details/action.js';
 import { canAdopt, createAdoptButton } from './details/adopt.js';
 import { element } from './details/dom.js';
+import { createFacts } from './details/facts.js';
 import { createHistorySection, undoHooks } from './details/history.js';
-import {
-  bucketOf,
-  describeMod,
-  modelOf,
-  stateLabel,
-  versionOf,
-} from './details/model.js';
-import { createMediaSection, creditsOf } from './details/media.js';
+import { createMediaSection } from './details/media.js';
+import { describeMod, modelOf, stateLabel } from './details/model.js';
 import { createPlanSection } from './details/plan.js';
 import { lastPageHref } from './library/pages.js';
-
-function noRun() {
-  return Promise.resolve();
-}
-
-function actionFor(model, ctx) {
-  const name = model.entry && typeof model.entry.name === 'string' ? model.entry.name : ctx.modId;
-  if (!ctx.path) {
-    return {
-      label: 'Install',
-      action: 'Install',
-      ariaLabel: `Install ${name}`,
-      run: noRun,
-      blocked: 'Choose an installation first.',
-    };
-  }
-  if (!model.installed) {
-    if (!model.entry) {
-      return {
-        label: 'Install',
-        action: 'Install',
-        ariaLabel: `Install ${name}`,
-        run: noRun,
-        blocked: messageFor('MOD_NOT_FOUND'),
-      };
-    }
-    return {
-      label: 'Install',
-      action: 'Install',
-      ariaLabel: `Install ${name}`,
-      run: ({ runId, approvals }) =>
-        installMod({
-          gameId: ctx.gameId,
-          path: ctx.path,
-          modId: ctx.modId,
-          allowNativeInjector: approvals.native,
-          allowExecutables: approvals.executables,
-          nxm: ctx.nxm || null,
-          runId,
-        }),
-    };
-  }
-  const installed = model.installed;
-  if (model.hasUpdate) {
-    return {
-      label: 'Update',
-      action: 'Update',
-      ariaLabel: `Update ${name}`,
-      run: ({ runId, approvals }) =>
-        update({
-          gameId: ctx.gameId,
-          path: ctx.path,
-          packageId: installed.id,
-          allowNativeInjector: approvals.native,
-          allowExecutables: approvals.executables,
-          runId,
-        }),
-    };
-  }
-  return {
-    label: 'Uninstall',
-    action: 'Uninstall',
-    ariaLabel: `Uninstall ${name}`,
-    run: ({ runId }) =>
-      uninstall({
-        gameId: ctx.gameId,
-        path: ctx.path,
-        packageId: installed.id,
-        runId,
-      }),
-  };
-}
+import { createPinButton } from './library/pin.js';
 
 /**
- * Mod details view: one mod, its one-click operation, a collapsed file plan,
- * its operation history with Undo, Copy diagnostics and Open log folder.
+ * The page of one mod: its pictures, an install bar with the one main action,
+ * a facts sidebar, the description and the operation history with Undo.
  * @param {HTMLElement} root
  * @param {{gameId: string, modId: string, path: string}} ctx
  * @param {AbortSignal} [signal]
@@ -99,6 +25,12 @@ export async function render(root, ctx, signal) {
   if (signal?.aborted) {
     return;
   }
+  const media = createMediaSection(ctx);
+  signal?.addEventListener('abort', media.destroy, { once: true });
+  await renderPage(root, ctx, signal, media);
+}
+
+async function renderPage(root, ctx, signal, media) {
   const view = element('div', 'modn-view modn-details');
   view.dataset.testid = 'mod-details';
   view.dataset.gameId = ctx.gameId;
@@ -112,57 +44,60 @@ export async function render(root, ctx, signal) {
   const header = element('header', 'modn-view__header modn-details__header');
   const titles = element('div', 'modn-row__text modn-details__titles');
   const title = element('h1', 'modn-details__title', ctx.modId);
-  const meta = element('p', 'modn-muted modn-details__meta');
-  meta.dataset.testid = 'details-meta';
-  const description = element('p', 'modn-details__description', 'Loading mod…');
-  description.dataset.testid = 'details-description';
-  const state = element('p', 'modn-details__state');
-  state.dataset.testid = 'details-state';
-  const credits = element('p', 'modn-muted modn-details__credits');
-  credits.dataset.testid = 'details-credits';
-  titles.append(title, meta, description, credits, state);
-  const actions = element('div', 'modn-actions modn-details__actions');
-  header.append(titles, actions);
-
+  const summary = element('p', 'modn-details__summary');
+  summary.dataset.testid = 'details-summary';
+  summary.hidden = true;
   const status = element('p', 'modn-status');
   status.dataset.testid = 'details-status';
   status.setAttribute('role', 'status');
+  titles.append(title, summary, status);
+  header.append(titles);
 
-  const media = createMediaSection(ctx);
+  const bar = element('section', 'modn-card modn-details__bar');
+  bar.setAttribute('aria-label', 'Manage this mod');
+  const state = element('p', 'modn-details__state');
+  state.dataset.testid = 'details-state';
+  const actions = element('div', 'modn-actions modn-details__actions');
+
+  const about = element('section', 'modn-details__about');
+  const description = element('p', 'modn-details__description', 'Loading mod…');
+  description.dataset.testid = 'details-description';
+  about.append(element('h2', 'modn-details__heading', 'Description'), description);
+
+  const facts = createFacts(ctx);
   const plan = createPlanSection(ctx);
   const historySection = createHistorySection(ctx, { reload });
-  const footer = element('footer', 'modn-details__footer');
-  const copy = element('button', 'modn-button modn-button--secondary', 'Copy diagnostics');
-  copy.type = 'button';
-  copy.dataset.testid = 'copy-diagnostics';
-  copy.setAttribute('aria-label', 'Copy diagnostics');
-  copy.addEventListener('click', () => {
-    void copyReport(copy);
+  const footer = element('div', 'modn-details__footer');
+  const more = element('button', 'modn-button modn-button--quiet', '⋯');
+  more.type = 'button';
+  more.dataset.testid = 'details-more';
+  more.setAttribute('aria-label', 'More actions');
+  footer.append(plan, more);
+  const menu = createMenu({
+    anchor: more,
+    container: footer,
+    id: 'modn-details-menu',
+    label: 'More actions',
+    testId: 'details-menu',
+    listItems: () => [
+      { label: 'Copy diagnostics', testId: 'copy-diagnostics', onPick: copyReport },
+      { label: 'Open log folder', testId: 'open-log-folder', onPick: openLog },
+    ],
   });
-  const openLog = element('button', 'modn-button modn-button--secondary', 'Open log folder');
-  openLog.type = 'button';
-  openLog.dataset.testid = 'open-log-folder';
-  openLog.setAttribute('aria-label', 'Open log folder');
-  openLog.addEventListener('click', () => {
-    void openLogFolder().catch((error) => showToast(messageFor(error)));
-  });
-  footer.append(copy, openLog);
+  bar.append(state, actions, footer);
 
-  view.append(
-    back,
-    header,
-    status,
-    media.element,
-    plan,
-    historySection.element,
-    footer,
-  );
+  const layout = element('div', 'modn-details__layout');
+  const main = element('div', 'modn-details__main');
+  main.append(media.element, bar, about, historySection.element);
+  layout.append(main, facts.element);
+  view.append(back, header, layout);
   root.append(view);
 
   let operation = null;
   let adoption = null;
 
   function releaseView() {
+    menu.close();
     if (operation) {
       operation.destroy();
       operation = null;
@@ -180,16 +115,17 @@ export async function render(root, ctx, signal) {
     }
   }
 
-  async function copyReport(button) {
-    button.disabled = true;
+  async function copyReport() {
     try {
       await copyDiagnostics();
       showToast('Diagnostics copied.');
     } catch (error) {
       showToast(messageFor(error));
-    } finally {
-      button.disabled = false;
     }
+  }
+
+  function openLog() {
+    openLogFolder().catch((error) => showToast(messageFor(error)));
   }
 
   function showError(message) {
@@ -201,8 +137,9 @@ export async function render(root, ctx, signal) {
     if (signal?.aborted) {
       return;
     }
+    menu.close();
     root.replaceChildren();
-    await render(root, ctx, signal);
+    await renderPage(root, ctx, signal, media);
   }
 
   function renderAction(model) {
@@ -242,6 +179,9 @@ export async function render(root, ctx, signal) {
       adoption = createAdoptButton(ctx, { onSettled: reload, onError: showError });
       actions.append(adoption.element);
     }
+    if (model.installed) {
+      actions.append(createPinButton(model.installed, model.name, ctx, reload));
+    }
   }
 
   async function apply() {
@@ -250,9 +190,8 @@ export async function render(root, ctx, signal) {
     }
     status.classList.remove('modn-status--error');
     status.textContent = 'Loading mod…';
-    let model = { entry: null, installed: null, hasUpdate: false };
+    let model = modelOf(ctx.modId, [], []);
     if (!ctx.path) {
-      meta.textContent = ctx.gameId;
       description.textContent = 'Choose an installation first.';
       state.textContent = 'No installation selected';
       renderAction(model);
@@ -267,12 +206,12 @@ export async function render(root, ctx, signal) {
           return;
         }
         model = modelOf(ctx.modId, entries, packages);
-        title.textContent =
-          model.entry && typeof model.entry.name === 'string' ? model.entry.name : ctx.modId;
-        meta.textContent = [versionOf(model), bucketOf(model)].filter(Boolean).join(' · ');
+        title.textContent = model.name;
+        summary.textContent = model.entry?.summary || '';
+        summary.hidden = summary.textContent === '';
         description.textContent = describeMod(model.entry);
-        credits.textContent = creditsOf(model.entry);
-        media.show(model.entry);
+        facts.show(model);
+        void media.show(model.entry, model.name);
         state.textContent = stateLabel(model);
         renderAction(model);
         status.textContent = '';

@@ -293,6 +293,19 @@ fn the_protected_stylesheet_is_one_protected_layer() {
 }
 
 #[test]
+fn no_theme_or_app_rule_can_show_a_hidden_element() {
+    let cleaned = strip_comments(&stylesheet("protected.css"));
+    let body = layer_body(&cleaned, "protected");
+    assert!(
+        rules(body).iter().any(|rule| {
+            rule.selector == "[hidden]"
+                && rule.declarations == [("display".to_owned(), "none".to_owned())]
+        }),
+        "protected.css must hide every element with the hidden attribute"
+    );
+}
+
+#[test]
 fn the_protected_layer_uses_literal_safety_values_only() {
     let css = stylesheet("protected.css");
     assert!(

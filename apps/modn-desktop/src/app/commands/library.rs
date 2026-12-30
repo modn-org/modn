@@ -100,7 +100,7 @@ fn destination(text: &str) -> Result<(), ()> {
 }
 
 #[cfg(feature = "verification")]
-fn file_sink(path: Option<std::ffi::OsString>, text: &str) -> Result<(), ()> {
+pub(super) fn file_sink(path: Option<std::ffi::OsString>, text: &str) -> Result<(), ()> {
     let path = path.filter(|value| !value.is_empty()).ok_or(())?;
     std::fs::write(path, text).map_err(|_| ())
 }

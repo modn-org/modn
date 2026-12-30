@@ -1,0 +1,275 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { render } from '../../ui/js/details.js';
+import { createMediaSection } from '../../ui/js/details/media.js';
+import { modelOf } from '../../ui/js/details/model.js';
+import {
+  findAllByClass,
+  findByTestId,
+  fire,
+  flush,
+  installDom,
+  installWindow,
+} from './support/fake-dom.mjs';
+
+const CTX = { gameId: 'demo', modId: 'alpha', path: 'C:/game' };
+const ENTRY = {
+  bucket: 'main',
+  id: 'alpha',
+  name: 'Alpha Kit',
+  version: '2.0.0',
+  sources: [{ kind: 'github-release', repository: 'ana/alpha', tag: 'v2', asset: 'a.zip' }],
+};
+const FULL = {
+  ...ENTRY,
+  summary: 'Adds forty jokers.',
+  description: 'A long text.',
+  authors: ['Ana', 'Bo'],
+  tags: ['ui', 'qol'],
+  released_on: '2026-11-14',
+  homepage: 'https://example.com/alpha',
+};
+const PACKAGE = {
+  id: 'pkg-1',
+  version: '1.0.0',
+  pinned: false,
+  catalog: { bucket: 'main', game_id: 'demo', mod_id: 'alpha' },
+};
+
+async function page({ entries = [], packages = [], answers = {} } = {}) {
+  const root = installDom().createElement('div');
+  document.body.append(root);
+  const calls = [];
+  installWindow({
+    invoke: async (command, args) => {
+      calls.push({ command, args });
+      if (command === 'catalog') return entries;
+      if (command === 'list_packages') return packages;
+      if (command === 'history') return [];
+      return answers[command] ?? {};
+    },
+  });
+  await render(root, CTX);
+  await flush();
+  return { root, calls, text: (id) => findByTestId(root, id).textContent };
+}
+
+function facts(root) {
+  return Object.fromEntries(
+    findAllByClass(root, 'modn-details__fact').map((row) => {
+      const [name, detail] = row.children;
+      const parts = detail.children.length > 0 ? detail.children : [detail];
+      return [name.textContent, parts.map((part) => part.textContent)];
+    }),
+  );
+}
+
+function buttons(root) {
+  return findAllByClass(root, 'modn-details__actions')[0]
+    .children.map((child) => child.children[0]?.children[0]?.textContent ?? child.textContent);
+}
+
+test('a new mod shows every fact that the catalog has', async () => {
+  const { root, calls, text } = await page({ entries: [FULL] });
+  assert.equal(text('details-summary'), 'Adds forty jokers.');
+  assert.equal(text('details-description'), 'A long text.');
+  assert.equal(text('details-state'), 'Not installed');
+  const { Released, ...others } = facts(root);
+  assert.deepEqual(others, {
+    Authors: ['Ana, Bo'],
+    Version: ['2.0.0'],
+    Bucket: ['main'],
+    Source: ['GitHub release · ana/alpha'],
+    Tags: ['ui', 'qol'],
+    Homepage: ['https://example.com/alpha'],
+  });
+  assert.deepEqual(Released, [new Date(2026, 10, 14).toLocaleDateString()]);
+  assert.equal(
+    findAllByClass(root, 'modn-tag')[0].href,
+    '#/game/demo/browse?path=C%3A%2Fgame&tag=ui',
+  );
+  assert.deepEqual(buttons(root), ['Install', 'Adopt existing files']);
+
+  findByTestId(root, 'details-homepage').click();
+  await flush();
+  assert.deepEqual(calls.at(-1), {
+    command: 'open_link',
+    args: { url: 'https://example.com/alpha' },
+  });
+});
+
+test('a mod without images, summary or author still gives a complete page', async () => {
+  const { root, text } = await page({ entries: [ENTRY] });
+  assert.equal(findByTestId(root, 'details-summary').hidden, true);
+  assert.equal(text('details-description'), 'Available from the main bucket via GitHub release.');
+  assert.equal(text('media-stage'), 'AK');
+  assert.equal(findByTestId(root, 'show-media').hidden, true);
+  assert.deepEqual(Object.keys(facts(root)), ['Version', 'Bucket', 'Source']);
+  assert.deepEqual(buttons(root), ['Install', 'Adopt existing files']);
+});
+
+test('an installed mod that left the catalog still opens and uninstalls', async () => {
+  const { root, text } = await page({
+    entries: [{ ...ENTRY, bucket: 'other' }],
+    packages: [{ ...PACKAGE, source: { kind: 'https', url: 'https://example.com/a.zip' } }],
+  });
+  assert.equal(text('details-state'), 'Installed 1.0.0');
+  assert.equal(text('details-description'), 'This mod is not in the bucket catalog.');
+  assert.deepEqual(facts(root), {
+    Version: ['1.0.0'],
+    Bucket: ['main'],
+    Source: ['Direct download · example.com'],
+  });
+  assert.deepEqual(buttons(root), ['Uninstall', 'Pin']);
+});
+
+test('each state has one main action, and a pin stops the update', async () => {
+  const update = await page({ entries: [ENTRY], packages: [PACKAGE] });
+  assert.equal(update.text('details-state'), 'Installed 1.0.0 · Update to 2.0.0 available');
+  assert.deepEqual(buttons(update.root), ['Update', 'Pin']);
+
+  const pinned = await page({ entries: [ENTRY], packages: [{ ...PACKAGE, pinned: true }] });
+  assert.equal(
+    pinned.text('details-state'),
+    'Installed 1.0.0 · Pinned · Update to 2.0.0 available',
+  );
+  assert.deepEqual(buttons(pinned.root), ['Uninstall', 'Unpin']);
+});
+
+test('only the release of its own bucket updates an installed mod', () => {
+  const other = { ...ENTRY, bucket: 'other', version: '9.0.0' };
+  assert.equal(modelOf('alpha', [other, ENTRY], [PACKAGE]).entry, ENTRY);
+  const archive = { id: 'alpha', version: '1.0.0', catalog: null };
+  const own = modelOf('alpha', [ENTRY], [archive]);
+  assert.equal(own.installed, archive, 'an own archive without a mod ID opens by its package ID');
+  assert.equal(own.hasUpdate, false, 'no bucket updates an own archive');
+  assert.equal(modelOf('alpha', [ENTRY], [archive, PACKAGE]).installed, PACKAGE);
+});
+
+test('the menu holds the diagnostics commands and works with the keyboard', async () => {
+  const { root, calls } = await page({ entries: [ENTRY] });
+  const more = findByTestId(root, 'details-more');
+  const menu = findByTestId(root, 'details-menu');
+  assert.equal(menu.hidden, true);
+
+  more.click();
+  assert.equal(more.getAttribute('aria-expanded'), 'true');
+  const [copy, log] = menu.children;
+  assert.equal(document.activeElement, copy);
+  const press = (key) => fire(menu, 'keydown', { key, preventDefault() {} });
+  press('ArrowDown');
+  assert.equal(document.activeElement, log);
+  press('ArrowDown');
+  assert.equal(document.activeElement, copy, 'the last item goes on to the first');
+  press('End');
+  assert.equal(document.activeElement, log);
+
+  log.click();
+  await flush();
+  assert.equal(calls.at(-1).command, 'open_log_folder');
+  assert.equal(menu.hidden, true);
+  assert.equal(document.activeElement, more);
+
+  more.click();
+  press('Tab');
+  assert.equal(menu.hidden, true);
+});
+
+async function media({ count, automatic, files = [], first = [] }) {
+  installDom();
+  const calls = [];
+  installWindow({
+    invoke: async (command, args) => {
+      calls.push({ command, args });
+      const answers = {
+        auto_images: { enabled: automatic },
+        load_thumbnails: first,
+        load_media: files,
+      };
+      return answers[command] ?? {};
+    },
+  });
+  const section = createMediaSection(CTX);
+  document.body.append(section.element);
+  const entry = { ...ENTRY, media: Array.from({ length: count }, () => ({})) };
+  await section.show(entry, 'Alpha Kit');
+  const find = (id) => findByTestId(section.element, id);
+  return {
+    section,
+    entry,
+    find,
+    commands: () => calls.map((call) => call.command),
+    stage: () => find('media-stage').children[0],
+  };
+}
+
+const FILES = ['one', 'two', 'three'].map((src, index) => ({ index, src }));
+
+test('the first image shows without a click, and the other ones wait for the user', async () => {
+  const { find, stage, commands } = await media({
+    count: 3,
+    automatic: true,
+    first: [{ bucket: 'main', modId: 'alpha', src: 'one' }],
+    files: FILES,
+  });
+  assert.equal(stage().src, 'one');
+  assert.deepEqual(commands(), ['auto_images', 'load_thumbnails']);
+  const show = find('show-media');
+  assert.equal(show.textContent, 'Show all 3 images');
+  assert.equal(show.hidden, false);
+
+  show.focus();
+  show.click();
+  await flush();
+  const thumbs = find('media-gallery').children;
+  assert.equal(show.hidden, true);
+  assert.equal(document.activeElement, thumbs[0], 'the focus does not fall out of the gallery');
+  assert.deepEqual(
+    thumbs.map((thumb) => thumb.getAttribute('aria-label')),
+    ['Show image 1 of 3', 'Show image 2 of 3', 'Show image 3 of 3'],
+  );
+  thumbs[2].click();
+  assert.equal(stage().src, 'three');
+  assert.equal(stage().alt, 'Alpha Kit, image 3 of 3');
+  assert.deepEqual(thumbs.map((thumb) => thumb.getAttribute('aria-current')), ['false', 'false', 'true']);
+});
+
+test('no image loads without a click while automatic images are off', async () => {
+  const { find, stage, commands } = await media({ count: 1, automatic: false, files: FILES.slice(0, 1) });
+  assert.deepEqual(commands(), ['auto_images']);
+  assert.equal(stage().textContent, 'AK');
+  assert.equal(find('show-media').hidden, false);
+  find('show-media').click();
+  await flush();
+  assert.equal(stage().src, 'one');
+  assert.equal(find('media-gallery').hidden, true, 'one image needs no choice');
+});
+
+test('an empty or broken image answer keeps the initials and says why', async () => {
+  const empty = await media({ count: 1, automatic: false });
+  empty.find('show-media').click();
+  await flush();
+  assert.equal(empty.stage().textContent, 'AK');
+  assert.equal(empty.find('show-media').hidden, true);
+  assert.match(empty.find('media-note').textContent, /No images available/);
+
+  const broken = await media({
+    count: 1,
+    automatic: true,
+    first: [{ bucket: 'main', modId: 'alpha', src: 'one' }],
+  });
+  assert.equal(broken.find('show-media').hidden, true, 'the only image is in place');
+  fire(broken.stage(), 'error');
+  assert.equal(broken.stage().textContent, 'AK');
+  assert.match(broken.find('media-note').textContent, /could not show this image/);
+});
+
+test('a refresh of the same release keeps the chosen image', async () => {
+  const { section, entry, find, stage } = await media({ count: 3, automatic: false, files: FILES });
+  find('show-media').click();
+  await flush();
+  find('media-gallery').children[1].click();
+  await section.show({ ...entry }, 'Alpha Kit');
+  assert.equal(stage().src, 'two');
+});

@@ -135,6 +135,7 @@ export {
   cancelThumbnails,
   copyDiagnostics,
   diagnostics,
+  openLink,
   openLogFolder,
   pickArchive,
   pickPack,

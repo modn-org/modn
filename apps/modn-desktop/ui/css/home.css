@@ -103,10 +103,6 @@
   line-height: var(--modn-font-line-body-s);
 }
 
-.modn-game-card__error[hidden] {
-  display: none;
-}
-
 .modn-game-card__remove {
   align-self: flex-start;
   margin-top: auto;
@@ -143,10 +139,6 @@
   border-radius: var(--modn-radius-m);
   background: var(--modn-color-surface);
   box-shadow: 0 var(--modn-space-xs) var(--modn-space-l) var(--modn-color-border);
-}
-
-.modn-menu[hidden] {
-  display: none;
 }
 
 .modn-menu__item {

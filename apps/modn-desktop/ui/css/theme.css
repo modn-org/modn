@@ -37,10 +37,6 @@
   box-shadow: 0 var(--modn-space-xs) var(--modn-space-l) var(--modn-color-border);
 }
 
-.modn-theme-panel[hidden] {
-  display: none;
-}
-
 .modn-theme-current {
   display: flex;
   flex-direction: column;

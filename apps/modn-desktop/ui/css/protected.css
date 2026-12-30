@@ -1,4 +1,8 @@
 @layer protected {
+[hidden] {
+  display: none;
+}
+
 .modn-prompt {
   visibility: visible;
   width: min(100% - 24px, 480px);

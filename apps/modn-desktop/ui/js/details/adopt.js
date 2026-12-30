@@ -19,7 +19,7 @@ export function canAdopt(model) {
  * @param {{onSettled: () => void|Promise<void>, onError: (message: string) => void}} options
  */
 export function createAdoptButton(ctx, { onSettled, onError }) {
-  return createOperationButton({
+  const adoption = createOperationButton({
     ...undoHooks(ctx.gameId),
     label: 'Adopt existing files',
     action: 'Adopt',
@@ -31,4 +31,6 @@ export function createAdoptButton(ctx, { onSettled, onError }) {
     onSettled,
     onError,
   });
+  adoption.button.classList.add('modn-button--secondary');
+  return adoption;
 }

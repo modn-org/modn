@@ -1,6 +1,7 @@
 use super::domain::{CliQuery, CliWrite, HostOp, NxmOp, ThemeOp};
 use super::{
-    adoption, appearance, args, call_cli, fomod, games, library, nxm, operations, themes, write_cli,
+    adoption, appearance, args, call_cli, fomod, games, library, link, nxm, operations, themes,
+    write_cli,
 };
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
@@ -317,6 +318,10 @@ pub(crate) async fn host(
         }
         HostOp::OpenLogFolder {} => {
             library::open_log_folder(&state)?;
+            Ok(Value::Null)
+        }
+        HostOp::OpenLink { url } => {
+            link::open(&url)?;
             Ok(Value::Null)
         }
         HostOp::SetAppearance { mode } => appearance::set_appearance(&app, &state, mode),

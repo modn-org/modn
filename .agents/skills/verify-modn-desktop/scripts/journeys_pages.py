@@ -1,11 +1,12 @@
 """Game page journey: the banner, the four pages and the smallest window."""
 
 import ctypes
+import json
 from ctypes import wintypes
 
 import uiautomation as automation
 from catalog_fixture import add_catalog_release
-from fixtures import Fixture
+from fixtures import Fixture, write
 from harness import open_page
 from lifecycle import (
     GAME_ID,
@@ -22,6 +23,7 @@ PAGES = ("Home", "Browse", "Installed", "Collections")
 BANNER = ("Play balatro", "Recent")
 INSTALLED_ACTIONS = (f"Install a local archive in {GAME_ID}", f"Import a pack lockfile into {GAME_ID}")
 SMALLEST = (980, 720)
+HOMEPAGE = "https://fixture.invalid/alpha-kit"
 
 
 def _current_pages(session):
@@ -84,8 +86,29 @@ def _check_smallest(runner, session):
         _assert_clean_ui(runner, session, f"pages-small-{page.lower()}")
 
 
+def _publish(fx, mod_id, name, **facts):
+    release = add_catalog_release(
+        fx, GAME_ID, mod_id, "1.0.0", {f"Mods/{mod_id}/main.lua": "-- mod\n"}, name=name
+    )
+    record = json.loads(release.manifest.read_text(encoding="utf-8"))
+    write(release.manifest, json.dumps({**record, **facts}))
+
+
+def _check_mod_page(runner, session, fx):
+    session.wait_for(lambda s: "Installed 1.0.0" in s.text(), "the state in the install bar")
+    text = session.text()
+    missing = [fact for fact in ("Ana Fixture", "main", "A short summary.") if fact not in text]
+    runner.check(not missing, f"The mod page does not show {missing}")
+    fx.open_file.unlink(missing_ok=True)
+    session.activate(session.wait_control(prefix=f"Open the homepage {HOMEPAGE}"))
+    session.wait_for(lambda _: fx.open_file.exists(), "the homepage request")
+    opened = fx.open_file.read_text(encoding="utf-8")
+    runner.check(opened == HOMEPAGE, f"The homepage button opened {opened!r}")
+    _assert_clean_ui(runner, session, "pages-0-mod")
+
+
 def journey_pages(runner):
-    """17. The game pages, an install that outlives a page change, the smallest window."""
+    """17. The game pages, a mod page, an install that outlives a page change, the smallest window."""
     fx = Fixture()
     runner.cleanup.append(fx.remove)
     fx.main_bucket()
@@ -94,10 +117,15 @@ def journey_pages(runner):
     (game / "Balatro.exe").write_bytes(b"fixture")
     registered = _cli(fx, "game", "add", GAME_ID, "--path", game)
     runner.check(registered.returncode == 0, f"game add failed: {registered.stderr}")
-    for mod_id, name in (("alpha-kit", "Alpha Kit"), ("beta-kit", "Beta Kit")):
-        add_catalog_release(
-            fx, GAME_ID, mod_id, "1.0.0", {f"Mods/{mod_id}/main.lua": "-- mod\n"}, name=name
-        )
+    _publish(
+        fx,
+        "alpha-kit",
+        "Alpha Kit",
+        authors=["Ana Fixture"],
+        summary="A short summary.",
+        homepage=HOMEPAGE,
+    )
+    _publish(fx, "beta-kit", "Beta Kit")
 
     app = _app(fx, _cli_path()).launch()
     runner.cleanup.append(app.kill)
@@ -131,6 +159,7 @@ def journey_pages(runner):
     session.wait_control(name="Uninstall Alpha Kit", control_type="ButtonControl")
     runner.check(not session.exists(name="Install Beta Kit"), "Installed lists a mod to install")
     session.click(name="Open details for Alpha Kit", control_type="HyperlinkControl")
+    _check_mod_page(runner, session, fx)
     session.activate(
         session.wait_control(name=f"Back to the {GAME_ID} library", control_type="HyperlinkControl")
     )
@@ -138,4 +167,12 @@ def journey_pages(runner):
     _assert_clean_ui(runner, session, "pages-1-installed")
 
     _check_smallest(runner, session)
+    session.click(name="Open details for Alpha Kit", control_type="HyperlinkControl")
+    session.wait_control(name="Uninstall Alpha Kit", control_type="ButtonControl")
+    problems = [
+        found
+        for name in ("Uninstall Alpha Kit", "Keep Alpha Kit at this version", "More actions")
+        if (found := _outside(session, name, "ButtonControl"))
+    ]
+    runner.check(not problems, f"The mod page does not fit the smallest window: {problems}")
     app.close()

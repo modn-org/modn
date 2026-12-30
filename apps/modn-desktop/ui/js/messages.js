@@ -63,6 +63,7 @@ const MESSAGES = {
   DOCTOR_FAILED: 'Modn could not read diagnostics.',
   CLIPBOARD_FAILED: 'Modn could not copy diagnostics to the clipboard.',
   LOG_OPEN_FAILED: 'Modn could not open the diagnostics log folder.',
+  LINK_OPEN_FAILED: 'Modn could not open this link.',
   NXM_EXPIRED: 'Modn no longer holds that Nexus link. Click it again on Nexus Mods.',
   NXM_INVALID: 'This Nexus link is invalid or expired. Get a new one from Nexus Mods.',
   NXM_UNMATCHED: 'Modn could not match this Nexus link to a game or a catalog mod.',

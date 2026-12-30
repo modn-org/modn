@@ -247,7 +247,7 @@ fn details_expose_the_verifier_hooks() {
         "aria-label', `Back to the",
         "aria-label', 'File plan'",
         "aria-label', 'Operation history'",
-        "aria-label', 'Copy diagnostics'",
+        "aria-label', 'More actions'",
     ] {
         assert!(
             all.contains(accessible),

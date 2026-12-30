@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { render as renderDetails } from '../../ui/js/details.js';
-import { createMediaSection } from '../../ui/js/details/media.js';
 import { render as renderLibrary } from '../../ui/js/library.js';
 import {
   deferred,
@@ -360,28 +359,10 @@ test('a details view drops an in-flight load once its route aborts', async () =>
 
   const meta = findByTestId(root, 'details-meta');
   assert.ok(meta, 'the details header is mounted');
-  assert.equal(meta.textContent, '', 'an aborted load writes no model');
+  assert.equal(meta.childElementCount, 0, 'an aborted load writes no model');
   assert.equal(
     findAllByClass(root, 'modn-op').length,
     0,
     'no operation button is created after the abort',
   );
-});
-
-test('an empty media answer states that the mod has no images', async () => {
-  installDom();
-  installWindow({
-    invoke: async (command) => (command === 'load_media' ? [] : {}),
-  });
-  const media = createMediaSection({ gameId: 'demo', modId: 'alpha' });
-  media.show({ media: ['image-1'] });
-  const show = findByTestId(media.element, 'show-media');
-  show.click();
-  await flush();
-
-  assert.equal(show.hidden, true, 'the download button retires after the answer');
-  const note = findByTestId(media.element, 'media-note');
-  assert.match(note.textContent, /No images available/);
-  const gallery = media.element.children[1];
-  assert.equal(gallery.childElementCount, 0, 'the gallery stays empty');
 });

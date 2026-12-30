@@ -303,6 +303,7 @@ const HOST_OPS = new Set([
   'remove_game',
   'copy_diagnostics',
   'open_log_folder',
+  'open_link',
   'set_appearance',
   'auto_images',
   'set_auto_images',
@@ -393,9 +394,9 @@ export function deferred() {
   return { promise, resolve, reject };
 }
 
-export function fire(node, type) {
+export function fire(node, type, detail = {}) {
   for (const listener of [...(node.listeners.get(type) || [])]) {
-    listener({ type, target: node });
+    listener({ type, target: node, ...detail });
   }
 }
 
