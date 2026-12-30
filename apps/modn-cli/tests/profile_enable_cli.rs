@@ -2,7 +2,7 @@
 mod profile_toggle_fixture;
 
 use profile_toggle_fixture::{ToggleFixture, SHARED};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
 
@@ -232,4 +232,47 @@ fn profile_recover_yes_rolls_back_an_interrupted_toggle() {
     assert!(enabled_in(&fixture.profile_list(), "default", &second));
     assert!(!Path::new(&temp).exists());
     assert!(!Path::new(&restore).exists());
+}
+
+#[test]
+fn a_mod_without_an_archive_is_named_before_it_is_turned_off() {
+    let fixture = ToggleFixture::new();
+    let kept = package_id(&fixture.install("kept"));
+    let (report, archive) = fixture.install_without_cache("local");
+    let local = package_id(&report);
+
+    let plan = fixture.json(&["profile", "disable", &local, "--dry-run"]);
+    assert_eq!(plan["unrestorable"], json!([local]));
+    let cached = fixture.json(&["profile", "disable", &kept, "--dry-run"]);
+    assert_eq!(cached["unrestorable"], json!([]));
+    fixture.json(&["profile", "create", "spare"]);
+    let switch = fixture.json(&["profile", "switch", "spare", "--dry-run"]);
+    assert_eq!(switch["unrestorable"], json!([local]));
+    let text = fixture.run(&["profile", "switch", "spare", "--dry-run"]);
+    assert!(String::from_utf8_lossy(&text.stdout)
+        .contains(&format!("cannot turn these on again: {local}")));
+
+    fixture.json(&["profile", "disable", &local, "--yes"]);
+    let refused = fixture.error(&["profile", "enable", &local, "--yes"]);
+    assert_eq!(refused.0, "PROFILE_ARCHIVE_MISSING");
+    let plan = fixture.json(&[
+        "profile",
+        "enable",
+        &local,
+        "--profile",
+        "spare",
+        "--dry-run",
+    ]);
+    assert_eq!(plan["unrestorable"], json!([]));
+
+    fixture.json(&["uninstall", &local, "--yes"]);
+    let again = [
+        "install",
+        archive.to_str().expect("archive path"),
+        "--path",
+        fixture.game().to_str().expect("game path"),
+        "--yes",
+    ];
+    fixture.json(&again);
+    assert_eq!(fixture.shared_bytes(), b"local");
 }

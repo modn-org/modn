@@ -68,6 +68,27 @@ pub(super) fn verified_archive(
     VerifiedMembers::with_cache(store, cache.clone()).archive(&candidate.package_id)
 }
 
+pub(super) fn unrestorable<'a>(
+    store: &Store,
+    packages: impl IntoIterator<Item = &'a String>,
+) -> Result<Vec<String>> {
+    let mut pins = BTreeMap::new();
+    let mut statement = store
+        .connection
+        .prepare("SELECT archive_blake3 FROM managed_packages WHERE id=?1")?;
+    for package in packages {
+        let pin: String = statement.query_row([package], |row| row.get(0))?;
+        let digest = pin.strip_prefix("blake3:").unwrap_or(&pin).to_owned();
+        pins.insert(package.clone(), digest);
+    }
+    let listed = cache(store).listed(&pins.values().cloned().collect())?;
+    Ok(pins
+        .into_iter()
+        .filter(|(_, digest)| !listed.contains(digest))
+        .map(|(package, _)| package)
+        .collect())
+}
+
 pub(super) fn stage_restores(
     store: &Store,
     game: &Path,

@@ -2,6 +2,7 @@ use super::digest::{file_blake3, file_has_blake3};
 use super::index::{ArchiveIndex, ArchivePin};
 use super::{ArchiveCache, ArchiveDigest, CacheKey};
 use anyhow::{bail, Result};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::PathBuf;
 
@@ -72,6 +73,28 @@ impl ArchiveCache {
             Some(key) => self.cached(key),
             None => self.cached_by_pin(pin),
         }
+    }
+
+    pub(crate) fn listed(&self, digests: &BTreeSet<String>) -> Result<BTreeSet<String>> {
+        let index = ArchiveIndex::read(&self.root).unwrap_or_default();
+        let mut listed = BTreeSet::new();
+        for entry in self.entries(None)?.iter().filter(|entry| !entry.retired) {
+            if listed.len() == digests.len() {
+                break;
+            }
+            let name = entry.path.file_name().unwrap_or_default().to_string_lossy();
+            let digest = match index.digest_of(&name) {
+                Some(digest) => digest.to_owned(),
+                None => match file_blake3(&entry.path) {
+                    Ok(digest) => digest,
+                    Err(_) => continue,
+                },
+            };
+            if digests.contains(&digest) {
+                listed.insert(digest);
+            }
+        }
+        Ok(listed)
     }
 
     pub(crate) fn cached_prefixed(

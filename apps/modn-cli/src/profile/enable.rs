@@ -1,6 +1,6 @@
 use super::mutation::{
-    preview_first, print_toggle_changes, resolve_profile, toggle_changes_json, MutationMode,
-    Planned, PreOpenGate,
+    preview_first, print_toggle_changes, print_unrestorable, resolve_profile, toggle_changes_json,
+    MutationMode, Planned, PreOpenGate,
 };
 use super::{print_json, EnableArgs};
 use anyhow::Result;
@@ -70,6 +70,7 @@ fn report(toggle: &ProfileToggle, json: bool, dry_run: bool) -> Result<()> {
             "enabled": toggle.enabled,
             "active": toggle.active,
             "changes": changes,
+            "unrestorable": toggle.unrestorable,
             "dry_run": dry_run,
         }));
     }
@@ -100,5 +101,6 @@ fn report(toggle: &ProfileToggle, json: bool, dry_run: bool) -> Result<()> {
         toggle.profile
     );
     print_toggle_changes(&toggle.changes);
+    print_unrestorable(&toggle.unrestorable);
     Ok(())
 }
