@@ -168,11 +168,12 @@ export {
   applyProfile,
   createProfile,
   deleteProfile,
+  disableMod,
+  enableMod,
   listConflicts,
   listProfiles,
   planProfileOrder,
   planProfileSwitch,
-  setEnabled,
   setProfileOrder,
   switchProfile,
 } from './api/profiles.js';

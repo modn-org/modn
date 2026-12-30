@@ -106,6 +106,7 @@ impl Store {
             enabled,
             active,
             changes: Vec::new(),
+            unrestorable: Vec::new(),
         };
         let write_back = WriteBack::Toggle {
             profile_id: profile_id.clone(),
@@ -150,6 +151,7 @@ impl Store {
         prepared.materialize.entries = if enabled {
             self.plan_enable(&prepared, &profile_id, package, priority)?
         } else {
+            prepared.toggle.unrestorable = restore::unrestorable(self, [&package.to_owned()])?;
             self.plan_disable(&prepared, package)?
         };
         prepared.toggle.changes = prepared
