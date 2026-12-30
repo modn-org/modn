@@ -348,12 +348,9 @@ def journey_no_cli_output(runner):
     entries = log_entries(fx.state)
     details = [entry["details"] for entry in entries]
     runner.check(
-        bool(entries)
-        and all(
-            entry["source"] == "desktop" and entry["code"] and entry["operation"] == "game"
-            for entry in entries
-        ),
-        f"log.txt does not hold the failed scans: {entries}",
+        {entry["operation"] for entry in entries} == {"game", "bucket"}
+        and all(entry["source"] == "desktop" and entry["code"] for entry in entries),
+        f"log.txt does not hold the failed scans and catalog reads: {entries}",
     )
     runner.check(
         any("invalid JSON" in text for text in details)
