@@ -1,34 +1,72 @@
+import { createUndoLauncher } from '../library/tile.js';
 import { isOperationActive } from '../operation-runtime.js';
+import { showToast } from '../toast.js';
+import { element } from './dom.js';
+import { undoHooks } from './history.js';
 
 /**
  * Follows the operations of one mod page. A page shows a finished write with
  * a reload, but a reload removes every button. So it waits while another
  * operation still needs its progress, its Cancel or its approval question.
- * @param {{reload: () => Promise<void>, onChange: (busy: boolean) => void}} options
+ * The activity stays when the page reloads, because an Undo from a toast
+ * belongs to a button that the reload removed.
+ * @param {{gameId: string}} ctx
  */
-export function createActivity({ reload, onChange }) {
+export function createActivity({ gameId }) {
   const running = new Set();
+  const undoHost = element('div', 'modn-actions');
+  const hooks = undoHooks(gameId);
+  const launchUndo = createUndoLauncher({ ...hooks, host: undoHost, follow });
+  let page = null;
+  let missed = false;
+
+  function reload() {
+    missed = false;
+    return page.reload();
+  }
+
+  function settled(owner = null) {
+    missed = [...running].some((other) => other !== owner);
+    return missed ? undefined : reload();
+  }
+
+  function follow() {
+    const owner = {};
+    const home = page;
+    return {
+      ...hooks,
+      launchUndo,
+      onStateChange(name) {
+        if (isOperationActive(name)) {
+          running.add(owner);
+        } else {
+          running.delete(owner);
+        }
+        page.onChange(running.size > 0);
+        if (missed && running.size === 0) {
+          void reload();
+        }
+      },
+      onSettled: () => settled(owner),
+      onBlocked(reason) {
+        if (page !== home) {
+          showToast(reason);
+        }
+      },
+    };
+  }
 
   return {
-    /** @returns {{onStateChange: Function, onSettled: Function}} the hooks of one operation */
-    follow() {
-      const owner = {};
-      return {
-        onStateChange(name) {
-          if (isOperationActive(name)) {
-            running.add(owner);
-          } else {
-            running.delete(owner);
-          }
-          onChange(running.size > 0);
-        },
-        onSettled() {
-          const others = [...running].some((other) => other !== owner);
-          return others ? undefined : reload();
-        },
-      };
+    /** Holds the running Undo of a toast. */
+    element: undoHost,
+    /** @param {{reload: () => Promise<Object>, onChange: (busy: boolean) => void}} next */
+    show(next) {
+      page = next;
     },
+    isBusy: () => running.size > 0,
+    /** Gives the hooks of one operation button. */
+    follow,
     /** Reloads after a write that is not an operation, such as a pin. */
-    settled: () => (running.size > 0 ? undefined : reload()),
+    settled: () => settled(),
   };
 }

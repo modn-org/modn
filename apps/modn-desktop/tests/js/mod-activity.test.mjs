@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { deferred, findAllByClass, findByTestId, flush, toastHost } from './support/fake-dom.mjs';
+import { ENTRY, PACKAGE, page } from './support/mod-page.mjs';
+
+const UPDATED = { ...PACKAGE, version: '2.0.0', archive_blake3: 'new' };
+const action = (root) => findByTestId(root, 'op-button');
+const pin = (root) => findByTestId(root, 'tile-pin');
+const lastText = () => toastHost().children.at(-1).children[0].textContent;
+
+/** Opens the page, runs its main action, and offers that Undo in a toast. */
+async function afterWrite({ before, after, answers = {} }) {
+  const waits = {};
+  const wait = (command) => () => (waits[command] = deferred()).promise;
+  let packages = before;
+  const view = await page({
+    entries: [ENTRY],
+    answers: {
+      list_packages: () => packages,
+      undo: wait('undo'),
+      install_mod: wait('install_mod'),
+      update: { operationId: 'op-1' },
+      uninstall: { operationId: 'op-1' },
+      ...answers,
+    },
+  });
+  packages = after;
+  action(view.root).click();
+  await flush();
+  return {
+    ...view,
+    waits,
+    setPackages: (next) => (packages = next),
+    async undo() {
+      findByTestId(toastHost(), 'toast-undo').click();
+      await flush();
+    },
+  };
+}
+
+test('Pin waits for an Undo from the toast, and the page then shows the result', async () => {
+  const view = await afterWrite({ before: [PACKAGE], after: [UPDATED] });
+  assert.equal(view.text('details-state'), 'Installed 2.0.0');
+  await view.undo();
+  assert.equal(pin(view.root).disabled, true);
+  assert.equal(findByTestId(view.root, 'toast-undo-button').dataset.state, 'running');
+
+  view.setPackages([PACKAGE]);
+  view.waits.undo.resolve({});
+  await flush();
+  assert.equal(view.text('details-state'), 'Installed 1.0.0 · Update to 2.0.0 available');
+  assert.equal(pin(view.root).disabled, false);
+  assert.equal(findByTestId(view.root, 'toast-undo-button'), null);
+});
+
+test('a refused Undo from the toast says why and frees Pin', async () => {
+  const view = await afterWrite({ before: [PACKAGE], after: [UPDATED] });
+  await view.undo();
+  view.waits.undo.reject({ code: 'PACKAGE_PINNED' });
+  await flush();
+  assert.equal(lastText(), 'This package is pinned and cannot change.');
+  assert.equal(pin(view.root).disabled, false);
+});
+
+test('an Undo from the toast leaves the running action of the page alone', async () => {
+  const view = await afterWrite({ before: [UPDATED], after: [] });
+  const install = action(view.root);
+  install.click();
+  await view.undo();
+  view.setPackages([UPDATED]);
+  view.waits.undo.resolve({});
+  await flush();
+  assert.equal(action(view.root), install);
+  assert.equal(install.dataset.state, 'running');
+
+  view.waits.install_mod.reject({ code: 'ALREADY_INSTALLED' });
+  await flush();
+  assert.equal(view.text('details-state'), 'Installed 2.0.0', 'the page makes up the reload');
+  assert.equal(lastText(), 'This package is already installed.');
+});
+
+test('an Undo from the toast still runs after the user leaves the page', async () => {
+  const view = await afterWrite({ before: [PACKAGE], after: [UPDATED] });
+  view.controller.abort();
+  await view.undo();
+  assert.equal(view.calls.at(-1).command, 'undo');
+  assert.equal(view.calls.at(-1).args.operationId, 'op-1');
+  const reads = view.calls.length;
+  view.waits.undo.resolve({});
+  await flush();
+  assert.equal(view.calls.length, reads, 'a page that is gone reads nothing');
+});
+
+test('Pin stays disabled when its write ends beside a running action', async () => {
+  const pinned = deferred();
+  const update = deferred();
+  const { root } = await page({
+    entries: [ENTRY],
+    packages: [PACKAGE],
+    answers: { set_pin: () => pinned.promise, update: () => update.promise },
+  });
+  const button = pin(root);
+  button.click();
+  action(root).click();
+  pinned.resolve({});
+  await flush();
+  assert.equal(pin(root), button);
+  assert.equal(button.disabled, true);
+});
+
+test('the page does not take the focus back from another control', async () => {
+  const pinned = deferred();
+  const { root } = await page({
+    entries: [ENTRY],
+    packages: [PACKAGE],
+    answers: { set_pin: () => pinned.promise },
+  });
+  const other = document.createElement('button');
+  document.body.append(other);
+  pin(root).focus();
+  pin(root).click();
+  other.focus();
+  pinned.resolve({});
+  await flush();
+  assert.equal(document.activeElement, other);
+});
+
+test('an adoption keeps its button while an undo ends', async () => {
+  const undone = deferred();
+  const { root } = await page({
+    entries: [ENTRY],
+    answers: {
+      adopt_catalog: () => new Promise(() => {}),
+      history: [{ id: 'op-1', kind: 'install', packages: [{ mod_id: 'alpha' }] }],
+      undo: () => undone.promise,
+    },
+  });
+  const adopt = findByTestId(root, 'details-adopt');
+  adopt.click();
+  findAllByClass(root, 'modn-history__entry')[0].children[1].children[0].click();
+  await flush();
+  undone.resolve({});
+  await flush();
+  assert.equal(findByTestId(root, 'details-adopt'), adopt);
+});
+
+test('Pin also waits when the Undo started before the page was drawn again', async () => {
+  const view = await afterWrite({ before: [PACKAGE], after: [UPDATED] });
+  const read = deferred();
+  view.setPackages(read.promise);
+  pin(view.root).click();
+  await flush();
+  assert.equal(pin(view.root), null);
+  await view.undo();
+  read.resolve([UPDATED]);
+  await flush();
+  assert.equal(pin(view.root).disabled, true);
+});

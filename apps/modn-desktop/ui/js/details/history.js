@@ -37,8 +37,6 @@ export function createHistorySection(ctx, activity) {
   list.setAttribute('aria-label', 'Operation history');
   section.append(status, list);
 
-  const hooks = undoHooks(ctx.gameId);
-
   function showError(message) {
     status.textContent = message;
     status.classList.add('modn-status--error');
@@ -55,7 +53,7 @@ export function createHistorySection(ctx, activity) {
       text.append(element('p', 'modn-muted', when));
     }
     const action = createOperationButton({
-      ...hooks,
+      ...activity.follow(),
       label: 'Undo',
       action: 'Undo',
       testId: 'history-undo',
@@ -68,7 +66,6 @@ export function createHistorySection(ctx, activity) {
           allowNativeInjector: approvals.native,
           allowExecutables: approvals.executables,
         }),
-      ...activity.follow(),
       onError: showError,
     });
     row.append(text, action.element);

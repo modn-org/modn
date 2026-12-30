@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { render } from '../../ui/js/details.js';
 import { createMediaSection } from '../../ui/js/details/media.js';
 import { modelOf } from '../../ui/js/details/model.js';
 import {
@@ -13,16 +12,8 @@ import {
   installDom,
   installWindow,
 } from './support/fake-dom.mjs';
+import { CTX, ENTRY, PACKAGE, page } from './support/mod-page.mjs';
 
-const CTX = { gameId: 'demo', modId: 'alpha', path: 'C:/game' };
-const ENTRY = {
-  bucket: 'main',
-  id: 'alpha',
-  name: 'Alpha Kit',
-  version: '2.0.0',
-  blake3: 'new',
-  sources: [{ kind: 'github-release', repository: 'ana/alpha', tag: 'v2', asset: 'a.zip' }],
-};
 const FULL = {
   ...ENTRY,
   summary: 'Adds forty jokers.',
@@ -32,34 +23,6 @@ const FULL = {
   released_on: '2026-11-14',
   homepage: 'https://example.com/alpha',
 };
-const PACKAGE = {
-  id: 'pkg-1',
-  version: '1.0.0',
-  archive_blake3: 'old',
-  pinned: false,
-  catalog: { bucket: 'main', game_id: 'demo', mod_id: 'alpha' },
-};
-
-async function page({ entries = [], packages = [], answers = {}, history = [] } = {}) {
-  const root = installDom().createElement('div');
-  document.body.append(root);
-  const calls = [];
-  installWindow({
-    invoke: async (command, args) => {
-      calls.push({ command, args });
-      if (command === 'catalog') return entries;
-      if (command === 'list_packages') return packages;
-      if (command === 'history') return history;
-      const answer = answers[command] ?? {};
-      return typeof answer === 'function' ? answer(args) : answer;
-    },
-  });
-  const controller = new AbortController();
-  await render(root, CTX, controller.signal);
-  await flush();
-  return { root, calls, controller, text: (id) => findByTestId(root, id).textContent };
-}
-
 function facts(root) {
   return Object.fromEntries(
     findAllByClass(root, 'modn-details__fact').map((row) => {
@@ -262,8 +225,7 @@ test('an undo from the history blocks Pin and then reloads the page', async () =
   const { root } = await page({
     entries: [ENTRY],
     packages: [PACKAGE],
-    answers: { undo: () => undone.promise },
-    history: INSTALLED_ONCE,
+    answers: { undo: () => undone.promise, history: INSTALLED_ONCE },
   });
   const pin = findByTestId(root, 'tile-pin');
   undoOf(root).click();
@@ -279,10 +241,12 @@ test('a write that ends beside a running one does not reload the page', async ()
   const { root } = await page({
     entries: [ENTRY],
     packages: [PACKAGE],
-    answers: Object.fromEntries(
-      Object.entries(waits).map(([command, { promise }]) => [command, () => promise]),
-    ),
-    history: INSTALLED_ONCE,
+    answers: {
+      ...Object.fromEntries(
+        Object.entries(waits).map(([command, { promise }]) => [command, () => promise]),
+      ),
+      history: INSTALLED_ONCE,
+    },
   });
   findByTestId(root, 'tile-pin').click();
   undoOf(root).click();
@@ -404,7 +368,8 @@ test('a refresh of the same release keeps the chosen image', async () => {
   assert.equal(stage().src, 'two');
 });
 
-const OTHER = { bucket: 'main', blake3: undefined, media: [{ url: 'other' }] };
+const OTHER = { bucket: 'main', media: [{ url: 'other' }] };
+const GIT = { bucket: 'main', media: [{ url: 'one' }] };
 
 test('another release shows its own pictures and offers them again', async () => {
   const { section, find, stage } = await media({ count: 3, automatic: false, files: FILES });
@@ -415,6 +380,31 @@ test('another release shows its own pictures and offers them again', async () =>
   assert.equal(stage().textContent, 'AK');
   assert.equal(find('show-media').hidden, false);
   assert.equal(find('show-media').disabled, false);
+});
+
+test('a release without a hash, or of another bucket, also shows its own pictures', async () => {
+  const { section, find, stage } = await media({ count: 3, automatic: false, files: FILES });
+  for (const next of [GIT, OTHER, { ...OTHER, bucket: 'other' }]) {
+    find('show-media').click();
+    await flush();
+    assert.equal(stage().src, 'one');
+    await section.show(next, 'Alpha Kit');
+    assert.equal(stage().textContent, 'AK');
+  }
+});
+
+test('a first picture that arrives late does not replace the one of a newer release', async () => {
+  const late = deferred();
+  const { section, stage } = await media({
+    count: 1,
+    automatic: true,
+    first: () => late.promise,
+    settled: false,
+  });
+  await section.show(null, 'Alpha Kit');
+  late.resolve([{ src: 'one' }]);
+  await flush();
+  assert.equal(stage().textContent, 'AK');
 });
 
 test('pictures that arrive late do not replace the ones of a newer release', async () => {
