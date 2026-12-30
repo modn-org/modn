@@ -50,5 +50,5 @@ export async function mountGame({
   await render(root, { ...GAME, page, nxm }, controller.signal);
   const asked = () =>
     calls.filter((call) => call.command === 'browse').map((call) => call.args.filters);
-  return { root, calls, controller, timers, visited, asked };
+  return { root, calls, replies, controller, timers, visited, asked };
 }

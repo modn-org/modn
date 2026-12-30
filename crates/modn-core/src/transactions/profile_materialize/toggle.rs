@@ -2,6 +2,7 @@ use super::super::journal::{lock_store, parse_root_kind, JournalFile, Roots};
 use super::super::new_paths::NewPaths;
 use super::super::ownership_key;
 use super::super::restore::{self, RestoreCandidate};
+use super::super::verified_members::VerifiedMembers;
 use super::plan::{profile_priority, require_absent, require_current};
 use super::types::{
     EntryEffect, MaterializeEntry, PreparedMaterialize, ProfileToggle, ToggleAction, ToggleChange,
@@ -280,7 +281,7 @@ impl Store {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let excluding = BTreeSet::from([package.to_owned()]);
-        let cache = restore::cache(self);
+        let mut members = VerifiedMembers::new(self);
         let mut entries = Vec::new();
         for (root, destination, archive_entry, blake3, bytes) in rows {
             let root = parse_root_kind(&root)?;
@@ -298,7 +299,8 @@ impl Store {
             if let Some(candidate) =
                 restore::next_claim(self, &prepared.materialize.roots.game, &file, &excluding)?
             {
-                let archive = restore::verified_archive(self, &cache, &candidate)?
+                let archive = members
+                    .archive(&candidate.package_id)?
                     .ok_or_else(|| restore::missing_archive(&candidate, &destination))?;
                 let to = candidate.package_id.clone();
                 let change = ToggleChange {
@@ -357,7 +359,7 @@ impl Store {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let excluding = BTreeSet::from([package.to_owned()]);
-        let cache = restore::cache(self);
+        let mut members = VerifiedMembers::new(self);
         let mut entries = Vec::new();
         let mut new_paths = NewPaths::of(self, &prepared.materialize.roots.game)?;
         for (root, destination, archive_entry, blake3, bytes) in claims {
@@ -413,7 +415,8 @@ impl Store {
                 blake3,
                 bytes,
             };
-            let archive = restore::verified_archive(self, &cache, &new_bytes)?
+            let archive = members
+                .archive(&new_bytes.package_id)?
                 .ok_or_else(|| restore::missing_archive(&new_bytes, &destination))?;
             let (action, from, effect) = match replaced {
                 Some(winner_id) => (
