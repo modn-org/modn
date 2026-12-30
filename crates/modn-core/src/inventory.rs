@@ -15,6 +15,7 @@ use std::path::Path;
 use crate::transactions::ownership_key;
 
 pub mod clusters;
+pub mod findings;
 pub(crate) mod generated;
 pub mod profile_health;
 
@@ -315,7 +316,9 @@ pub fn doctor_with_ownership_appdata(
             diagnostics: source_diagnostics,
             created_directories,
             profile,
-        });
+            findings: Vec::new(),
+        }
+        .with_findings());
     }
     let selection = ModuleSelection::resolve(roots, game_id)?;
     let outcome = scan_inner_selected(&selection, store, installation, appdata)?;
@@ -349,7 +352,7 @@ pub fn doctor_with_ownership_appdata(
     report.diagnostics.extend(source_diagnostics);
     report.created_directories = store.created_directories(installation)?;
     report.profile = profile_health::health(store, installation)?;
-    Ok(report)
+    Ok(report.with_findings())
 }
 
 fn module_source_diagnostics(roots: &ManagerRoots, game_id: &str) -> Result<Vec<Diagnostic>> {

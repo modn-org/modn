@@ -228,6 +228,16 @@ pub struct DoctorReport {
     /// Health of the active profile, when its state was read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profile: Option<crate::inventory::profile_health::ProfileHealth>,
+    /// Every result of the check with a stable code, worst first. The other
+    /// fields hold the details.
+    pub findings: Vec<crate::inventory::findings::Finding>,
+}
+
+impl DoctorReport {
+    pub(crate) fn with_findings(mut self) -> Self {
+        self.findings = crate::inventory::findings::findings(&self);
+        self
+    }
 }
 
 /// Scan using a runtime-selected game's Lua module.
@@ -298,7 +308,7 @@ pub fn doctor_for(roots: &ManagerRoots, game_id: &str, installation: &Path) -> D
     doctor
         .diagnostics
         .extend(content_root_diagnostics(health.as_ref()));
-    doctor
+    doctor.with_findings()
 }
 
 pub(crate) fn content_root_diagnostics(health: Option<&ContentRootHealth>) -> Vec<Diagnostic> {
@@ -324,6 +334,7 @@ pub(crate) fn diagnose_checked(
         diagnostics,
         created_directories: Vec::new(),
         profile: None,
+        findings: Vec::new(),
     })
 }
 
@@ -338,6 +349,7 @@ pub(crate) fn diagnose(selection: Option<&ModuleSelection>, report: ScanReport) 
             diagnostics,
             created_directories: Vec::new(),
             profile: None,
+            findings: Vec::new(),
         },
         Err(_) => DoctorReport {
             scan: ScanReport {
@@ -352,6 +364,7 @@ pub(crate) fn diagnose(selection: Option<&ModuleSelection>, report: ScanReport) 
             }],
             created_directories: Vec::new(),
             profile: None,
+            findings: Vec::new(),
         },
     }
 }
