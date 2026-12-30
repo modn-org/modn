@@ -14,7 +14,10 @@ import {
   installDom,
   installWindow,
 } from './support/fake-dom.mjs';
+import { browseAnswer } from './support/browse-answer.mjs';
 import { GAME, mountGame } from './support/game-view.mjs';
+
+const NO_FILTERS = { text: '', tags: [], state: null, page: 1, pageSize: 30 };
 
 const MODS = [
   { id: 'alpha', bucket: 'main', name: 'Alpha', version: '2.0', tags: ['ui', 'qol'] },
@@ -80,6 +83,7 @@ test('a tag keeps the keyboard focus after its list renders again', async () => 
   await flush();
   assert.equal(parseRoute(window.location.hash).filters.page, 1);
   assert.equal(document.activeElement, findByTestId(root, 'tag-bulk'));
+  assert.equal(document.scrolledTo, document.activeElement, 'the tag stays in view');
 });
 
 test('an empty result says so and keeps the chosen tag', async () => {
@@ -143,6 +147,116 @@ test('a search waits for a pause in typing and leaves one history entry', async 
   assert.deepEqual(names(root), ['Beta']);
   assert.equal(visited.length, 1);
   assert.equal(parseRoute(visited[0]).filters.text, 'bet');
+});
+
+test('an answer that arrives while the user types keeps the text', async () => {
+  const answers = [deferred(), deferred()];
+  let asked = 0;
+  const { root, timers } = await mountGame({
+    page: 'browse',
+    answers: {
+      browse: ({ filters }) =>
+        filters.text ? answers[asked++].promise : browseAnswer(MODS, [], filters),
+    },
+  });
+  type(root, 'be');
+  runTimers(timers);
+  await flush();
+  type(root, 'bet');
+  answers[0].resolve(browseAnswer(MODS, [], { ...NO_FILTERS, text: 'be' }));
+  await flush();
+  assert.equal(findByTestId(root, 'library-search').value, 'bet');
+  runTimers(timers);
+  await flush();
+  assert.equal(parseRoute(window.location.hash).filters.text, 'bet');
+});
+
+test('a tag chosen before the pause ends keeps the typed text', async () => {
+  const { root, timers, asked } = await mountGame({ page: 'browse', mods: MODS });
+  type(root, 'alp');
+  tick(root, 'qol');
+  await flush();
+  assert.equal(findByTestId(root, 'library-search').value, 'alp');
+  assert.deepEqual(names(root), ['Alpha']);
+  assert.deepEqual(asked().at(-1).tags, ['qol']);
+  const before = asked().length;
+  runTimers(timers);
+  await flush();
+  assert.equal(asked().length, before, 'the search does not run again');
+});
+
+test('an answer from before a change is asked again', async () => {
+  const early = deferred();
+  const packages = [];
+  let slow = true;
+  const { root } = await mountGame({
+    page: 'browse',
+    answers: {
+      browse: ({ filters }) => {
+        const answer = browseAnswer(MODS, [...packages], filters);
+        if (filters.tags.length > 0 && slow) {
+          slow = false;
+          return early.promise.then(() => answer);
+        }
+        return answer;
+      },
+      install_mod: () => {
+        packages.push({ id: 'p1', version: '2.0', catalog: { mod_id: 'alpha' } });
+        return {};
+      },
+    },
+  });
+  tick(root, 'ui');
+  tick(root, 'ui', false);
+  await flush();
+  findAllByClass(findByTestId(root, 'mod-tile-alpha'), 'modn-op__button')[0].click();
+  await flush();
+  await flush();
+  early.resolve();
+  await flush();
+  tick(root, 'ui');
+  await flush();
+  assert.equal(findByTestId(root, 'mod-tile-alpha').dataset.installed, 'true');
+});
+
+test('a list that does not load shows its filters and no old rows', async () => {
+  const { root } = await mountGame({
+    page: 'browse',
+    answers: {
+      browse: ({ filters }) => {
+        if (filters.tags.length > 0) {
+          throw { code: 'BACKEND_FAILED', message: 'failed' };
+        }
+        return browseAnswer(MODS, [], filters);
+      },
+    },
+  });
+  window.location.hash = '#/game/demo/browse?path=C%3A%2Fgame&tag=ui';
+  await flush();
+  assert.deepEqual(names(root), []);
+  assert.equal(findByTestId(root, 'library-count').textContent, '');
+  assert.equal(findByTestId(root, 'tag-ui').checked, true);
+  assert.equal(findAllByClass(root, 'modn-status--error').length, 1);
+});
+
+test('the progress of Update all stays while another page loads', async () => {
+  const running = deferred();
+  const old = { id: 'pkg-a', version: '1.0', catalog: { mod_id: 'alpha' } };
+  const { root } = await mountGame({
+    page: 'installed',
+    mods: MODS,
+    packages: [old],
+    answers: { update: () => running.promise },
+  });
+  findByTestId(root, 'library-update-all').click();
+  await flush();
+  window.location.hash = '#/game/demo/browse?path=C%3A%2Fgame';
+  await flush();
+  assert.equal(findAllByClass(root, 'modn-status')[0].textContent, 'Updating 1 of 1: Alpha');
+  running.resolve({});
+  await flush();
+  await flush();
+  assert.equal(findAllByClass(root, 'modn-status')[0].textContent, '');
 });
 
 test('a closed view drops a search that waits', async () => {

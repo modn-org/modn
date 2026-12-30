@@ -10,7 +10,7 @@ const PAGE_SIZE = 30;
  * @param {{gameId: string, path: string}} ctx
  */
 export function createModSource(ctx) {
-  const answers = new Map();
+  let answers = new Map();
 
   function requestFor(page, filters) {
     const listed = page === 'browse' || page === 'installed';
@@ -40,12 +40,18 @@ export function createModSource(ctx) {
    */
   async function load(page, filters) {
     const request = requestFor(page, filters);
+    const current = answers;
     const result = pageOf(await browse(request));
-    answers.set(JSON.stringify(request), result);
+    current.set(JSON.stringify(request), result);
     return result;
   }
 
-  return { kept, load, clear: () => answers.clear() };
+  /** Forgets every answer, also the ones that are still on their way. */
+  function clear() {
+    answers = new Map();
+  }
+
+  return { kept, load, clear };
 }
 
 /**
