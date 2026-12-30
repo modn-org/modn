@@ -41,14 +41,35 @@ def _active_link(session, name):
     session.wait_control(name=f"Profile: {name}", control_type="HyperlinkControl")
 
 
-def _delete(runner, session, answer):
-    session.activate(session.wait_control(name=f"Delete the profile {PROFILE}"))
+def _answer(runner, session, question, answer):
     dialog = uia.dialog_for(session)
     time.sleep(0.5)
     text = uia.dialog_text(dialog)
-    runner.check(f"Delete the profile {PROFILE}?" in text, f"The dialog says {text!r}")
+    runner.check(question in text, f"The dialog says {text!r}")
     uia.answer_dialog(dialog, session, answer)
     _check_dialog_closed(runner, session)
+
+
+def _delete(runner, session, answer):
+    _click(session, name=f"Delete the profile {PROFILE}")
+    _answer(runner, session, f"Delete the profile {PROFILE}?", answer)
+
+
+def _disable_without_archive(runner, session, fx, game):
+    """Modn asks before it turns off a mod that it cannot turn on again."""
+    archives = list((fx.root / "cache").glob(f"{GAME_ID}#beta-kit#*"))
+    runner.check(len(archives) == 1, f"The cache holds {archives}")
+    archives[0].unlink()
+    open_page(session, "Installed")
+    _click(session, name="Open details for Beta Kit", control_type="HyperlinkControl")
+    question = "Modn has no copy of its archive"
+    _click(session, name="Disable Beta Kit")
+    _answer(runner, session, question, "No")
+    runner.check(_enabled(fx, game) == ["alpha-kit", "beta-kit"], "No turned the mod off")
+    _click(session, name="Disable Beta Kit")
+    _answer(runner, session, question, "Yes")
+    session.wait_text("Installed 1.0.0 · Disabled")
+    runner.check(_enabled(fx, game) == ["alpha-kit"], "Yes left the mod on")
 
 
 def _switch(runner, session, fx, game, full):
@@ -120,4 +141,5 @@ def journey_profiles(runner):
     _wait_toast(session, f"Profile {PROFILE} deleted", "the deleted profile")
     runner.check(_profiles(fx, game) == {"default": True}, "The CLI still lists the profile")
     runner.check(_bytes_state(fx, game) == full, "Deleting a profile changed the game")
+    _disable_without_archive(runner, session, fx, game)
     app.close()

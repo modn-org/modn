@@ -101,11 +101,10 @@ pub(crate) async fn cli_query(
             )
             .await
         }
-        CliQuery::SetEnabled {
+        CliQuery::EnableMod {
             installation,
             package_id,
-            enabled,
-        } => profiles::set_enabled(&state, installation.into_game(), &package_id, enabled).await,
+        } => profiles::enable_mod(&state, installation.into_game(), &package_id).await,
         CliQuery::Recover { game_id } => call_cli(&state, args::recover(&game_id)?).await,
         CliQuery::CollectionSuggestion { installation } => {
             call_cli(&state, args::collection_suggest(&installation.into_game())?).await
@@ -367,6 +366,14 @@ pub(crate) async fn host(
         )),
         HostOp::DeleteProfile { installation, name } => Ok(json!(
             profiles::delete_profile(&app, &state, installation.into_game(), name).await?
+        )),
+        HostOp::DisableMod {
+            installation,
+            package_id,
+            name,
+        } => Ok(json!(
+            profiles::disable_mod(&app, &state, installation.into_game(), &package_id, name)
+                .await?
         )),
         HostOp::CopyDiagnostics {} => {
             library::copy_diagnostics(&state).await?;

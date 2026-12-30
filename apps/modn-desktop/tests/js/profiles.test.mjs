@@ -38,6 +38,7 @@ function backend({ mods = MODS, packages = PACKAGES, ...answers } = {}) {
         to: name,
         entering: ['p-beta'],
         leaving: ['p-alpha', 'p-unlisted'],
+        unrestorable: [],
         write: [{ path: 'b' }],
         remove: [{ path: 'a' }, { path: 'c' }],
       }),
@@ -118,6 +119,18 @@ test('a switch starts only after a review that names the mods and the files', as
   assert.deepEqual(sent('switch_profile'), []);
 });
 
+test('the review names the mods that Modn cannot turn on again', async () => {
+  const plan = { from: 'default', entering: [], leaving: ['p-alpha', 'p-beta'], write: [], remove: [] };
+  const review = async (unrestorable) => {
+    const { root, row } = await open({ plan_profile_switch: () => ({ ...plan, unrestorable }) });
+    await press(row('spare'), 'profile-switch');
+    assert.equal(findByTestId(root, 'profile-switch-run').disabled, false);
+    return findByTestId(root, 'profile-review').textContent;
+  };
+  assert.match(await review(['p-beta']), /no archive of 1 mod: Beta\. To use them again after the switch, uninstall them/);
+  assert.doesNotMatch(await review([]), /no archive/);
+});
+
 test('a finished switch updates the page and offers the way back, not Undo', async () => {
   const { root, row, sent } = await open();
   await press(row('spare'), 'profile-switch');
@@ -160,7 +173,7 @@ test('a refused plan or switch gives its reason beside the button', async () => 
     },
   });
   await press(plan.row('spare'), 'profile-switch');
-  assert.match(findByTestId(plan.root, 'profile-review').textContent, /no longer in the cache/);
+  assert.match(findByTestId(plan.root, 'profile-review').textContent, /no copy of an archive/);
   assert.equal(findByTestId(plan.root, 'profile-switch-run').disabled, true);
 
   const run = await open({
@@ -271,9 +284,7 @@ test('a mod that the profile does not use says so, and one click enables it', as
   assert.equal(state('beta'), 'Installed · Disabled');
   packages[1].enabled = true;
   await press(tile('beta'), 'mod-enable');
-  assert.deepEqual(sent('set_enabled').map(({ packageId, enabled }) => [packageId, enabled]), [
-    ['p-beta', true],
-  ]);
+  assert.deepEqual(sent('enable_mod').map(({ packageId }) => packageId), ['p-beta']);
   assert.equal(state('beta'), 'Installed');
   assert.match(lastToast().textContent, /Beta enabled/);
 });

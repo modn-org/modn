@@ -67,16 +67,23 @@ export async function deleteProfile({ gameId, path, name }) {
 }
 
 /**
- * Turns one mod on or off in the active profile.
- * @param {{gameId: string, path: string, packageId: string, enabled: boolean}} args
+ * Turns one mod on in the active profile.
+ * @param {{gameId: string, path: string, packageId: string}} args
  */
-export async function setEnabled({ gameId, path, packageId, enabled }) {
+export async function enableMod({ gameId, path, packageId }) {
   return invoke('cli_query', {
-    request: {
-      op: 'set_enabled',
-      installation: installation(gameId, path),
-      packageId,
-      enabled,
-    },
+    request: { op: 'enable_mod', installation: installation(gameId, path), packageId },
+  });
+}
+
+/**
+ * Turns one mod off in the active profile. The host asks first when Modn has
+ * no archive to turn the mod on again.
+ * @param {{gameId: string, path: string, packageId: string, name: string}} args
+ * @returns {Promise<Object|null>} null when the user keeps the mod on
+ */
+export async function disableMod({ gameId, path, packageId, name }) {
+  return invoke('host', {
+    request: { op: 'disable_mod', installation: installation(gameId, path), packageId, name },
   });
 }

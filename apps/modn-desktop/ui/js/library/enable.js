@@ -1,4 +1,4 @@
-import { setEnabled } from '../api.js';
+import { disableMod, enableMod } from '../api.js';
 import { messageFor } from '../messages.js';
 import { showToast } from '../toast.js';
 import { element } from './dom.js';
@@ -34,7 +34,11 @@ export function createEnableButton(installed, name, ctx, { onChanged, onPending 
     const hadFocus = document.activeElement === button;
     button.disabled = true;
     try {
-      await setEnabled({ ...ctx, packageId: installed.id, enabled });
+      const target = { ...ctx, packageId: installed.id };
+      const changed = enabled ? await enableMod(target) : await disableMod({ ...target, name });
+      if (changed === null) {
+        return;
+      }
       showToast(`${name} ${enabled ? 'enabled' : 'disabled'}`);
       await onChanged({ hadFocus });
     } catch (error) {
@@ -45,6 +49,9 @@ export function createEnableButton(installed, name, ctx, { onChanged, onPending 
       }
     } finally {
       button.disabled = isBusy();
+      if (hadFocus && document.activeElement === document.body) {
+        button.focus();
+      }
     }
   });
   return button;

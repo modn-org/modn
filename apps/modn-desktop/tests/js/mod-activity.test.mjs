@@ -150,7 +150,7 @@ test('an Undo from the toast still runs after the user leaves the page', async (
 
 for (const [name, testId, command] of [
   ['Pin', 'tile-pin', 'set_pin'],
-  ['Disable', 'mod-disable', 'set_enabled'],
+  ['Disable', 'mod-disable', 'disable_mod'],
 ]) {
   test(`${name} stays disabled when its write ends beside a running action`, async () => {
     const written = deferred();

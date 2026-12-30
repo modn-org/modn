@@ -1,5 +1,6 @@
 use super::profile::{
-    create_profile, delete_profile, plan_profile_switch, profiles, set_enabled, switch_profile,
+    create_profile, delete_profile, disable_mod, enable_mod, plan_disable, plan_profile_switch,
+    profiles, switch_profile,
 };
 use super::tests::{game, strings};
 use crate::app::error::CommandError;
@@ -43,11 +44,15 @@ fn each_profile_command_names_its_installation() {
         vector(&["switch", "Hard run", "--yes"])
     );
     assert_eq!(
-        built(set_enabled(&game, "txn-1", true)),
+        built(enable_mod(&game, "txn-1")),
         vector(&["enable", "txn-1", "--yes"])
     );
     assert_eq!(
-        built(set_enabled(&game, "txn-1", false)),
+        built(plan_disable(&game, "txn-1")),
+        vector(&["disable", "txn-1", "--dry-run"])
+    );
+    assert_eq!(
+        built(disable_mod(&game, "txn-1")),
         vector(&["disable", "txn-1", "--yes"])
     );
 }
@@ -61,6 +66,8 @@ fn a_name_cannot_become_an_option() {
         assert!(delete_profile(&game, name).is_err());
         assert!(plan_profile_switch(&game, name).is_err());
         assert!(switch_profile(&game, name).is_err());
-        assert!(set_enabled(&game, name, true).is_err());
+        assert!(enable_mod(&game, name).is_err());
+        assert!(plan_disable(&game, name).is_err());
+        assert!(disable_mod(&game, name).is_err());
     }
 }

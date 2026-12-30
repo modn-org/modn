@@ -6,19 +6,20 @@ import { element } from './dom.js';
 import { packageNames } from './package-names.js';
 
 const LISTED = 8;
+const LOSS = '. To use them again after the switch, uninstall them and install them from your archives.';
 
 function countOf(count, noun) {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-function modLine(verb, ids, names) {
+function modLine(verb, ids, names, result = '') {
   if (ids.length === 0) {
     return null;
   }
   const shown = ids.slice(0, LISTED).map((id) => names.get(id) || id);
   const rest = ids.length - shown.length;
   const text = rest > 0 ? `${shown.join(', ')} and ${rest} more` : shown.join(', ');
-  return element('p', undefined, `${verb} ${countOf(ids.length, 'mod')}: ${text}`);
+  return element('p', undefined, `${verb} ${countOf(ids.length, 'mod')}: ${text}${result}`);
 }
 
 function changeLine(plan) {
@@ -109,6 +110,7 @@ export function createSwitchReview(ctx, name, options) {
         ...[
           modLine('Turns on', plan.entering, names),
           modLine('Turns off', plan.leaving, names),
+          modLine('Modn has no archive of', plan.unrestorable, names, LOSS),
           changeLine(plan),
         ].filter(Boolean),
       );

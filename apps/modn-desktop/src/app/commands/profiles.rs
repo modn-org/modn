@@ -4,16 +4,46 @@ use crate::app::error::CommandError;
 use crate::app::state::AppState;
 use crate::backend::Game;
 use serde_json::Value;
+use std::ffi::OsString;
 use std::sync::Arc;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-pub(crate) async fn set_enabled(
+pub(crate) async fn enable_mod(
     state: &AppState,
     game: Game,
     package_id: &str,
-    enabled: bool,
 ) -> Result<Value, CommandError> {
-    let args = args::set_enabled(&game, package_id, enabled)?;
+    write(state, args::enable_mod(&game, package_id)?).await
+}
+
+pub(crate) async fn disable_mod(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    game: Game,
+    package_id: &str,
+    name: String,
+) -> Result<Option<Value>, CommandError> {
+    let args = args::disable_mod(&game, package_id)?;
+    let plan = super::call_cli(state, args::plan_disable(&game, package_id)?).await?;
+    if cannot_return(&plan) && !confirm(app, disable_question(&name)).await? {
+        return Ok(None);
+    }
+    write(state, args).await.map(Some)
+}
+
+fn cannot_return(plan: &Value) -> bool {
+    plan["unrestorable"]
+        .as_array()
+        .is_some_and(|packages| !packages.is_empty())
+}
+
+fn disable_question(name: &str) -> String {
+    format!(
+        "Disable {name}? Modn has no copy of its archive, so it cannot enable the mod again. To use the mod again, uninstall it and install it from your archive."
+    )
+}
+
+async fn write(state: &AppState, args: Vec<OsString>) -> Result<Value, CommandError> {
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
     run_blocking(&busy, move || backend.call_with_inactivity_timeout(&args)).await
@@ -26,19 +56,20 @@ pub(crate) async fn delete_profile(
     name: String,
 ) -> Result<Option<Value>, CommandError> {
     let args = args::delete_profile(&game, &name)?;
-    if !confirm_delete(app, name).await? {
+    let question = format!(
+        "Delete the profile {name}? Modn also forgets each mod that no other profile has. The files in the game do not change."
+    );
+    if !confirm(app, question).await? {
         return Ok(None);
     }
     super::call_cli(state, args).await.map(Some)
 }
 
-async fn confirm_delete(app: &tauri::AppHandle, name: String) -> Result<bool, CommandError> {
+async fn confirm(app: &tauri::AppHandle, question: String) -> Result<bool, CommandError> {
     let app = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
-            .message(format!(
-                "Delete the profile {name}? Modn also forgets each mod that no other profile has. The files in the game do not change."
-            ))
+            .message(question)
             .title("Modn")
             .kind(MessageDialogKind::Warning)
             .buttons(MessageDialogButtons::YesNo)
@@ -46,4 +77,16 @@ async fn confirm_delete(app: &tauri::AppHandle, name: String) -> Result<bool, Co
     })
     .await
     .map_err(|_| CommandError::backend_failed())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cannot_return;
+    use serde_json::json;
+
+    #[test]
+    fn only_a_plan_that_names_a_lost_mod_asks_first() {
+        assert!(cannot_return(&json!({"unrestorable": ["txn-1"]})));
+        assert!(!cannot_return(&json!({"unrestorable": []})));
+    }
 }

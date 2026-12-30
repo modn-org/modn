@@ -167,8 +167,9 @@ export {
 export {
   createProfile,
   deleteProfile,
+  disableMod,
+  enableMod,
   listProfiles,
   planProfileSwitch,
-  setEnabled,
   switchProfile,
 } from './api/profiles.js';
