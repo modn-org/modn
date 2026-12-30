@@ -131,6 +131,19 @@ fn profile_issues_count_for_each_mod() {
 }
 
 #[test]
+fn a_file_that_two_other_profiles_need_counts_once() {
+    let issues = vec![
+        issue(IssueKind::OtherProfileArchiveMissing, "alpha", "a"),
+        issue(IssueKind::OtherProfileArchiveMissing, "alpha", "a"),
+        issue(IssueKind::OtherProfileArchiveMissing, "alpha", "b"),
+    ];
+    assert_eq!(
+        lines(&report(Vec::new(), issues, Vec::new())),
+        ["Warning OTHER_PROFILE_ARCHIVE_MISSING alpha 2"]
+    );
+}
+
+#[test]
 fn a_module_finding_keeps_its_code_and_severity() {
     let diagnostics = vec![
         diagnostic("REDMOD_NOT_FOUND", "info"),

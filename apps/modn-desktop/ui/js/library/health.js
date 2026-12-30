@@ -141,6 +141,7 @@ export function createHealth(ctx) {
       stale = false;
       answer = await read();
     } while (stale && !destroyed);
+    running = null;
     if (!destroyed) {
       draw(answer);
     }
@@ -148,9 +149,7 @@ export function createHealth(ctx) {
 
   function check() {
     stale = true;
-    running ??= run().finally(() => {
-      running = null;
-    });
+    running ??= run();
     return running;
   }
 
@@ -160,6 +159,7 @@ export function createHealth(ctx) {
   });
   again.addEventListener('click', () => void check());
   copy.addEventListener('click', async () => {
+    const hadFocus = document.activeElement === copy;
     copy.disabled = true;
     try {
       await copyDiagnostics(ctx);
@@ -168,6 +168,9 @@ export function createHealth(ctx) {
       showToast(messageFor(error));
     } finally {
       copy.disabled = false;
+      if (hadFocus && document.activeElement === document.body) {
+        copy.focus();
+      }
     }
   });
 

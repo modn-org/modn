@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { findingText } from '../../ui/js/library/health-text.js';
 import { resultOf } from '../../ui/js/library/health.js';
+import { browseAnswer } from './support/browse-answer.mjs';
 import { deferred, findAllByClass, findByTestId, flush, lastToast } from './support/fake-dom.mjs';
 import { mountGame } from './support/game-view.mjs';
 
@@ -20,11 +21,11 @@ const MISSING = finding('problem', 'OWNED_FILE_MISSING', 'p-alpha', 2);
 const LOVELY = finding('warning', 'LOVELY_MISSING');
 const PRESENT = finding('info', 'LOVELY_PRESENT');
 
-async function open(check) {
+async function open(check, answers = {}) {
   const view = await mountGame({
     mods: MODS,
     packages: PACKAGES,
-    answers: { check_health: check },
+    answers: { check_health: check, ...answers },
   });
   await flush();
   await flush();
@@ -45,6 +46,13 @@ test('a healthy game says so beside Play and has no list', async () => {
   assert.equal(panel.hidden, false);
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   assert.equal(button.getAttribute('aria-controls'), panel.id);
+  assert.equal(button.getAttribute('aria-label'), 'Game check: No problems found');
+  const [title] = findAllByClass(panel, 'modn-health__title');
+  assert.equal(panel.getAttribute('aria-labelledby'), title.id);
+  assert.equal(title.textContent, 'Game check');
+  const [status] = findAllByClass(panel, 'modn-status');
+  assert.equal(status.getAttribute('role'), 'status');
+  assert.equal(status.textContent, 'No problems found.');
   assert.equal(findAllByClass(panel, 'modn-health__list').length, 0);
   button.click();
   assert.equal(panel.hidden, true);
@@ -64,6 +72,19 @@ test('the panel groups the findings and names the mod', async () => {
   );
 });
 
+test('a mod whose name does not load shows its ID', async () => {
+  const { button, panel } = await open(() => ({ findings: [MISSING] }), {
+    browse: ({ filters }) => {
+      if (filters.pageSize === 100) {
+        throw { code: 'STATE_ERROR', message: 'raw CLI text' };
+      }
+      return browseAnswer(MODS, PACKAGES, filters);
+    },
+  });
+  assert.equal(button.textContent, '1 problem');
+  assert.match(findByTestId(panel, 'health-problem').textContent, /^p-alpha2 files are missing/);
+});
+
 test('information alone is no problem', () => {
   assert.deepEqual(resultOf([PRESENT]), { text: 'No problems found', level: 'ok' });
   assert.deepEqual(resultOf([LOVELY, LOVELY]), { text: '2 warnings', level: 'warning' });
@@ -78,6 +99,27 @@ test('a failed check says so, and Play and the page stay usable', async () => {
   assert.doesNotMatch(root.textContent, /raw CLI text/);
   assert.equal(findByTestId(root, 'library-play').disabled, false);
   assert.equal(findByTestId(root, 'library-status').textContent, '');
+});
+
+test('a failed check removes the findings of the check before it', async () => {
+  let failed = false;
+  const { button, panel } = await open(() => {
+    if (failed) {
+      throw { code: 'DOCTOR_FAILED', message: 'raw CLI text' };
+    }
+    return { findings: [MISSING] };
+  });
+  assert.equal(findAllByClass(panel, 'modn-health__list').length, 1);
+  failed = true;
+  findByTestId(panel, 'health-again').click();
+  await flush();
+  assert.equal(button.textContent, 'Check failed');
+  assert.equal(findAllByClass(panel, 'modn-health__list').length, 0);
+  failed = false;
+  findByTestId(panel, 'health-again').click();
+  await flush();
+  await flush();
+  assert.equal(button.textContent, '1 problem', 'a check after a failed one runs');
 });
 
 test('a running check blocks nothing, and changes during it need one more check', async () => {
@@ -133,6 +175,34 @@ test('Copy diagnostics copies the report of the open game', async () => {
   const { args } = calls.find(({ command }) => command === 'copy_diagnostics');
   assert.deepEqual([args.gameId, args.path], ['demo', 'C:/game']);
   assert.match(lastToast().textContent, /Diagnostics copied/);
+});
+
+test('Copy diagnostics is off while it runs, then on again with the keyboard focus', async () => {
+  let copied = deferred();
+  const { panel } = await open(() => ({ findings: [] }), {
+    copy_diagnostics: () => copied.promise,
+  });
+  const copy = findByTestId(panel, 'health-copy');
+  const start = () => {
+    copy.focus();
+    copy.click();
+    assert.equal(copy.disabled, true);
+    copy.blur();
+  };
+  start();
+  copied.resolve({});
+  await flush();
+  assert.equal(copy.disabled, false);
+  assert.equal(document.activeElement, copy);
+
+  copied = deferred();
+  start();
+  const again = findByTestId(panel, 'health-again');
+  again.focus();
+  copied.reject({ code: 'DOCTOR_FAILED', message: 'raw CLI text' });
+  await flush();
+  assert.equal(copy.disabled, false);
+  assert.equal(document.activeElement, again, 'a focus that the user moved stays');
 });
 
 test('every known code has its own text, and an unknown code never shows raw text', () => {
