@@ -86,7 +86,7 @@ pub(super) fn scan(
                 }
             }
         }
-        let appdata = content_root_appdata(roots, &game_id)?;
+        let appdata = content_root_appdata(roots, &game_id, &path)?;
         Some(adoption_candidates(
             &store,
             roots,

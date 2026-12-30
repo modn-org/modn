@@ -53,7 +53,9 @@ pub(crate) fn existing_destination_issue(
                     }
                 }
             }
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => break,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                break;
+            }
             Err(_) => return Some("DESTINATION_UNREADABLE"),
         }
     }

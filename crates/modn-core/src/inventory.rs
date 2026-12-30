@@ -256,11 +256,16 @@ fn content_health(
     let Some(spec) = content_root_spec(selection)? else {
         return Ok(None);
     };
-    let appdata = match appdata {
-        Some(appdata) => appdata.to_path_buf(),
-        None => content_root::appdata_directory()?,
-    };
     let recorded = recorded_root(&store.connection, game, RootKind::Content)?;
+    let appdata = match appdata {
+        Some(appdata) => Ok(appdata.to_path_buf()),
+        None => content_root::appdata_directory(game),
+    };
+    let appdata = match appdata {
+        Ok(appdata) => appdata,
+        Err(_) if recorded.is_some() => std::path::PathBuf::new(),
+        Err(error) => return Ok(Some(content_root::unresolved(&spec, &error))),
+    };
     Ok(Some(content_root::inspect(
         game,
         &spec,

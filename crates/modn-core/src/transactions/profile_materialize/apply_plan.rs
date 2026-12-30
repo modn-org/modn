@@ -1,4 +1,5 @@
 use super::super::journal::{parse_root_kind, JournalFile, Roots};
+use super::super::new_paths::NewPaths;
 use super::super::restore::{self, RestoreCandidate};
 use super::plan::{require_absent, require_current};
 use super::types::{
@@ -113,6 +114,7 @@ impl Store {
                 recorded_root(&self.connection, &game, RootKind::Content)?;
         }
         let mut entries = Vec::new();
+        let mut new_paths = NewPaths::of(self, &game)?;
         for (root, path_key) in keys {
             let group = claims.get(&(root.clone(), path_key.clone()));
             let stored = winners.get(&(root.clone(), path_key.clone()));
@@ -136,6 +138,11 @@ impl Store {
                         .roots
                         .target(claim.root, &claim.relative_path)?;
                     require_absent(&destination)?;
+                    new_paths.require_one_spelling(
+                        &result.prepared.roots,
+                        claim.root,
+                        &claim.relative_path,
+                    )?;
                     Some(self.replace_entry(&cache, entries.len(), claim, None)?)
                 }
                 (None, Some(winner)) => {

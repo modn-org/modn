@@ -175,7 +175,7 @@ pub(super) fn restores(
                     .map(|file| file.destination.clone())
                     .collect();
                 replaced.extend(current.directories.iter().cloned());
-                let appdata = content_root_appdata(roots, &target.game_id)?;
+                let appdata = content_root_appdata(roots, &target.game_id, &target.installation)?;
                 preview(
                     &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)
                         .with_mode(PreviewMode::Update {
@@ -188,7 +188,7 @@ pub(super) fn restores(
                 )?
             }
             HistoryKind::Uninstall => {
-                let appdata = content_root_appdata(roots, &target.game_id)?;
+                let appdata = content_root_appdata(roots, &target.game_id, &target.installation)?;
                 preview(
                     &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)
                         .with_appdata(appdata.as_deref())
@@ -198,6 +198,16 @@ pub(super) fn restores(
             HistoryKind::Install => bail!("an install is undone by removing its packages"),
             _ => bail!("unknown history kind"),
         };
+        if !plan.blockers.is_empty() {
+            return Err(coded(
+                ErrorCode::PlanBlocked,
+                format!(
+                    "{}: the recorded release cannot be restored{}",
+                    package.mod_id,
+                    plan.blocker_details()
+                ),
+            ));
+        }
         let planned: BTreeSet<(&str, &str)> = plan
             .operations
             .iter()

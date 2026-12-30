@@ -28,6 +28,8 @@ mod bucket_release_selection_cli;
 mod bucket_update_cli;
 #[path = "../buckets_cli.rs"]
 mod buckets_cli;
+#[path = "../case_collision_cli.rs"]
+mod case_collision_cli;
 #[path = "../catalog_checkver_cli.rs"]
 mod catalog_checkver_cli;
 #[path = "../catalog_checkver_git_tag_cli.rs"]
