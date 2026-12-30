@@ -20,10 +20,16 @@ export function isDisabled(installed) {
  * @param {string} name
  * @param {{gameId: string, path: string}} ctx
  * @param {{onChanged: (change: {hadFocus: boolean}) => void|Promise<void>, onPending?: (() => void)|null,
- *   isBusy?: () => boolean}} options
+ *   isBusy?: () => boolean, hold?: () => () => void}} options `hold` runs before
+ *   the change, and the function that it returns runs after it
  * @returns {HTMLButtonElement}
  */
-export function createEnableButton(installed, name, ctx, { onChanged, onPending = null, isBusy = () => false }) {
+export function createEnableButton(installed, name, ctx, {
+  onChanged,
+  onPending = null,
+  isBusy = () => false,
+  hold = () => () => {},
+}) {
   const enabled = isDisabled(installed);
   const label = enabled ? 'Enable' : 'Disable';
   const button = element('button', `modn-button${enabled ? '' : ' modn-button--quiet'}`, label);
@@ -32,6 +38,7 @@ export function createEnableButton(installed, name, ctx, { onChanged, onPending 
   button.setAttribute('aria-label', `${label} ${name}`);
   button.addEventListener('click', async () => {
     const hadFocus = document.activeElement === button;
+    const release = hold();
     button.disabled = true;
     try {
       const target = { ...ctx, packageId: installed.id };
@@ -48,6 +55,7 @@ export function createEnableButton(installed, name, ctx, { onChanged, onPending 
         showToast(messageFor(error));
       }
     } finally {
+      release();
       button.disabled = isBusy();
       if (hadFocus && document.activeElement === document.body) {
         button.focus();
