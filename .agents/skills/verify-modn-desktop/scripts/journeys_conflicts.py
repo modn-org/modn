@@ -64,7 +64,7 @@ def journey_conflicts(runner):
     runner.check(registered.returncode == 0, f"game add failed: {registered.stderr}")
     for mod_id, shared in SHARED.items():
         files = {f"Mods/shared/{name}.lua": f"-- {mod_id}\n" for name in shared}
-        files[f"Mods/{mod_id}/main.lua"] = "-- mod\n"
+        files[f"Mods/shared/{mod_id}.json"] = "{}"
         add_catalog_release(fx, GAME_ID, mod_id, "1.0.0", files, name=NAMES[mod_id])
         installed = _cli(fx, "--game", GAME_ID, "install", mod_id, "--yes", "--path", game)
         runner.check(installed.returncode == 0, f"install failed: {installed.stderr}")
