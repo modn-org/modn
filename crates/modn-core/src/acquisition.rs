@@ -27,6 +27,7 @@ mod sources;
 #[cfg(test)]
 pub(crate) use git::tree::ForcedUnconfirmed;
 pub use git::{GitAcquired, GitCacheKey, GitSource};
+pub(crate) use nexus::percent_encode;
 pub use nexus::{
     NexusApiKey, NexusDownloadGrant, NexusDownloadUrl, NexusFile, NexusFileMetadata, NexusFileRef,
     NexusGameDomain, NexusRequest, UncatalogedNexus,

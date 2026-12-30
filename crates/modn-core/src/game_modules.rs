@@ -6,6 +6,7 @@ mod launch_data;
 mod loader;
 mod official;
 pub(crate) mod policy;
+mod provider_data;
 mod registry;
 mod resolver;
 mod runtime;
@@ -26,6 +27,8 @@ pub use loader::{
     check_module, check_module_with_roots, ContentRootSpec, GameModuleInfo, VerifiedModule,
     HOST_API_VERSION, MIN_HOST_API_VERSION,
 };
+pub(crate) use provider_data::valid_name as valid_provider_community;
+pub use provider_data::ProviderCommunities;
 pub use registry::{
     ActivationRepair, ImportReport, ModulePin, ModuleRegistry, ModuleSource, ModuleTrust,
     RegisteredModule, RegistryOpen, ReleaseFiles, ReleaseOutcome,
@@ -66,4 +69,11 @@ pub fn nexus_domain(
 ) -> anyhow::Result<Option<crate::acquisition::NexusGameDomain>> {
     selection.verify()?;
     Ok(selection.module().nexus_domain().cloned())
+}
+
+/// Read the communities that the selected module names on online providers,
+/// without executing it.
+pub fn provider_communities(selection: &ModuleSelection) -> anyhow::Result<ProviderCommunities> {
+    selection.verify()?;
+    Ok(selection.module().providers().clone())
 }

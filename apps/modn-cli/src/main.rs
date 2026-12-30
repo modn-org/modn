@@ -1,5 +1,6 @@
 mod adoption;
 mod assets;
+mod batch;
 mod browse;
 mod buckets;
 mod cancellation;
@@ -38,6 +39,7 @@ mod nexus_auth;
 mod nexus_fixture_tests;
 mod nexus_sso;
 mod nxm;
+mod online;
 mod pack;
 mod play;
 mod profile;
@@ -131,6 +133,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
         Command::Bucket { command } => buckets::run(command, roots, json, requested),
         Command::Cache { command } => download::run(command, roots, json),
         Command::Media(args) => media::run(&args, roots, requested, json, progress),
+        Command::Online { command } => online::run(command, roots, requested, json, progress),
         Command::Collection { command } => {
             collections::run(command, roots, requested, json, progress)
         }
@@ -195,7 +198,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Pin(_) | Command::Unpin(_) => ErrorCode::PinFailed,
         Command::Search { .. } | Command::Browse(_) => ErrorCode::SearchFailed,
         Command::Cache { .. } => ErrorCode::CacheFailed,
-        Command::Media(_) => ErrorCode::DownloadFailed,
+        Command::Media(_) | Command::Online { .. } => ErrorCode::DownloadFailed,
         Command::Collection { .. } => ErrorCode::BucketFailed,
         Command::Pack { .. } => ErrorCode::InstallFailed,
         Command::Nxm { .. } => ErrorCode::InvalidArguments,
@@ -232,6 +235,7 @@ fn reports_progress(command: &Command) -> bool {
             | Command::Undo(_)
             | Command::Deploy(_)
             | Command::Media(_)
+            | Command::Online { .. }
             | Command::Profile {
                 command: profile::ProfileCommand::Switch(_),
             }

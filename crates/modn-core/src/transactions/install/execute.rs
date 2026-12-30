@@ -35,15 +35,15 @@ impl Store {
         fault: Option<Fault>,
         approved: &[String],
         catalog: Option<CatalogInstall<'_>>,
-        nexus: Option<&super::super::nexus::NexusProvenance>,
+        origin: Option<super::super::DirectOrigin<'_>>,
         policy: NativeInjectorPolicy,
         stack_id: Option<&str>,
     ) -> Result<ManagedPackage> {
-        if catalog.is_some() && nexus.is_some() {
-            bail!("a package cannot record both catalog and Nexus provenance");
+        if catalog.is_some() && origin.is_some() {
+            bail!("a package cannot record both a catalog and a direct origin");
         }
-        if let Some(nexus) = nexus {
-            nexus.validate()?;
+        if let Some(origin) = origin {
+            origin.validate()?;
         }
         if let Some(release) = catalog.map(|catalog| catalog.release) {
             release.ensure_native_injector_allowed(policy)?;
@@ -340,7 +340,7 @@ impl Store {
                 &journal_directories,
                 roots.content.as_deref(),
                 catalog.as_ref(),
-                nexus,
+                origin,
                 archive_blake3.as_deref(),
                 stack_id,
             )
@@ -375,7 +375,7 @@ impl Store {
                 &id,
                 catalog.as_ref().map(|catalog| catalog.release),
                 archive_blake3.as_deref(),
-                nexus,
+                origin,
             )
         });
         Ok(ManagedPackage {
@@ -385,7 +385,10 @@ impl Store {
             archive_blake3: inspection.blake3,
             directories,
             catalog: catalog.as_ref().map(|c| c.release.reference.clone()),
-            nexus: nexus.cloned(),
+            nexus: origin.and_then(super::super::DirectOrigin::nexus).cloned(),
+            provider: origin
+                .and_then(super::super::DirectOrigin::provider)
+                .cloned(),
             mod_id: metadata.as_ref().map(|metadata| metadata.mod_id.clone()),
             version: metadata
                 .as_ref()

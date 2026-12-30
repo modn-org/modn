@@ -1,5 +1,5 @@
 use super::entry_json;
-use crate::cancellation::{cancelled, stopped, CANCEL_POLL};
+use crate::batch::{Batch, BATCH_TIME};
 use crate::catalog_install::{self, AmbiguousTarget};
 use crate::download::HttpTransport;
 use anyhow::Result;
@@ -9,13 +9,7 @@ use modn_core::error::{code_of, coded, ErrorCode};
 use modn_core::media::{CachedMedia, MediaCache};
 use modn_core::progress::{interrupt_token, CancellationToken, OperationControl};
 use serde_json::{json, Value};
-use std::collections::VecDeque;
-use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-
-const PARALLEL_DOWNLOADS: usize = 4;
-const BATCH_TIME: Duration = Duration::from_secs(30);
+use std::time::Duration;
 
 pub(super) fn run(
     targets: &[String],
@@ -126,56 +120,17 @@ fn fetch_all<T>(
 where
     T: SourceTransport + Send + Sync + 'static,
 {
-    let mut images: Vec<Option<Result<CachedMedia>>> = wanted
-        .iter()
-        .map(|media| media.as_ref().map(|media| Err(unfinished(media, limit))))
-        .collect();
-    let queue: VecDeque<(usize, Media)> = wanted
-        .into_iter()
-        .enumerate()
-        .filter_map(|(index, media)| Some((index, media?)))
-        .collect();
-    let mut left = queue.len();
-    let workers = left.min(PARALLEL_DOWNLOADS);
-    let queue = Arc::new(Mutex::new(queue));
-    let transport = Arc::new(transport);
-    let (sender, receiver) = mpsc::channel();
-    for _ in 0..workers {
-        let (queue, transport) = (Arc::clone(&queue), Arc::clone(&transport));
-        let (cache, sender) = (cache.clone(), sender.clone());
-        std::thread::spawn(move || {
-            while let Some((index, media)) = next(&queue) {
-                let image = cache.fetch(&media, &*transport, &SourcePolicy::default());
-                if sender.send((index, image)).is_err() {
-                    break;
-                }
-            }
-        });
+    let cache = cache.clone();
+    Batch {
+        limit,
+        control,
+        interrupt,
     }
-    drop(sender);
-    let deadline = Instant::now() + limit;
-    while left > 0 {
-        if stopped(control, interrupt) {
-            return Err(cancelled());
-        }
-        let wait = deadline.saturating_duration_since(Instant::now());
-        if wait.is_zero() {
-            break;
-        }
-        match receiver.recv_timeout(wait.min(CANCEL_POLL)) {
-            Ok((index, image)) => {
-                images[index] = Some(image);
-                left -= 1;
-            }
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => break,
-        }
-    }
-    Ok(images)
-}
-
-fn next(queue: &Mutex<VecDeque<(usize, Media)>>) -> Option<(usize, Media)> {
-    queue.lock().ok()?.pop_front()
+    .run(
+        wanted,
+        move |media| cache.fetch(media, &transport, &SourcePolicy::default()),
+        |media| unfinished(media, limit),
+    )
 }
 
 fn unfinished(media: &Media, limit: Duration) -> anyhow::Error {

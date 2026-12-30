@@ -65,7 +65,7 @@ impl MediaType {
     }
 }
 
-const PARTIAL_SUFFIX: &str = ".partial";
+pub(crate) const PARTIAL_SUFFIX: &str = ".partial";
 const ABANDONED_PARTIAL_AGE: Duration = Duration::from_secs(60 * 60);
 
 /// One verified media file in the cache.
@@ -193,45 +193,45 @@ impl MediaCache {
     ///
     /// Returns an error when the cache folder exists and cannot be read.
     pub fn prune(&self, limit: u64) -> Result<()> {
-        let entries = match fs::read_dir(&self.root) {
-            Ok(entries) => entries,
-            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-            Err(error) => {
-                return Err(error).with_context(|| format!("cannot read {}", self.root.display()))
-            }
-        };
-        let mut files = Vec::new();
-        for entry in entries {
-            let entry = entry.with_context(|| format!("cannot read {}", self.root.display()))?;
-            let Ok(metadata) = entry.metadata() else {
-                continue;
-            };
-            if !metadata.is_file() {
-                continue;
-            }
-            let used = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-            let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if valid_pin(&name) {
-                files.push((used, metadata.len(), entry.path()));
-            } else if is_partial(&name)
-                && used.elapsed().is_ok_and(|age| age > ABANDONED_PARTIAL_AGE)
-            {
-                let _ = fs::remove_file(entry.path());
-            }
-        }
-        let mut total: u64 = files.iter().map(|(_, bytes, _)| bytes).sum();
-        files.sort();
-        for (_, bytes, path) in files {
-            if total <= limit {
-                break;
-            }
-            if fs::remove_file(&path).is_ok() {
-                total -= bytes;
-            }
-        }
-        Ok(())
+        prune_folder(&self.root, limit)
     }
+}
+
+pub(crate) fn prune_folder(root: &Path, limit: u64) -> Result<()> {
+    let entries = match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(error).with_context(|| format!("cannot read {}", root.display())),
+    };
+    let mut files = Vec::new();
+    for entry in entries {
+        let entry = entry.with_context(|| format!("cannot read {}", root.display()))?;
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !metadata.is_file() {
+            continue;
+        }
+        let used = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if valid_pin(&name) {
+            files.push((used, metadata.len(), entry.path()));
+        } else if is_partial(&name) && used.elapsed().is_ok_and(|age| age > ABANDONED_PARTIAL_AGE) {
+            let _ = fs::remove_file(entry.path());
+        }
+    }
+    let mut total: u64 = files.iter().map(|(_, bytes, _)| bytes).sum();
+    files.sort();
+    for (_, bytes, path) in files {
+        if total <= limit {
+            break;
+        }
+        if fs::remove_file(&path).is_ok() {
+            total -= bytes;
+        }
+    }
+    Ok(())
 }
 
 fn mark_used(path: &Path) {

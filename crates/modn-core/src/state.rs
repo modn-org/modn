@@ -2,7 +2,7 @@ use crate::manager_roots::ManagerRoots;
 use crate::progress::OperationControl;
 use anyhow::{bail, Context, Result};
 use fs2::FileExt;
-use rusqlite::{params, Connection, OpenFlags, TransactionBehavior};
+use rusqlite::{params, Connection, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::path::{Component, Path, PathBuf};
@@ -38,7 +38,34 @@ impl Store {
     }
 
     /// Open the manager-owned SQLite database and initialize its schema.
+    ///
+    /// A schema 10 database is copied to `state.sqlite.schema-10.backup`
+    /// beside it and then changed to the current schema in one transaction.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error for any other schema version, and for a schema 10
+    /// database that has an unfinished transaction. The database does not
+    /// change in these cases.
     pub fn open(path: &Path) -> Result<Self> {
+        Self::open_writable(path, false)
+    }
+
+    /// Open the database to call [`Store::recover`].
+    ///
+    /// It is [`Store::open`], except that a schema 10 database with an
+    /// unfinished transaction opens and keeps its schema. The next
+    /// [`Store::open`] after the recovery changes the schema.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the database cannot be opened or uses another
+    /// schema version.
+    pub fn open_for_recovery(path: &Path) -> Result<Self> {
+        Self::open_writable(path, true)
+    }
+
+    fn open_writable(path: &Path, recovering: bool) -> Result<Self> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)
                 .with_context(|| format!("cannot create state directory {}", parent.display()))?;
@@ -62,7 +89,20 @@ impl Store {
             [],
             |row| row.get(0),
         )?;
+        let state_root = path
+            .parent()
+            .context("missing state parent")?
+            .canonicalize()?;
         if existing_state {
+            if migrate::is_needed(&connection)? {
+                if recovering {
+                    schema::validate_layout(&connection, path, migrate::FROM)?;
+                    if migrate::has_unfinished(&connection)? {
+                        return Ok(Self::with(connection, state_root));
+                    }
+                }
+                migrate::database(&mut connection, path)?;
+            }
             schema::validate_package_schema(&connection, path)?;
         }
         let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
@@ -75,17 +115,18 @@ impl Store {
         ensure_history_undoes(&tx)?;
         crate::history::ensure_release_schema(&tx)?;
         tx.commit()?;
-        Ok(Self {
+        Ok(Self::with(connection, state_root))
+    }
+
+    fn with(connection: Connection, state_root: PathBuf) -> Self {
+        Self {
             connection,
-            state_root: path
-                .parent()
-                .context("missing state parent")?
-                .canonicalize()?,
+            state_root,
             control: OperationControl::default(),
             history: None,
             committed_operation: None,
             approvals: crate::approval::ApprovalStage::default(),
-        })
+        }
     }
 
     /// Open an in-memory database with the current schema and no registrations.
@@ -101,17 +142,14 @@ impl Store {
         ensure_history_undoes(&tx)?;
         crate::history::ensure_release_schema(&tx)?;
         tx.commit()?;
-        Ok(Self {
-            connection,
-            state_root: state_root.to_path_buf(),
-            control: OperationControl::default(),
-            history: None,
-            committed_operation: None,
-            approvals: crate::approval::ApprovalStage::default(),
-        })
+        Ok(Self::with(connection, state_root.to_path_buf()))
     }
 
     /// Read existing registrations without creating or migrating manager state.
+    ///
+    /// A schema 10 database is read through a copy in memory that has the
+    /// current schema. The file does not change, except that SQLite rolls back
+    /// a commit that a stopped process left half written.
     pub fn open_readonly(path: &Path) -> Result<Self> {
         let lock = File::open(path.with_file_name(".schema.lock")).with_context(|| {
             format!(
@@ -120,20 +158,17 @@ impl Store {
             )
         })?;
         FileExt::lock_shared(&lock)?;
-        let connection = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        let mut connection = readonly::open(path)
             .with_context(|| format!("cannot read existing state database {}", path.display()))?;
+        if migrate::is_needed(&connection)? {
+            connection = migrate::in_memory(&connection, path)?;
+        }
         schema::validate_package_schema(&connection, path)?;
-        Ok(Self {
-            connection,
-            state_root: path
-                .parent()
-                .context("missing state parent")?
-                .canonicalize()?,
-            control: OperationControl::default(),
-            history: None,
-            committed_operation: None,
-            approvals: crate::approval::ApprovalStage::default(),
-        })
+        let state_root = path
+            .parent()
+            .context("missing state parent")?
+            .canonicalize()?;
+        Ok(Self::with(connection, state_root))
     }
 
     /// Register a game installation using its runtime Lua validation policy.
@@ -311,7 +346,7 @@ fn migrate_ownership_keys(connection: &Connection) -> Result<()> {
         for (game, root, _, relative) in &rows {
             let key = path_key(relative);
             if let Some(previous) = keys.insert((game, root, key), relative) {
-                bail!("ownership key migration collision in {table} for game {game}: {previous:?} and {relative:?}; state unchanged");
+                bail!("ownership key migration collision in {table} for game {game}: {previous:?} and {relative:?}; no ownership record changed");
             }
         }
         for (game, root, old_key, relative) in rows {
@@ -343,7 +378,9 @@ fn ensure_history_undoes(connection: &Connection) -> Result<()> {
 }
 
 mod ddl;
+mod migrate;
 pub(crate) mod profiles;
+mod readonly;
 mod roots;
 mod schema;
 #[cfg(test)]

@@ -5,8 +5,18 @@ use rusqlite::Connection;
 pub(super) fn create(connection: &Connection) -> Result<()> {
     connection.execute_batch(DDL)?;
     connection.execute_batch(profiles::DDL)?;
+    connection.execute_batch(PROVIDER_PROVENANCE)?;
     Ok(())
 }
+
+pub(super) const PROVIDER_PROVENANCE: &str = "\
+CREATE TABLE IF NOT EXISTS provider_provenance (
+    package_id TEXT PRIMARY KEY REFERENCES managed_packages(id),
+    provider TEXT NOT NULL,
+    package TEXT NOT NULL,
+    version TEXT NOT NULL
+);
+";
 
 const DDL: &str = "\
 CREATE TABLE IF NOT EXISTS game_installations (
