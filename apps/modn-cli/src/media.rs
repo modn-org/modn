@@ -9,13 +9,14 @@ use modn_core::buckets::{BucketSnapshot, BucketStore, Media};
 use modn_core::error::{coded, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::media::{CachedMedia, MediaCache, MEDIA_CACHE_LIMIT};
+use modn_core::progress::OperationControl;
 use serde_json::{json, Value};
 
 mod thumbnails;
 
 #[derive(Args)]
 pub(super) struct MediaArgs {
-    /// Catalog mod ID, `game/mod` or `bucket/game/mod`; several need `--thumbnails`.
+    /// Mod or collection ID, `game/id` or `bucket/game/id`; several mods need `--thumbnails`.
     #[arg(required = true, value_name = "TARGET")]
     targets: Vec<String>,
 
@@ -47,11 +48,15 @@ pub(super) fn run(
         let [target] = args.targets.as_slice() else {
             return Err(coded(
                 ErrorCode::InvalidArguments,
-                "several mods need --thumbnails",
+                if args.collection {
+                    "--collection takes one collection"
+                } else {
+                    "several mods need --thumbnails"
+                },
             ));
         };
         if args.collection {
-            fetch_collection_image(target, &catalog, &cache, json)?;
+            fetch_collection_image(target, &catalog, &cache, json, progress.control())?;
         } else {
             fetch_one(target, args.index, &catalog, &cache, json)?;
         }
@@ -118,12 +123,13 @@ fn fetch_collection_image(
     catalog: &BucketSnapshot,
     cache: &MediaCache,
     json: bool,
+    control: &OperationControl,
 ) -> Result<()> {
     let item = collections::resolve(catalog, target)?;
     let collection = &item.collection;
     let image = match &collection.image {
         Some(entry) => {
-            let cached = cache.fetch(entry, &HttpTransport, &SourcePolicy::default())?;
+            let cached = thumbnails::fetch(entry, cache, control)?;
             Some(entry_json(0, entry, &cached))
         }
         None => None,

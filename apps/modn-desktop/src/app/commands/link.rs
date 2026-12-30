@@ -8,10 +8,13 @@ fn is_web_address(url: &str) -> bool {
     url.len() <= LENGTH_LIMIT
         && url
             .bytes()
-            .all(|byte| byte.is_ascii_graphic() && byte != b'"')
-        && url
-            .strip_prefix("https://")
-            .is_some_and(|rest| rest.starts_with(|first: char| first.is_ascii_alphanumeric()))
+            .all(|byte| byte.is_ascii_graphic() && !matches!(byte, b'"' | b'\\'))
+        && url.strip_prefix("https://").is_some_and(names_a_host)
+}
+
+fn names_a_host(rest: &str) -> bool {
+    let host = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    host.starts_with(|first: char| first.is_ascii_alphanumeric()) && !host.contains('@')
 }
 
 pub(super) fn open(url: &str) -> Result<(), CommandError> {
@@ -44,6 +47,7 @@ mod tests {
         for url in [
             "https://github.com/ethangreen-dev/lovely-injector",
             "https://example.com/a?b=c,d&e=%20#f",
+            "https://example.com/@ana?mail=a@example.com",
         ] {
             assert!(is_web_address(url), "{url}");
         }
@@ -58,6 +62,9 @@ mod tests {
             "https://example.com/a b",
             "https://example.com/\" calc",
             "https://example.com/\n",
+            "https://example.com@evil.example/",
+            "https://example.com:x@evil.example",
+            "https://evil.example\\@example.com/",
         ] {
             assert!(!is_web_address(url), "{url}");
         }

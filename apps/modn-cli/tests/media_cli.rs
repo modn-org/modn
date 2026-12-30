@@ -164,7 +164,7 @@ fn a_collection_image_comes_from_the_same_cache() {
         ),
         (
             ["--collection", "bare", "framed"].as_slice(),
-            "INVALID_ARGUMENTS",
+            "--collection takes one collection",
         ),
     ] {
         let output = fixture.run(&[["--json", "media"].as_slice(), args].concat());

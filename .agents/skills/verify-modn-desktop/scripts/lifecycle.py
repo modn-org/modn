@@ -12,6 +12,7 @@ import uia
 from catalog_fixture import add_catalog_release
 from fixtures import Fixture, snapshot
 from harness import wait_toasts_gone
+from journeys_themes_support import press
 
 GAME_ID = "balatro"
 PICKER_TITLE = "Choose a local ZIP or 7z archive"
@@ -305,7 +306,7 @@ def journey_lifecycle(runner):
     session.wait_text("Modn owns", timeout=60)
     for name in ARCHIVE_FILES:
         runner.check(session.exists(name=name), f"Files does not list {name}")
-    session.click(name="Review the install plan")
+    press(session.wait_control(name="Review the install plan", control_type="ButtonControl"))
     session.wait_text("No approval needed.", timeout=60)
     runner.check(
         session.exists(name="No approval needed."),

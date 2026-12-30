@@ -16,6 +16,16 @@ function noteFor(model) {
   return model.authors.length > 0 ? `By ${model.authors.join(', ')}` : '';
 }
 
+function pageWidth(track) {
+  const [first, second] = track.children;
+  if (!second) {
+    return track.clientWidth;
+  }
+  const step = second.offsetLeft - first.offsetLeft;
+  const gap = step - first.offsetWidth;
+  return Math.max(1, Math.floor((track.clientWidth + gap) / step)) * step;
+}
+
 function createCard(model, ctx, thumbnails) {
   const item = element('li', 'modn-row-card');
   const link = element('a', 'modn-row-card__link');
@@ -42,7 +52,7 @@ function createRow({ sort, title, belongs }, ctx) {
     button.type = 'button';
     button.setAttribute('aria-label', `${label}: ${title}`);
     button.dataset.testid = `row-${sort}-${direction < 0 ? 'back' : 'on'}`;
-    button.addEventListener('click', () => track.scrollBy({ left: direction * track.clientWidth }));
+    button.addEventListener('click', () => track.scrollBy({ left: direction * pageWidth(track) }));
     return button;
   }
 
@@ -82,8 +92,14 @@ function createRow({ sort, title, belongs }, ctx) {
     listed = models;
     const shown = models.filter(belongs);
     section.hidden = shown.length === 0;
+    const links = () => [...track.querySelectorAll('.modn-row-card__link')];
+    const focused = links().find((link) => link === document.activeElement);
     thumbnails.reset();
     track.replaceChildren(...shown.map((model) => createCard(model, ctx, thumbnails)));
+    if (focused) {
+      const same = links().find((link) => link.href === focused.href);
+      (same ?? all).focus({ preventScroll: true });
+    }
     syncArrows();
   }
 

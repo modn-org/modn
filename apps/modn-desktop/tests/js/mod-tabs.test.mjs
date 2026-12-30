@@ -53,7 +53,19 @@ test('the arrow keys move between the tabs, and only a click opens one', async (
   const { root, calls } = await page({ entries: [ENTRY] });
   const [first, second, , last] = findAllByClass(root, 'modn-details__tab');
   const list = findAllByClass(root, 'modn-details__tabs')[0];
-  const press = (key) => fire(list, 'keydown', { key, preventDefault() {} });
+  let kept = 0;
+  const press = (key, held = {}) =>
+    fire(list, 'keydown', { key, ...held, preventDefault: () => (kept += 1) });
+  assert.equal(list.getAttribute('role'), 'tablist');
+  assert.equal(list.getAttribute('aria-label'), 'Mod information');
+  assert.deepEqual([first, last].map((tab) => tab.getAttribute('role')), ['tab', 'tab']);
+  const panels = findAllByClass(root, 'modn-details__panel');
+  assert.deepEqual(panels.map((panel) => [panel.getAttribute('role'), panel.tabIndex]), [
+    ['tabpanel', 0],
+    ['tabpanel', 0],
+    ['tabpanel', 0],
+    ['tabpanel', 0],
+  ]);
   assert.deepEqual([first.tabIndex, second.tabIndex], [0, -1]);
   first.focus();
   press('ArrowLeft');
@@ -64,6 +76,15 @@ test('the arrow keys move between the tabs, and only a click opens one', async (
   assert.equal(document.activeElement, second);
   press('End');
   assert.equal(document.activeElement, last);
+  press('Home');
+  assert.equal(document.activeElement, first);
+  assert.equal(kept, 5, 'the page does not scroll');
+  for (const held of ['altKey', 'ctrlKey', 'metaKey', 'shiftKey']) {
+    press('ArrowLeft', { [held]: true });
+  }
+  press('x');
+  assert.equal(document.activeElement, first, 'Alt and an arrow go back in the app');
+  assert.equal(kept, 5);
   assert.equal(count(calls, 'history'), 0);
   last.click();
   assert.equal(last.getAttribute('aria-selected'), 'true');
@@ -108,9 +129,13 @@ test('each requirement shows its rule and state, and links to its page', async (
       { ...ENTRY, id: 'extra', name: 'Extra' },
       entry,
     ],
-    packages: [{ ...PACKAGE, catalog: { bucket: 'main', mod_id: 'base' } }],
+    packages: [
+      { ...PACKAGE, archive_blake3: 'new', catalog: { bucket: 'main', mod_id: 'base' } },
+      { ...PACKAGE, version: '7.0', catalog: { bucket: 'other', mod_id: 'extra' } },
+    ],
   });
   assert.equal(text('tab-requirements'), 'Requirements (3)');
+  assert.equal(text('requirements-note'), 'Install also installs the required mods.');
   const rows = findAllByClass(root, 'modn-details__requirements')[0].children;
   assert.deepEqual(
     rows.map((row) => [...texts(row.children[0]), row.children[1].textContent]),
@@ -122,6 +147,19 @@ test('each requirement shows its rule and state, and links to its page', async (
   );
   assert.equal(rows[0].children[0].children[0].href, '#/game/demo/mod/base?path=C%3A%2Fgame');
   assert.equal(rows[2].children[0].children[0].href, undefined);
+});
+
+test('a required mod in another version says that it needs an update', async () => {
+  const { root, text } = await open('requirements', {
+    entries: [
+      { ...ENTRY, id: 'base', name: 'Base Library' },
+      { ...ENTRY, dependencies: ['base'], dependency_versions: { base: '>=2.0.0' } },
+    ],
+    packages: [{ ...PACKAGE, catalog: { bucket: 'main', mod_id: 'base' } }],
+  });
+  const [row] = findAllByClass(root, 'modn-details__requirements')[0].children;
+  assert.equal(row.children[1].textContent, 'Installed 1.0.0, 2.0.0 needed');
+  assert.match(text('requirements-note'), /^Update the required mods first\./);
 });
 
 test('a mod without requirements says so', async () => {
@@ -151,7 +189,9 @@ test('the files of a new mod come from one read of the install plan', async () =
 test('a blocked plan shows its reasons in the tab and in the review', async () => {
   const { root, text } = await open('files', {
     entries: [ENTRY],
-    answers: { plan_install: { ...PLAN, blockers: [{ code: 'DESTINATION_EXISTS' }] } },
+    answers: {
+      plan_install: { plan: { ...PLAN.plan, blockers: [{ code: 'DESTINATION_EXISTS' }] } },
+    },
   });
   assert.equal(text('files-status'), 'Modn blocked this plan.');
   const [reason] = findAllByClass(root, 'modn-files__blocker');
@@ -160,6 +200,101 @@ test('a blocked plan shows its reasons in the tab and in the review', async () =
   assert.equal(
     reason.textContent,
     findAllByClass(document.body, 'modn-review__blocker')[0].textContent,
+  );
+});
+
+function reasons(root) {
+  return findAllByClass(root, 'modn-files__blocker').map((node) => node.textContent);
+}
+
+test('each reason for a refusal shows in the tab and in the review', async () => {
+  const required = (state, more = {}) => ({
+    reference: `main/demo/${state}`,
+    version: '2.0',
+    archive: null,
+    source: { kind: 'https' },
+    state,
+    ...more,
+  });
+  const { root, text } = await open('files', {
+    entries: [ENTRY],
+    answers: {
+      plan_install: {
+        ...PLAN,
+        conflicts: ['main/demo/alpha conflicts with installed txn-1 (main/demo/beta)', 'other text'],
+        dependencies: [
+          required('ready'),
+          required('damaged'),
+          required('other_release'),
+          required('missing'),
+          required('missing', { reference: 'main/demo/manual', source: { kind: 'manual' } }),
+          required('missing', { source: { kind: 'manual' }, archive: 'C:/cache/a.zip' }),
+        ],
+      },
+    },
+  });
+  assert.equal(text('files-status'), 'Modn blocked this plan.');
+  assert.deepEqual(reasons(root), [
+    'alpha does not work with the installed mod beta.',
+    'other text',
+    'Files of the required mod damaged changed or are missing. Install damaged again first.',
+    'This mod needs other_release 2.0, and another version is installed. Update other_release first.',
+    'Modn cannot download the required mod manual. Install it from its archive first.',
+  ]);
+  findByTestId(root, 'details-plan').click();
+  await flush();
+  const review = findAllByClass(document.body, 'modn-review__blocker');
+  assert.deepEqual(review.map((node) => node.textContent), reasons(root));
+  assert.deepEqual([...new Set(review.map((node) => node.dataset.code))], [
+    'CONFLICT',
+    'DEPENDENCY_MISSING',
+  ]);
+});
+
+test('the file count names the required mods that come with the install', async () => {
+  const missing = { reference: 'main/demo/base', state: 'missing', source: { kind: 'https' } };
+  const status = async (dependencies) => {
+    const answers = { plan_install: { ...PLAN, dependencies } };
+    return (await open('files', { entries: [ENTRY], answers })).text('files-status');
+  };
+  assert.equal(
+    await status([missing, { ...missing, state: 'ready' }]),
+    'An install writes 2 files · 2 KiB. It also installs 1 required mod.',
+  );
+  assert.match(await status([missing, missing]), /installs 2 required mods\.$/);
+});
+
+test('an archive that Modn does not have yet is not an empty plan', async () => {
+  const report = {
+    plan: null,
+    archive_needed: 'Modn downloads it from https://example.com/a.zip',
+    source: { kind: 'https' },
+  };
+  const { root, text } = await open('files', { entries: [ENTRY], answers: { plan_install: report } });
+  const expected =
+    'Modn has not downloaded this archive yet, so it does not know the files. Install downloads it.';
+  assert.equal(text('files-status'), expected);
+  assert.deepEqual(findByTestId(root, 'files-list').children, []);
+  findByTestId(root, 'details-plan').click();
+  await flush();
+  const review = (id) => findByTestId(document.body, id).textContent;
+  assert.equal(review('details-plan-empty'), expected);
+  assert.equal(
+    review('details-plan-approval'),
+    'Modn asks for an approval when the archive needs one.',
+  );
+  assert.equal(
+    findAllByClass(document.body, 'modn-review__status')[0].textContent,
+    'The files are not known yet.',
+  );
+
+  const manual = await open('files', {
+    entries: [ENTRY],
+    answers: { plan_install: { ...report, source: { kind: 'manual' } } },
+  });
+  assert.equal(
+    manual.text('files-status'),
+    'Modn cannot download this archive, so it does not know the files yet.',
   );
 });
 

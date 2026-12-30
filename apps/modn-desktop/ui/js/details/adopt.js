@@ -16,9 +16,10 @@ export function canAdopt(model) {
  * from the verified catalog release. Modn checks every file's size and
  * BLAKE3 digest first and never changes game files.
  * @param {{gameId: string, path: string, modId: string}} ctx
- * @param {{onSettled: () => void|Promise<void>, onError: (message: string) => void}} options
+ * @param {{onSettled: () => void|Promise<void>, onStateChange: (name: string) => void,
+ *   onError: (message: string) => void}} options
  */
-export function createAdoptButton(ctx, { onSettled, onError }) {
+export function createAdoptButton(ctx, { onSettled, onStateChange, onError }) {
   const adoption = createOperationButton({
     ...undoHooks(ctx.gameId),
     label: 'Adopt existing files',
@@ -29,6 +30,7 @@ export function createAdoptButton(ctx, { onSettled, onError }) {
     run: ({ runId }) =>
       adoptCatalog({ gameId: ctx.gameId, path: ctx.path, modId: ctx.modId, runId }),
     onSettled,
+    onStateChange,
     onError,
   });
   adoption.button.classList.add('modn-button--secondary');

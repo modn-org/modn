@@ -1,9 +1,15 @@
 import { detailsHref } from '../library/dom.js';
 import { element } from './dom.js';
+import { isRelease } from './model.js';
+
+function isOutdated(release, installed) {
+  return Boolean(release && installed) && !isRelease(installed, release);
+}
 
 function stateOf(release, installed) {
   if (installed) {
-    return installed.version ? `Installed ${installed.version}` : 'Installed';
+    const state = installed.version ? `Installed ${installed.version}` : 'Installed';
+    return isOutdated(release, installed) ? `${state}, ${release.version} needed` : state;
   }
   return release ? 'Not installed' : 'Not in this bucket';
 }
@@ -22,11 +28,7 @@ export function createRequirements(ctx) {
   list.setAttribute('aria-label', 'Required mods');
   panel.append(note, list);
 
-  function rowOf(id, entry, entries, packages) {
-    const release = entries.find((item) => item.bucket === entry.bucket && item.id === id);
-    const installed = packages.find(
-      ({ catalog }) => catalog?.bucket === entry.bucket && catalog.mod_id === id,
-    );
+  function rowOf({ id, release, installed }, entry) {
     const row = element('li', 'modn-row');
     const text = element('div', 'modn-row__text');
     const name = element(release || installed ? 'a' : 'span', '', release?.name || id);
@@ -42,12 +44,20 @@ export function createRequirements(ctx) {
   return {
     element: panel,
     show({ entry }, entries, packages) {
-      const needed = entry?.dependencies || [];
-      list.replaceChildren(...needed.map((id) => rowOf(id, entry, entries, packages)));
+      const needed = (entry?.dependencies || []).map((id) => ({
+        id,
+        release: entries.find((item) => item.bucket === entry.bucket && item.id === id),
+        installed: packages.find(
+          ({ catalog }) => catalog?.bucket === entry.bucket && catalog.mod_id === id,
+        ),
+      }));
+      list.replaceChildren(...needed.map((mod) => rowOf(mod, entry)));
       if (!entry) {
         note.textContent = 'Modn does not know the requirements of this mod.';
       } else if (needed.length === 0) {
         note.textContent = 'This mod needs no other mod.';
+      } else if (needed.some(({ release, installed }) => isOutdated(release, installed))) {
+        note.textContent = 'Update the required mods first. Modn does not install this mod with another version of them.';
       } else {
         note.textContent = 'Install also installs the required mods.';
       }

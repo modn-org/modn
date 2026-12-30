@@ -1,8 +1,4 @@
 @layer protected {
-[hidden] {
-  display: none;
-}
-
 .modn-prompt {
   visibility: visible;
   width: min(100% - 24px, 480px);
@@ -187,5 +183,9 @@
 
 .modn-approval__button--quiet:hover {
   background-color: light-dark(#ffffff, #0f1614);
+}
+
+[hidden] {
+  display: none;
 }
 }

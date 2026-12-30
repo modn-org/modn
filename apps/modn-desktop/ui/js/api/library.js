@@ -49,8 +49,8 @@ export async function planInstall({ gameId, path, modId }) {
  * @returns {Promise<{index: number, src: string, type: string}[]>} verified
  *   files, each served from the `modn-media` protocol.
  */
-export async function loadMedia({ gameId, modId }) {
-  return invoke('cli_query', { request: { op: 'load_media', gameId, modId } });
+export async function loadMedia({ gameId, bucket, modId }) {
+  return invoke('cli_query', { request: { op: 'load_media', gameId, bucket, modId } });
 }
 
 /**

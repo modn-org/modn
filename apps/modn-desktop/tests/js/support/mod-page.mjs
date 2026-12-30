@@ -30,7 +30,8 @@ export async function page({ entries = [], packages = [], answers = {} } = {}) {
       return typeof answer === 'function' ? answer(args) : answer;
     },
   });
-  await render(root, CTX);
+  const controller = new AbortController();
+  await render(root, CTX, controller.signal);
   await flush();
-  return { root, calls, text: (id) => findByTestId(root, id).textContent };
+  return { root, calls, controller, text: (id) => findByTestId(root, id).textContent };
 }
