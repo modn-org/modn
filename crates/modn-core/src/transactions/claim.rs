@@ -50,8 +50,11 @@ impl PlanOverride {
                 format!("CONFLICT: {problem}: {}", target.display()),
             )
         };
-        let Ok(metadata) = fs::symlink_metadata(target) else {
-            return Err(refused("owned file is missing; run 'modn doctor'"));
+        let metadata = match fs::symlink_metadata(target) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(refused("owned file is missing; run 'modn doctor'"));
+            }
+            metadata => metadata.with_context(|| target.display().to_string())?,
         };
         if !metadata.is_file() || metadata.file_type().is_symlink() {
             return Err(refused("owned destination is not a regular file"));

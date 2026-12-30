@@ -232,12 +232,15 @@ pub(super) fn restores(
             ));
         }
         if planned != recorded {
+            let reason = match planned.difference(&recorded).next() {
+                Some((_, extra)) if planned.is_superset(&recorded) => format!(
+                    "the record does not hold {extra}, because another mod had priority for it or the game policy changed; install the release again"
+                ),
+                _ => "the current game policy maps this release to other roots or files than the record".to_owned(),
+            };
             return Err(coded(
                 ErrorCode::UndoFailed,
-                format!(
-                    "{}: the current game policy maps this release to other roots or files than the record",
-                    package.mod_id
-                ),
+                format!("{}: {reason}", package.mod_id),
             ));
         }
         if matches!(target.kind, HistoryKind::Uninstall) {

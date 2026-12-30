@@ -136,6 +136,13 @@ fn undo_names_the_shared_file_that_a_removed_mod_did_not_win() {
     }
     let shared = fixture.game.join("addons/shared.plugin");
     assert_eq!(fs::read_to_string(shared).expect("shared file"), "above");
+
+    json_of(&fixture.run(&["--json", "uninstall", "above", "--yes"]));
+    for mode in ["--dry-run", "--yes"] {
+        let args = ["--json", "undo", &target, mode];
+        let reason = "does not hold addons/shared.plugin, because another mod";
+        refused(&fixture, &args, "UNDO_FAILED", reason);
+    }
 }
 
 #[test]
