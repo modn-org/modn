@@ -371,6 +371,9 @@ fn listed_names_the_digests_that_have_an_entry() {
     fs::write(cache.root().join("aaa-game#other#1#0000000.zip"), unindexed).unwrap();
     let all = wanted(&[BYTES, unindexed, b"absent"]);
     assert_eq!(cache.listed(&all).unwrap(), wanted(&[BYTES, unindexed]));
+    for one in [BYTES, unindexed] {
+        assert_eq!(cache.listed(&wanted(&[one])).unwrap(), wanted(&[one]));
+    }
 
     fs::remove_file(indexed).unwrap();
     assert_eq!(cache.listed(&all).unwrap(), wanted(&[unindexed]));
