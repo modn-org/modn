@@ -11,6 +11,7 @@ const KIND_LABELS = {
   update: 'Updated',
   uninstall: 'Uninstalled',
   undo: 'Undid',
+  profile_switch: 'Switched the profile',
 };
 
 function text(value) {

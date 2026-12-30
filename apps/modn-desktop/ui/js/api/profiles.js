@@ -12,6 +12,7 @@ import { installation, invoke } from './invoke.js';
  * @property {string} to
  * @property {string[]} entering package IDs
  * @property {string[]} leaving package IDs
+ * @property {string[]} unrestorable IDs of packages that lose files and have no archive
  * @property {{path: string}[]} write
  * @property {{path: string}[]} remove
  * @property {number} bytes_to_write

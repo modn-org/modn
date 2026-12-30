@@ -250,7 +250,7 @@ fn a_mod_without_an_archive_is_named_before_it_is_turned_off() {
     assert_eq!(switch["unrestorable"], json!([local]));
     let text = fixture.run(&["profile", "switch", "spare", "--dry-run"]);
     assert!(String::from_utf8_lossy(&text.stdout)
-        .contains(&format!("cannot turn these on again: {local}")));
+        .contains(&format!("cannot put the files of these back: {local}")));
 
     fixture.json(&["profile", "disable", &local, "--yes"]);
     let refused = fixture.error(&["profile", "enable", &local, "--yes"]);

@@ -95,8 +95,8 @@ pub struct ProfileSwitchPlan {
     pub entering: Vec<String>,
     /// Packages enabled in the active profile and not enabled in the target one.
     pub leaving: Vec<String>,
-    /// Packages in [`Self::leaving`] that a switch back cannot restore,
-    /// because the archive cache has no archive of them.
+    /// Packages whose files this switch removes or replaces, and whose archive
+    /// is not in the cache. A switch back refuses while a package needs them.
     pub unrestorable: Vec<String>,
     /// Sum of the bytes in [`Self::write`].
     pub bytes_to_write: u64,
