@@ -7,6 +7,7 @@ from catalog_fixture import add_catalog_release
 from fixtures import Fixture
 from harness import open_page
 from journeys_profiles import _click
+from journeys_themes_support import press
 from lifecycle import (
     GAME_ID,
     _app,
@@ -89,7 +90,7 @@ def journey_conflicts(runner):
     open_page(session, "Home")
     open_page(session, "Profiles")
     session.wait_text("1 file in the game is not from the mod that wins it.")
-    session.activate(_pair(session, "Alpha Kit wins over Beta Kit · 1 file"))
+    press(_pair(session, "Alpha Kit wins over Beta Kit · 1 file"))
     session.wait_text("The game has the file of Beta Kit")
     _assert_clean_ui(runner, session, "conflicts-1-wrong")
     runner.check(_bytes_state(fx, game) == before, "The report changed the game")
