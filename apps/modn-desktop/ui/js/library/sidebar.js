@@ -74,8 +74,9 @@ function createTagList(onChange) {
         boxes.delete(name);
       }
     }
-    const focused = document.activeElement;
-    const top = list.scrollTop;
+    const held = [...boxes.values()].find((box) => box.input === document.activeElement);
+    const heldTop = () => held?.item.offsetTop ?? 0;
+    const top = list.scrollTop - heldTop();
     const names = [...counts.keys()].sort((left, right) => left.localeCompare(right));
     list.replaceChildren(
       ...names.map((name) => {
@@ -85,11 +86,8 @@ function createTagList(onChange) {
         return box.item;
       }),
     );
-    list.scrollTop = top;
-    if (list.contains(focused)) {
-      focused.focus({ preventScroll: true });
-      focused.scrollIntoView({ block: 'nearest' });
-    }
+    list.scrollTop = top + heldTop();
+    held?.input.focus({ preventScroll: true });
     group.hidden = names.length === 0;
   }
 
