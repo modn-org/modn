@@ -68,12 +68,14 @@ pub struct DetectedMod {
     /// Installation root that contains this entry.
     #[serde(default = "game_root", skip_serializing_if = "ScanRoot::is_game")]
     pub root: ScanRoot,
-    /// Whether a recorded manager-owned file matched.
+    /// Whether a recorded manager-owned file matched. A folder matches when it
+    /// holds only recorded files.
     pub managed: bool,
     /// Whether a recorded deploy-generated file matched. Generated files are
     /// reported, never claimed: they do not count as unmanaged entries.
     #[serde(default, skip_serializing_if = "is_false")]
     pub generated: bool,
+    /// Absent for a managed folder that holds files of several packages.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -16,11 +16,14 @@ use crate::transactions::ownership_key;
 
 pub mod clusters;
 pub mod findings;
+mod folders;
 pub(crate) mod generated;
 pub mod profile_health;
 
 #[cfg(test)]
 mod attribution_tests;
+#[cfg(test)]
+mod folders_tests;
 #[cfg(test)]
 mod profile_health_tests;
 
@@ -151,6 +154,7 @@ fn scan_inner_selected(
             }
         }
     }
+    folders::attribute(&mut report.mods, &report.owned_files, &game, content);
     let generated = generated::checks(store, &game, &roots)?;
     generated::apply(&mut report, &generated, &game, content);
     Ok(OwnershipScan {
