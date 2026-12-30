@@ -67,11 +67,11 @@ pub use plan::{
     PlanRefusal, PlannedDependent, PlannedRelease, ServedArchive, ServedOrigin, UpdatePlan,
 };
 pub use preflight::{preflight_native_injector, unapproved_native_injectors};
-pub(crate) use preview::preview_release;
 pub use preview::{
     present_executables, preview_catalog_install, preview_catalog_release, preview_catalog_update,
     preview_selected_release, resolve_selected_approval, SelectedApproval,
 };
+pub(crate) use preview::{preview_release, preview_update};
 pub use sequence::{
     acquire_and_replan, prepare_release_consent, prepare_stack_consent, DownloadPrompt,
     InstallPrompter, PrepareConsent, PreparedConsent, ReleasePrompt, StackMemberPrompt,

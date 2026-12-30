@@ -189,6 +189,8 @@ mod official_catalog;
 mod online_cli;
 #[path = "../online_install_cli.rs"]
 mod online_install_cli;
+#[path = "../online_update_cli.rs"]
+mod online_update_cli;
 #[allow(dead_code, reason = "shared test fixture helpers")]
 #[path = "../override_cli.rs"]
 mod override_cli;

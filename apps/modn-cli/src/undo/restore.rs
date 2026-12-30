@@ -103,8 +103,11 @@ pub(super) fn restores(
     let mut restores = Vec::new();
     for package in &target.packages {
         let (release, declarations) = release_declarations(package)?;
+        let provided = ProviderInstall::of_release(release);
         let rebuilt = match target.kind {
-            HistoryKind::Update => Some(recorded_release(package, release, declarations)?),
+            HistoryKind::Update if provided.is_none() => {
+                Some(recorded_release(package, release, declarations)?)
+            }
             HistoryKind::Uninstall if release.catalog.is_some() => {
                 Some(recorded_release(package, release, declarations)?)
             }
@@ -112,7 +115,6 @@ pub(super) fn restores(
         };
         let reference = rebuilt.as_ref().map(|rebuilt| &rebuilt.reference);
         let (approved, native_allowed) = approval(store, &target.installation, reference, args)?;
-        let provided = ProviderInstall::of_release(release);
         let policy = if native_allowed && declarations.native_injector {
             NativeInjectorPolicy::Allow
         } else {
@@ -171,12 +173,14 @@ pub(super) fn restores(
         let plan = match target.kind {
             HistoryKind::Update => {
                 let current = current_package(store, target, package)?;
-                let mut replaced: Vec<String> = current
-                    .files
-                    .iter()
-                    .map(|file| file.destination.clone())
-                    .collect();
-                replaced.extend(current.directories.iter().cloned());
+                if let Some(provided) = &provided {
+                    store.ensure_provider_dependents_accept(
+                        &target.installation,
+                        &current,
+                        provided,
+                    )?;
+                }
+                let replaced = current.paths();
                 let appdata = content_root_appdata(roots, &target.game_id, &target.installation)?;
                 preview(
                     &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)

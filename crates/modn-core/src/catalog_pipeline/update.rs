@@ -177,7 +177,7 @@ pub fn plan_update(input: &UpdateInput<'_>) -> Result<CatalogPlan> {
         kind: PlanKind::Update(Box::new(UpdatePlan {
             installed: installed_package_of(&old),
             installed_version,
-            replaced: replaced_paths(&old),
+            replaced: old.paths(),
             up_to_date,
             dependents,
         })),
@@ -231,7 +231,7 @@ pub(super) fn refresh_update(
         } else {
             old.version.clone()
         },
-        replaced: replaced_paths(old),
+        replaced: old.paths(),
         up_to_date: same_release(old, &target.package.package),
         dependents,
     }));
@@ -279,14 +279,6 @@ fn installed_package_of(old: &ManagedPackage) -> InstalledPackage {
             .collect(),
         directories: old.directories.clone(),
     }
-}
-
-fn replaced_paths(old: &ManagedPackage) -> Vec<String> {
-    old.files
-        .iter()
-        .map(|file| file.destination.clone())
-        .chain(old.directories.iter().cloned())
-        .collect()
 }
 
 fn dependent_checks(

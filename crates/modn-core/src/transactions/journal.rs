@@ -47,6 +47,26 @@ pub struct ManagedPackage {
     pub declarations: Option<super::catalog::ReleaseDeclarations>,
 }
 
+impl ManagedPackage {
+    /// The files and the exclusive folders that this package owns.
+    #[must_use]
+    pub fn paths(&self) -> Vec<String> {
+        let files = self.files.iter().map(|file| file.destination.clone());
+        files.chain(self.directories.iter().cloned()).collect()
+    }
+
+    pub(crate) fn ensure_unpinned(&self) -> Result<()> {
+        if !self.pinned {
+            return Ok(());
+        }
+        let id = &self.id;
+        Err(coded(
+            ErrorCode::PackagePinned,
+            format!("managed package {id} is pinned; run `modn unpin {id}` to update it"),
+        ))
+    }
+}
+
 /// Manifest record for a file owned by a managed package.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]

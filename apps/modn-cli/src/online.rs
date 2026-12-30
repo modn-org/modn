@@ -17,6 +17,9 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 mod install;
+mod outdated;
+
+use install::Change;
 
 const SHOWN_VERSIONS: usize = 10;
 const IMAGE_LIMIT: usize = 50;
@@ -35,7 +38,11 @@ pub(super) enum OnlineCommand {
         package: String,
     },
     /// Install an online mod with the mods it needs. Modn did not review them.
-    Install(install::OnlineInstallArgs),
+    Install(install::OnlineChangeArgs),
+    /// Update an installed online mod with the mods it needs.
+    Update(install::OnlineChangeArgs),
+    /// List the installed online mods with their newest versions.
+    Outdated(outdated::OnlineOutdatedArgs),
     /// Download images of online mods into the cache.
     Images {
         /// Image URLs from a search or a details page, 50 at most.
@@ -126,7 +133,9 @@ pub(super) fn run(
         OnlineCommand::Categories => site.categories(control, json),
         OnlineCommand::Show { package } => site.show(&package, control, json),
         OnlineCommand::Images { urls } => site.images(urls, control, json),
-        OnlineCommand::Install(args) => site.install(&args, progress, json),
+        OnlineCommand::Install(args) => site.change(Change::Install, &args, progress, json),
+        OnlineCommand::Update(args) => site.change(Change::Update, &args, progress, json),
+        OnlineCommand::Outdated(args) => site.outdated(&args, control, json),
     }
 }
 

@@ -8,7 +8,7 @@ use modn_core::error::{coded, ErrorCode};
 use modn_core::history::HistoryContext;
 use modn_core::plan_document::ReviewIdentity;
 use modn_core::provider_pipeline::{
-    ProviderInstaller, ProviderReview, ResolvedPackage, ReviewedPackage,
+    ProviderChange, ProviderInstaller, ProviderReview, ResolvedPackage, ReviewedPackage,
 };
 use modn_core::providers::{
     cataloged_packages, ProviderPackage, ProviderPackageVersion, NOT_REVIEWED,
@@ -17,11 +17,17 @@ use modn_core::transactions::NativeInjectorPolicy;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Change {
+    Install,
+    Update,
+}
+
 #[derive(Args)]
-pub(crate) struct OnlineInstallArgs {
+pub(crate) struct OnlineChangeArgs {
     /// Name of the mod on its site, such as `team/mod`.
     package: String,
-    /// Install this version instead of the newest one.
+    /// Use this version instead of the newest one.
     #[arg(long, value_name = "VERSION")]
     version: Option<String>,
     /// Installed game directory. Omit to use the registered installation.
@@ -30,14 +36,14 @@ pub(crate) struct OnlineInstallArgs {
     /// Confirm writing files into the game.
     #[arg(long, conflicts_with = "dry_run")]
     yes: bool,
-    /// Show what an install would do without writing game files.
+    /// Show what would change without writing game files.
     #[arg(long)]
     dry_run: bool,
     /// With --dry-run, download the archives into the cache, so the preview
     /// can list their files and code.
     #[arg(long, requires = "dry_run")]
     download: bool,
-    /// Install only when the preview still has this review identity.
+    /// Go on only when the preview still has this review identity.
     #[arg(long, value_name = "IDENTITY", conflicts_with = "dry_run")]
     review: Option<String>,
     /// Approve one exact game-relative tool executable.
@@ -49,9 +55,10 @@ pub(crate) struct OnlineInstallArgs {
 }
 
 impl Site<'_> {
-    pub(super) fn install(
+    pub(super) fn change(
         &self,
-        args: &OnlineInstallArgs,
+        change: Change,
+        args: &OnlineChangeArgs,
         progress: &Progress,
         json: bool,
     ) -> Result<()> {
@@ -60,10 +67,10 @@ impl Site<'_> {
         let package = ProviderPackage::new(&args.package).map_err(invalid)?;
         let version = args.version.as_deref().map(ProviderPackageVersion::new);
         let version = version.transpose().map_err(invalid)?;
-        let access = if args.dry_run {
-            InstallationAccess::ArchivePreview
-        } else {
-            InstallationAccess::ArchiveInstall { approved: args.yes }
+        let access = match change {
+            _ if !args.dry_run => InstallationAccess::ArchiveInstall { approved: args.yes },
+            Change::Install => InstallationAccess::ArchivePreview,
+            Change::Update => InstallationAccess::Preview,
         };
         let SelectedState {
             mut store,
@@ -91,7 +98,15 @@ impl Site<'_> {
                 })
                 .collect(),
         };
-        let resolved = installer.resolve(store.as_ref(), &package, version.as_ref())?;
+        let resolved = match (change, store.as_ref()) {
+            (Change::Update, Some(store)) => {
+                installer.resolve_update(store, &package, version.as_ref())?
+            }
+            (_, store) => installer.resolve(store, &package, version.as_ref())?,
+        };
+        if resolved.is_empty() {
+            return self.current(&package, json);
+        }
         if args.dry_run && !args.download {
             let packages = resolved.iter().map(resolved_json).collect();
             return self.report(packages, None, json);
@@ -118,6 +133,14 @@ impl Site<'_> {
         } else {
             NativeInjectorPolicy::Refuse
         };
+        if change == Change::Update {
+            let changes = installer.update(store, &review, &args.allow_executable, policy)?;
+            return print(json, &json!({ "changes": changes }), |_| {
+                for change in &changes {
+                    print_change(change);
+                }
+            });
+        }
         let installed = installer.install(store, &review, &args.allow_executable, policy)?;
         let value = json!({
             "packages": installed,
@@ -135,6 +158,13 @@ impl Site<'_> {
                 }
             }
         })
+    }
+
+    fn current(&self, package: &ProviderPackage, json: bool) -> Result<()> {
+        let mut value = self.json();
+        value["packages"] = json!([]);
+        value["changes"] = json!([]);
+        print(json, &value, |_| println!("{package} is up to date."))
     }
 
     fn report(
@@ -162,6 +192,16 @@ impl Site<'_> {
     }
 }
 
+fn print_change(change: &ProviderChange) {
+    let Some(origin) = &change.package.provider else {
+        return;
+    };
+    match &change.replaced_version {
+        Some(old) => println!("Updated {} {old} -> {}", origin.package, origin.version),
+        None => println!("Installed {} {}", origin.package, origin.version),
+    }
+}
+
 fn ensure_reviewed(identity: &str, review: &ProviderReview) -> Result<()> {
     let reviewed: ReviewIdentity = identity
         .parse()
@@ -179,6 +219,7 @@ fn resolved_json(package: &ResolvedPackage) -> Value {
     json!({
         "package": package.install.origin.package,
         "version": package.install.origin.version,
+        "replaced_version": package.replaces.as_ref().map(|old| &old.version),
         "source": package.install.download_url,
         "bytes": package.release.size,
         "needs": package.install.needs,
@@ -200,9 +241,11 @@ fn reviewed_json(package: &ReviewedPackage) -> Value {
 fn print_package(site: &str, package: &Value) {
     let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
     let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let old = package["replaced_version"].as_str();
     println!(
-        "{} {}",
+        "{} {}{}",
         text(&package["package"]),
+        old.map_or_else(String::new, |old| format!("{old} -> ")),
         text(&package["version"])
     );
     if package["known_blake3"].is_null() {

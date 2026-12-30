@@ -289,6 +289,12 @@ impl<'a> ProviderClient<'a> {
         self.provider.id()
     }
 
+    /// The [`name`](Provider::name) of its provider.
+    #[must_use]
+    pub fn provider_name(&self) -> &'static str {
+        self.provider.name()
+    }
+
     pub(super) fn control(&self) -> &OperationControl {
         self.control
     }

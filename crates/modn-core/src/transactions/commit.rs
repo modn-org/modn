@@ -49,7 +49,9 @@ impl Store {
             })
         });
         let tx = self.connection.transaction()?;
-        let replaced = catalog.and_then(|catalog| catalog.replacing);
+        let replaced = catalog
+            .and_then(|catalog| catalog.replacing)
+            .or_else(|| origin.and_then(|record| record.origin.replacing()));
         let metadata = context.as_ref().map(|context| {
             crate::history::metadata_for(
                 context,

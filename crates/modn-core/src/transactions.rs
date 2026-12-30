@@ -68,6 +68,9 @@ mod provider_install;
 mod provider_stack;
 #[cfg(test)]
 mod provider_tests;
+mod provider_update;
+#[cfg(test)]
+mod provider_update_tests;
 mod recovery;
 mod restore;
 #[cfg(test)]

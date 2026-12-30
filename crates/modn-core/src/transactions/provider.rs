@@ -41,6 +41,10 @@ impl ProviderProvenance {
         Ok(provenance)
     }
 
+    pub(super) fn same_package(&self, other: &Self) -> bool {
+        self.provider == other.provider && self.package == other.package
+    }
+
     pub(super) fn validate(&self) -> Result<()> {
         if !valid_provider_community(&self.provider) {
             bail!("invalid provider provenance: provider {:?}", self.provider);

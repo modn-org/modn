@@ -10,13 +10,13 @@ use crate::providers::{ProviderPackage, ProviderPackageVersion};
 use anyhow::Result;
 use std::fs;
 
-const REFUSE: NativeInjectorPolicy = NativeInjectorPolicy::Refuse;
+pub(super) const REFUSE: NativeInjectorPolicy = NativeInjectorPolicy::Refuse;
 
-fn package(name: &str) -> ProviderPackage {
+pub(super) fn package(name: &str) -> ProviderPackage {
     ProviderPackage::new(&format!("team/{name}")).expect("package")
 }
 
-fn version(version: &str) -> ProviderPackageVersion {
+pub(super) fn version(version: &str) -> ProviderPackageVersion {
     ProviderPackageVersion::new(version).expect("version")
 }
 
@@ -24,11 +24,11 @@ fn origin(name: &str) -> ProviderProvenance {
     ProviderProvenance::new("thunderstore", &package(name), &version("1.2.0")).expect("origin")
 }
 
-fn need(name: &str, lowest: &str) -> ProviderNeed {
+pub(super) fn need(name: &str, lowest: &str) -> ProviderNeed {
     ProviderNeed::new(&package(name), &version(lowest), None)
 }
 
-fn member(fixture: &Fixture, name: &str, needs: Vec<ProviderNeed>) -> ProviderMember {
+pub(super) fn member(fixture: &Fixture, name: &str, needs: Vec<ProviderNeed>) -> ProviderMember {
     let url = format!("https://fake.example/{name}.zip");
     let install = ProviderInstall::new(origin(name), url, needs);
     ProviderMember::new(fixture.archive(name), install, Vec::new())
@@ -46,7 +46,11 @@ fn install(fixture: &mut Fixture, members: &[ProviderMember]) -> Result<Vec<Mana
         })
 }
 
-fn install_one(fixture: &mut Fixture, name: &str, needs: Vec<ProviderNeed>) -> ManagedPackage {
+pub(super) fn install_one(
+    fixture: &mut Fixture,
+    name: &str,
+    needs: Vec<ProviderNeed>,
+) -> ManagedPackage {
     let member = member(fixture, name, needs);
     install(fixture, &[member]).expect("install").remove(0)
 }

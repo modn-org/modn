@@ -1,7 +1,8 @@
-use super::catalog::{CatalogInstall, CatalogRelease};
+use super::catalog::CatalogRelease;
 use super::install::Fault;
 use super::journal::{lock_store, mark_committed, ManagedPackage, Roots};
 use super::native_injector::NativeInjectorPolicy;
+use super::provider_update::Successor;
 use super::standing::Standing;
 use super::withdrawal::RemovalCommit;
 use crate::archive::inspect;
@@ -21,13 +22,13 @@ enum Link {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Replacement<'a> {
+pub(crate) struct Replacement<'a> {
     pub(super) package_id: &'a str,
     pub(super) journal_id: &'a str,
 }
 
 #[cfg(feature = "test-instruction-budget")]
-fn test_fault() -> Option<Fault> {
+pub(super) fn test_fault() -> Option<Fault> {
     std::env::var("MODN_TEST_UPDATE_FAULT_AFTER")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
@@ -35,7 +36,7 @@ fn test_fault() -> Option<Fault> {
 }
 
 #[cfg(not(feature = "test-instruction-budget"))]
-const fn test_fault() -> Option<Fault> {
+pub(super) const fn test_fault() -> Option<Fault> {
     None
 }
 
@@ -165,7 +166,14 @@ impl Store {
         store.ensure_idle()?;
         let game = store.transaction_root(game)?;
         store.update_locked(
-            &game, package_id, archive, proposal, release, approved, policy, fault,
+            &game,
+            package_id,
+            archive,
+            proposal,
+            Successor::Catalog(release),
+            approved,
+            policy,
+            fault,
         )
     }
 
@@ -199,14 +207,7 @@ impl Store {
         store.ensure_idle()?;
         let game = store.transaction_root(game)?;
         let old = store.installed_package(&game, package_id)?;
-        if old.pinned {
-            return Err(coded(
-                ErrorCode::PackagePinned,
-                format!(
-                    "managed package {package_id} is pinned; run `modn unpin {package_id}` to update it"
-                ),
-            ));
-        }
+        old.ensure_unpinned()?;
         let _ = inspect(archive)?;
         let proposal = plan(archive, &old, &*store)?;
         store.update_locked(
@@ -214,7 +215,7 @@ impl Store {
             package_id,
             archive,
             &proposal,
-            release,
+            Successor::Catalog(release),
             approved,
             policy,
             test_fault(),
@@ -225,43 +226,44 @@ impl Store {
         clippy::too_many_arguments,
         reason = "the locked update keeps the release, proposal, policy and fault injection explicit"
     )]
-    fn update_locked(
+    pub(super) fn update_locked(
         &mut self,
         game: &Path,
         package_id: &str,
         archive: &Path,
         proposal: &InstallPlan,
-        release: &CatalogRelease,
+        successor: Successor<'_>,
         approved: &[String],
         policy: NativeInjectorPolicy,
         fault: Option<Fault>,
     ) -> Result<ManagedPackage> {
         let old = self.installed_package(game, package_id)?;
-        if old.pinned {
-            return Err(coded(
-                ErrorCode::PackagePinned,
-                format!(
-                    "managed package {package_id} is pinned; run `modn unpin {package_id}` to update it"
-                ),
-            ));
+        old.ensure_unpinned()?;
+        if let Successor::Catalog(release) = successor {
+            self.check_pinned_dependents(game, &old, release)?;
         }
-        self.check_pinned_dependents(game, &old, release)?;
-        if old.catalog.as_ref() != Some(&release.reference) {
+        if !successor.follows(&old) {
             bail!(
                 "managed package {package_id} was not installed from {}",
-                release.reference
+                successor.name()
             );
         }
+        self.ensure_online_dependents_accept(game, &old, successor)?;
         if old.archive_blake3 == proposal.archive_blake3 {
             return Err(coded(
                 ErrorCode::AlreadyInstalled,
                 format!(
                     "{} is already installed from this archive",
-                    release.reference
+                    successor.name()
                 ),
             ));
         }
-        let needs = self.ready_dependencies(game, &release.dependencies)?;
+        let needs = match successor {
+            Successor::Catalog(release) => self.ready_dependencies(game, &release.dependencies)?,
+            Successor::Provider(install) => {
+                self.ready_provider_needs(game, install, Some(package_id))?
+            }
+        };
         let needs_old = self.linked(vec![package_id.to_owned()], Link::Dependents)?;
         if let Some(cycle) = self
             .linked(needs, Link::Dependencies)?
@@ -270,7 +272,7 @@ impl Store {
         {
             bail!(
                 "{} would depend on {cycle}, which needs {package_id}: a dependency cycle",
-                release.reference
+                successor.name()
             );
         }
         self.control.checkpoint()?;
@@ -278,23 +280,12 @@ impl Store {
         let rewritten = Standing::of(self, game, package_id)?.written_paths(proposal);
         let journal_id =
             self.withdraw_for_update_locked(game, package_id, &rewritten, None, &mut commit)?;
-        let catalog = CatalogInstall {
-            release,
-            replacing: Some(Replacement {
-                package_id,
-                journal_id: &journal_id,
-            }),
-        };
+        let (catalog, origin) = successor.installs(Replacement {
+            package_id,
+            journal_id: &journal_id,
+        });
         match self.install_locked(
-            game,
-            archive,
-            proposal,
-            fault,
-            approved,
-            Some(catalog),
-            None,
-            policy,
-            None,
+            game, archive, proposal, fault, approved, catalog, origin, policy, None,
         ) {
             Ok(package) => {
                 self.prune_created(&Roots {

@@ -48,7 +48,9 @@ impl Store {
         if let Some(release) = catalog.map(|catalog| catalog.release) {
             release.ensure_native_injector_allowed(policy)?;
         }
-        let replacing = catalog.and_then(|catalog| catalog.replacing);
+        let replacing = catalog
+            .and_then(|catalog| catalog.replacing)
+            .or_else(|| origin.and_then(super::super::DirectOrigin::replacing));
         let replaced_journal = replacing.map(|replaced| replaced.journal_id);
         let replaced_package = replacing.map(|replaced| replaced.package_id);
         self.ensure_pending_only(replaced_journal)?;
@@ -163,7 +165,9 @@ impl Store {
                 Ok(super::super::OriginRecord {
                     origin,
                     dependency_ids: match origin.provider() {
-                        Some(install) => self.ready_provider_needs(&game, install)?,
+                        Some(install) => {
+                            self.ready_provider_needs(&game, install, replaced_package)?
+                        }
                         None => Vec::new(),
                     },
                 })

@@ -2,13 +2,15 @@
 //!
 //! [`ProviderInstaller::resolve`] reads the packages, [`ProviderInstaller::review`]
 //! downloads and previews their archives, and [`ProviderInstaller::install`]
-//! commits the reviewed packages as one operation. No bucket maintainer
+//! commits the reviewed packages as one operation.
+//! [`ProviderInstaller::resolve_update`] and [`ProviderInstaller::update`] do
+//! the same for another version of an installed package. No bucket maintainer
 //! reviewed them, and the provider publishes no digest, so a front end must
 //! show [`ProviderReview`] before it installs.
 
 use crate::acquisition::{ArchiveCache, ArchiveDigest};
 use crate::archive::{code_files, CodeFiles};
-use crate::catalog_pipeline::preview_release;
+use crate::catalog_pipeline::{preview_release, preview_update};
 use crate::error::{coded, ErrorCode};
 use crate::manager_roots::ManagerRoots;
 use crate::plan_document::ReviewIdentity;
@@ -26,6 +28,12 @@ use anyhow::Result;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+
+#[cfg(test)]
+mod tests;
+mod update;
+
+pub use update::{ProviderChange, ReplacedPackage};
 
 const REVIEW_DOMAIN: &[u8] = b"modn-provider-review-v1\0";
 
@@ -61,6 +69,8 @@ pub struct ResolvedPackage {
     /// The archive digest that Modn recorded for this version before. Without
     /// one, nothing vouches for the bytes of the first download.
     pub pin: Option<ArchiveDigest>,
+    /// The installed version that this one replaces, in an update.
+    pub replaces: Option<ReplacedPackage>,
 }
 
 /// One package with its verified archive and planned files.
@@ -82,6 +92,14 @@ impl ReviewedPackage {
     #[must_use]
     pub fn reviewable(&self) -> bool {
         self.plan.status == PlanStatus::Reviewable && self.plan.blockers.is_empty()
+    }
+
+    fn member(&self, approved: &[String]) -> ProviderMember {
+        ProviderMember::new(
+            self.archive.clone(),
+            self.resolved.install.clone(),
+            approved.to_vec(),
+        )
     }
 }
 
@@ -122,13 +140,10 @@ impl ProviderInstaller<'_> {
                 ),
             ));
         }
-        let page = self.client.package(self.community, package)?.value;
-        let version = version.cloned().or(page.entry.version).ok_or_else(|| {
-            coded(
-                ErrorCode::ModNotFound,
-                format!("{package} has no version to install"),
-            )
-        })?;
+        let version = match version {
+            Some(version) => version.clone(),
+            None => self.newest(package)?,
+        };
         let root = ProviderDependency::new(package.clone(), version);
         if !matches!(self.state(store, &root)?, ProviderNeedState::Missing) {
             return Err(coded(
@@ -195,37 +210,54 @@ impl ProviderInstaller<'_> {
         let members: Vec<ProviderMember> = review
             .packages
             .iter()
-            .map(|package| {
-                ProviderMember::new(
-                    package.archive.clone(),
-                    package.resolved.install.clone(),
-                    approved.to_vec(),
-                )
-            })
+            .map(|package| package.member(approved))
             .collect();
-        let mut first = true;
-        let mut reviewed = review.packages.iter();
-        store.install_provider_stack(self.installation, &members, policy, |store, member| {
-            if std::mem::take(&mut first) {
-                let again = review.packages.iter().map(|package| {
-                    let mut resolved = package.resolved.clone();
-                    resolved.install.native_injector = false;
-                    (resolved, package.archive.clone())
-                });
-                let again = self.preview(Some(store), again, approved)?;
-                if again.identity != review.identity {
-                    return Err(stale("the installation plan"));
-                }
+        let mut turn = 0;
+        store.install_provider_stack(self.installation, &members, policy, |store, _| {
+            turn += 1;
+            self.turn(store, review, turn - 1, approved)
+        })
+    }
+
+    fn turn(
+        &self,
+        store: &Store,
+        review: &ProviderReview,
+        index: usize,
+        approved: &[String],
+    ) -> Result<InstallPlan> {
+        if index == 0 {
+            let again = review.packages.iter().map(|package| {
+                let mut resolved = package.resolved.clone();
+                resolved.install.native_injector = false;
+                (resolved, package.archive.clone())
+            });
+            let again = self.preview(Some(store), again, approved)?;
+            if again.identity != review.identity {
+                return Err(stale("the installation plan"));
             }
-            let plan = self.plan(Some(store), &member.archive, approved)?;
-            ensure_reviewable(&member.install.origin.package, &plan)?;
-            let same = reviewed
-                .next()
-                .is_some_and(|package| same_files(&package.plan, &plan));
-            if !same {
-                return Err(stale("the file list of this package"));
-            }
-            Ok(plan)
+        }
+        let ReviewedPackage {
+            resolved,
+            archive,
+            plan: reviewed,
+            ..
+        } = &review.packages[index];
+        let plan = self.plan(Some(store), resolved.replaces.as_ref(), archive, approved)?;
+        ensure_reviewable(&resolved.install.origin.package, &plan)?;
+        if !same_files(reviewed, &plan) {
+            return Err(stale("the file list of this package"));
+        }
+        Ok(plan)
+    }
+
+    fn newest(&self, package: &ProviderPackage) -> Result<ProviderPackageVersion> {
+        let page = self.client.package(self.community, package)?.value;
+        page.entry.version.ok_or_else(|| {
+            coded(
+                ErrorCode::ModNotFound,
+                format!("{package} has no version to install"),
+            )
         })
     }
 
@@ -237,7 +269,7 @@ impl ProviderInstaller<'_> {
     ) -> Result<ProviderReview> {
         let mut reviewed = Vec::new();
         for (mut resolved, archive) in packages {
-            let plan = self.plan(store, &archive, approved)?;
+            let plan = self.plan(store, resolved.replaces.as_ref(), &archive, approved)?;
             let code = code_files(&archive, &plan)?;
             resolved.install.native_injector = !code.native.is_empty();
             reviewed.push(ReviewedPackage {
@@ -253,6 +285,7 @@ impl ProviderInstaller<'_> {
             .map(|package| ReviewFacts {
                 origin: &package.resolved.install.origin,
                 needs: &package.resolved.install.needs,
+                replaces: package.resolved.replaces.as_ref(),
                 plan: &package.plan,
                 code: &package.code,
             })
@@ -267,9 +300,22 @@ impl ProviderInstaller<'_> {
     fn plan(
         &self,
         store: Option<&Store>,
+        replaces: Option<&ReplacedPackage>,
         archive: &Path,
         approved: &[String],
     ) -> Result<InstallPlan> {
+        if let Some(old) = replaces {
+            return preview_update(
+                store,
+                self.roots,
+                self.game_id,
+                self.installation,
+                archive,
+                approved,
+                &old.paths,
+                Some(&old.id),
+            );
+        }
         preview_release(
             store,
             self.roots,
@@ -298,6 +344,7 @@ impl ProviderInstaller<'_> {
         Ok(ResolvedPackage {
             install: ProviderInstall::new(origin, release.download_url.clone(), needs),
             pin: pin.map(|pin| ArchiveDigest::new(&pin)).transpose()?,
+            replaces: None,
             release,
         })
     }
@@ -361,15 +408,20 @@ impl ProviderInstaller<'_> {
 struct ReviewFacts<'a> {
     origin: &'a ProviderProvenance,
     needs: &'a [ProviderNeed],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replaces: Option<&'a ReplacedPackage>,
     plan: &'a InstallPlan,
     code: &'a CodeFiles,
 }
 
 fn same_files(reviewed: &InstallPlan, plan: &InstallPlan) -> bool {
-    let files = |plan: &InstallPlan| -> BTreeSet<[String; 3]> {
+    let files = |plan: &InstallPlan| -> BTreeSet<([String; 3], Option<String>)> {
         let files = plan.operations.iter();
         files
-            .map(|file| [&file.root, &file.source, &file.destination].map(ToString::to_string))
+            .map(|file| {
+                let names = [&file.root, &file.source, &file.destination];
+                (names.map(ToString::to_string), file.owned_directory.clone())
+            })
             .collect()
     };
     reviewed.archive_blake3 == plan.archive_blake3 && files(reviewed) == files(plan)

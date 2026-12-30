@@ -220,13 +220,15 @@ impl Store {
         &self,
         game: &Path,
         install: &ProviderInstall,
+        replaced: Option<&str>,
     ) -> Result<Vec<String>> {
         let origin = &install.origin;
         let itself = self
             .installed(game)?
             .into_iter()
+            .filter(|package| replaced != Some(package.id.as_str()))
             .filter_map(|package| package.provider)
-            .find(|other| other.provider == origin.provider && other.package == origin.package);
+            .find(|other| other.same_package(origin));
         if let Some(installed) = itself {
             return Err(coded(
                 ErrorCode::AlreadyInstalled,
