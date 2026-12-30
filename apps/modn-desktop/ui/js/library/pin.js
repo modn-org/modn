@@ -13,9 +13,17 @@ import { element } from './dom.js';
  * @param {{gameId: string, path: string}} ctx
  * @param {(change: {hadFocus: boolean}) => void|Promise<void>} onChanged
  * @param {(() => void)|null} [onPending]
+ * @param {() => boolean} [isBusy] whether the button stays disabled after its write
  * @returns {HTMLButtonElement}
  */
-export function createPinButton(installed, name, ctx, onChanged, onPending = null) {
+export function createPinButton(
+  installed,
+  name,
+  ctx,
+  onChanged,
+  onPending = null,
+  isBusy = () => false,
+) {
   const pinned = installed.pinned === true;
   const button = element('button', 'modn-button modn-button--quiet', pinned ? 'Unpin' : 'Pin');
   button.type = 'button';
@@ -43,7 +51,7 @@ export function createPinButton(installed, name, ctx, onChanged, onPending = nul
         showToast(messageFor(error));
       }
     } finally {
-      button.disabled = false;
+      button.disabled = isBusy();
     }
   });
   return button;

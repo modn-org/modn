@@ -94,6 +94,7 @@ def build_main_with_official(target):
         "id": "fixture-collection",
         "game": THEME_GAME,
         "name": COLLECTION_NAME,
+        "summary": "One mod for the theme journey.",
         "mods": ["fixture-pack"],
     }
     _write_text(

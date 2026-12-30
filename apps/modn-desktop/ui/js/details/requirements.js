@@ -1,9 +1,8 @@
 import { detailsHref } from '../library/dom.js';
 import { element } from './dom.js';
-import { isRelease } from './model.js';
 
 function isOutdated(release, installed) {
-  return Boolean(release && installed) && !isRelease(installed, release);
+  return Boolean(release?.blake3 && installed) && installed.archive_blake3 !== release.blake3;
 }
 
 function stateOf(release, installed) {

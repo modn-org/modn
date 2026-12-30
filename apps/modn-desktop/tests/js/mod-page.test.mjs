@@ -390,7 +390,8 @@ test('a refresh of the same release keeps the chosen image', async () => {
   assert.equal(stage().src, 'two');
 });
 
-const OTHER = { bucket: 'main', blake3: undefined, media: [{ url: 'other' }] };
+const OTHER = { bucket: 'main', media: [{ url: 'other' }] };
+const GIT = { bucket: 'main', media: [{ url: 'one' }] };
 
 test('another release shows its own pictures and offers them again', async () => {
   const { section, find, stage } = await media({ count: 3, automatic: false, files: FILES });
@@ -401,6 +402,31 @@ test('another release shows its own pictures and offers them again', async () =>
   assert.equal(stage().textContent, 'AK');
   assert.equal(find('show-media').hidden, false);
   assert.equal(find('show-media').disabled, false);
+});
+
+test('a release without a hash, or of another bucket, also shows its own pictures', async () => {
+  const { section, find, stage } = await media({ count: 3, automatic: false, files: FILES });
+  for (const next of [GIT, OTHER, { ...OTHER, bucket: 'other' }]) {
+    find('show-media').click();
+    await flush();
+    assert.equal(stage().src, 'one');
+    await section.show(next, 'Alpha Kit');
+    assert.equal(stage().textContent, 'AK');
+  }
+});
+
+test('a first picture that arrives late does not replace the one of a newer release', async () => {
+  const late = deferred();
+  const { section, stage } = await media({
+    count: 1,
+    automatic: true,
+    first: () => late.promise,
+    settled: false,
+  });
+  await section.show(null, 'Alpha Kit');
+  late.resolve([{ src: 'one' }]);
+  await flush();
+  assert.equal(stage().textContent, 'AK');
 });
 
 test('pictures that arrive late do not replace the ones of a newer release', async () => {

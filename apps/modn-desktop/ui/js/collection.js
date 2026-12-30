@@ -70,7 +70,7 @@ export async function render(root, ctx, signal) {
   const operations = new Map();
   const hooks = undoHooks(ctx.gameId);
   let members = [];
-  let installState = 'idle';
+  let blockedAt = null;
   let latest = 0;
 
   const install = createOperationButton({
@@ -96,7 +96,7 @@ export async function render(root, ctx, signal) {
     onError: showError,
     onBlocked: (_reason, code) => recovery.showWhenPending(code),
     onStateChange: (name) => {
-      installState = name;
+      blockedAt = name === 'blocked' ? latest : null;
     },
   });
   bar.append(state, install.element);
@@ -114,9 +114,9 @@ export async function render(root, ctx, signal) {
     status.classList.add('modn-status--error');
   }
 
-  function showMembers() {
+  function showMembers(turn) {
     state.textContent = stateText(members);
-    if (installState === 'blocked') {
+    if (blockedAt !== null && blockedAt < turn) {
       install.reset();
     }
     install.setExternalDisabled(skippedBy(members).length === members.length);
@@ -165,7 +165,7 @@ export async function render(root, ctx, signal) {
       members = membersOf(collection, entries, packages);
       const count = members.length === 1 ? '1 mod' : `${members.length} mods`;
       facts.textContent = `${count} from the bucket ${collection.bucket}`;
-      showMembers();
+      showMembers(turn);
       void image.show(collection);
     } catch (error) {
       if (!isOld()) {
