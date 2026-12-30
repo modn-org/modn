@@ -147,6 +147,14 @@ export {
 export { checkHealth } from './api/health.js';
 
 export {
+  loadOnlineImages,
+  onlineCategories,
+  onlineMod,
+  onlineSource,
+  searchOnline,
+} from './api/online.js';
+
+export {
   importTheme,
   listThemes,
   resetTheme,

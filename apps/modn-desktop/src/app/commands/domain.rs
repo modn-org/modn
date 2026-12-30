@@ -1,5 +1,6 @@
 use super::args::CatalogMod;
 use super::args::browse::BrowseFilters;
+use super::args::online::OnlineSearch;
 use super::fomod;
 use crate::backend::Game;
 use serde::Deserialize;
@@ -166,6 +167,30 @@ pub(crate) enum CliQuery {
     },
     CheckHealth {
         installation: Installation,
+    },
+    #[serde(rename_all = "camelCase")]
+    OnlineSource {
+        game_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    SearchOnline {
+        game_id: String,
+        search: OnlineSearch,
+    },
+    #[serde(rename_all = "camelCase")]
+    OnlineCategories {
+        game_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    OnlineMod {
+        game_id: String,
+        package: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    LoadOnlineImages {
+        game_id: String,
+        urls: Vec<String>,
+        batch_id: String,
     },
     Diagnostics {},
 }

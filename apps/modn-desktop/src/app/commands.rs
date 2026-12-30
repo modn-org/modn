@@ -6,6 +6,7 @@ pub(crate) mod fomod;
 pub(crate) mod games;
 pub(crate) mod library;
 pub(crate) mod nxm;
+pub(crate) mod online;
 pub(crate) mod operations;
 pub(crate) mod profiles;
 pub(crate) mod themes;

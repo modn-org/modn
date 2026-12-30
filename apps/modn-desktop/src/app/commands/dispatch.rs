@@ -1,7 +1,7 @@
 use super::domain::{CliQuery, CliWrite, HostOp, Installation, NxmOp, ThemeOp};
 use super::{
-    adoption, appearance, args, call_cli, fomod, games, library, link, nxm, operations, profiles,
-    themes, write_cli,
+    adoption, appearance, args, call_cli, fomod, games, library, link, nxm, online, operations,
+    profiles, themes, write_cli,
 };
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
@@ -164,6 +164,23 @@ pub(crate) async fn cli_query(
         CliQuery::CheckHealth { installation } => {
             library::check_health(&state, &installation.into_game()).await
         }
+        CliQuery::OnlineSource { game_id } => {
+            online::ask(&state, args::online::source(&game_id)?).await
+        }
+        CliQuery::SearchOnline { game_id, search } => {
+            online::ask(&state, args::online::search(&game_id, &search)?).await
+        }
+        CliQuery::OnlineCategories { game_id } => {
+            online::ask(&state, args::online::categories(&game_id)?).await
+        }
+        CliQuery::OnlineMod { game_id, package } => {
+            online::ask(&state, args::online::show(&game_id, &package)?).await
+        }
+        CliQuery::LoadOnlineImages {
+            game_id,
+            urls,
+            batch_id,
+        } => online::load_images(&state, &game_id, &urls, &batch_id).await,
         CliQuery::Diagnostics {} => Ok(Value::String(library::diagnostics(&state).await?)),
     }
 }

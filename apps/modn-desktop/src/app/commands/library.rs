@@ -55,7 +55,7 @@ pub(crate) async fn load_collection_image(
     state.media.accept(&answer)
 }
 
-async fn download_images(
+pub(super) async fn download_images(
     state: &AppState,
     args: Vec<OsString>,
     batch_id: &str,

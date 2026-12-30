@@ -84,6 +84,31 @@ impl MediaFiles {
         Ok(Value::Array(accepted))
     }
 
+    pub(crate) fn accept_online(&self, answer: &Value) -> Result<Value, CommandError> {
+        let images = answer
+            .get("images")
+            .and_then(Value::as_array)
+            .ok_or_else(CommandError::backend_failed)?;
+        let mut accepted = Vec::new();
+        let mut files = Vec::new();
+        for image in images {
+            let Some(path) = image.get("path").and_then(Value::as_str) else {
+                continue;
+            };
+            let path = PathBuf::from(path);
+            if let Some(body) = small_file(&path) {
+                let pin = blake3::hash(&body).to_hex().to_string();
+                accepted.push(json!({"url": image["url"], "src": format!("{MEDIA_BASE}{pin}")}));
+                files.push((pin, path));
+            }
+        }
+        self.files
+            .lock()
+            .map_err(|_| CommandError::backend_failed())?
+            .extend(files);
+        Ok(Value::Array(accepted))
+    }
+
     fn path(&self, pin: &str) -> Option<PathBuf> {
         self.files.lock().ok()?.get(pin).cloned()
     }
@@ -102,17 +127,19 @@ impl MediaFiles {
     }
 }
 
-fn verified(path: &Path, pin: &str) -> Option<MediaResponse> {
+fn small_file(path: &Path) -> Option<Vec<u8>> {
     let file = fs::File::open(path).ok()?;
     let metadata = file.metadata().ok()?;
-    if !metadata.is_file() {
+    if !path.is_absolute() || !metadata.is_file() {
         return None;
     }
     let mut body = Vec::new();
     file.take(MEDIA_LIMIT + 1).read_to_end(&mut body).ok()?;
-    if body.is_empty() || body.len() as u64 > MEDIA_LIMIT {
-        return None;
-    }
+    (!body.is_empty() && body.len() as u64 <= MEDIA_LIMIT).then_some(body)
+}
+
+fn verified(path: &Path, pin: &str) -> Option<MediaResponse> {
+    let body = small_file(path)?;
     if blake3::hash(&body).to_hex().as_str() != pin {
         return None;
     }

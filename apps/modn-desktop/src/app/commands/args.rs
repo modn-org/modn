@@ -433,6 +433,8 @@ pub(super) mod browse;
 #[path = "args/install.rs"]
 mod install;
 pub(super) use install::*;
+#[path = "args/online.rs"]
+pub(super) mod online;
 #[path = "args/profile.rs"]
 pub(super) mod profile;
 
@@ -448,6 +450,9 @@ mod install_tests;
 #[cfg(test)]
 #[path = "args/media_tests.rs"]
 mod media_tests;
+#[cfg(test)]
+#[path = "args/online_tests.rs"]
+mod online_tests;
 #[cfg(test)]
 #[path = "args/profile_tests.rs"]
 mod profile_tests;
