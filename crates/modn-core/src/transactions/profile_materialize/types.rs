@@ -60,8 +60,8 @@ pub struct ProfileToggle {
     pub active: bool,
     /// File changes in execution order.
     pub changes: Vec<ToggleChange>,
-    /// Packages that this change turns off and that an enable cannot bring
-    /// back, because the archive cache has no archive of them.
+    /// Packages whose files this change removes or replaces, and whose archive
+    /// is not in the cache. The opposite change cannot write these files.
     pub unrestorable: Vec<String>,
 }
 

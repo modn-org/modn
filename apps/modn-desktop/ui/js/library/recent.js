@@ -3,6 +3,7 @@ import { messageFor } from '../messages.js';
 import { createOperationButton } from '../op-button.js';
 import { element } from './dom.js';
 import { createUndoLauncher, undoHooks } from './tile.js';
+import { hasUndo } from './undo-target.js';
 
 const KINDS = {
   install: 'Installed',
@@ -71,7 +72,7 @@ export function createRecentMenu({ gameId, onChanged, undoHost = null }) {
       row.append(element('span', 'modn-recent__text', entryLabel(entry)));
       item.append(row);
       menu.append(item);
-      if (entry.kind === 'profile_switch') {
+      if (!hasUndo(entry)) {
         continue;
       }
       row.append(

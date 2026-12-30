@@ -1,4 +1,5 @@
 import { history, undo } from '../api.js';
+import { hasUndo } from '../library/undo-target.js';
 import { messageFor } from '../messages.js';
 import { createOperationButton } from '../op-button.js';
 import { element } from './dom.js';
@@ -54,6 +55,10 @@ export function createHistorySection(ctx, activity) {
     if (when) {
       text.append(element('p', 'modn-muted', when));
     }
+    row.append(text);
+    if (!hasUndo(entry)) {
+      return row;
+    }
     const action = createOperationButton({
       ...activity.follow(() => action.destroy()),
       label: 'Undo',
@@ -70,7 +75,7 @@ export function createHistorySection(ctx, activity) {
         }),
       onError: showError,
     });
-    row.append(text, action.element);
+    row.append(action.element);
     return row;
   }
 

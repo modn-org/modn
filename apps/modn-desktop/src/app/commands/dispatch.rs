@@ -95,11 +95,7 @@ pub(crate) async fn cli_query(
             .await
         }
         CliQuery::PlanProfileSwitch { installation, name } => {
-            call_cli(
-                &state,
-                args::profile::plan_profile_switch(&installation.into_game(), &name)?,
-            )
-            .await
+            profiles::plan_switch(&state, installation.into_game(), &name).await
         }
         CliQuery::PlanProfileOrder {
             installation,
@@ -117,7 +113,7 @@ pub(crate) async fn cli_query(
             name,
             packages,
         } => {
-            profiles::write(
+            profiles::call(
                 &state,
                 args::profile::set_profile_order(&installation.into_game(), &name, &packages)?,
             )
@@ -127,7 +123,7 @@ pub(crate) async fn cli_query(
             call_cli(&state, args::profile::conflicts(&installation.into_game())).await
         }
         CliQuery::ApplyProfile { installation, name } => {
-            profiles::write(
+            profiles::call(
                 &state,
                 args::profile::apply_profile(&installation.into_game(), &name)?,
             )

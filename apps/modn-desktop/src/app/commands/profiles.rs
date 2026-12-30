@@ -13,7 +13,15 @@ pub(crate) async fn enable_mod(
     game: Game,
     package_id: &str,
 ) -> Result<Value, CommandError> {
-    write(state, args::enable_mod(&game, package_id)?).await
+    call(state, args::enable_mod(&game, package_id)?).await
+}
+
+pub(crate) async fn plan_switch(
+    state: &AppState,
+    game: Game,
+    name: &str,
+) -> Result<Value, CommandError> {
+    call(state, args::plan_profile_switch(&game, name)?).await
 }
 
 pub(crate) async fn disable_mod(
@@ -24,11 +32,11 @@ pub(crate) async fn disable_mod(
     name: String,
 ) -> Result<Option<Value>, CommandError> {
     let args = args::disable_mod(&game, package_id)?;
-    let plan = super::call_cli(state, args::plan_disable(&game, package_id)?).await?;
+    let plan = call(state, args::plan_disable(&game, package_id)?).await?;
     if cannot_return(&plan) && !confirm(app, disable_question(&name)).await? {
         return Ok(None);
     }
-    write(state, args).await.map(Some)
+    call(state, args).await.map(Some)
 }
 
 fn cannot_return(plan: &Value) -> bool {
@@ -39,11 +47,11 @@ fn cannot_return(plan: &Value) -> bool {
 
 fn disable_question(name: &str) -> String {
     format!(
-        "Disable {name}? Modn has no copy of its archive, so it cannot enable the mod again. To use the mod again, uninstall it and install it from your archive."
+        "Disable {name}? Modn has no copy of its archive, so it cannot enable the mod again. To use the mod again, uninstall it and then install it again."
     )
 }
 
-pub(crate) async fn write(state: &AppState, args: Vec<OsString>) -> Result<Value, CommandError> {
+pub(crate) async fn call(state: &AppState, args: Vec<OsString>) -> Result<Value, CommandError> {
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
     run_blocking(&busy, move || backend.call_with_inactivity_timeout(&args)).await

@@ -70,16 +70,16 @@ pub(super) fn verified_archive(
 
 pub(super) fn unrestorable<'a>(
     store: &Store,
-    packages: impl IntoIterator<Item = &'a String>,
+    packages: impl IntoIterator<Item = &'a str>,
 ) -> Result<Vec<String>> {
     let mut pins = BTreeMap::new();
     let mut statement = store
         .connection
         .prepare("SELECT archive_blake3 FROM managed_packages WHERE id=?1")?;
-    for package in packages {
+    for package in packages.into_iter().collect::<BTreeSet<_>>() {
         let pin: String = statement.query_row([package], |row| row.get(0))?;
         let digest = pin.strip_prefix("blake3:").unwrap_or(&pin).to_owned();
-        pins.insert(package.clone(), digest);
+        pins.insert(package.to_owned(), digest);
     }
     let listed = cache(store).listed(&pins.values().cloned().collect())?;
     Ok(pins
