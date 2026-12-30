@@ -111,11 +111,11 @@ pub(crate) async fn install_update(
         Err(status) => return Ok(status),
     };
     let updater =
-        build_updater(app, channel, pubkey).map_err(|_| CommandError::new("UPDATE_FAILED"))?;
+        build_updater(app, channel, pubkey).map_err(|_| CommandError::new("APP_UPDATE_FAILED"))?;
     let Some(update) = updater
         .check()
         .await
-        .map_err(|_| CommandError::new("UPDATE_FAILED"))?
+        .map_err(|_| CommandError::new("APP_UPDATE_FAILED"))?
     else {
         return Ok(json!({
             "status": "up_to_date",
@@ -126,7 +126,7 @@ pub(crate) async fn install_update(
     update
         .download_and_install(|_, _| {}, || {})
         .await
-        .map_err(|_| CommandError::new("UPDATE_FAILED"))?;
+        .map_err(|_| CommandError::new("APP_UPDATE_FAILED"))?;
     app.restart()
 }
 
