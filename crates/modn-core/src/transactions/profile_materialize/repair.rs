@@ -1,6 +1,7 @@
 use super::super::journal::{digest, lock_store, parse_root_kind, JournalFile, Roots};
 use super::super::new_paths::NewPaths;
 use super::super::restore::{self, RestoreCandidate};
+use super::super::verified_members::VerifiedMembers;
 use super::types::{
     EntryEffect, MaterializeEntry, PackageRepair, PreparedMaterialize, ToggleAction, ToggleChange,
     WriteBack,
@@ -71,7 +72,7 @@ impl Store {
         };
         let mut new_paths = NewPaths::of(self, &game)?;
         let roots = Roots { game, content };
-        let cache = restore::cache(self);
+        let mut members = VerifiedMembers::new(self);
         let mut entries = Vec::new();
         for (root, new_bytes) in files {
             let destination = new_bytes.destination.clone();
@@ -84,7 +85,8 @@ impl Store {
                     }
                     OnDisk::Changed { blake3, bytes } => (ToggleAction::Replace, blake3, bytes),
                 };
-            let archive = restore::verified_archive(self, &cache, &new_bytes)?
+            let archive = members
+                .archive(&new_bytes.package_id)?
                 .ok_or_else(|| restore::missing_archive(&new_bytes, &destination))?;
             entries.push(MaterializeEntry {
                 change: ToggleChange {

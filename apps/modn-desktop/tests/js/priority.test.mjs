@@ -207,8 +207,12 @@ test('a failed apply keeps the moves and the old order of the profile', async ()
     },
   });
   await press(view.button('beta', 'up'));
-  await press(view.find('priority-apply'));
+  view.find('priority-apply').focus();
+  view.find('priority-apply').click();
+  view.find('priority-apply').blur();
+  await flush();
   assert.deepEqual(view.names(), ['Beta', 'Alpha', 'Gamma']);
+  assert.equal(document.activeElement, view.find('priority-apply'));
   assert.equal(view.text(), 'Modn could not change the profile.');
   assert.equal(view.find('priority-apply').disabled, false);
   assert.deepEqual(view.state.order, ['p-alpha', 'p-beta', 'p-gamma']);
@@ -261,13 +265,120 @@ test('an interrupted operation shows Recover', async () => {
   assert.match(view.text(), /needs recovery/);
 });
 
+test('waiting moves show their files again after each read of the profile', async () => {
+  let changes = [];
+  let refusal = null;
+  let slow = null;
+  const view = await open({
+    create_profile: {},
+    plan_profile_order: () => {
+      if (refusal) throw refusal;
+      return slow?.promise ?? { changes };
+    },
+  });
+  const apply = view.find('priority-apply');
+  await readAgain(view);
+  assert.equal(view.text(), '', 'a list without moves says nothing');
+  await press(view.button('beta', 'up'));
+  assert.equal(view.text(), 'Beta is now 1 of 3. No file changes its winner.');
+
+  changes = [CHANGE];
+  slow = deferred();
+  apply.focus();
+  await readAgain(view);
+  assert.equal(apply.disabled, true, 'an old preview applies nothing');
+  apply.blur();
+  slow.resolve({ changes });
+  await flush();
+  assert.equal(view.text(), 'This order is not applied yet. 1 file changes its winner.');
+  assert.equal(findAllByClass(view.find('priority-review'), 'modn-files__row').length, 1);
+  assert.equal(apply.disabled, false);
+  assert.equal(document.activeElement, apply);
+
+  slow = null;
+  slow = deferred();
+  await readAgain(view);
+  apply.blur();
+  slow.reject({ code: 'PROFILE_DRIFT' });
+  slow = null;
+  refusal = { code: 'PROFILE_DRIFT' };
+  await flush();
+  assert.equal(apply.disabled, true);
+  assert.equal(document.activeElement.textContent, 'Priority');
+  refusal = null;
+  await readAgain(view);
+  assert.equal(apply.disabled, false, 'a repair elsewhere makes the moves possible again');
+  assert.deepEqual(view.sent('set_profile_order'), []);
+});
+
+test('Apply stops when the page starts to read the profile', async () => {
+  let reading = null;
+  const packages = ['p-alpha', 'p-beta'].map((id) => ({ package: id, rank: 1, enabled: true }));
+  const answer = { profiles: [{ name: 'default', active: true, packages }] };
+  const view = await open({ create_profile: {}, list_profiles: () => reading?.promise ?? answer });
+  await press(view.button('beta', 'up'));
+  assert.equal(view.find('priority-apply').disabled, false);
+  reading = deferred();
+  await readAgain(view);
+  assert.equal(view.find('priority-apply').disabled, true);
+  reading.resolve(answer);
+  await flush();
+  assert.equal(view.find('priority-apply').disabled, false);
+});
+
+test('a read during a failed apply compares the moves again after it', async () => {
+  const running = deferred();
+  const view = await open({ create_profile: {}, set_profile_order: () => running.promise });
+  await press(view.button('beta', 'up'));
+  await press(view.find('priority-apply'));
+  await readAgain(view);
+  assert.equal(view.sent('plan_profile_order').length, 1);
+  assert.equal(view.text(), 'Applying the order…');
+  running.reject({ code: 'PROFILE_FAILED' });
+  await flush();
+  assert.equal(view.sent('plan_profile_order').length, 2);
+  assert.equal(view.find('priority-apply').disabled, false);
+});
+
+test('a refused order of an equal profile discards the moves and does not repeat', async () => {
+  const view = await open({
+    plan_profile_order: () => {
+      throw { code: 'INVALID_ARGUMENTS' };
+    },
+  });
+  await press(view.button('beta', 'up'));
+  await flush();
+  assert.equal(view.sent('plan_profile_order').length, 1);
+  assert.deepEqual(view.names(), ['Alpha', 'Beta', 'Gamma']);
+  assert.match(view.text(), /The mods of this profile changed/);
+});
+
+test('names that arrive late keep the focus on the move button', async () => {
+  const names = deferred();
+  const view = await open({ page: 'home' });
+  const browse = view.replies.browse;
+  view.replies.browse = (args) =>
+    args.filters.pageSize === 100 ? names.promise.then(() => browse(args)) : browse(args);
+  showPage({ ...GAME, page: 'profiles' });
+  await flush();
+  view.button('beta', 'down').focus();
+  names.resolve();
+  await flush();
+  assert.deepEqual(view.names(), ['Alpha', 'Beta', 'Gamma']);
+  assert.equal(document.activeElement, view.button('beta', 'down'));
+});
+
+async function readAgain(view) {
+  findByTestId(view.root, 'profile-name').value = 'spare';
+  fire(view.root.querySelector('.modn-profiles__form'), 'submit', { preventDefault() {} });
+  await flush();
+}
+
 test('moves stay when the page reads the same profile again', async () => {
   const view = await open({ create_profile: {} });
   await press(view.button('beta', 'up'));
   const [first] = view.items();
-  findByTestId(view.root, 'profile-name').value = 'spare';
-  fire(view.root.querySelector('.modn-profiles__form'), 'submit', { preventDefault() {} });
-  await flush();
+  await readAgain(view);
   assert.equal(view.sent('list_profiles').length, 2);
   assert.deepEqual(view.names(), ['Beta', 'Alpha', 'Gamma']);
   assert.equal(view.items()[0], first, 'an equal list keeps its rows');
