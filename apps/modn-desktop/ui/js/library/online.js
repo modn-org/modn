@@ -94,7 +94,9 @@ export function createOnline(ctx, { onChange, hrefOf, signal = null }) {
   let latest = 0;
   let hasCategories = false;
 
+  status.tabIndex = -1;
   retry.addEventListener('click', () => {
+    status.focus();
     void show(filters);
   });
 
@@ -123,10 +125,10 @@ export function createOnline(ctx, { onChange, hrefOf, signal = null }) {
     if (entries.length === 0) {
       const empty = element('li', 'modn-card modn-card--empty modn-library__empty');
       empty.dataset.testid = 'online-empty';
-      empty.append(
-        element('h2', undefined, 'No mods match your search'),
-        element('p', 'modn-muted', 'Change the search or clear a category to see other mods.'),
-      );
+      const [title, advice] = asked.page > 1
+        ? ['This page has no mods', 'Go back to the previous page.']
+        : ['No mods match your search', 'Change the search or clear a category to see other mods.'];
+      empty.append(element('h2', undefined, title), element('p', 'modn-muted', advice));
       grid.append(empty);
     }
     count.textContent = total === null
@@ -165,6 +167,7 @@ export function createOnline(ctx, { onChange, hrefOf, signal = null }) {
         return;
       }
       status.textContent = staleText(found.stale_seconds, site);
+      retry.hidden = found.stale_seconds === null;
       showEntries(found, wanted);
       void loadCategories();
     } catch (error) {
@@ -182,6 +185,11 @@ export function createOnline(ctx, { onChange, hrefOf, signal = null }) {
     grid.removeAttribute('aria-busy');
   }
 
+  /** Ignores the answer that the page still waits for. */
+  function leave() {
+    latest += 1;
+  }
+
   /** @param {string} name the name of the site */
   function setSite(name) {
     site = name;
@@ -189,5 +197,5 @@ export function createOnline(ctx, { onChange, hrefOf, signal = null }) {
       `These mods come from ${name}. Modn does not review them, and cannot install them yet.`;
   }
 
-  return { element: page, show, setSite, destroy: thumbnails.destroy };
+  return { element: page, show, leave, setSite, destroy: thumbnails.destroy };
 }

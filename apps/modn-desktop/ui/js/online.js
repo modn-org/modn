@@ -74,9 +74,14 @@ export async function render(root, ctx, signal) {
   root.append(view);
 
   function showBar({ entry, provider }) {
-    const note = element('p', 'modn-details__state', entry.catalog
-      ? `The bucket ${entry.catalog.bucket} has this mod too. Modn can install that one.`
-      : `Modn does not review the mods of ${provider.name}, and cannot install them yet.`);
+    const rest = entry.catalog
+      ? `. The bucket ${entry.catalog.bucket} has this mod too, and Modn can install that one.`
+      : ', and cannot install them yet.';
+    const note = element(
+      'p',
+      'modn-details__state',
+      `Modn does not review the mods of ${provider.name}${rest}`,
+    );
     note.dataset.testid = 'online-mod-note';
     const actions = element('div', 'modn-actions modn-details__actions');
     if (entry.catalog) {

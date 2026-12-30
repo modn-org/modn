@@ -1,12 +1,13 @@
 const SORTS = new Set(['updated', 'newest', 'downloads', 'rating']);
 const TEXT_LIMIT = 200;
 const LAST_PAGE = 10_000;
+export const CATEGORY_LIMIT = 16;
 
 /**
  * What the page of the online mod site shows. The route holds it.
  * @typedef {Object} OnlineFilters
  * @property {string} text
- * @property {string[]} categories IDs; a mod has at least one of them
+ * @property {string[]} categories at most 16 IDs; a mod has at least one of them
  * @property {'updated'|'newest'|'downloads'|'rating'} sort
  * @property {number} page from 1
  * @property {boolean} deprecated also show mods that their author gave up
@@ -22,7 +23,7 @@ export function readOnlineFilters(params) {
   const page = Number(params.get('page'));
   return {
     text: (params.get('q') || '').trim().slice(0, TEXT_LIMIT),
-    categories: [...new Set(params.getAll('category').filter(Boolean))],
+    categories: [...new Set(params.getAll('category').filter(Boolean))].slice(0, CATEGORY_LIMIT),
     sort: SORTS.has(sort) ? sort : 'updated',
     page: Number.isSafeInteger(page) && page > 0 && page <= LAST_PAGE ? page : 1,
     deprecated: params.get('deprecated') === '1',

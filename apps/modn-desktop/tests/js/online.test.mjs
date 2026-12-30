@@ -65,6 +65,19 @@ async function mount(answers = {}, page = 'online') {
   return { ...view, searches, by };
 }
 
+function watchImages() {
+  const created = [];
+  const create = document.createElement;
+  document.createElement = (tag) => {
+    const node = create.call(document, tag);
+    if (tag === 'img') {
+      created.push(node);
+    }
+    return node;
+  };
+  return created;
+}
+
 const names = (root) => findAllByClass(root, 'modn-tile__name').map((node) => node.textContent);
 
 test('the page of the online site has its name, and only a game with a site shows the link', async () => {
@@ -194,6 +207,8 @@ test('the route holds the online filters, and a wrong value counts as no filter'
     deprecated: false,
     adult: false,
   });
+  const long = parseRoute(`#/game/demo/online${PATH}&q=${'x'.repeat(201)}`);
+  assert.equal(long.filters.text.length, 200);
   assert.deepEqual(parseRoute(onlineHref(GAME, 'Te am/Boats')), {
     view: 'online',
     gameId: 'demo',
@@ -266,6 +281,21 @@ test('the page loads the images that the tiles show, and stops them when the use
   controller.abort();
   const cancel = calls.find((call) => call.command === 'cancel_thumbnails');
   assert.equal(cancel.args.batchId, loads[0].args.batchId);
+
+  observed.length = 0;
+  const shown = await mount({
+    auto_images: { enabled: true },
+    search_online: found([entry('Boats', { image_url: url })]),
+    load_online_images: [{ url, src: 'media:boats' }],
+  });
+  const tile = shown.by('online-tile-Team/Boats');
+  assert.equal(findByTestId(tile, 'online-tile-details').getAttribute('aria-label'), 'Open details for Boats');
+  const created = watchImages();
+  notify(observed.map((target) => ({ target, isIntersecting: true })));
+  await flush();
+  assert.equal(created[0].src, 'media:boats');
+  fire(created[0], 'load');
+  assert.equal(findAllByClass(tile, 'modn-tile__image').length, 1);
 });
 
 test('a late answer does not replace the newer one', async () => {
@@ -278,6 +308,94 @@ test('a late answer does not replace the newer one', async () => {
   slow.resolve(found([entry('Late')]));
   await flush();
   assert.deepEqual(names(root), ['Newer']);
+});
+
+test('a late failure does not replace the newer list', async () => {
+  const slow = deferred();
+  let answer = () => slow.promise;
+  const { by, root } = await mount({ search_online: () => answer() });
+  answer = () => found([entry('Newer')]);
+  window.location.hash = `#/game/demo/online${PATH}&q=newer`;
+  await flush();
+  slow.reject({ code: 'PROVIDER_UNAVAILABLE' });
+  await flush();
+  assert.deepEqual(names(root), ['Newer']);
+  assert.equal(by('online-status').textContent, '');
+});
+
+test('text that waits in the Browse search never reaches the site', async () => {
+  const { by, timers, searches } = await mount({
+    search_online: found([entry('Boats')], { has_more: true }),
+  }, 'browse');
+  by('library-search').value = 'secret';
+  fire(by('library-search'), 'input');
+  window.location.hash = `#/game/demo/online${PATH}`;
+  await flush();
+  for (const run of [...timers.values()]) {
+    run();
+  }
+  await flush();
+  assert.ok(!window.location.hash.includes('secret'), window.location.hash);
+  assert.ok(!by('online-next').href.includes('secret'));
+  assert.deepEqual(searches().map((search) => search.text), ['']);
+});
+
+test('an answer that arrives after the user left the page changes nothing', async () => {
+  const slow = deferred();
+  const { by, calls, root } = await mount({ search_online: () => slow.promise });
+  assert.equal(by('online-grid').getAttribute('aria-busy'), 'true');
+  const status = by('online-status');
+  window.location.hash = `#/game/demo/browse${PATH}`;
+  await flush();
+  slow.resolve(found([entry('Late')], { has_more: true }));
+  await flush();
+  assert.ok(!status.classList.contains('modn-status--error'), status.textContent);
+  assert.ok(!calls.some((call) => call.command === 'online_categories'));
+  assert.deepEqual(names(root), []);
+});
+
+test('Try again also refreshes an old answer, and keeps the focus on the page', async () => {
+  let age = 7200;
+  const { by, searches } = await mount({
+    search_online: () => found([entry('Boats')], { stale_seconds: age }),
+  });
+  assert.equal(by('online-retry').hidden, false);
+  age = null;
+  by('online-retry').focus();
+  fire(by('online-retry'), 'click');
+  assert.equal(document.activeElement, by('online-status'));
+  await flush();
+  assert.equal(searches().length, 2);
+  assert.equal(by('online-retry').hidden, true);
+  assert.equal(by('online-status').getAttribute('role'), 'status');
+  assert.equal(by('online-count').getAttribute('role'), 'status');
+});
+
+test('the user can choose as many categories as the site search takes', async () => {
+  const categories = Array.from({ length: 17 }, (_, index) => ({ id: `c${index}`, name: `C${index}` }));
+  const { by, searches } = await mount({ online_categories: { categories } });
+  const route = (count) =>
+    `#/game/demo/online${PATH}${categories.slice(0, count).map(({ id }) => `&category=${id}`).join('')}`;
+  window.location.hash = route(15);
+  await flush();
+  assert.equal(by('online-category-c16').disabled, false);
+  assert.equal(by('online-categories-full').hidden, true);
+  window.location.hash = route(16);
+  await flush();
+  assert.equal(by('online-category-c16').disabled, true);
+  assert.equal(by('online-category-c0').disabled, false);
+  assert.equal(by('online-categories-full').hidden, false);
+  window.location.hash = route(17);
+  await flush();
+  assert.equal(searches().at(-1).categories.length, 16);
+});
+
+test('an empty page after the last one does not blame the search', async () => {
+  const { by } = await mount({ search_online: found([]) });
+  assert.match(by('online-empty').textContent, /No mods match your search/);
+  window.location.hash = `#/game/demo/online${PATH}&page=9`;
+  await flush();
+  assert.match(by('online-empty').textContent, /This page has no mods/);
 });
 
 test('a search that answers reads the categories once, and again after a failure', async () => {
@@ -301,6 +419,7 @@ test('a search that answers reads the categories once, and again after a failure
 
 async function openMod(answers = {}) {
   installDom();
+  const images = watchImages();
   const calls = [];
   const replies = { load_online_images: [], ...answers };
   installWindow({
@@ -312,9 +431,9 @@ async function openMod(answers = {}) {
   });
   const root = document.createElement('div');
   const controller = new AbortController();
-  await renderMod(root, { ...GAME, package: 'Team/Boats' }, controller.signal);
+  const rendered = renderMod(root, { ...GAME, package: 'Team/Boats' }, controller.signal);
   await flush();
-  return { root, calls, controller, by: (testId) => findByTestId(root, testId) };
+  return { root, calls, controller, images, rendered, by: (testId) => findByTestId(root, testId) };
 }
 
 function details(more = {}, versions = [{ version: '1.2.0', released_on: '2026-10-28', size: null }]) {
@@ -356,7 +475,7 @@ test('an online mod that a bucket has leads to the bucket mod', async () => {
   });
   assert.equal(by('online-open-catalog').textContent, 'Open Better Boats');
   assert.equal(by('online-open-catalog').href, `#/game/demo/mod/better-boats${PATH}`);
-  assert.match(by('online-mod-note').textContent, /bucket main has this mod too/);
+  assert.match(by('online-mod-note').textContent, /does not review.*bucket main has this mod too/);
   assert.match(by('online-mod-description').textContent, /no description on Thunderstore/);
   assert.ok(!by('details-meta').textContent.includes('Downloads'));
   assert.equal(by('online-mod-status').textContent, '');
@@ -382,4 +501,40 @@ test('the page of an online mod loads one image and stops it when the user leave
   const failed = await openMod({ online_mod: () => Promise.reject({ code: 'MOD_NOT_FOUND' }) });
   assert.match(failed.by('online-mod-status').textContent, /could not find this mod/);
   assert.ok(failed.by('online-mod-status').classList.contains('modn-status--error'));
+});
+
+test('the page of an online mod puts its image in place of the letters', async () => {
+  const url = 'https://ccdn.thunderstore.io/boats.png';
+  const { root, images } = await openMod({
+    online_mod: details({ image_url: url }),
+    load_online_images: [{ url, src: 'media:boats' }],
+  });
+  assert.deepEqual(images.map((image) => image.src), ['media:boats']);
+  assert.equal(findAllByClass(root, 'modn-details__stage--empty').length, 1);
+  fire(images[0], 'load');
+  const [image] = findAllByClass(root, 'modn-details__image');
+  assert.equal(image.alt, 'Boats image');
+  assert.equal(findAllByClass(root, 'modn-details__stage--empty').length, 0);
+});
+
+test('the page of an online mod marks a mod that needs care and says the age of its answer', async () => {
+  const { root, by } = await openMod({
+    online_mod: { ...details({ deprecated: true, adult: true }), stale_seconds: 7200 },
+  });
+  const marks = findAllByClass(root, 'modn-tile__warning').map((node) => node.textContent);
+  assert.deepEqual(marks, ['Deprecated', 'Adult content']);
+  assert.match(by('online-mod-status').textContent, /Thunderstore does not answer.*2 hours ago/);
+});
+
+test('the page of an online mod ignores an answer after the user left', async () => {
+  for (const finish of ['resolve', 'reject']) {
+    const slow = deferred();
+    const { by, controller, rendered } = await openMod({ online_mod: () => slow.promise });
+    assert.equal(by('online-mod-status').getAttribute('role'), 'status');
+    controller.abort();
+    slow[finish](details());
+    await rendered;
+    assert.equal(by('online-mod-status').textContent, 'Loading mod…', finish);
+    assert.equal(by('online-mod-note'), null);
+  }
 });

@@ -1,4 +1,5 @@
 import { element } from './dom.js';
+import { CATEGORY_LIMIT } from './online-filters.js';
 
 function checkbox(label, testId, onChange) {
   const field = element('label', 'modn-library__tag');
@@ -12,7 +13,7 @@ function checkbox(label, testId, onChange) {
 
 /**
  * The search and the filters of the online mod site. The text goes to the
- * site only when the user submits it.
+ * site only when the user submits it, or changes a filter or the order.
  * @param {(change: Partial<import('./online-filters.js').OnlineFilters>) => void} onChange
  */
 export function createOnlineSidebar(onChange) {
@@ -40,7 +41,11 @@ export function createOnlineSidebar(onChange) {
   group.dataset.testid = 'online-categories';
   group.hidden = true;
   const list = element('ul', 'modn-library__tag-list');
-  group.append(element('legend', 'modn-library__label', 'Categories'), list);
+  const full = element('p', 'modn-muted', `You can choose ${CATEGORY_LIMIT} categories at most.`);
+  full.setAttribute('role', 'status');
+  full.dataset.testid = 'online-categories-full';
+  full.hidden = true;
+  group.append(element('legend', 'modn-library__label', 'Categories'), full, list);
   let boxes = new Map();
   let selected = [];
 
@@ -59,8 +64,10 @@ export function createOnlineSidebar(onChange) {
   aside.append(form, group, more);
 
   function markCategories() {
+    full.hidden = selected.length < CATEGORY_LIMIT;
     for (const [id, box] of boxes) {
       box.input.checked = selected.includes(id);
+      box.input.disabled = !full.hidden && !box.input.checked;
     }
   }
 
