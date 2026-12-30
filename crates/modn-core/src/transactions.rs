@@ -47,6 +47,8 @@ mod override_tests;
 mod profile_apply_crash_tests;
 #[cfg(test)]
 mod profile_apply_tests;
+#[cfg(test)]
+mod profile_join_tests;
 mod profile_materialize;
 mod profile_switch;
 #[cfg(test)]

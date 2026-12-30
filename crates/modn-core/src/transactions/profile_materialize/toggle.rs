@@ -15,9 +15,16 @@ use std::path::Path;
 
 struct PreparedToggle {
     toggle: ProfileToggle,
-    profile_id: String,
     current_enabled: bool,
     materialize: PreparedMaterialize,
+}
+
+struct Membership {
+    profile_id: String,
+    active: bool,
+    enabled: bool,
+    priority: i64,
+    joins: bool,
 }
 
 impl Store {
@@ -39,6 +46,9 @@ impl Store {
 
     /// Enable or disable `package` in `profile`, changing game files when the
     /// profile is active and the package wins or reclaims a path.
+    ///
+    /// Enabling a managed package that is not in `profile` adds it at the next
+    /// priority, as an install does.
     pub fn profile_toggle(
         &mut self,
         game: &Path,
@@ -82,27 +92,13 @@ impl Store {
     ) -> Result<PreparedToggle> {
         let game = self.transaction_root(game)?;
         let game_text = game.to_string_lossy();
-        let row = self
-            .connection
-            .query_row(
-                "SELECT profile.id, profile.active, member.enabled, member.priority
-                 FROM profiles profile
-                 JOIN profile_packages member ON member.profile_id = profile.id
-                 WHERE profile.game_path=?1 AND profile.name=?2 AND member.package_id=?3",
-                params![game_text.as_ref(), profile, package],
-                |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, i64>(1)? != 0,
-                        row.get::<_, i64>(2)? != 0,
-                        row.get::<_, i64>(3)?,
-                    ))
-                },
-            )
-            .optional()?;
-        let Some((profile_id, active, current_enabled, priority)) = row else {
-            return Err(membership_not_found(self, &game_text, profile, package));
-        };
+        let Membership {
+            profile_id,
+            active,
+            enabled: current_enabled,
+            priority,
+            joins,
+        } = self.toggled_membership(&game_text, profile, package, enabled)?;
         let toggle = ProfileToggle {
             profile: profile.to_owned(),
             package: package.to_owned(),
@@ -114,6 +110,7 @@ impl Store {
             profile_id: profile_id.clone(),
             package: package.to_owned(),
             enabled,
+            joins,
         };
         let roots = Roots {
             game,
@@ -122,7 +119,6 @@ impl Store {
         if current_enabled == enabled || !active {
             return Ok(PreparedToggle {
                 toggle,
-                profile_id,
                 current_enabled,
                 materialize: PreparedMaterialize {
                     roots,
@@ -133,7 +129,6 @@ impl Store {
         }
         let mut prepared = PreparedToggle {
             toggle,
-            profile_id,
             current_enabled,
             materialize: PreparedMaterialize {
                 roots,
@@ -141,17 +136,18 @@ impl Store {
                 write_back,
             },
         };
-        prepared.materialize.roots.content = if self.membership_has_content(&prepared)? {
-            recorded_root(
-                &self.connection,
-                &prepared.materialize.roots.game,
-                RootKind::Content,
-            )?
-        } else {
-            None
-        };
+        prepared.materialize.roots.content =
+            if self.membership_has_content(&prepared, &profile_id)? {
+                recorded_root(
+                    &self.connection,
+                    &prepared.materialize.roots.game,
+                    RootKind::Content,
+                )?
+            } else {
+                None
+            };
         prepared.materialize.entries = if enabled {
-            self.plan_enable(&prepared, package, priority)?
+            self.plan_enable(&prepared, &profile_id, package, priority)?
         } else {
             self.plan_disable(&prepared, package)?
         };
@@ -164,7 +160,60 @@ impl Store {
         Ok(prepared)
     }
 
-    fn membership_has_content(&self, prepared: &PreparedToggle) -> Result<bool> {
+    fn toggled_membership(
+        &self,
+        game: &str,
+        profile: &str,
+        package: &str,
+        enabled: bool,
+    ) -> Result<Membership> {
+        let member = self
+            .connection
+            .query_row(
+                "SELECT profile.id, profile.active, member.enabled, member.priority
+                 FROM profiles profile
+                 JOIN profile_packages member ON member.profile_id = profile.id
+                 WHERE profile.game_path=?1 AND profile.name=?2 AND member.package_id=?3",
+                params![game, profile, package],
+                |row| {
+                    Ok(Membership {
+                        profile_id: row.get(0)?,
+                        active: row.get(1)?,
+                        enabled: row.get(2)?,
+                        priority: row.get(3)?,
+                        joins: false,
+                    })
+                },
+            )
+            .optional()?;
+        let joining = match member {
+            None if enabled => self
+                .connection
+                .query_row(
+                    "SELECT profile.id, profile.active,
+                            (SELECT COALESCE(MAX(priority),-1)+1 FROM profile_packages
+                             WHERE profile_id = profile.id)
+                     FROM profiles profile
+                     JOIN managed_packages package ON package.game_path = profile.game_path
+                     WHERE profile.game_path=?1 AND profile.name=?2 AND package.id=?3",
+                    params![game, profile, package],
+                    |row| {
+                        Ok(Membership {
+                            profile_id: row.get(0)?,
+                            active: row.get(1)?,
+                            enabled: false,
+                            priority: row.get(2)?,
+                            joins: true,
+                        })
+                    },
+                )
+                .optional()?,
+            member => member,
+        };
+        joining.ok_or_else(|| membership_not_found(self, game, profile, package))
+    }
+
+    fn membership_has_content(&self, prepared: &PreparedToggle, profile_id: &str) -> Result<bool> {
         let game_text = prepared.materialize.roots.game.to_string_lossy();
         Ok(self.connection.query_row(
             "SELECT EXISTS(
@@ -174,11 +223,15 @@ impl Store {
                  UNION
                  SELECT 1 FROM file_claims claim
                  JOIN profile_packages member ON member.package_id = claim.package_id
-                 WHERE claim.game_path=?1 AND member.profile_id=?2 AND claim.root=?3)",
+                 WHERE claim.game_path=?1 AND member.profile_id=?2 AND claim.root=?3
+                 UNION
+                 SELECT 1 FROM file_claims
+                 WHERE game_path=?1 AND package_id=?4 AND root=?3)",
             params![
                 game_text.as_ref(),
-                prepared.profile_id,
-                RootKind::Content.label()
+                profile_id,
+                RootKind::Content.label(),
+                prepared.toggle.package
             ],
             |row| row.get(0),
         )?)
@@ -188,17 +241,9 @@ impl Store {
         if prepared.current_enabled == prepared.toggle.enabled {
             return Ok(());
         }
-        let updated = self.connection.execute(
-            "UPDATE profile_packages SET enabled=?1 WHERE profile_id=?2 AND package_id=?3",
-            params![
-                prepared.toggle.enabled,
-                prepared.profile_id,
-                prepared.toggle.package
-            ],
-        )?;
-        if updated != 1 {
-            anyhow::bail!("profile membership changed while the toggle ran; retry");
-        }
+        let tx = self.connection.transaction()?;
+        prepared.materialize.write_back.apply_state(&tx)?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -280,6 +325,7 @@ impl Store {
     fn plan_enable(
         &self,
         prepared: &PreparedToggle,
+        profile_id: &str,
         package: &str,
         priority: i64,
     ) -> Result<Vec<MaterializeEntry>> {
@@ -326,7 +372,7 @@ impl Store {
             let claimant =
                 restore::next_claim(self, &prepared.materialize.roots.game, &file, &excluding)?;
             if let Some(claimant) = &claimant {
-                if priority <= profile_priority(self, &prepared.profile_id, &claimant.package_id)? {
+                if priority <= profile_priority(self, profile_id, &claimant.package_id)? {
                     continue;
                 }
             }

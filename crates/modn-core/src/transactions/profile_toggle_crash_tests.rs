@@ -70,6 +70,7 @@ fn profile_toggle_crash_after_commit_keeps_claimant() {
             profile_id: profile,
             package: second.id.clone(),
             enabled: false,
+            joins: false,
         },
     )
     .expect("commit");

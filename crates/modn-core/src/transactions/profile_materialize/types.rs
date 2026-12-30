@@ -1,5 +1,6 @@
 use super::super::journal::{JournalAction, JournalFile, Roots};
 use super::super::restore::RestoreCandidate;
+use crate::state::profiles::append_package;
 use anyhow::{bail, Result};
 use rusqlite::{params, Transaction};
 use std::path::{Path, PathBuf};
@@ -97,6 +98,7 @@ pub(in crate::transactions) enum WriteBack {
         profile_id: String,
         package: String,
         enabled: bool,
+        joins: bool,
     },
     Apply {
         profile_id: String,
@@ -137,7 +139,16 @@ impl WriteBack {
             Self::Toggle {
                 profile_id,
                 package,
+                joins: true,
+                ..
+            } => {
+                append_package(tx, profile_id, package)?;
+            }
+            Self::Toggle {
+                profile_id,
+                package,
                 enabled,
+                joins: false,
             } => {
                 let updated = tx.execute(
                     "UPDATE profile_packages SET enabled=?1 WHERE profile_id=?2 AND package_id=?3",
