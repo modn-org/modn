@@ -57,13 +57,15 @@ pub(in crate::transactions) fn commit_materialize(
     let game = store_game(store, id)?;
     let active = active_profile_id(store, &game)?;
     let tx = store.connection.transaction()?;
-    apply_winners(
-        &tx,
-        &files,
-        &restores,
-        &active,
-        write_back.removing_package(),
-    )?;
+    if !matches!(write_back, WriteBack::Repair) {
+        apply_winners(
+            &tx,
+            &files,
+            &restores,
+            &active,
+            write_back.removing_package(),
+        )?;
+    }
     write_back.apply_state(&tx)?;
     created_dirs::commit(&tx, id, &game, None)?;
     mark_committed(&tx, id, label)?;

@@ -5,6 +5,7 @@ mod list;
 mod mutation;
 mod order;
 mod priority;
+mod repair;
 mod switch;
 
 use crate::state_access::{InstallationAccess, ManagerState, SelectedState};
@@ -35,6 +36,8 @@ pub(crate) enum ProfileCommand {
     Switch(SwitchArgs),
     /// Apply the selected profile's file priorities to the game.
     Apply(ApplyArgs),
+    /// Write the files of a package that are missing from the game or that changed.
+    Repair(RepairArgs),
 }
 
 /// Options of `modn profile list`.
@@ -179,6 +182,22 @@ pub(crate) struct ApplyArgs {
     pub(crate) path: Option<PathBuf>,
 }
 
+/// Options of `modn profile repair`.
+#[derive(Args)]
+pub(crate) struct RepairArgs {
+    /// Managed package to repair.
+    pub(crate) package: String,
+    /// Show the file changes without writing game files or manager state.
+    #[arg(long)]
+    pub(crate) dry_run: bool,
+    /// Confirm changing game files. A changed file loses its changes.
+    #[arg(long)]
+    pub(crate) yes: bool,
+    /// Game installation directory; defaults to the selected installation.
+    #[arg(long, value_name = "DIR")]
+    pub(crate) path: Option<PathBuf>,
+}
+
 pub(crate) fn run(
     command: &ProfileCommand,
     roots: &ManagerRoots,
@@ -196,6 +215,7 @@ pub(crate) fn run(
         ProfileCommand::Disable(args) => enable::disable(args, roots, game, json),
         ProfileCommand::Switch(args) => switch::run(args, roots, game, json, progress),
         ProfileCommand::Apply(args) => apply::run(args, roots, game, json),
+        ProfileCommand::Repair(args) => repair::run(args, roots, game, json),
     }
 }
 

@@ -53,6 +53,8 @@ mod profile_join_tests;
 mod profile_materialize;
 #[cfg(test)]
 mod profile_order_tests;
+#[cfg(test)]
+mod profile_repair_tests;
 mod profile_switch;
 #[cfg(test)]
 mod profile_toggle_crash_tests;
@@ -115,7 +117,7 @@ pub use native_injector::{
 pub use nexus::NexusProvenance;
 pub(crate) use profile_materialize::{member_order, write_ranks};
 pub use profile_materialize::{
-    PriorityReport, ProfileApply, ProfileToggle, ToggleAction, ToggleChange,
+    PackageRepair, PriorityReport, ProfileApply, ProfileToggle, ToggleAction, ToggleChange,
 };
 pub use profile_switch::{
     plan_profile_switch, profile_switch, PathAction, PlannedPath, ProfileSwitchOptions,
