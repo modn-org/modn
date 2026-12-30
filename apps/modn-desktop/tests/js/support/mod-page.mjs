@@ -25,7 +25,7 @@ export async function page({ entries = [], packages = [], answers = {} } = {}) {
   installWindow({
     invoke: async (command, args) => {
       calls.push({ command, args });
-      const defaults = { catalog: entries, list_packages: packages, history: [] };
+      const defaults = { catalog: entries, list_packages: packages, history: [], list_collections: [] };
       const answer = { ...defaults, ...answers }[command] ?? {};
       return typeof answer === 'function' ? answer(args) : answer;
     },

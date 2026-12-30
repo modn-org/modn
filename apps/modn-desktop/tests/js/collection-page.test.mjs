@@ -1,0 +1,237 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+import { render } from '../../ui/js/collection.js';
+import { parseRoute } from '../../ui/js/route.js';
+import { collectionHref } from '../../ui/js/library/pages.js';
+import {
+  findAllByClass,
+  findByTestId,
+  fire,
+  flush,
+  installDom,
+  installWindow,
+  lastToast,
+} from './support/fake-dom.mjs';
+
+const CTX = { gameId: 'demo', path: 'C:/game', bucket: 'friends', collectionId: 'starter' };
+const COLLECTION = {
+  bucket: 'friends',
+  id: 'starter',
+  name: 'Starter Kit',
+  summary: 'Three mods.',
+  mods: ['beta', 'alpha', 'gone'],
+};
+
+function release(id, bucket = 'friends') {
+  return { bucket, id, name: id.toUpperCase(), version: '2.0.0', blake3: `${id}-2`, sources: [] };
+}
+
+function owned(id, bucket = 'friends', archive = `${id}-2`) {
+  return {
+    id: `pkg-${id}`,
+    version: '1.0.0',
+    archive_blake3: archive,
+    catalog: { bucket, game_id: 'demo', mod_id: id },
+  };
+}
+
+async function open({ collection = COLLECTION, answers = {}, ...lists } = {}) {
+  const dom = installDom();
+  const images = [];
+  const create = dom.createElement;
+  dom.createElement = (tag) => {
+    const node = create(tag);
+    if (tag === 'img') images.push(node);
+    return node;
+  };
+  const calls = [];
+  const replies = {
+    list_collections: [{ ...collection, bucket: 'main', name: 'Another one' }, collection],
+    catalog: [{ ...release('beta', 'main'), name: 'Not this one' }, release('alpha'), release('beta')],
+    list_packages: [],
+    auto_images: { enabled: false },
+    ...lists,
+    ...answers,
+  };
+  installWindow({
+    invoke: async (command, args) => {
+      calls.push({ command, args });
+      const answer = replies[command] ?? {};
+      return typeof answer === 'function' ? answer(args) : answer;
+    },
+  });
+  const root = document.createElement('div');
+  document.body.append(root);
+  const controller = new AbortController();
+  await render(root, CTX, controller.signal);
+  await flush();
+  return {
+    root,
+    calls,
+    images,
+    replies,
+    controller,
+    find: (id) => findByTestId(root, id),
+    text: (id) => findByTestId(root, id).textContent,
+    of: (command) => calls.filter((call) => call.command === command),
+  };
+}
+
+const stateOf = (tile) => findAllByClass(tile, 'modn-tile__state')[0].textContent;
+
+test('the route of a collection names its bucket', () => {
+  const href = collectionHref({ gameId: 'demo', path: 'C:/game' }, 'friends', 'starter');
+  assert.equal(href, '#/game/demo/collections/friends/starter?path=C%3A%2Fgame');
+  assert.deepEqual(parseRoute(href), { view: 'collection', ...CTX });
+  assert.equal(parseRoute('#/game/demo/collections/friends').view, null);
+});
+
+test('a partly installed collection shows each mod in its order', async () => {
+  const { root, text, find } = await open({ list_packages: [owned('alpha')] });
+  assert.equal(findAllByClass(root, 'modn-details__title')[0].textContent, 'Starter Kit');
+  assert.equal(text('collection-facts'), '3 mods from the bucket friends');
+  assert.equal(text('collection-state'), '1 of 3 installed · 1 unavailable');
+  const tiles = find('collection-mods').children;
+  assert.deepEqual(
+    tiles.map((tile) => [tile.dataset.testid, stateOf(tile)]),
+    [
+      ['mod-tile-beta', 'Not installed'],
+      ['mod-tile-alpha', 'Installed'],
+      ['mod-tile-gone', 'Unavailable'],
+    ],
+  );
+  assert.equal(findAllByClass(tiles[0], 'modn-tile__name')[0].textContent, 'BETA');
+  assert.equal(findAllByClass(root, 'modn-details__bar')[0].hidden, false);
+  assert.match(tiles[2].textContent, /The bucket friends does not publish this mod/);
+  assert.equal(findAllByClass(tiles[2], 'modn-button').length, 0);
+});
+
+test('install all takes only the mods that are missing', async () => {
+  const { find, of } = await open({ list_packages: [owned('alpha', 'friends', 'alpha-1')] });
+  find('collection-install').click();
+  await flush();
+  const [install] = of('install_collection');
+  assert.equal(install.args.bucket, 'friends');
+  assert.equal(install.args.collection, 'starter');
+  assert.deepEqual(install.args.skip, ['alpha', 'gone'], 'an old version stays as it is');
+});
+
+test('a mod from another bucket does not count as a mod of the collection', async () => {
+  const { text } = await open({ list_packages: [owned('alpha', 'main')] });
+  assert.equal(text('collection-state'), '0 of 3 installed · 1 unavailable');
+});
+
+test('a complete collection has nothing to install', async () => {
+  const { find, text } = await open({ list_packages: [owned('alpha'), owned('beta')] });
+  assert.equal(text('collection-state'), '2 of 3 installed · 1 unavailable');
+  assert.equal(find('collection-install').disabled, true);
+});
+
+test('native code asks first, and one undo removes the whole stack', async () => {
+  const { find, of, replies, text } = await open({
+    answers: {
+      install_collection: ({ allowNativeInjector }) => {
+        if (!allowNativeInjector) {
+          throw {
+            code: 'NATIVE_INJECTOR_NOT_ALLOWED',
+            approval: { nativeInjector: true, executables: [], complete: true },
+          };
+        }
+        replies.list_packages = [owned('alpha'), owned('beta')];
+        return { operationId: 'op-1' };
+      },
+      undo: () => {
+        replies.list_packages = [];
+        return { operationId: 'op-2' };
+      },
+    },
+  });
+  find('collection-install').click();
+  await flush(60);
+  const [ask] = findAllByClass(document.body, 'modn-approval');
+  assert.equal(ask.getAttribute('data-modn-protected'), 'approval');
+  assert.equal(text('collection-state'), '0 of 3 installed · 1 unavailable');
+  findAllByClass(ask, 'modn-approval__button')[0].click();
+  await flush(60);
+  assert.deepEqual(of('install_collection').map(({ args }) => args.allowNativeInjector), [false, true]);
+  assert.equal(text('collection-state'), '2 of 3 installed · 1 unavailable');
+
+  findAllByClass(lastToast(), 'modn-toast__action')[0].click();
+  await flush(60);
+  assert.deepEqual(of('undo').map(({ args }) => args.operationId), ['op-1']);
+  assert.equal(text('collection-state'), '0 of 3 installed · 1 unavailable');
+});
+
+test('the picture loads on its own only while automatic images are on', async () => {
+  const collection = { ...COLLECTION, image: { url: 'https://x.invalid/a.png' } };
+  const load = { load_collection_image: [{ index: 0, src: 'http://media/pin' }] };
+  const on = await open({ collection, answers: { ...load, auto_images: { enabled: true } } });
+  assert.deepEqual(on.of('load_collection_image')[0].args, {
+    gameId: 'demo',
+    bucket: 'friends',
+    collection: 'starter',
+  });
+  assert.equal(on.find('collection-show-image').hidden, true);
+  assert.equal(on.text('collection-art'), 'SK', 'the initials stay until the picture is there');
+  const picture = on.images.find((image) => image.src === 'http://media/pin');
+  fire(picture, 'load');
+  assert.equal(on.find('collection-art').children[0], picture);
+
+  const off = await open({ collection, answers: load });
+  assert.equal(off.of('load_collection_image').length, 0);
+  assert.equal(off.text('collection-art'), 'SK');
+  off.find('collection-show-image').click();
+  await flush();
+  assert.equal(off.of('load_collection_image').length, 1);
+  assert.equal(off.find('collection-show-image').hidden, true);
+
+  const none = await open();
+  assert.equal(none.find('collection-show-image').hidden, true);
+  assert.equal(none.of('auto_images').length, 1, 'only the tiles ask for the setting');
+});
+
+test('a picture that fails says why and can be tried again', async () => {
+  const collection = { ...COLLECTION, image: { url: 'https://x.invalid/a.png' } };
+  const { root, find } = await open({
+    collection,
+    answers: {
+      load_collection_image: () => {
+        throw { code: 'DOWNLOAD_FAILED', message: 'no' };
+      },
+    },
+  });
+  find('collection-show-image').click();
+  await flush();
+  const note = findAllByClass(root, 'modn-collection__media')[0].children[2];
+  assert.equal(note.hidden, false);
+  assert.notEqual(note.textContent, '');
+  assert.equal(find('collection-show-image').hidden, false);
+});
+
+test('an unknown collection and a failed read say so and offer no install', async () => {
+  const unknown = await open({ list_collections: [] });
+  assert.equal(
+    unknown.text('collection-status'),
+    'The selected buckets do not have this collection.',
+  );
+  assert.equal(findAllByClass(unknown.root, 'modn-details__bar')[0].hidden, true);
+
+  const failed = await open({
+    list_packages: () => {
+      throw { code: 'PENDING_TRANSACTION', message: 'no' };
+    },
+  });
+  assert.notEqual(failed.text('collection-status'), '');
+  assert.ok(failed.find('library-recover'), 'an interrupted operation can be recovered here');
+});
+
+test('a mod that opens from a collection leads back to it', async () => {
+  await open();
+  const { lastPageHref } = await import('../../ui/js/library/pages.js');
+  assert.equal(
+    lastPageHref({ gameId: 'demo', path: 'C:/game' }),
+    '#/game/demo/collections/friends/starter?path=C%3A%2Fgame',
+  );
+  assert.equal(lastPageHref({ gameId: 'demo', path: 'D:/game' }), '#/game/demo/browse?path=D%3A%2Fgame');
+});

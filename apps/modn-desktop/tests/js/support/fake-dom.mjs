@@ -255,6 +255,7 @@ const CLI_QUERY_OPS = new Set([
   'browse',
   'plan_install',
   'load_media',
+  'load_collection_image',
   'load_thumbnails',
   'set_pin',
   'recover',

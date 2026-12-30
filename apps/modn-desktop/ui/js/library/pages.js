@@ -10,7 +10,7 @@ const PAGES = [
   { id: 'collections', label: 'Collections' },
 ];
 
-let last = { gameId: null, page: 'browse', filters: null };
+let last = { gameId: null, path: '', href: '' };
 
 /**
  * @param {string|undefined} segment the route part after the game ID
@@ -43,13 +43,34 @@ export function pageHref(ctx, page, filters = null) {
 }
 
 /**
- * The game page that the user saw last, with its filters.
+ * @param {{gameId: string, path: string}} ctx
+ * @param {string} bucket
+ * @param {string} id
+ * @returns {string}
+ */
+export function collectionHref(ctx, bucket, id) {
+  const [base, query = ''] = pageHref(ctx, 'collections').split('?');
+  const route = `${base}/${encodeURIComponent(bucket)}/${encodeURIComponent(id)}`;
+  return query ? `${route}?${query}` : route;
+}
+
+/**
+ * Names the page that a mod page leads back to.
+ * @param {{gameId: string, path: string}} ctx
+ * @param {string} href
+ */
+export function rememberPage({ gameId, path }, href) {
+  last = { gameId, path, href };
+}
+
+/**
+ * The page of this installation that the user saw last, with its filters.
  * @param {{gameId: string, path: string}} ctx
  * @returns {string}
  */
 export function lastPageHref(ctx) {
-  return last.gameId === ctx.gameId
-    ? pageHref(ctx, last.page, last.filters)
+  return last.gameId === ctx.gameId && last.path === ctx.path
+    ? last.href
     : pageHref(ctx, 'browse');
 }
 
@@ -81,7 +102,7 @@ export function createPageNavigation(ctx, gameName) {
   heading.tabIndex = -1;
 
   function select(current, filters) {
-    last = { gameId: ctx.gameId, page: current, filters };
+    rememberPage(ctx, pageHref(ctx, current, filters));
     for (const [id, link] of links) {
       link.classList.toggle('modn-library__nav-link--current', id === current);
       if (id === current) {

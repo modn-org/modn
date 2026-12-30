@@ -33,7 +33,11 @@ function list(value) {
   return Array.isArray(value) ? value : [];
 }
 
-function modelOf(item) {
+/**
+ * @param {Object} item one item of `modn browse`
+ * @returns {LibraryModel}
+ */
+export function libraryModel(item) {
   const release = item.release || null;
   const installed = item.package || null;
   const catalog = installed?.catalog || null;
@@ -61,7 +65,7 @@ function modelOf(item) {
 export function pageOf(answer) {
   const game = answer?.game || {};
   return {
-    models: list(answer?.items).map(modelOf),
+    models: list(answer?.items).map(libraryModel),
     total: answer?.total || 0,
     page: answer?.page || 1,
     pages: answer?.pages || 1,

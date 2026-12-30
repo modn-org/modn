@@ -1,3 +1,4 @@
+import * as collection from './collection.js';
 import * as details from './details.js';
 import * as home from './home.js';
 import * as library from './library.js';
@@ -7,7 +8,7 @@ import { showToast } from './toast.js';
 import { clearTheme, loadThemeForGame } from './theme/controller.js';
 import { createThemePanel } from './theme/panel.js';
 
-const SCREENS = { home, library, details };
+const SCREENS = { home, library, details, collection };
 const mount = document.getElementById('modn-view');
 const themePanel = createThemePanel(document.getElementById('modn-theme-host'));
 let navigation = 0;

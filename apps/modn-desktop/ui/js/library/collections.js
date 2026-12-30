@@ -2,12 +2,16 @@ import { installCollection, listCollections } from '../api.js';
 import { createOperationButton } from '../op-button.js';
 import { messageFor } from '../messages.js';
 import { element } from './dom.js';
+import { collectionHref } from './pages.js';
 
 function row(collection, ctx, options) {
   const item = element('li', 'modn-collections__item');
   item.dataset.testid = `collection-${collection.bucket}-${collection.id}`;
   const text = element('div', 'modn-collections__text');
-  text.append(element('strong', undefined, collection.name || collection.id));
+  const name = element('a', 'modn-link', collection.name || collection.id);
+  name.href = collectionHref(ctx, collection.bucket, collection.id);
+  name.dataset.testid = `collection-open-${collection.bucket}-${collection.id}`;
+  text.append(name);
   text.append(element('span', 'modn-tag', collection.bucket));
   const count = Array.isArray(collection.mods) ? collection.mods.length : 0;
   text.append(element('span', 'modn-muted', ` ${count} mods`));

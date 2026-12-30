@@ -20,6 +20,7 @@ const WRAPPER_CONTRACTS = [
   ['planInstall', () => api.planInstall({ ...INSTALL, modId: 'lovely' }), 'cli_query', 'plan_install'],
   ['loadMedia', () => api.loadMedia({ gameId: 'balatro', modId: 'lovely' }), 'cli_query', 'load_media'],
   ['loadThumbnails', () => api.loadThumbnails({ gameId: 'balatro', mods: [{ bucket: 'main', modId: 'lovely' }], batchId: 'b1' }), 'cli_query', 'load_thumbnails'],
+  ['loadCollectionImage', () => api.loadCollectionImage({ gameId: 'balatro', bucket: 'main', collection: 'starter' }), 'cli_query', 'load_collection_image'],
   ['importPack', () => api.importPack({ ...INSTALL, pack: 'C:/p.json', allowNativeInjector: false, runId: 'r1' }), 'cli_write', 'import_pack'],
   ['installArchive', () => api.installArchive({ ...INSTALL, archive: 'C:/m.zip', allowNativeInjector: false, runId: 'r2' }), 'cli_write', 'install_archive'],
   ['uninstall', () => api.uninstall({ ...INSTALL, packageId: 'pkg-1', runId: 'r3' }), 'cli_write', 'uninstall'],

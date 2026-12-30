@@ -127,6 +127,7 @@ export {
   featuredCollection,
   installCollection,
   listCollections,
+  loadCollectionImage,
 } from './api/collections.js';
 
 export {

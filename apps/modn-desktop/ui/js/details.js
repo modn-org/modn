@@ -11,6 +11,7 @@ import { createFiles } from './details/files.js';
 import { createHistorySection, undoHooks } from './details/history.js';
 import { createMediaSection } from './details/media.js';
 import { describeMod, modelOf, stateLabel } from './details/model.js';
+import { createRelated } from './details/related.js';
 import { createRequirements } from './details/requirements.js';
 import { createTabs } from './details/tabs.js';
 import { lastPageHref } from './library/pages.js';
@@ -69,6 +70,9 @@ async function renderPage(root, ctx, signal, kept) {
   about.append(description);
 
   const facts = createFacts(ctx);
+  const related = createRelated(ctx);
+  const side = element('div', 'modn-details__side');
+  side.append(facts.element, ...related.elements);
   const requirements = createRequirements(ctx);
   const files = createFiles(ctx);
   const historySection = createHistorySection(ctx, { reload });
@@ -108,7 +112,7 @@ async function renderPage(root, ctx, signal, kept) {
   const layout = element('div', 'modn-details__layout');
   const main = element('div', 'modn-details__main');
   main.append(media.element, bar, tabs.element);
-  layout.append(main, facts.element);
+  layout.append(main, side);
   view.append(back, header, layout);
   root.append(view);
 
@@ -240,6 +244,7 @@ async function renderPage(root, ctx, signal, kept) {
         summary.hidden = summary.textContent === '';
         description.textContent = describeMod(model.entry);
         facts.show(model);
+        void related.show(model, entries, packages);
         const needed = requirements.show(model, entries, packages);
         tabs.rename('requirements', needed > 0 ? `Requirements (${needed})` : 'Requirements');
         void media.show(model.entry, model.name);

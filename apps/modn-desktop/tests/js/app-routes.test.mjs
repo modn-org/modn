@@ -23,6 +23,7 @@ async function openApp(answers = {}) {
     ],
     catalog: [{ id: 'alpha', bucket: 'main', name: 'Alpha', version: '1.0' }],
     list_packages: [],
+    list_collections: [{ bucket: 'main', id: 'starter', name: 'Starter', mods: ['alpha'] }],
     ...answers,
   };
   const { window } = installWindow({ invoke: async (command) => replies[command] ?? {} });
