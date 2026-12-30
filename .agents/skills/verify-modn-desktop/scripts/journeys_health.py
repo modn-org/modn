@@ -5,6 +5,7 @@ from fixtures import Fixture
 from harness import open_page
 from journeys_core import copy_diagnostics
 from journeys_profiles import _click
+from journeys_themes_support import press
 from lifecycle import (
     GAME_ID,
     _app,
@@ -45,7 +46,7 @@ def journey_health(runner):
     runner.cleanup.append(app.kill)
     session = app.session
     _open_game(session, "Balatro", "Home")
-    _click(session, name=ONLY_LOVELY)
+    press(session.wait_control(name=ONLY_LOVELY, control_type="ButtonControl"))
     session.wait_text("Lovely is missing. Mods in the Mods folder do not load.")
     runner.check(MISSING not in session.text(), "The check reports a file that is in the game")
 
