@@ -223,6 +223,13 @@ export async function render(root, ctx, signal) {
     status.classList.add('modn-status--error');
   }
 
+  function clearError() {
+    if (status.classList.contains('modn-status--error')) {
+      status.classList.remove('modn-status--error');
+      status.textContent = '';
+    }
+  }
+
   function showFomod(schema, archive) {
     fomodHost.replaceChildren(
       createFomodSheet(schema, archive, ctx, {
@@ -266,13 +273,14 @@ export async function render(root, ctx, signal) {
     const token = ++state.loadToken;
     const kept = source.kept(state.page, state.filters);
     if (kept) {
+      clearError();
       stopLoading();
       show(kept);
       return;
     }
     grid.element.setAttribute('aria-busy', 'true');
-    if (status.textContent === '' || status.classList.contains('modn-status--error')) {
-      status.classList.remove('modn-status--error');
+    clearError();
+    if (status.textContent === '') {
       status.textContent = LOADING;
     }
     try {
