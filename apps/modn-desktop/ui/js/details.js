@@ -77,6 +77,10 @@ async function renderPage(root, ctx, signal, kept) {
       if (pin) {
         pin.disabled = busy;
       }
+      if (!busy) {
+        files.forget();
+        showTab();
+      }
     },
   });
   const requirements = createRequirements(ctx);
@@ -159,6 +163,9 @@ async function renderPage(root, ctx, signal, kept) {
   }
 
   function showTab() {
+    if (signal?.aborted) {
+      return;
+    }
     if (shown && kept.tab === 'files') {
       void files.show(shown);
     } else if (shown && kept.tab === 'history') {
@@ -176,6 +183,7 @@ async function renderPage(root, ctx, signal, kept) {
       return null;
     }
     menu.close();
+    shown = null;
     root.replaceChildren();
     return renderPage(root, ctx, signal, kept);
   }

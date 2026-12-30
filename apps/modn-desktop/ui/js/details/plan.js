@@ -285,11 +285,12 @@ export function openDirectReview({
 }
 
 /**
- * Reads the install plan of one mod once and shares the answer. A failed read
- * runs again at the next request.
+ * Reads the install plan of one mod once and shares the answer. The next
+ * request reads again after a failed read or after `forget`.
  * @param {{gameId: string, modId: string, path: string}} ctx
- * @returns {() => Promise<{plan: Object|null, operations: Object[], missing: string,
- *   reasons: {code: string, text: string}[], needs: string[], added: number}>}
+ * @returns {{read: () => Promise<{plan: Object|null, operations: Object[], missing: string,
+ *   reasons: {code: string, text: string}[], needs: string[], added: number}>,
+ *   forget: () => void}}
  *   `missing` says that the files are not known yet; `added` counts the
  *   required mods that the install also installs.
  */
@@ -309,12 +310,17 @@ export function createPlanReader({ gameId, modId, path }) {
     };
   }
 
-  return () => {
-    answer ??= readPlan().catch((error) => {
+  return {
+    read() {
+      answer ??= readPlan().catch((error) => {
+        answer = null;
+        throw error;
+      });
+      return answer;
+    },
+    forget() {
       answer = null;
-      throw error;
-    });
-    return answer;
+    },
   };
 }
 

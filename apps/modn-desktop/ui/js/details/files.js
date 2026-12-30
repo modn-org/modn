@@ -18,15 +18,18 @@ function countText(files) {
   return `${files.length === 1 ? '1 file' : `${files.length} files`} · ${sizeText(total)}`;
 }
 
-function summaryOf({ operations, missing, reasons, added }) {
+function summaryOf({ operations, missing, reasons, needs, added }) {
   if (reasons.length > 0) {
     return 'Modn blocked this plan.';
   }
-  const files = missing || `An install writes ${countText(operations)}.`;
-  if (added === 0) {
-    return files;
+  const parts = [missing || `An install writes ${countText(operations)}.`];
+  if (added > 0) {
+    parts.push(`It also installs ${added === 1 ? '1 required mod' : `${added} required mods`}.`);
   }
-  return `${files} It also installs ${added === 1 ? '1 required mod' : `${added} required mods`}.`;
+  if (needs.length > 0) {
+    parts.push(`Modn asks for your approval first: ${needs.join(', ')}.`);
+  }
+  return parts.join(' ');
 }
 
 function fileRow(path, bytes) {
@@ -43,7 +46,8 @@ function fileRow(path, bytes) {
  * ones that an install writes. The install review stays in the protected
  * prompt layer; this list repeats its files and its reasons for a refusal.
  * @param {{gameId: string, modId: string, path: string}} ctx
- * @returns {{element: HTMLElement, show: (model: Object) => Promise<void>}}
+ * @returns {{element: HTMLElement, show: (model: Object) => Promise<void>,
+ *   forget: () => void}} `forget` drops the plan, so the next `show` reads it again
  */
 export function createFiles(ctx) {
   const panel = element('div', 'modn-details__panel');
@@ -52,8 +56,9 @@ export function createFiles(ctx) {
   status.setAttribute('role', 'status');
   const list = element('ul', 'modn-files');
   list.dataset.testid = 'files-list';
-  const read = createPlanReader(ctx);
-  const review = createPlanReview(read);
+  const plan = createPlanReader(ctx);
+  const review = createPlanReview(plan.read);
+  let latest = 0;
   panel.append(status, list, review);
 
   function showOwned({ files = [], directories = [] }) {
@@ -68,14 +73,21 @@ export function createFiles(ctx) {
   async function showPlan() {
     list.setAttribute('aria-label', 'Files that an install writes');
     status.textContent = 'Reading the install plan…';
+    const turn = ++latest;
     try {
-      const { operations, missing, reasons, added } = await read();
-      status.textContent = summaryOf({ operations, missing, reasons, added });
+      const answer = await plan.read();
+      if (turn !== latest) {
+        return;
+      }
+      status.textContent = summaryOf(answer);
       list.replaceChildren(
-        ...reasons.map(({ text }) => element('li', 'modn-files__blocker', text)),
-        ...operations.map((operation) => fileRow(operation.destination, operation.bytes)),
+        ...answer.reasons.map(({ text }) => element('li', 'modn-files__blocker', text)),
+        ...answer.operations.map((operation) => fileRow(operation.destination, operation.bytes)),
       );
     } catch (error) {
+      if (turn !== latest) {
+        return;
+      }
       status.classList.add('modn-status--error');
       status.textContent = messageFor(error);
     }
@@ -83,6 +95,7 @@ export function createFiles(ctx) {
 
   return {
     element: panel,
+    forget: plan.forget,
     async show(model) {
       status.classList.remove('modn-status--error');
       review.hidden = !model.entry;
