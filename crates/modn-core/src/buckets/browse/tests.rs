@@ -36,6 +36,7 @@ fn installed(id: &str, bucket: Option<&str>, version: &str, pinned: bool) -> Man
         directories: Vec::new(),
         catalog: bucket.map(|bucket| CatalogReference::new(bucket.into(), GAME.into(), id.into())),
         nexus: None,
+        provider: None,
         mod_id: Some(id.to_owned()),
         version: Some(version.to_owned()),
         source: None,

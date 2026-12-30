@@ -26,7 +26,7 @@ def _item(name):
         "name": name,
         "description": f"{name} for the sea.",
         "icon_url": f"https://{ICON}",
-        "download_count": 4200,
+        "download_count": 42,
         "rating_count": -1,
         "last_updated": "2026-10-28T15:59:56Z",
         "categories": [{"id": "17", "name": "Vehicles"}],
@@ -126,7 +126,7 @@ def journey_online(runner):
     session.wait_control(**_tile("Boats"))
     session.wait_control(**_tile("Rafts"))
     session.wait_text(f"These mods come from {SITE}. Modn does not review them")
-    session.wait_text("4,200 downloads")
+    session.wait_text("42 downloads")
     session.wait_control(name="Vehicles", control_type="CheckBoxControl")
     session.wait_for(
         lambda s: count_color(s.window.NativeWindowHandle, *COLOR) > TILE_PIXELS,
