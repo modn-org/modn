@@ -48,6 +48,7 @@ const WRAPPER_CONTRACTS = [
   ['deleteProfile', () => api.deleteProfile({ ...INSTALL, name: 'spare' }), 'host', 'delete_profile'],
   ['enableMod', () => api.enableMod({ ...INSTALL, packageId: 'pkg-1' }), 'cli_query', 'enable_mod'],
   ['disableMod', () => api.disableMod({ ...INSTALL, packageId: 'pkg-1', name: 'Alpha' }), 'host', 'disable_mod'],
+  ['repairMod', () => api.repairMod({ ...INSTALL, packageId: 'pkg-1', name: 'Alpha' }), 'host', 'repair_mod'],
   ['planProfileOrder', () => api.planProfileOrder({ ...INSTALL, name: 'default', packages: ['pkg-1'] }), 'cli_query', 'plan_profile_order'],
   ['setProfileOrder', () => api.setProfileOrder({ ...INSTALL, name: 'default', packages: ['pkg-1'] }), 'cli_query', 'set_profile_order'],
   ['listConflicts', () => api.listConflicts(INSTALL), 'cli_query', 'list_conflicts'],

@@ -169,6 +169,7 @@ test('an open review reads its plan again each time that the page loads', async 
   slow = first;
   await loadAgain('two');
   assert.equal(run().disabled, true, 'an old plan starts no switch');
+  await press(root, 'profile-switch-run');
   slow = null;
   lost = [];
   active = 'spare';
@@ -242,7 +243,7 @@ test('a refused plan or switch gives its reason beside the button', async () => 
     },
   });
   await press(plan.row('spare'), 'profile-switch');
-  assert.match(findByTestId(plan.root, 'profile-review').textContent, /Uninstall that mod, make the change/);
+  assert.match(findByTestId(plan.root, 'profile-review').textContent, /Uninstall that mod and install it again/);
   assert.equal(findByTestId(plan.root, 'profile-switch-run').disabled, true);
 
   const run = await open({
@@ -255,6 +256,44 @@ test('a refused plan or switch gives its reason beside the button', async () => 
   assert.match(findByTestId(run.root, 'profile-review').textContent, /changed since Modn wrote it/);
   assert.match(run.row('default').textContent, /Active/);
 });
+
+test('an open review waits for the list, and then keeps its button and the focus', async () => {
+  const list = {
+    profiles: [
+      { name: 'default', active: true, packages: [] },
+      { name: 'spare', active: false, packages: [] },
+    ],
+  };
+  let slow = null;
+  const { root, row } = await open({
+    list_profiles: () => slow?.promise ?? list,
+    switch_profile: () => {
+      throw { code: 'PLAN_STALE' };
+    },
+  });
+  const run = () => findByTestId(root, 'profile-switch-run');
+  await press(row('spare'), 'profile-switch');
+  slow = deferred();
+  run().focus();
+  await submitName(root, 'one');
+  assert.equal(run().disabled, true, 'the list is not here yet');
+  run().blur();
+  slow.resolve(list);
+  await flush();
+  assert.equal(run().disabled, false);
+  assert.equal(document.activeElement, run());
+
+  slow = null;
+  await press(root, 'profile-switch-run');
+  assert.equal(run().disabled, true, 'a refused switch waits for a new plan');
+  await submitName(root, 'two');
+  assert.equal(run().disabled, false);
+});
+
+async function submitName(root, name) {
+  findByTestId(root, 'profile-name').value = name;
+  await submit(root);
+}
 
 test('a switch that meets an interrupted operation offers Recover', async () => {
   const { root, row } = await open({

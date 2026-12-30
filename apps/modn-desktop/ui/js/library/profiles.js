@@ -202,6 +202,9 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
 
   async function load() {
     const token = ++loads;
+    if (review && !review.view.isBusy()) {
+      review.view.hold();
+    }
     if (profiles.length === 0) {
       status.textContent = 'Loading profiles…';
     }

@@ -122,6 +122,18 @@ export async function applyProfile({ gameId, path, name }) {
 }
 
 /**
+ * Writes the files of one mod that are missing or that changed. The host asks
+ * first when the repair replaces a changed file.
+ * @param {{gameId: string, path: string, packageId: string, name: string}} args
+ * @returns {Promise<Object|null>} null when the user keeps the changed files
+ */
+export async function repairMod({ gameId, path, packageId, name }) {
+  return invoke('host', {
+    request: { op: 'repair_mod', installation: installation(gameId, path), packageId, name },
+  });
+}
+
+/**
  * Deletes an inactive profile after a native confirmation.
  * @param {{gameId: string, path: string, name: string}} args
  * @returns {Promise<Object|null>} null when the user keeps the profile

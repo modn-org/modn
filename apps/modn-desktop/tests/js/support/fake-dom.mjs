@@ -355,6 +355,7 @@ const HOST_OPS = new Set([
   'cancel_run',
   'delete_profile',
   'disable_mod',
+  'repair_mod',
 ]);
 
 function resolvedCommand(command, args, op) {

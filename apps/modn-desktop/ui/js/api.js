@@ -176,6 +176,7 @@ export {
   listProfiles,
   planProfileOrder,
   planProfileSwitch,
+  repairMod,
   setProfileOrder,
   switchProfile,
 } from './api/profiles.js';

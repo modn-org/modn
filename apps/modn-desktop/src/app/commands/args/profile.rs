@@ -91,6 +91,15 @@ pub(crate) fn enable_mod(game: &Game, package_id: &str) -> Result<Vec<OsString>,
     Ok(command(game, &["enable", checked(package_id)?, "--yes"]))
 }
 
+pub(crate) fn plan_repair(game: &Game, package_id: &str) -> Result<Vec<OsString>, CommandError> {
+    let package = checked(package_id)?;
+    Ok(command(game, &["repair", package, "--dry-run"]))
+}
+
+pub(crate) fn repair_mod(game: &Game, package_id: &str) -> Result<Vec<OsString>, CommandError> {
+    Ok(command(game, &["repair", checked(package_id)?, "--yes"]))
+}
+
 pub(crate) fn plan_disable(game: &Game, package_id: &str) -> Result<Vec<OsString>, CommandError> {
     let package = checked(package_id)?;
     Ok(command(game, &["disable", package, "--dry-run"]))

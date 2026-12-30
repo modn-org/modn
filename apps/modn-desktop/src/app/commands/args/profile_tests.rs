@@ -1,7 +1,7 @@
 use super::profile::{
     apply_profile, conflicts, create_profile, delete_profile, disable_mod, enable_mod,
-    plan_disable, plan_profile_order, plan_profile_switch, profiles, set_profile_order,
-    switch_profile,
+    plan_disable, plan_profile_order, plan_profile_switch, plan_repair, profiles, repair_mod,
+    set_profile_order, switch_profile,
 };
 use super::tests::{game, strings};
 use crate::app::error::CommandError;
@@ -57,6 +57,14 @@ fn each_profile_command_names_its_installation() {
         vector(&["disable", "txn-1", "--yes"])
     );
     assert_eq!(
+        built(plan_repair(&game, "txn-1")),
+        vector(&["repair", "txn-1", "--dry-run"])
+    );
+    assert_eq!(
+        built(repair_mod(&game, "txn-1")),
+        vector(&["repair", "txn-1", "--yes"])
+    );
+    assert_eq!(
         built(apply_profile(&game, "Hard run")),
         vector(&["apply", "--profile", "Hard run", "--yes"])
     );
@@ -100,6 +108,8 @@ fn a_name_cannot_become_an_option() {
         assert!(enable_mod(&game, name).is_err());
         assert!(plan_disable(&game, name).is_err());
         assert!(disable_mod(&game, name).is_err());
+        assert!(plan_repair(&game, name).is_err());
+        assert!(repair_mod(&game, name).is_err());
         assert!(plan_profile_order(&game, name, &[]).is_err());
         assert!(set_profile_order(&game, "copy", &[name.to_owned()]).is_err());
     }

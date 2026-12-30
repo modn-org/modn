@@ -20,12 +20,8 @@ const MISSING = finding('problem', 'OWNED_FILE_MISSING', 'p-alpha', 2);
 const LOVELY = finding('warning', 'LOVELY_MISSING');
 const PRESENT = finding('info', 'LOVELY_PRESENT');
 
-async function open(check) {
-  const view = await mountGame({
-    mods: MODS,
-    packages: PACKAGES,
-    answers: { check_health: check },
-  });
+async function open(check, { answers = {}, packages = PACKAGES, mods = MODS } = {}) {
+  const view = await mountGame({ mods, packages, answers: { check_health: check, ...answers } });
   await flush();
   await flush();
   const button = findByTestId(view.root, 'library-health');
@@ -55,7 +51,7 @@ test('the panel groups the findings and names the mod', async () => {
   assert.equal(button.textContent, '1 problem, 1 warning');
   assert.equal(button.dataset.state, 'problem');
   const group = (severity) => findByTestId(panel, `health-${severity}`).textContent;
-  assert.equal(group('problem'), 'Alpha2 files are missing from the game.');
+  assert.equal(group('problem'), 'Alpha2 files are missing from the game.Repair');
   assert.match(group('warning'), /^Lovely is missing/);
   assert.equal(group('info'), 'Lovely is installed.');
   assert.deepEqual(
@@ -142,7 +138,8 @@ test('every known code has its own text, and an unknown code never shows raw tex
     'Another mod covers 3 files, and Modn has no good archive to bring them back.',
   );
   const modCodes = `OWNED_FILE_MISSING OWNED_FILE_MODIFIED OWNED_FILE_UNSAFE OWNED_FILE_UNREADABLE
-    WINNER_MISMATCH SHADOWED_CLAIM_UNRECOVERABLE OTHER_PROFILE_ARCHIVE_MISSING`;
+    WINNER_MISMATCH REQUIRED_PACKAGE_OFF SHADOWED_CLAIM_UNRECOVERABLE
+    OTHER_PROFILE_ARCHIVE_MISSING`;
   const gameCodes = `ARCHIVEXL_NOT_INSTALLED CET_NOT_INSTALLED CODEWARE_NOT_INSTALLED
     CONTENT_ROOT_LINKED CONTENT_ROOT_MISSING CONTENT_ROOT_MOVED CONTENT_ROOT_NOT_DIRECTORY
     CONTENT_ROOT_UNAVAILABLE CONTENT_ROOT_UNDECLARED GENERATED_FILE_DRIFT
@@ -154,7 +151,7 @@ test('every known code has its own text, and an unknown code never shows raw tex
   const texts = `${modCodes} ${gameCodes}`
     .split(/\s+/)
     .map((code) => findingText(finding('warning', code, null, 1)));
-  assert.equal(new Set(texts).size, 34);
+  assert.equal(new Set(texts).size, 35);
   assert.ok(texts.every((text) => text.endsWith('.') && !/cannot explain|undefined/.test(text)));
   for (const code of ['NEW_CODE', 'constructor', 'toString']) {
     assert.match(findingText(finding('warning', code)), /cannot explain/);

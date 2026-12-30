@@ -94,7 +94,9 @@ export async function render(root, ctx, signal) {
     onSettled: refresh,
   });
   const header = createHeader(ctx, installations, () => state.page);
-  const health = ctx.path ? createHealth(ctx) : null;
+  const health = ctx.path
+    ? createHealth(ctx, { hooks, launchUndo, onChanged: refresh, onPending: recovery.show })
+    : null;
   if (health) {
     header.actions.append(health.button);
   }

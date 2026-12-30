@@ -43,8 +43,10 @@ function changeLine(plan) {
  * @param {{onSettled: () => void|Promise<void>, onClose: () => void,
  *   onSwitchBack: (from: string) => void, onPending: () => void}} options
  * @returns {{element: HTMLElement, title: HTMLElement, isBusy: () => boolean,
- *   start: () => void, load: () => Promise<boolean>, destroy: () => void}}
- *   `load` reads the plan, also again, and answers whether the switch can run
+ *   start: () => void, hold: () => void, load: () => Promise<boolean>,
+ *   destroy: () => void}}
+ *   `hold` stops a switch with an old plan until `load`. `load` reads the plan,
+ *   also again, and answers whether the switch can run
  */
 export function createSwitchReview(ctx, name, options) {
   const panel = element('section', 'modn-profiles__review');
@@ -102,6 +104,13 @@ export function createSwitchReview(ctx, name, options) {
 
   let turn = 0;
   let answer = null;
+  let hadFocus = false;
+
+  function hold() {
+    hadFocus ||= document.activeElement === operation.button;
+    operation.reset();
+    operation.setExternalDisabled(true);
+  }
 
   function load() {
     turn += 1;
@@ -110,8 +119,7 @@ export function createSwitchReview(ctx, name, options) {
   }
 
   async function compare(mine) {
-    operation.reset();
-    operation.setExternalDisabled(true);
+    hold();
     try {
       const [plan, names] = await Promise.all([
         planProfileSwitch({ ...ctx, name }),
@@ -130,6 +138,10 @@ export function createSwitchReview(ctx, name, options) {
         ].filter(Boolean),
       );
       operation.setExternalDisabled(false);
+      if (hadFocus && document.activeElement === document.body) {
+        operation.button.focus();
+      }
+      hadFocus = false;
       return true;
     } catch (error) {
       if (mine !== turn) {
@@ -148,6 +160,7 @@ export function createSwitchReview(ctx, name, options) {
     title,
     isBusy: () => busy,
     start: operation.start,
+    hold,
     load,
     destroy: operation.destroy,
   };

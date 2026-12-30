@@ -406,6 +406,13 @@ pub(crate) async fn host(
             profiles::disable_mod(&app, &state, installation.into_game(), &package_id, name)
                 .await?
         )),
+        HostOp::RepairMod {
+            installation,
+            package_id,
+            name,
+        } => Ok(json!(
+            profiles::repair_mod(&app, &state, installation.into_game(), &package_id, name).await?
+        )),
         HostOp::CopyDiagnostics { installation } => {
             let game = installation.map(Installation::into_game);
             library::copy_diagnostics(&state, game.as_ref()).await?;

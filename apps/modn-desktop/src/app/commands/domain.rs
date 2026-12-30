@@ -317,6 +317,11 @@ pub(crate) enum HostOp {
         package_id: String,
         name: String,
     },
+    RepairMod {
+        installation: Installation,
+        package_id: String,
+        name: String,
+    },
     CopyDiagnostics {
         #[serde(default)]
         installation: Option<Installation>,

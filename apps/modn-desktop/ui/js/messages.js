@@ -6,7 +6,8 @@ const MESSAGES = {
   BACKEND_OUTPUT_TRUNCATED_AFTER_COMMIT: 'Done. Refresh to see the result.',
   PLAN_BLOCKED: 'Modn blocked this operation. The Files tab of the mod shows the reason.',
   PLAN_STALE: 'The plan changed since it was made. Run the operation again.',
-  CONFLICT: 'Another package owns these files.',
+  CONFLICT:
+    'A file in the game is in the way. Another mod has it, or it changed. The game check beside Play names a mod with changed files.',
   PACKAGE_NEEDED: 'Another mod depends on this package.',
   PACKAGE_PINNED: 'This package is pinned and cannot change.',
   DEPENDENCY_MISSING: 'A required mod is missing.',
@@ -21,8 +22,9 @@ const MESSAGES = {
   NATIVE_INJECTOR_NOT_ALLOWED: 'This mod runs native code and needs your approval.',
   PROFILE_ACTIVE: 'This profile is active. Switch to another profile first.',
   PROFILE_ARCHIVE_MISSING:
-    'This change needs a mod that Modn has no archive of. Uninstall that mod, make the change, and then install the mod again.',
-  PROFILE_DRIFT: 'A mod file in the game changed since Modn wrote it. Reinstall that mod first.',
+    'Modn has no archive of a mod that this change needs. Uninstall that mod and install it again. If the change is about another mod, make it between these two steps.',
+  PROFILE_DRIFT:
+    'A mod file in the game changed since Modn wrote it. Open the game check beside Play and repair that mod first.',
   PROFILE_EXISTS: 'A profile with this name exists. Choose another name.',
   PROFILE_FAILED: 'Modn could not change the profile.',
   PROFILE_LAST: 'An installation needs at least one profile.',

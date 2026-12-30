@@ -9,7 +9,8 @@ import { installation, invoke } from './invoke.js';
 /**
  * Checks the files and the mods of one installation. The check writes nothing.
  * @param {{gameId: string, path: string}} args
- * @returns {Promise<{findings: Finding[]}>} worst first
+ * @returns {Promise<{findings: Finding[], profile: string|null}>} worst first,
+ *   with the name of the active profile
  */
 export async function checkHealth({ gameId, path }) {
   return invoke('cli_query', {

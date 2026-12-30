@@ -2,8 +2,9 @@ import { checkHealth, copyDiagnostics } from '../api.js';
 import { messageFor } from '../messages.js';
 import { showToast } from '../toast.js';
 import { element } from './dom.js';
-import { findingText } from './health-text.js';
-import { packageNames } from './package-names.js';
+import { createFix, needsMods } from './health-fix.js';
+import { findingText, nextStepOf } from './health-text.js';
+import { installedMods } from './package-names.js';
 
 const PANEL_ID = 'modn-health-panel';
 const GROUPS = [
@@ -35,36 +36,27 @@ export function resultOf(findings) {
   return { text, level: problems > 0 ? 'problem' : 'warning' };
 }
 
-function groupOf(severity, title, findings, names) {
+function groupOf(severity, title, findings, itemOf) {
   const listed = findings.filter((finding) => finding.severity === severity);
   if (listed.length === 0) {
     return [];
   }
   const list = element('ul', 'modn-health__list');
   list.dataset.testid = `health-${severity}`;
-  list.append(
-    ...listed.map((finding) => {
-      const item = element('li', 'modn-health__item');
-      if (finding.package) {
-        item.append(
-          element('strong', 'modn-health__mod', names.get(finding.package) || finding.package),
-        );
-      }
-      item.append(element('span', undefined, findingText(finding)));
-      return item;
-    }),
-  );
+  list.append(...listed.map(itemOf));
   return [element('h3', 'modn-health__heading', title), list];
 }
 
 /**
  * The health of one installation: a button with the result, and a panel with
- * each finding. The check never blocks another control.
+ * each finding and its fix. The check never blocks another control.
  * @param {{gameId: string, path: string}} ctx
+ * @param {{hooks: Object, launchUndo: Function, onChanged: () => Promise<void>,
+ *   onPending: () => void}} options `onChanged` runs after a fix and starts a new check
  * @returns {{button: HTMLButtonElement, panel: HTMLElement, check: () => Promise<void>,
  *   destroy: () => void}}
  */
-export function createHealth(ctx) {
+export function createHealth(ctx, { hooks, launchUndo, onChanged, onPending }) {
   const button = element('button', 'modn-button modn-button--quiet modn-health__button');
   button.type = 'button';
   button.dataset.testid = 'library-health';
@@ -77,6 +69,7 @@ export function createHealth(ctx) {
   panel.hidden = true;
   const title = element('h2', 'modn-health__title', 'Game check');
   title.id = 'modn-health-title';
+  title.tabIndex = -1;
   panel.setAttribute('aria-labelledby', title.id);
   const status = element('p', 'modn-status');
   status.setAttribute('role', 'status');
@@ -94,6 +87,7 @@ export function createHealth(ctx) {
   let running = null;
   let stale = false;
   let destroyed = false;
+  let fixes = new Map();
 
   function show(text, level) {
     button.textContent = text;
@@ -108,29 +102,68 @@ export function createHealth(ctx) {
 
   async function read() {
     try {
-      const { findings } = await checkHealth(ctx);
-      const names = findings.some((finding) => finding.package)
-        ? await packageNames(ctx).catch(() => new Map())
-        : new Map();
-      return { findings, names };
+      const { findings, profile } = await checkHealth(ctx);
+      const mods = findings.some(needsMods) ? await installedMods(ctx).catch(() => null) : [];
+      return { findings, profile, mods };
     } catch (error) {
       return { error };
     }
   }
 
-  function draw({ findings, names, error }) {
+  function fixOf(finding, found) {
+    const key = `${finding.code} ${finding.package}`;
+    const running = fixes.get(key);
+    if (running?.isBusy()) {
+      return [key, running];
+    }
+    running?.destroy();
+    const options = { hooks, launchUndo, onFixed: onChanged, onPending };
+    return [key, found.mods && createFix(finding, ctx, found, options)];
+  }
+
+  function itemOf(finding, found, next) {
+    const item = element('li', 'modn-health__item');
+    if (finding.package) {
+      const mod = found.mods?.find(({ installedPackage }) => installedPackage.id === finding.package);
+      item.append(element('strong', 'modn-health__mod', mod?.name || finding.package));
+    }
+    item.append(element('span', undefined, findingText(finding)));
+    const [key, fix] = fixOf(finding, found);
+    if (fix) {
+      next.set(key, fix);
+      const place = element('div', 'modn-actions');
+      place.append(fix.element);
+      item.append(place);
+    } else if (nextStepOf(finding)) {
+      item.append(element('span', 'modn-muted', nextStepOf(finding)));
+    }
+    return item;
+  }
+
+  function draw({ findings, profile, mods, error }) {
     if (error) {
       show('Check failed', 'failed');
       say(`The check did not finish. ${messageFor(error)}`, true);
       results.replaceChildren();
+      if (error.code === 'PENDING_TRANSACTION') {
+        onPending();
+      }
       return;
     }
     const { text, level } = resultOf(findings);
     show(text, level);
     say(`${text}.`);
-    results.replaceChildren(
-      ...GROUPS.flatMap(([severity, heading]) => groupOf(severity, heading, findings, names)),
+    const { activeElement } = document;
+    const hadFocus = results.contains(activeElement);
+    const next = new Map();
+    const draft = GROUPS.flatMap(([severity, heading]) =>
+      groupOf(severity, heading, findings, (finding) => itemOf(finding, { mods, profile }, next)),
     );
+    results.replaceChildren(...draft);
+    fixes = next;
+    if (hadFocus) {
+      (results.contains(activeElement) ? activeElement : title).focus();
+    }
   }
 
   async function run() {
@@ -178,6 +211,9 @@ export function createHealth(ctx) {
     check,
     destroy() {
       destroyed = true;
+      for (const fix of fixes.values()) {
+        fix.destroy();
+      }
     },
   };
 }

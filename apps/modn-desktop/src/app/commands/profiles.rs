@@ -51,6 +51,39 @@ fn disable_question(name: &str) -> String {
     )
 }
 
+pub(crate) async fn repair_mod(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    game: Game,
+    package_id: &str,
+    name: String,
+) -> Result<Option<Value>, CommandError> {
+    let args = args::repair_mod(&game, package_id)?;
+    let plan = call(state, args::plan_repair(&game, package_id)?).await?;
+    if let Some(question) = repair_question(&name, &plan) {
+        if !confirm(app, question).await? {
+            return Ok(None);
+        }
+    }
+    call(state, args).await.map(Some)
+}
+
+fn repair_question(name: &str, plan: &Value) -> Option<String> {
+    let changed = plan["changes"]
+        .as_array()?
+        .iter()
+        .filter(|change| change["action"] == "replace")
+        .count();
+    let files = match changed {
+        0 => return None,
+        1 => "1 file".to_owned(),
+        count => format!("{count} files"),
+    };
+    Some(format!(
+        "Repair {name}? {files} changed after Modn wrote the mod. Modn replaces these files with the ones from the archive, and the changes are lost."
+    ))
+}
+
 pub(crate) async fn call(state: &AppState, args: Vec<OsString>) -> Result<Value, CommandError> {
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
@@ -89,12 +122,26 @@ async fn confirm(app: &tauri::AppHandle, question: String) -> Result<bool, Comma
 
 #[cfg(test)]
 mod tests {
-    use super::cannot_return;
+    use super::{cannot_return, repair_question};
     use serde_json::json;
 
     #[test]
     fn only_a_plan_that_names_a_lost_mod_asks_first() {
         assert!(cannot_return(&json!({"unrestorable": ["txn-1"]})));
         assert!(!cannot_return(&json!({"unrestorable": []})));
+    }
+
+    #[test]
+    fn only_a_repair_that_replaces_a_changed_file_asks_first() {
+        let plan = |actions: &[&str]| {
+            let changes: Vec<_> = actions.iter().map(|name| json!({"action": name})).collect();
+            repair_question("Alpha", &json!({"changes": changes}))
+        };
+        assert_eq!(plan(&[]), None);
+        assert_eq!(plan(&["create", "create"]), None);
+        let one = plan(&["create", "replace"]).expect("question");
+        assert!(one.starts_with("Repair Alpha? 1 file changed"), "{one}");
+        let two = plan(&["replace", "replace"]).expect("question");
+        assert!(two.contains("2 files changed"), "{two}");
     }
 }

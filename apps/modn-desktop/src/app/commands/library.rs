@@ -87,7 +87,10 @@ pub(crate) async fn check_health(state: &AppState, game: &Game) -> Result<Value,
 
 fn findings_of(mut report: Value) -> Result<Value, CommandError> {
     match report["findings"].take() {
-        Value::Array(findings) => Ok(json!({ "findings": findings })),
+        Value::Array(findings) => Ok(json!({
+            "findings": findings,
+            "profile": report["profile"]["name"].take(),
+        })),
         _ => Err(CommandError::backend_failed()),
     }
 }
@@ -221,11 +224,16 @@ mod tests {
     }
 
     #[test]
-    fn the_health_answer_holds_only_the_findings() {
+    fn the_health_answer_holds_only_the_findings_and_the_profile() {
         let findings = serde_json::json!([{"code": "LOVELY_MISSING"}]);
-        let report = serde_json::json!({"scan": {"mods": []}, "findings": findings});
+        let report = serde_json::json!({
+            "scan": {"mods": []}, "findings": findings, "profile": {"name": "default", "issues": []},
+        });
         let answer = findings_of(report).expect("findings");
-        assert_eq!(answer, serde_json::json!({"findings": findings}));
+        assert_eq!(
+            answer,
+            serde_json::json!({"findings": findings, "profile": "default"})
+        );
         assert!(findings_of(serde_json::json!({"scan": {}})).is_err());
     }
 
