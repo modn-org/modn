@@ -208,9 +208,17 @@ fn a_query_with_control_characters_or_a_far_page_is_not_sent() {
         query.categories = vec!["mods".to_owned(); categories];
         query
     };
-    for refused in [query("a\nb", 1, 0), query("a", 1001, 0), query("a", 1, 17)] {
+    let long = "a".repeat(201);
+    for (refused, reason) in [
+        (query("a\nb", 1, 0), "control character"),
+        (query("a", 0, 0), "not from 1 to 10000"),
+        (query("a", 10_001, 0), "not from 1 to 10000"),
+        (query("a", 1, 17), "more than 16 categories"),
+        (query(&long, 1, 0), "more than 200 characters"),
+    ] {
         let error = world.client().search(&refused).expect_err("refused");
-        assert_eq!(error.to_string(), "invalid provider search", "{refused:?}");
+        assert_eq!(code_of(&error), Some(ErrorCode::InvalidArguments));
+        assert!(error.to_string().contains(reason), "{error}");
     }
     for community in ["../valheim", ""] {
         let client = world.client();

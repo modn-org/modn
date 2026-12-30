@@ -146,6 +146,15 @@ fn a_listing_shows_the_facts_of_each_package_and_its_pages() {
     let last = FakeTransport::always(body(&listing(&[item()], false)));
     let page = with(&last, |client| client.search(&SearchQuery::new("valheim")));
     assert!(!page.expect("search").value.has_more);
+
+    let mut query = SearchQuery::new("valheim");
+    query.page = 10_000;
+    let endless = FakeTransport::always(body(&listing(&[item()], true)));
+    let page = with(&endless, |client| client.search(&query));
+    assert!(
+        !page.expect("search").value.has_more,
+        "Modn refuses the next page"
+    );
 }
 
 #[test]
@@ -174,6 +183,16 @@ fn a_search_sends_its_text_sort_categories_and_page() {
             )
         );
     }
+}
+
+#[test]
+fn a_category_is_a_number() {
+    let network = FakeTransport::always(body(&listing(&[], false)));
+    let mut query = SearchQuery::new("valheim");
+    query.categories = vec!["mods".into()];
+    let error = with(&network, |client| client.search(&query)).expect_err("a slug");
+    assert_eq!(code_of(&error), Some(ErrorCode::InvalidArguments));
+    assert!(network.calls().is_empty());
 }
 
 #[test]
@@ -303,6 +322,7 @@ fn a_package_is_known_by_its_pages_and_downloads_only() {
         "https://thunderstore.io/c/valheim/p/Team_A/Better_Boats/versions?x=1",
         "https://thunderstore.io/package/Team_A/Better_Boats",
         "https://thunderstore.io/package/Team_A/Better_Boats/1.2.0/",
+        "https://valheim.thunderstore.io/package/Team_A/Better_Boats/",
         "https://thunderstore.io/package/download/Team_A/Better_Boats/1.2.0/",
         "https://ccdn.thunderstore.io/live/repository/packages/Team_A-Better_Boats-1.2.0.zip",
     ] {
@@ -313,6 +333,9 @@ fn a_package_is_known_by_its_pages_and_downloads_only() {
         "https://thunderstore.io/c/valheim/",
         "https://thunderstore.io/package/Team_A/",
         "https://thunderstore.io.example/package/Team_A/Better_Boats/",
+        "https://notthunderstore.io/package/Team_A/Better_Boats/",
+        "https://.thunderstore.io/package/Team_A/Better_Boats/",
+        "https://evil.example@valheim.thunderstore.io/package/Team_A/Better_Boats/",
         "https://ccdn.thunderstore.io/live/repository/packages/Better_Boats-1.2.0.zip",
         "http://thunderstore.io/package/Team_A/Better_Boats/",
         "https://thunderstore.io/package/../Better_Boats/",

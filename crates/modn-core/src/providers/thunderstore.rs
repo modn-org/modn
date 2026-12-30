@@ -5,6 +5,7 @@ use super::{
 };
 use crate::acquisition::percent_encode;
 use crate::error::{coded, ErrorCode};
+use crate::game_modules::valid_provider_community;
 use anyhow::Result;
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
@@ -12,6 +13,7 @@ use std::cmp::Reverse;
 use std::fmt::Write;
 
 const NAME: &str = "Thunderstore";
+const DOMAIN: &str = "thunderstore.io";
 const SITE: &str = "https://thunderstore.io";
 const FILES: &str = "https://ccdn.thunderstore.io/live/repository/packages/";
 
@@ -153,6 +155,14 @@ impl Provider for Thunderstore {
 
     fn search(&self, reads: &ProviderReads<'_>, query: &SearchQuery) -> Result<SearchPage> {
         let community = &query.community;
+        for category in &query.categories {
+            if !category.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Err(coded(
+                    ErrorCode::InvalidArguments,
+                    format!("a category ID of {NAME} is a number, not {category}"),
+                ));
+            }
+        }
         let sort = match query.sort {
             SortOrder::Updated => "last-updated",
             SortOrder::Newest => "newest",
@@ -259,7 +269,11 @@ impl Provider for Thunderstore {
         if let Some(file) = url.strip_prefix(FILES) {
             return Some(full_name(file.strip_suffix(".zip")?)?.0);
         }
-        let path = url.strip_prefix(SITE)?.strip_prefix('/')?;
+        let (host, path) = url.strip_prefix("https://")?.split_once('/')?;
+        let community = host.strip_suffix(DOMAIN)?.strip_suffix('.');
+        if host != DOMAIN && !community.is_some_and(valid_provider_community) {
+            return None;
+        }
         let path = path.split(['?', '#']).next()?;
         let parts: Vec<&str> = path.trim_end_matches('/').split('/').collect();
         let (team, name) = match parts[..] {

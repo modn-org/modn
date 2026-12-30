@@ -10,7 +10,7 @@ use crate::acquisition::{FetchError, SourcePolicy};
 use crate::error::{code_of, coded, ErrorCode};
 use crate::media::prune_folder;
 use crate::progress::OperationControl;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -25,7 +25,7 @@ const SEARCH_FRESH: Duration = Duration::from_secs(15 * 60);
 const PACKAGE_FRESH: Duration = Duration::from_secs(60 * 60);
 const TEXT_LIMIT: usize = 200;
 const CATEGORY_LIMIT: usize = 16;
-const PAGE_LIMIT: u32 = 1000;
+const PAGE_LIMIT: u32 = 10_000;
 
 /// A cleaned provider answer and the age of its oldest part.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,27 +74,31 @@ impl<'a> ProviderClient<'a> {
     }
 
     /// Search one community. A search stays fresh for 15 minutes. The page has
-    /// no deprecated and no adult entry unless the query asks for them.
+    /// no deprecated and no adult entry unless the query asks for them. A page
+    /// after the last one is empty.
     ///
     /// # Errors
     ///
     /// Returns `PROVIDER_UNAVAILABLE` when the provider does not answer and no
     /// answer of the last 7 days is stored, `PROVIDER_ANSWER_INVALID` when Modn
-    /// cannot read the answer, `CANCELLED` after a cancel, and an error for a
-    /// query outside the limits.
+    /// cannot read the answer or the list is gone, `CANCELLED` after a cancel,
+    /// and `INVALID_ARGUMENTS` for a query outside the limits.
     pub fn search(&self, query: &SearchQuery) -> Result<Listing<SearchPage>> {
         check_community(&query.community)?;
-        if query.text.chars().count() > TEXT_LIMIT
-            || query.text.chars().any(char::is_control)
-            || query.categories.len() > CATEGORY_LIMIT
-            || !query.categories.iter().all(|id| valid_segment(id))
-            || !(1..=PAGE_LIMIT).contains(&query.page)
-        {
-            bail!("invalid provider search");
-        }
+        check_query(query)?;
         self.listing(Use::Browse(SEARCH_FRESH), |reads| {
-            let mut page = self.provider.search(reads, query)?;
+            let mut page = match self.provider.search(reads, query) {
+                Err(error) if code_of(&error) == Some(ErrorCode::ModNotFound) => {
+                    if query.page > 1 {
+                        return Ok(SearchPage::new(Vec::new(), false, None));
+                    }
+                    let detail = "the list of mods is not at its address";
+                    return Err(invalid_answer(self.provider.name(), detail));
+                }
+                answer => answer?,
+            };
             page.clean(self.provider)?;
+            page.has_more &= query.page < PAGE_LIMIT;
             page.entries.retain(|entry| {
                 (query.deprecated || !entry.deprecated) && (query.adult || !entry.adult)
             });
@@ -280,6 +284,23 @@ impl<'a> ProviderClient<'a> {
             format!("{} is not available: {detail}", self.provider.name()),
         )
     }
+}
+
+fn check_query(query: &SearchQuery) -> Result<()> {
+    let problem = if query.text.chars().count() > TEXT_LIMIT {
+        format!("the text has more than {TEXT_LIMIT} characters")
+    } else if query.text.chars().any(char::is_control) {
+        "the text has a control character".to_owned()
+    } else if query.categories.len() > CATEGORY_LIMIT {
+        format!("the search has more than {CATEGORY_LIMIT} categories")
+    } else if !query.categories.iter().all(|id| valid_segment(id)) {
+        "a category ID is not valid".to_owned()
+    } else if !(1..=PAGE_LIMIT).contains(&query.page) {
+        format!("the page is not from 1 to {PAGE_LIMIT}")
+    } else {
+        return Ok(());
+    };
+    Err(coded(ErrorCode::InvalidArguments, problem))
 }
 
 fn check_community(community: &str) -> Result<()> {
