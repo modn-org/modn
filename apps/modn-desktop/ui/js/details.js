@@ -14,6 +14,7 @@ import { describeMod, modelOf, stateLabel } from './details/model.js';
 import { createRelated } from './details/related.js';
 import { createRequirements } from './details/requirements.js';
 import { createTabs } from './details/tabs.js';
+import { createEnableButton } from './library/enable.js';
 import { lastPageHref } from './library/pages.js';
 import { createPinButton } from './library/pin.js';
 
@@ -212,7 +213,10 @@ async function renderPage(root, ctx, signal, kept) {
       actions.append(adoption.element);
     }
     if (model.installed) {
-      actions.append(createPinButton(model.installed, model.name, ctx, reload));
+      actions.append(
+        createEnableButton(model.installed, model.name, ctx, { onChanged: reload }),
+        createPinButton(model.installed, model.name, ctx, reload),
+      );
     }
   }
 

@@ -12,6 +12,7 @@ import { openNxmDirect } from './library/nxm-direct.js';
 import { createPackImport } from './library/pack-import.js';
 import { createPager } from './library/pager.js';
 import { createPageNavigation, pageHref } from './library/pages.js';
+import { createProfiles } from './library/profiles.js';
 import { createRecentMenu } from './library/recent.js';
 import { createRecovery } from './library/recovery.js';
 import { createHomeRows } from './library/rows.js';
@@ -40,8 +41,8 @@ export function showPage(ctx) {
 }
 
 /**
- * Library view: one game installation with its Home, Browse, Installed and
- * Collections pages and one-click operations.
+ * Library view: one game installation with its Home, Browse, Installed,
+ * Collections and Profiles pages and one-click operations.
  * @param {HTMLElement} root
  * @param {{gameId: string, path: string, page: import('./library/pages.js').PageId,
  *   filters?: import('./library/filters.js').Filters, nxm?: string|null}} ctx
@@ -118,6 +119,11 @@ export async function render(root, ctx, signal) {
     signal,
   });
   const collections = ctx.path ? createCollectionsCard(ctx, { ...operationDeps, onBlocked }) : null;
+  const profiles = createProfiles(ctx, {
+    onSwitched: refresh,
+    onActive: header.showProfile,
+    onPending: recovery.show,
+  });
   const navigation = createPageNavigation(ctx, gameLabel(ctx.gameId));
   const summary = createSummary(ctx);
   const rows = createHomeRows(ctx, source);
@@ -133,6 +139,7 @@ export async function render(root, ctx, signal) {
     thumbnails.destroy();
     sidebar.destroy();
     rows.destroy();
+    profiles.destroy();
     for (const entry of operations.values()) {
       entry.button.destroy();
     }
@@ -214,6 +221,7 @@ export async function render(root, ctx, signal) {
       browse: [listing],
       installed: [installedActions, listing],
       collections: [collections.element],
+      profiles: [profiles.element],
     }[state.page];
     page.replaceChildren(navigation.heading, ...content);
   }
@@ -313,7 +321,7 @@ export async function render(root, ctx, signal) {
   async function refresh() {
     if (!signal?.aborted) {
       source.clear();
-      await showMods();
+      await Promise.all([showMods(), profiles.load()]);
     }
   }
 

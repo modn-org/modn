@@ -1,0 +1,66 @@
+use super::profile::{
+    create_profile, delete_profile, plan_profile_switch, profiles, set_enabled, switch_profile,
+};
+use super::tests::{game, strings};
+use crate::app::error::CommandError;
+use std::ffi::OsString;
+
+fn vector(words: &[&str]) -> Vec<String> {
+    ["--game", "balatro", "profile"]
+        .iter()
+        .chain(words)
+        .chain(&["--path", r"C:\games\balatro"])
+        .map(ToString::to_string)
+        .collect()
+}
+
+fn built(args: Result<Vec<OsString>, CommandError>) -> Vec<String> {
+    strings(args.expect("valid arguments"))
+}
+
+#[test]
+fn each_profile_command_names_its_installation() {
+    let game = game();
+    assert_eq!(strings(profiles(&game)), vector(&["list"]));
+    assert_eq!(
+        built(create_profile(&game, "Hard run", None)),
+        vector(&["create", "Hard run"])
+    );
+    assert_eq!(
+        built(create_profile(&game, "Hard run", Some("default"))),
+        vector(&["create", "Hard run", "--clone", "default"])
+    );
+    assert_eq!(
+        built(delete_profile(&game, "Hard run")),
+        vector(&["delete", "Hard run", "--yes"])
+    );
+    assert_eq!(
+        built(plan_profile_switch(&game, "Hard run")),
+        vector(&["switch", "Hard run", "--dry-run"])
+    );
+    assert_eq!(
+        built(switch_profile(&game, "Hard run")),
+        vector(&["switch", "Hard run", "--yes"])
+    );
+    assert_eq!(
+        built(set_enabled(&game, "txn-1", true)),
+        vector(&["enable", "txn-1", "--yes"])
+    );
+    assert_eq!(
+        built(set_enabled(&game, "txn-1", false)),
+        vector(&["disable", "txn-1", "--yes"])
+    );
+}
+
+#[test]
+fn a_name_cannot_become_an_option() {
+    let game = game();
+    for name in ["", "--yes", "-x"] {
+        assert!(create_profile(&game, name, None).is_err());
+        assert!(create_profile(&game, "copy", Some(name)).is_err());
+        assert!(delete_profile(&game, name).is_err());
+        assert!(plan_profile_switch(&game, name).is_err());
+        assert!(switch_profile(&game, name).is_err());
+        assert!(set_enabled(&game, name, true).is_err());
+    }
+}

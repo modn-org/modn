@@ -1,4 +1,4 @@
-"""Game page journey: the banner, the four pages and the smallest window."""
+"""Game page journey: the banner, the pages and the smallest window."""
 
 import ctypes
 import json
@@ -20,7 +20,7 @@ from lifecycle import (
     open_tab,
 )
 
-PAGES = ("Home", "Browse", "Installed", "Collections")
+PAGES = ("Home", "Browse", "Installed", "Collections", "Profiles")
 BANNER = ("Play balatro", "Recent")
 INSTALLED_ACTIONS = (f"Install a local archive in {GAME_ID}", f"Import a pack lockfile into {GAME_ID}")
 SMALLEST = (980, 720)

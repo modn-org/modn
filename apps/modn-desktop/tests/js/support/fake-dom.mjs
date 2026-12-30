@@ -273,6 +273,10 @@ const CLI_QUERY_OPS = new Set([
   'play',
   'fomod_installer',
   'diagnostics',
+  'list_profiles',
+  'create_profile',
+  'plan_profile_switch',
+  'set_enabled',
 ]);
 
 const CLI_WRITE_OPS = new Set([
@@ -286,6 +290,7 @@ const CLI_WRITE_OPS = new Set([
   'install_fomod',
   'install_nxm_direct',
   'adopt_catalog',
+  'switch_profile',
 ]);
 
 const THEME_OPS = {
@@ -318,6 +323,7 @@ const HOST_OPS = new Set([
   'set_auto_images',
   'cancel_thumbnails',
   'cancel_run',
+  'delete_profile',
 ]);
 
 function resolvedCommand(command, args, op) {

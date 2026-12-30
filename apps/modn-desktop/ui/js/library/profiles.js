@@ -1,0 +1,207 @@
+import { deleteProfile, listProfiles } from '../api.js';
+import { messageFor } from '../messages.js';
+import { showToast } from '../toast.js';
+import { element } from './dom.js';
+import { pageHref } from './pages.js';
+import { createProfileForm } from './profile-form.js';
+import { createSwitchReview } from './profile-switch.js';
+
+const INTRO =
+  'A profile is a set of mods for this installation. The game uses the mods of the active profile. Uninstall removes a mod from every profile.';
+
+function contents({ packages }) {
+  if (packages.length === 0) {
+    return 'No mods';
+  }
+  const off = packages.filter((member) => !member.enabled).length;
+  const mods = `${packages.length} mod${packages.length === 1 ? '' : 's'}`;
+  return off > 0 ? `${mods}, ${off} disabled` : mods;
+}
+
+/**
+ * The Profiles page: every profile of the installation, a review before each
+ * switch, and the form for a new profile.
+ * @param {{gameId: string, path: string}} ctx
+ * @param {{onSwitched: () => void|Promise<void>, onActive: (name: string) => void,
+ *   onPending: () => void}} options `onActive` receives the active profile
+ *   after each load
+ * @returns {{element: HTMLElement, load: () => Promise<void>, destroy: () => void}}
+ */
+export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
+  const page = element('div', 'modn-profiles');
+  page.dataset.testid = 'profiles';
+  const status = element('p', 'modn-status');
+  status.setAttribute('role', 'status');
+  status.dataset.testid = 'profiles-status';
+  const list = element('ul', 'modn-profiles__list');
+  list.setAttribute('aria-label', 'Profiles');
+  const form = createProfileForm(ctx, {
+    active: () => profiles.find((profile) => profile.active)?.name ?? null,
+    onCreated: async (name) => {
+      showToast(`Profile ${name} created`);
+      await load();
+    },
+    onPending,
+  });
+  form.element.hidden = true;
+  const intro = element('div');
+  intro.append(element('p', 'modn-muted', INTRO), status);
+  page.append(intro, list, form.element);
+  const rows = new Map();
+  let profiles = [];
+  let review = null;
+  let loads = 0;
+  let destroyed = false;
+
+  function showError(message) {
+    status.textContent = message;
+    status.classList.toggle('modn-status--error', message !== '');
+  }
+
+  function closeReview() {
+    if (!review) {
+      return;
+    }
+    const { name, view } = review;
+    const { activeElement } = document;
+    const focused = activeElement === document.body || view.element.contains(activeElement);
+    review = null;
+    view.destroy();
+    view.element.remove();
+    draw();
+    if (focused) {
+      focusProfile(name);
+    }
+  }
+
+  /** Answers whether the switch to `name` can start. */
+  async function openReview(name) {
+    if (review) {
+      if (review.view.isBusy()) {
+        return false;
+      }
+      closeReview();
+    }
+    const view = createSwitchReview(ctx, name, {
+      onSettled: onSwitched,
+      onClose: closeReview,
+      onSwitchBack: switchBack,
+      onPending,
+    });
+    review = { name, view };
+    draw();
+    view.title.focus();
+    return (await view.load()) && review?.view === view;
+  }
+
+  async function switchBack(name) {
+    window.location.hash = pageHref(ctx, 'profiles');
+    if (!destroyed && (await openReview(name))) {
+      review.view.start();
+    }
+  }
+
+  async function remove(name, button) {
+    button.disabled = true;
+    try {
+      if (await deleteProfile({ ...ctx, name })) {
+        showToast(`Profile ${name} deleted`);
+        await load();
+        focusProfile('');
+      }
+    } catch (error) {
+      if (error?.code === 'PENDING_TRANSACTION') {
+        onPending();
+      } else {
+        showToast(messageFor(error));
+      }
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  function focusProfile(name) {
+    const known = rows.get(name) || rows.get(profiles.find((profile) => profile.active)?.name);
+    (known?.change || known?.title)?.focus();
+  }
+
+  function row(profile) {
+    const item = element('li', 'modn-card modn-profiles__item');
+    item.dataset.testid = `profile-${profile.name}`;
+    const line = element('div', 'modn-profiles__line');
+    const text = element('div', 'modn-profiles__text');
+    const title = element('h3', 'modn-profiles__name', profile.name);
+    title.tabIndex = -1;
+    text.append(title);
+    if (profile.active) {
+      text.append(element('span', 'modn-tag', 'Active'));
+    }
+    text.append(element('span', 'modn-muted', contents(profile)));
+    line.append(text);
+    let change = null;
+    const reviewed = review?.name === profile.name;
+    if (!profile.active && !reviewed) {
+      const actions = element('div', 'modn-actions');
+      change = element('button', 'modn-button', 'Switch…');
+      change.type = 'button';
+      change.dataset.testid = 'profile-switch';
+      change.setAttribute('aria-label', `Switch to ${profile.name}…`);
+      change.addEventListener('click', () => void openReview(profile.name));
+      const drop = element('button', 'modn-button modn-button--quiet', 'Delete');
+      drop.type = 'button';
+      drop.dataset.testid = 'profile-delete';
+      drop.setAttribute('aria-label', `Delete the profile ${profile.name}`);
+      drop.addEventListener('click', () => void remove(profile.name, drop));
+      actions.append(change, drop);
+      line.append(actions);
+    }
+    item.append(line);
+    if (reviewed) {
+      item.append(review.view.element);
+    }
+    rows.set(profile.name, { title, change });
+    return item;
+  }
+
+  function draw() {
+    const { activeElement } = document;
+    rows.clear();
+    list.replaceChildren(...profiles.map(row));
+    if (activeElement !== document.activeElement && list.contains(activeElement)) {
+      activeElement.focus();
+    }
+  }
+
+  async function load() {
+    const token = ++loads;
+    if (profiles.length === 0) {
+      status.textContent = 'Loading profiles…';
+    }
+    try {
+      const answer = await listProfiles(ctx);
+      if (destroyed || token !== loads) {
+        return;
+      }
+      profiles = Array.isArray(answer?.profiles) ? answer.profiles : [];
+      showError('');
+      form.element.hidden = false;
+      draw();
+      onActive(profiles.find((profile) => profile.active)?.name ?? '');
+    } catch (error) {
+      if (destroyed || token !== loads) {
+        return;
+      }
+      showError(`The profiles did not load. ${messageFor(error)}`);
+      if (error?.code === 'PENDING_TRANSACTION') {
+        onPending();
+      }
+    }
+  }
+
+  function destroy() {
+    destroyed = true;
+    review?.view.destroy();
+  }
+
+  return { element: page, load, destroy };
+}

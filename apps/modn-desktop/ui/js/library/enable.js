@@ -1,0 +1,49 @@
+import { setEnabled } from '../api.js';
+import { messageFor } from '../messages.js';
+import { showToast } from '../toast.js';
+import { element } from './dom.js';
+
+/**
+ * Whether the active profile uses an installed mod. A mod that only another
+ * profile has is off too.
+ * @param {{enabled?: boolean}|null} installed
+ * @returns {boolean}
+ */
+export function isDisabled(installed) {
+  return installed?.enabled === false;
+}
+
+/**
+ * An Enable or Disable button for one managed package. The button changes the
+ * files of the mod in the game and keeps the mod in Modn.
+ * @param {{id: string, enabled?: boolean}} installed
+ * @param {string} name
+ * @param {{gameId: string, path: string}} ctx
+ * @param {{onChanged: () => void|Promise<void>, onPending?: (() => void)|null}} options
+ * @returns {HTMLButtonElement}
+ */
+export function createEnableButton(installed, name, ctx, { onChanged, onPending = null }) {
+  const enabled = isDisabled(installed);
+  const label = enabled ? 'Enable' : 'Disable';
+  const button = element('button', `modn-button${enabled ? '' : ' modn-button--quiet'}`, label);
+  button.type = 'button';
+  button.dataset.testid = enabled ? 'mod-enable' : 'mod-disable';
+  button.setAttribute('aria-label', `${label} ${name}`);
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    try {
+      await setEnabled({ ...ctx, packageId: installed.id, enabled });
+      showToast(`${name} ${enabled ? 'enabled' : 'disabled'}`);
+      await onChanged();
+    } catch (error) {
+      if (error?.code === 'PENDING_TRANSACTION' && onPending) {
+        onPending();
+      } else {
+        showToast(messageFor(error));
+      }
+    } finally {
+      button.disabled = false;
+    }
+  });
+  return button;
+}

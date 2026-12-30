@@ -1,13 +1,14 @@
 import { element } from './dom.js';
 import { writeFilters } from './filters.js';
 
-/** @typedef {'home'|'browse'|'installed'|'collections'} PageId */
+/** @typedef {'home'|'browse'|'installed'|'collections'|'profiles'} PageId */
 
 const PAGES = [
   { id: 'home', label: 'Home' },
   { id: 'browse', label: 'Browse' },
   { id: 'installed', label: 'Installed' },
   { id: 'collections', label: 'Collections' },
+  { id: 'profiles', label: 'Profiles' },
 ];
 
 let last = { gameId: null, path: '', href: '' };

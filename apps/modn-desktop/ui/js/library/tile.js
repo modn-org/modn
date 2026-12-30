@@ -2,6 +2,7 @@ import { installMod, planInstall, undo, uninstall, update } from '../api.js';
 import { createOperationButton, isOperationActive } from '../op-button.js';
 import { showToast } from '../toast.js';
 import { element, detailsHref, initials } from './dom.js';
+import { createEnableButton, isDisabled } from './enable.js';
 import { createPinButton } from './pin.js';
 
 /**
@@ -40,6 +41,14 @@ function operationEntry(operations, key, build) {
   const entry = { button: build() };
   operations.set(key, entry);
   return entry;
+}
+
+function stateOf({ installedPackage, hasUpdate }) {
+  if (!installedPackage) {
+    return 'Not installed';
+  }
+  const state = hasUpdate ? 'Update available' : 'Installed';
+  return isDisabled(installedPackage) ? `${state} · Disabled` : state;
 }
 
 function operationSubject(model) {
@@ -117,11 +126,7 @@ export function createTile(
     body.append(tags);
   }
 
-  const state = element(
-    'p',
-    'modn-tile__state',
-    installed ? (model.hasUpdate ? 'Update available' : 'Installed') : 'Not installed',
-  );
+  const state = element('p', 'modn-tile__state', stateOf(model));
   const actions = element('div', 'modn-tile__actions');
   body.append(state, actions);
 
@@ -221,6 +226,9 @@ export function createTile(
   buttons.push(...runningEntries(operations, subject, buttons));
   for (const entry of buttons) {
     actions.append(entry.button.element);
+  }
+  if (isDisabled(installed)) {
+    actions.append(createEnableButton(installed, model.name, ctx, { onChanged, onPending }));
   }
   if (installed) {
     actions.append(createPinButton(installed, model.name, ctx, onChanged, onPending));

@@ -83,6 +83,27 @@ pub(crate) enum CliQuery {
         pinned: bool,
     },
     #[serde(rename_all = "camelCase")]
+    ListProfiles {
+        installation: Installation,
+    },
+    #[serde(rename_all = "camelCase")]
+    CreateProfile {
+        installation: Installation,
+        name: String,
+        copy_of: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlanProfileSwitch {
+        installation: Installation,
+        name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    SetEnabled {
+        installation: Installation,
+        package_id: String,
+        enabled: bool,
+    },
+    #[serde(rename_all = "camelCase")]
     Recover {
         game_id: String,
     },
@@ -195,6 +216,11 @@ pub(crate) enum CliWrite {
         selections: Option<fomod::Selections>,
     },
     #[serde(rename_all = "camelCase")]
+    SwitchProfile {
+        installation: Installation,
+        name: String,
+    },
+    #[serde(rename_all = "camelCase")]
     AdoptCatalog {
         installation: Installation,
         mod_id: String,
@@ -254,6 +280,11 @@ pub(crate) enum HostOp {
     #[serde(rename_all = "camelCase")]
     RemoveGame {
         installation: Installation,
+    },
+    #[serde(rename_all = "camelCase")]
+    DeleteProfile {
+        installation: Installation,
+        name: String,
     },
     CopyDiagnostics {},
     OpenLogFolder {},

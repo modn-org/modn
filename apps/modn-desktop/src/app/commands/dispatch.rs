@@ -1,7 +1,7 @@
 use super::domain::{CliQuery, CliWrite, HostOp, NxmOp, ThemeOp};
 use super::{
-    adoption, appearance, args, call_cli, fomod, games, library, link, nxm, operations, themes,
-    write_cli,
+    adoption, appearance, args, call_cli, fomod, games, library, link, nxm, operations, profiles,
+    themes, write_cli,
 };
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
@@ -70,6 +70,36 @@ pub(crate) async fn cli_query(
             )
             .await
         }
+        CliQuery::ListProfiles { installation } => {
+            call_cli(&state, args::profile::profiles(&installation.into_game())).await
+        }
+        CliQuery::CreateProfile {
+            installation,
+            name,
+            copy_of,
+        } => {
+            call_cli(
+                &state,
+                args::profile::create_profile(
+                    &installation.into_game(),
+                    &name,
+                    copy_of.as_deref(),
+                )?,
+            )
+            .await
+        }
+        CliQuery::PlanProfileSwitch { installation, name } => {
+            call_cli(
+                &state,
+                args::profile::plan_profile_switch(&installation.into_game(), &name)?,
+            )
+            .await
+        }
+        CliQuery::SetEnabled {
+            installation,
+            package_id,
+            enabled,
+        } => profiles::set_enabled(&state, installation.into_game(), &package_id, enabled).await,
         CliQuery::Recover { game_id } => call_cli(&state, args::recover(&game_id)?).await,
         CliQuery::CollectionSuggestion { installation } => {
             call_cli(&state, args::collection_suggest(&installation.into_game())?).await
@@ -243,6 +273,15 @@ pub(crate) async fn cli_write(
             )
             .await
         }
+        CliWrite::SwitchProfile { installation, name } => {
+            write_cli(
+                &app,
+                &state,
+                run,
+                args::profile::switch_profile(&installation.into_game(), &name)?,
+            )
+            .await
+        }
         CliWrite::AdoptCatalog {
             installation,
             mod_id,
@@ -319,6 +358,9 @@ pub(crate) async fn host(
         HostOp::AddGame { game_id } => Ok(json!(games::add_game(&app, &state, game_id).await?)),
         HostOp::RemoveGame { installation } => Ok(json!(
             games::remove_game(&app, &state, installation.into_game()).await?
+        )),
+        HostOp::DeleteProfile { installation, name } => Ok(json!(
+            profiles::delete_profile(&app, &state, installation.into_game(), name).await?
         )),
         HostOp::CopyDiagnostics {} => {
             library::copy_diagnostics(&state).await?;

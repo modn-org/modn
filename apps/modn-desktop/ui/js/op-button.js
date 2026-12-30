@@ -9,7 +9,7 @@ export { isOperationActive };
  *
  * @param {{label: string, action: string, run: Function, prepare?: Function,
  *   plan?: Function, ask?: boolean, runUndo?: Function, launchUndo?: Function,
- *   onSettled?: Function, onError?: Function, onBlocked?: Function,
+ *   onDone?: Function, onSettled?: Function, onError?: Function, onBlocked?: Function,
  *   onDeclined?: Function, onStateChange?: Function, testId?: string,
  *   ariaLabel?: string, disabled?: boolean}} options
  * @returns {{element: HTMLElement, button: HTMLButtonElement, start: Function,

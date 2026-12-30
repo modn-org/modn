@@ -90,20 +90,33 @@ test('an installed mod that left the catalog still opens and uninstalls', async 
     Bucket: ['main'],
     Source: ['Direct download · example.com'],
   });
-  assert.deepEqual(buttons(root), ['Uninstall', 'Pin']);
+  assert.deepEqual(buttons(root), ['Uninstall', 'Disable', 'Pin']);
 });
 
 test('each state has one main action, and a pin stops the update', async () => {
   const update = await page({ entries: [ENTRY], packages: [PACKAGE] });
   assert.equal(update.text('details-state'), 'Installed 1.0.0 · Update to 2.0.0 available');
-  assert.deepEqual(buttons(update.root), ['Update', 'Pin']);
+  assert.deepEqual(buttons(update.root), ['Update', 'Disable', 'Pin']);
 
   const pinned = await page({ entries: [ENTRY], packages: [{ ...PACKAGE, pinned: true }] });
   assert.equal(
     pinned.text('details-state'),
     'Installed 1.0.0 · Pinned · Update to 2.0.0 available',
   );
-  assert.deepEqual(buttons(pinned.root), ['Uninstall', 'Unpin']);
+  assert.deepEqual(buttons(pinned.root), ['Uninstall', 'Disable', 'Unpin']);
+});
+
+test('a mod that the profile does not use says so and can be enabled', async () => {
+  const { root, text, calls } = await page({
+    entries: [ENTRY],
+    packages: [{ ...PACKAGE, version: ENTRY.version, archive_blake3: ENTRY.blake3, enabled: false }],
+  });
+  assert.equal(text('details-state'), 'Installed 2.0.0 · Disabled');
+  assert.deepEqual(buttons(root), ['Uninstall', 'Enable', 'Pin']);
+  findByTestId(root, 'mod-enable').click();
+  await flush();
+  const { args } = calls.find(({ command }) => command === 'set_enabled');
+  assert.deepEqual([args.packageId, args.enabled], [PACKAGE.id, true]);
 });
 
 test('only the release of its own bucket updates an installed mod', () => {

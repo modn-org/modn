@@ -50,11 +50,13 @@ function playButton(ctx) {
 }
 
 /**
- * The banner of a game: its name, the installation picker and Play.
+ * The banner of a game: its name, the installation picker, the active profile
+ * and Play.
  * @param {{gameId: string, path: string}} ctx
  * @param {{path: string}[]} installations
  * @param {() => import('./pages.js').PageId} currentPage
- * @returns {{element: HTMLElement, actions: HTMLElement}}
+ * @returns {{element: HTMLElement, actions: HTMLElement,
+ *   showProfile: (name: string) => void}}
  */
 export function createHeader(ctx, installations, currentPage) {
   const header = element('header', 'modn-view__header modn-library__hero');
@@ -70,8 +72,19 @@ export function createHeader(ctx, installations, currentPage) {
   if (installations.length > 1) {
     titles.append(installationPicker(ctx, installations, currentPage));
   }
+  const profile = element('a', 'modn-link modn-library__profile');
+  profile.href = pageHref(ctx, 'profiles');
+  profile.dataset.testid = 'library-profile';
+  profile.hidden = true;
+  titles.append(profile);
   const actions = element('div', 'modn-actions modn-library__actions');
   actions.append(playButton(ctx));
   header.append(titles, actions);
-  return { element: header, actions };
+
+  function showProfile(name) {
+    profile.textContent = `Profile: ${name}`;
+    profile.hidden = name === '';
+  }
+
+  return { element: header, actions, showProfile };
 }

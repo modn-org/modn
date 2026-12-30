@@ -147,6 +147,7 @@ export function stateLabel(model) {
   const version = text(model.installed.version);
   return [
     version ? `Installed ${version}` : 'Installed',
+    model.installed.enabled === false ? 'Disabled' : '',
     model.installed.pinned === true ? 'Pinned' : '',
     model.hasUpdate ? `Update to ${text(model.entry.version)} available` : '',
   ]

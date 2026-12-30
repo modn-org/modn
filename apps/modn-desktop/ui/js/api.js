@@ -163,3 +163,12 @@ export {
   setNxmHandler,
   takeNxmLinks,
 } from './api/nxm.js';
+
+export {
+  createProfile,
+  deleteProfile,
+  listProfiles,
+  planProfileSwitch,
+  setEnabled,
+  switchProfile,
+} from './api/profiles.js';

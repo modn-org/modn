@@ -9,6 +9,7 @@ const KINDS = {
   uninstall: 'Uninstalled',
   update: 'Updated',
   undo: 'Undid',
+  profile_switch: 'Switched the profile',
 };
 
 function entryLabel(entry) {
@@ -68,6 +69,11 @@ export function createRecentMenu({ gameId, onChanged, undoHost = null }) {
       const item = element('div', 'modn-recent__item');
       const row = element('div', 'modn-recent__entry');
       row.append(element('span', 'modn-recent__text', entryLabel(entry)));
+      item.append(row);
+      menu.append(item);
+      if (entry.kind === 'profile_switch') {
+        continue;
+      }
       row.append(
         createOperationButton({
           ...hooks,
@@ -90,8 +96,6 @@ export function createRecentMenu({ gameId, onChanged, undoHost = null }) {
           },
         }).element,
       );
-      item.append(row);
-      menu.append(item);
     }
   }
 

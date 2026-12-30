@@ -12,7 +12,7 @@
  * @property {boolean} featured
  * @property {string} releasedOn
  * @property {number} requiredBy other mods in the bucket that need this mod
- * @property {{id: string, pinned: boolean}|null} installedPackage
+ * @property {{id: string, pinned: boolean, enabled?: boolean}|null} installedPackage
  */
 
 /**
