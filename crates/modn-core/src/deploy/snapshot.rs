@@ -246,7 +246,12 @@ fn verify_changed(manifest: &SnapshotManifest, installation_root: &Path) -> Resu
             "deploy snapshot has no committed change record",
         )
     })?;
-    let known = known_names(manifest, changed);
+    let created: HashSet<&str> = changed
+        .iter()
+        .filter(|change| change.action == DeployChangeAction::Created)
+        .map(|change| change.path.as_str())
+        .collect();
+    let mut allowed = names_before(manifest);
     let mut disk = DiskNames::default();
     for change in changed {
         let base = root_base(installation_root, &change.root)?;
@@ -275,13 +280,16 @@ fn verify_changed(manifest: &SnapshotManifest, installation_root: &Path) -> Resu
             }
             DeployChangeAction::Deleted => match fs::symlink_metadata(&target) {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {
-                    if let Some(found) = disk.second_name_beside(&base, &change.path, &known) {
-                        let reason = format!(
-                            "cannot come back: {}: {}",
-                            case_collision::CODE,
-                            case_collision::same_name_message(&change.path, &found)
-                        );
-                        return Err(undo_conflict(&change.path, &reason));
+                    while let Some(found) = disk.second_name_beside(&base, &change.path, &allowed) {
+                        if stays_after_undo(&base, &found, &created)? {
+                            let reason = format!(
+                                "cannot come back: {}: {}",
+                                case_collision::CODE,
+                                case_collision::same_name_message(&change.path, &found)
+                            );
+                            return Err(undo_conflict(&change.path, &reason));
+                        }
+                        allowed.insert(found);
                     }
                 }
                 Ok(_) => {
@@ -297,18 +305,30 @@ fn verify_changed(manifest: &SnapshotManifest, installation_root: &Path) -> Resu
     Ok(())
 }
 
-fn known_names(manifest: &SnapshotManifest, changed: &[DeployFileChange]) -> HashSet<String> {
-    let created = changed
-        .iter()
-        .filter(|change| change.action == DeployChangeAction::Created)
-        .map(|change| &change.path);
-    let before = manifest.files.iter().map(|file| &file.path);
+fn names_before(manifest: &SnapshotManifest) -> HashSet<String> {
+    let files = manifest.files.iter().map(|file| &file.path);
     let folders = manifest.directories.iter().map(|folder| &folder.path);
-    created
-        .chain(before)
+    files
         .chain(folders)
         .flat_map(|path| case_collision::prefixes(path).map(str::to_owned))
         .collect()
+}
+
+fn stays_after_undo(base: &Path, relative: &str, created: &HashSet<&str>) -> Result<bool> {
+    let path = base.join(relative);
+    if !fs::symlink_metadata(&path)?.is_dir() {
+        return Ok(!created.contains(relative));
+    }
+    for entry in fs::read_dir(&path)? {
+        let name = entry?.file_name();
+        let Some(name) = name.to_str() else {
+            return Ok(true);
+        };
+        if stays_after_undo(base, &format!("{relative}/{name}"), created)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 fn verify_object(objects: &Path, file: &SnapshotFile) -> Result<()> {

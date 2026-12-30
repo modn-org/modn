@@ -325,12 +325,48 @@ fn undo_refuses_a_second_spelling_of_a_deleted_file() {
         Some(7),
     );
     record_changed(&snapshot, &[created, deleted]).expect("record changed");
-    restore_undo(&snapshot, &game).expect("the deploy made the other spelling");
+    write(&game, "mods/pack/user.txt", b"user");
+    let error = restore_undo(&snapshot, &game).expect_err("the user's file stays");
+    assert_eq!(code_of(&error), Some(ErrorCode::UndoConflict));
+    assert!(!game.join("mods/Pack").exists());
+
+    fs::remove_file(game.join("mods/pack/user.txt")).expect("clear");
+    fs::create_dir(game.join("mods/pack/empty")).expect("empty folder");
+    restore_undo(&snapshot, &game).expect("the undo empties the other spelling");
     assert_eq!(
         fs::read(game.join("mods/Pack/deleted.txt")).expect("restored"),
         b"before"
     );
     assert!(!game.join("mods/pack").exists());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn undo_keeps_two_spellings_that_the_deploy_found() {
+    let temp = tempdir().expect("tempdir");
+    let state = temp.path().join("state");
+    fs::create_dir_all(&state).expect("state");
+    let game = temp.path().join("game");
+    write(&game, "mods/Pack/deleted.txt", b"before");
+    write(&game, "mods/pack/other.txt", b"other");
+    let snapshot = snapshot(&state, &game, "deploy-undo");
+    let deleted = change(
+        "mods/Pack/deleted.txt",
+        DeployChangeAction::Deleted,
+        Some(digest(&game.join("mods/Pack/deleted.txt"))),
+        None,
+        None,
+    );
+    fs::remove_dir_all(game.join("mods/Pack")).expect("delete");
+    record_changed(&snapshot, &[deleted]).expect("record changed");
+
+    restore_undo(&snapshot, &game).expect("both spellings were there before");
+    for (path, bytes) in [
+        ("mods/Pack/deleted.txt", "before"),
+        ("mods/pack/other.txt", "other"),
+    ] {
+        assert_eq!(fs::read_to_string(game.join(path)).expect(path), bytes);
+    }
 }
 
 #[test]
