@@ -10,7 +10,7 @@
 use anyhow::Result;
 use modn_core::acquisition::NexusApiKey;
 use modn_core::error::{coded, ErrorCode};
-use modn_core::progress::OperationControl;
+use modn_core::progress::{OperationControl, ProgressEvent};
 use serde::Deserialize;
 use std::io;
 use std::net::TcpStream;
@@ -23,10 +23,12 @@ const AUTHORIZE_PAGE: &str = "https://www.nexusmods.com/sso";
 const PROTOCOL: u32 = 2;
 const RECONNECTS: u32 = 3;
 const POLL: Duration = Duration::from_millis(250);
+pub(super) const HEARTBEAT: Duration = Duration::from_secs(15);
 
 pub(super) struct SignIn<'a> {
     pub(super) endpoint: &'a str,
     pub(super) application: &'a str,
+    pub(super) heartbeat: Duration,
     pub(super) timeout: Duration,
 }
 
@@ -50,13 +52,7 @@ struct ReplyData {
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
 impl SignIn<'_> {
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "CLI calls run_with_control; tests call run directly"
-        )
-    )]
+    #[cfg(test)]
     pub(super) fn run(&self, open: &mut dyn FnMut(&str)) -> Result<NexusApiKey> {
         self.run_with_control(open, &OperationControl::default())
     }
@@ -117,8 +113,13 @@ impl SignIn<'_> {
         open: &mut dyn FnMut(&str),
         control: &OperationControl,
     ) -> Result<Option<NexusApiKey>> {
+        let mut reported = Instant::now();
         loop {
             control.checkpoint()?;
+            if reported.elapsed() >= self.heartbeat {
+                control.report(&ProgressEvent::Resolve);
+                reported = Instant::now();
+            }
             if Instant::now() >= deadline {
                 return Err(coded(
                     ErrorCode::NexusSsoTimeout,

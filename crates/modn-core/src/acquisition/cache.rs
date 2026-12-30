@@ -1,5 +1,9 @@
 use super::commit::{CommitError, CommitSpec, Destination, DigestRule, IndexUpdate};
-use super::entry_name::{component, extension, parse_entry_name, parse_retired_entry_name};
+use super::digest::file_blake3;
+use super::entry_name::{
+    component, extension, named_digest, parse_entry_name, parse_retired_entry_name,
+};
+use super::index::ArchiveIndex;
 use super::{Acquired, ArchiveCache, CacheEntry, CacheKey, CacheUse, Origin, MAX_DOWNLOAD_BYTES};
 use crate::error::{coded, with_code, ErrorCode, ResultExt};
 use crate::progress::{DownloadReader, OperationControl};
@@ -7,6 +11,9 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const RECENT: Duration = Duration::from_secs(60 * 60);
 
 #[expect(missing_docs, reason = "Method names state their behavior")]
 impl ArchiveCache {
@@ -201,17 +208,31 @@ impl ArchiveCache {
     }
 
     /// List cached archives that are retired or whose BLAKE3 digest is not in `used_digests`.
+    ///
+    /// The digest comes from the entry name or the digest index, so only an
+    /// entry that neither one names is read. An archive that was written within
+    /// the last hour is not listed, because an install that has not recorded it
+    /// yet may need it.
     pub fn unused_entries(
         &self,
         used_digests: &std::collections::BTreeSet<String>,
     ) -> Result<Vec<CacheEntry>> {
+        let index = ArchiveIndex::read(&self.root).unwrap_or_default();
         let mut unused = Vec::new();
         for entry in self.entries(None)? {
             if entry.retired {
                 unused.push(entry);
                 continue;
             }
-            let digest = blake3_hex_file(&entry.path)?;
+            if recently_written(&entry.path) {
+                continue;
+            }
+            let name = entry.path.file_name().unwrap_or_default().to_string_lossy();
+            let digest = match named_digest(&name).or_else(|| index.digest_of(&name)) {
+                Some(digest) => digest.to_owned(),
+                None => file_blake3(&entry.path)
+                    .with_context(|| format!("cannot read {}", entry.path.display()))?,
+            };
             if !used_digests.contains(&digest) {
                 unused.push(entry);
             }
@@ -219,70 +240,36 @@ impl ArchiveCache {
         Ok(unused)
     }
 
-    /// Remove every entry reported by [`ArchiveCache::unused_entries`].
+    /// Remove the entries that [`ArchiveCache::unused_entries`] lists.
+    ///
+    /// `used_digests` runs before the list and again before the removal, so an
+    /// archive that an install recorded in between stays.
     pub fn remove_unused(
         &self,
-        used_digests: &std::collections::BTreeSet<String>,
+        used_digests: impl Fn() -> Result<std::collections::BTreeSet<String>>,
     ) -> Result<Vec<CacheEntry>> {
-        let entries = self.unused_entries(used_digests)?;
-        for entry in &entries {
+        let listed = self.unused_entries(&used_digests()?)?;
+        let still_unused = self.unused_entries(&used_digests()?)?;
+        let mut removed = Vec::new();
+        for entry in listed {
+            if !still_unused.iter().any(|other| other.path == entry.path) {
+                continue;
+            }
             fs::remove_file(&entry.path)
                 .with_context(|| format!("cannot remove {}", entry.path.display()))?;
+            removed.push(entry);
         }
-        Ok(entries)
+        Ok(removed)
     }
 }
 
-fn blake3_hex_file(path: &Path) -> Result<String> {
-    let mut file =
-        fs::File::open(path).with_context(|| format!("cannot read {}", path.display()))?;
-    let mut hasher = blake3::Hasher::new();
-    let mut buffer = [0u8; 64 * 1024];
-    loop {
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            break;
-        }
-        hasher.update(&buffer[..count]);
-    }
-    Ok(hasher.finalize().to_hex().to_string())
+fn recently_written(path: &Path) -> bool {
+    fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .map_or(true, |written| {
+            written.elapsed().map_or(true, |age| age < RECENT)
+        })
 }
 
 #[cfg(test)]
-mod unused_tests {
-    use super::ArchiveCache;
-    use std::collections::BTreeSet;
-    use std::fs;
-
-    #[test]
-    fn remove_unused_keeps_active_digests_and_removes_unreferenced_and_retired() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let cache = ArchiveCache::new(dir.path().to_path_buf());
-        let used_bytes = b"used-archive-payload";
-        let unused_bytes = b"unused-archive-payload";
-        let used_path = dir.path().join("balatro#used#1.0.0#aaaaaaa.zip");
-        let unused_path = dir.path().join("balatro#unused#1.0.0#bbbbbbb.zip");
-        let retired_path = dir.path().join(format!(
-            "balatro#old#1.0.0#git-{}-{}.zip",
-            "a".repeat(40),
-            "b".repeat(64)
-        ));
-        fs::write(&used_path, used_bytes).expect("used");
-        fs::write(&unused_path, unused_bytes).expect("unused");
-        fs::write(&retired_path, used_bytes).expect("retired");
-
-        let mut active = BTreeSet::new();
-        active.insert(blake3::hash(used_bytes).to_hex().to_string());
-
-        let unused = cache.unused_entries(&active).expect("unused entries");
-        assert_eq!(unused.len(), 2);
-        assert!(unused.iter().any(|entry| entry.mod_id == "unused"));
-        assert!(unused.iter().any(|entry| entry.retired));
-
-        let removed = cache.remove_unused(&active).expect("remove unused");
-        assert_eq!(removed.len(), 2);
-        assert!(used_path.is_file(), "active archive must remain cached");
-        assert!(!unused_path.exists());
-        assert!(!retired_path.exists());
-    }
-}
+mod unused_tests;

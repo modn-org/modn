@@ -153,6 +153,7 @@ pub(super) fn run(command: &AuthCommand, json: bool, progress: &Progress) -> Res
                 let sign_in = crate::nexus_sso::SignIn {
                     endpoint: crate::nexus_sso::SSO_ENDPOINT,
                     application,
+                    heartbeat: crate::nexus_sso::HEARTBEAT,
                     timeout: std::time::Duration::from_secs(*timeout),
                 };
                 let mut open = |url: &str| {

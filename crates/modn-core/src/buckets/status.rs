@@ -1,5 +1,5 @@
 use super::sequence::read_sequence;
-use super::store::bounded_json;
+use super::store::{bounded_json, Registration};
 use super::trust::ModuleTrustState;
 use super::trust_decision::ModuleSourceRegistrationFacts;
 use super::{BucketInfo, BucketStore};
@@ -106,37 +106,57 @@ impl BucketStore {
 
     /// List registered community and local buckets without requiring `main` to exist.
     pub fn list_registered(&self) -> Result<Vec<BucketInfo>> {
-        let mut registered = Vec::new();
-        for (id, registration) in self.registrations()? {
-            let revision = registration.revision(&id)?;
-            let trust = ModuleSourceRegistrationFacts::from_registration(&registration)
-                .bucket_trust_state();
-            let signer_key_id = revision.map(|revision| revision.signer().key_id.clone());
-            let signer = registration.catalog_signer();
-            let revocation_key_id = signer.and_then(|signer| signer.revocation_key_id.clone());
-            let previous_signers = signer
-                .map(|signer| signer.previous_signers.clone())
-                .unwrap_or_default();
-            let revoked_signers = signer
-                .map(|signer| signer.revoked_signers.clone())
-                .unwrap_or_default();
-            let primary = super::mirrors::registration_primary(&registration);
-            let source_kind = primary.as_ref().map(|host| host.kind_name().to_owned());
-            let mut info = self.load_info(&id, &registration.path, trust)?;
-            info.signer_key_id = signer_key_id;
-            info.revocation_key_id = revocation_key_id;
-            info.previous_signers = previous_signers;
-            info.revoked_signers = revoked_signers;
-            info.source_kind = source_kind;
-            info.primary = primary;
-            info.mirrors = super::mirrors::registration_mirrors(&registration);
-            if let Some(followed) = self.followed_catalog(&id)? {
-                info.followed_key = Some(followed.key.key_id().to_string());
-                info.origin_source = Some(followed.origin_source);
-            }
-            registered.push(info);
+        self.registered()?
+            .into_iter()
+            .map(|(_, info)| info)
+            .collect()
+    }
+
+    /// Read each registered community and local bucket by its name.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the registrations cannot be read. A bucket that
+    /// cannot be read has its own error in the list.
+    pub fn registered(&self) -> Result<Vec<(String, Result<BucketInfo>)>> {
+        Ok(self
+            .registrations()?
+            .into_iter()
+            .map(|(id, registration)| {
+                let info = self.registered_info(&id, &registration);
+                (id, info)
+            })
+            .collect())
+    }
+
+    fn registered_info(&self, id: &str, registration: &Registration) -> Result<BucketInfo> {
+        let revision = registration.revision(id)?;
+        let trust =
+            ModuleSourceRegistrationFacts::from_registration(registration).bucket_trust_state();
+        let signer_key_id = revision.map(|revision| revision.signer().key_id.clone());
+        let signer = registration.catalog_signer();
+        let revocation_key_id = signer.and_then(|signer| signer.revocation_key_id.clone());
+        let previous_signers = signer
+            .map(|signer| signer.previous_signers.clone())
+            .unwrap_or_default();
+        let revoked_signers = signer
+            .map(|signer| signer.revoked_signers.clone())
+            .unwrap_or_default();
+        let primary = super::mirrors::registration_primary(registration);
+        let source_kind = primary.as_ref().map(|host| host.kind_name().to_owned());
+        let mut info = self.load_info(id, &registration.path, trust)?;
+        info.signer_key_id = signer_key_id;
+        info.revocation_key_id = revocation_key_id;
+        info.previous_signers = previous_signers;
+        info.revoked_signers = revoked_signers;
+        info.source_kind = source_kind;
+        info.primary = primary;
+        info.mirrors = super::mirrors::registration_mirrors(registration);
+        if let Some(followed) = self.followed_catalog(id)? {
+            info.followed_key = Some(followed.key.key_id().to_string());
+            info.origin_source = Some(followed.origin_source);
         }
-        Ok(registered)
+        Ok(info)
     }
 
     fn read_stored_main_status(&self) -> Result<Option<StoredMainStatus>> {

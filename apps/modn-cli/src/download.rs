@@ -262,10 +262,7 @@ pub(super) fn run(command: CacheCommand, roots: &ManagerRoots, json: bool) -> Re
                 bail!("choose a mod ID, --unused, or --all, not more than one")
             }
             (None, false, false) => bail!("name a mod ID to remove, or pass --unused or --all"),
-            (None, false, true) => {
-                let used = active_digests(roots)?;
-                (cache.remove_unused(&used)?, true, None)
-            }
+            (None, false, true) => (cache.remove_unused(|| active_digests(roots))?, true, None),
             (mod_id, _, false) => (cache.remove(mod_id.as_deref())?, true, None),
         },
     };

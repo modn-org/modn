@@ -36,6 +36,8 @@ mod journal_state_tests;
 #[cfg(test)]
 mod lifecycle_tests;
 mod native_injector;
+#[cfg(test)]
+mod needed_archive_tests;
 mod new_paths;
 pub(crate) mod nexus;
 #[cfg(test)]

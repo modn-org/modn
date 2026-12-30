@@ -9,6 +9,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::time::{Duration, SystemTime};
 use support::{error, Fixture};
 
 fn base_command(data: &Path, state: &Path) -> Command {
@@ -201,6 +202,18 @@ fn bucket_status_reports_missing_and_updated_main_with_registered_buckets() {
         state.join("buckets/registrations/community.json").is_file(),
         "registrations live under the selected state directory"
     );
+
+    fs::remove_dir_all(&local).expect("remove the local bucket");
+    let broken = base_command(data.path(), &state)
+        .args(["--json", "bucket", "status"])
+        .output()
+        .expect("bucket status with a missing local bucket");
+    let broken: Value = serde_json::from_str(&success(broken)).expect("status JSON");
+    assert_eq!(broken["present"], true);
+    assert_eq!(broken["buckets"][0]["name"], "community");
+    assert!(broken["buckets"][0]["error"]
+        .as_str()
+        .is_some_and(|error| !error.is_empty()));
 }
 
 #[test]
@@ -296,6 +309,11 @@ fn cache_show_and_rm_unused_keep_active_archive_and_remove_only_unused() {
         .join("test-game#unused#1.0#aaaaaaa.zip");
     let unused_bytes = b"unused archive bytes for cache pruning";
     fs::write(&unused_path, unused_bytes).expect("seed unused archive");
+    fs::File::options()
+        .write(true)
+        .open(&unused_path)
+        .and_then(|file| file.set_modified(SystemTime::now() - Duration::from_secs(7200)))
+        .expect("age unused archive");
     let active_size = fs::metadata(&active_path).expect("active size").len();
     let unused_size = unused_bytes.len() as u64;
 

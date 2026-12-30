@@ -8,7 +8,7 @@ use modn_core::buckets::{
     ModuleTrustState, SignedSequence, ZipCatalogSource,
 };
 use modn_core::manager_roots::ManagerRoots;
-use serde_json::Value;
+use serde_json::{json, Value};
 
 pub(crate) use self::report::{from_sequence as catalog_report, CatalogReport};
 pub(super) use self::sync::{emit_report, print_sync, sync_catalog};
@@ -306,10 +306,17 @@ pub(super) fn run(
         BucketCommand::List => serde_json::to_value(store.list()?)?,
         BucketCommand::Status => {
             let status = store.main_status()?;
-            let registered = store.list_registered()?;
+            let registered = store
+                .registered()?
+                .into_iter()
+                .map(|(name, info)| match info {
+                    Ok(info) => serde_json::to_value(info),
+                    Err(error) => Ok(json!({"name": name, "error": format!("{error:#}")})),
+                })
+                .collect::<Result<Vec<_>, _>>()?;
             let mut value = serde_json::to_value(&status)?;
             if let Some(object) = value.as_object_mut() {
-                object.insert("buckets".to_owned(), serde_json::to_value(&registered)?);
+                object.insert("buckets".to_owned(), json!(registered));
             }
             if json_output {
                 println!("{}", serde_json::to_string_pretty(&value)?);
