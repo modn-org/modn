@@ -24,6 +24,8 @@ import { createUndoLauncher, undoHooks } from './library/tile.js';
 import { gameLabel } from './home/data.js';
 import { createUpdateAll } from './library/update-all.js';
 
+const LOADING = 'Loading mods…';
+
 let mounted = null;
 
 /**
@@ -54,6 +56,7 @@ export async function render(root, ctx, signal) {
     page: ctx.page,
     filters: ctx.filters || noFilters(),
     loadToken: 0,
+    shown: null,
   };
   let installations = [];
   try {
@@ -114,7 +117,7 @@ export async function render(root, ctx, signal) {
     onAnswered: refresh,
     signal,
   });
-  const collections = ctx.path ? createCollectionsCard(ctx, operationDeps) : null;
+  const collections = ctx.path ? createCollectionsCard(ctx, { ...operationDeps, onBlocked }) : null;
   const navigation = createPageNavigation(ctx, gameLabel(ctx.gameId));
   const summary = createSummary(ctx);
   const rows = createHomeRows(ctx, source);
@@ -163,6 +166,7 @@ export async function render(root, ctx, signal) {
   );
   root.append(view);
   mountPage();
+  sidebar.follow(state.filters, state.page === 'browse');
   mounted = followRoute;
   if (ctx.nxm) {
     void openNxmDirect(ctx.nxm, { ...operationDeps, ctx, host: fomodHost, signal });
@@ -178,11 +182,11 @@ export async function render(root, ctx, signal) {
     state.filters = filters;
     if (next.page !== state.page) {
       state.page = next.page;
-      count.textContent = '';
-      grid.clear();
+      clearList();
       mountPage();
     }
     navigation.select(state.page, filters);
+    sidebar.follow(filters, state.page === 'browse');
     if (!sameList) {
       navigation.heading.focus();
     }
@@ -233,14 +237,22 @@ export async function render(root, ctx, signal) {
     );
   }
 
+  function clearList() {
+    state.shown = null;
+    count.textContent = '';
+    grid.clear();
+    pager.show(1, 1);
+  }
+
   function show(result) {
     state.result = result;
+    state.shown = state.filters;
     summary.show(result);
     updateAll.sync();
     if (state.page === 'browse' || state.page === 'installed') {
       const shown =
         state.page === 'installed' ? { ...state.filters, state: 'installed' } : state.filters;
-      sidebar.show(state.filters, result, state.page === 'browse');
+      sidebar.offer(state.filters, result);
       count.textContent = countText(result);
       grid.show(result.models, shown);
       pager.show(result.page, result.pages);
@@ -259,8 +271,10 @@ export async function render(root, ctx, signal) {
       return;
     }
     grid.element.setAttribute('aria-busy', 'true');
-    status.classList.remove('modn-status--error');
-    status.textContent = 'Loading mods…';
+    if (status.textContent === '' || status.classList.contains('modn-status--error')) {
+      status.classList.remove('modn-status--error');
+      status.textContent = LOADING;
+    }
     try {
       const result = await source.load(state.page, state.filters);
       if (token !== state.loadToken || signal?.aborted) {
@@ -273,14 +287,17 @@ export async function render(root, ctx, signal) {
         return;
       }
       stopLoading();
+      if (state.shown !== state.filters) {
+        clearList();
+      }
       showError(messageFor(error));
       recovery.showWhenPending(error?.code);
     }
   }
 
   function stopLoading() {
-    if (grid.element.getAttribute('aria-busy')) {
-      grid.element.removeAttribute('aria-busy');
+    grid.element.removeAttribute('aria-busy');
+    if (status.textContent === LOADING) {
       status.textContent = '';
     }
   }

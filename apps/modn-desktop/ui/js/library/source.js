@@ -11,7 +11,7 @@ const ROW_SIZE = 12;
  * @param {{gameId: string, path: string}} ctx
  */
 export function createModSource(ctx) {
-  const answers = new Map();
+  let answers = new Map();
 
   function requestFor(page, filters) {
     const listed = page === 'browse' || page === 'installed';
@@ -34,16 +34,20 @@ export function createModSource(ctx) {
     return answers.get(JSON.stringify(requestFor(page, filters)));
   }
 
+  async function read(request) {
+    const asked = answers;
+    const result = pageOf(await browse(request));
+    asked.set(JSON.stringify(request), result);
+    return result;
+  }
+
   /**
    * @param {import('./pages.js').PageId} page
    * @param {import('./filters.js').Filters} filters
    * @returns {Promise<import('./data.js').LibraryPage>}
    */
-  async function load(page, filters) {
-    const request = requestFor(page, filters);
-    const result = pageOf(await browse(request));
-    answers.set(JSON.stringify(request), result);
-    return result;
+  function load(page, filters) {
+    return read(requestFor(page, filters));
   }
 
   /**
@@ -52,17 +56,16 @@ export function createModSource(ctx) {
    */
   async function first(sort) {
     const request = { ...requestFor('home', noFilters()), sort, pageSize: ROW_SIZE };
-    const key = JSON.stringify(request);
-    const known = answers.get(key);
-    if (known) {
-      return known.models;
-    }
-    const result = pageOf(await browse(request));
-    answers.set(key, result);
-    return result.models;
+    const known = answers.get(JSON.stringify(request));
+    return (known || (await read(request))).models;
   }
 
-  return { kept, load, first, clear: () => answers.clear() };
+  /** Forgets every answer, also the ones that are still on their way. */
+  function clear() {
+    answers = new Map();
+  }
+
+  return { kept, load, first, clear };
 }
 
 /**

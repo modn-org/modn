@@ -159,6 +159,10 @@ export class FakeNode {
     }
   }
 
+  scrollIntoView() {
+    globalThis.document.scrolledTo = this;
+  }
+
   blur() {
     if (globalThis.document && globalThis.document.activeElement === this) {
       globalThis.document.activeElement = globalThis.document.body;

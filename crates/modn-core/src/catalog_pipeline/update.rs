@@ -6,7 +6,7 @@ use super::plan::{
 use super::requirements;
 use super::{archive_required, archives, conflicts};
 use crate::acquisition::{ArchiveCache, CacheUse};
-use crate::buckets::{BucketPackage, BucketSnapshot, PackageManifest, PackageSource, VersionReq};
+use crate::buckets::{same_release, BucketPackage, BucketSnapshot, VersionReq};
 use crate::error::{coded, ErrorCode};
 use crate::manager_roots::ManagerRoots;
 use crate::state::Store;
@@ -95,10 +95,7 @@ pub fn plan_update(input: &UpdateInput<'_>) -> Result<CatalogPlan> {
         .find(|release| release.package.pin() == Some(old.archive_blake3.as_str()))
         .map(|release| release.package.version.clone())
         .or_else(|| old.version.clone());
-    let up_to_date = same_release(
-        installed_identity(&old),
-        target_identity(&input.selected.package, &old),
-    );
+    let up_to_date = same_release(&old, &input.selected.package);
 
     let mut refusals = Vec::new();
     if old.pinned && !up_to_date {
@@ -235,10 +232,7 @@ pub(super) fn refresh_update(
             old.version.clone()
         },
         replaced: replaced_paths(old),
-        up_to_date: same_release(
-            installed_identity(old),
-            target_identity(&target.package.package, old),
-        ),
+        up_to_date: same_release(old, &target.package.package),
         dependents,
     }));
     let approved = super::preview::approved_for(&plan.selected, approvals);
@@ -293,59 +287,6 @@ fn replaced_paths(old: &ManagedPackage) -> Vec<String> {
         .map(|file| file.destination.clone())
         .chain(old.directories.iter().cloned())
         .collect()
-}
-
-#[derive(Clone, Copy)]
-enum Identity<'a> {
-    Archive(&'a str),
-    Commit(&'a str),
-    Unknown,
-}
-
-fn source_identity(manifest: &PackageManifest) -> Identity<'_> {
-    match manifest.primary_source() {
-        PackageSource::Git { commit, .. } => Identity::Commit(commit),
-        _ => manifest.pin().map_or(Identity::Unknown, Identity::Archive),
-    }
-}
-
-fn listed_git_commit<'a>(
-    manifest: &'a PackageManifest,
-    recorded: &PackageSource,
-) -> Option<&'a str> {
-    let PackageSource::Git { repository, .. } = recorded else {
-        return None;
-    };
-    manifest.sources.iter().find_map(|source| match source {
-        PackageSource::Git {
-            repository: listed,
-            commit,
-        } if listed == repository => Some(commit.as_str()),
-        _ => None,
-    })
-}
-
-fn target_identity<'a>(manifest: &'a PackageManifest, installed: &ManagedPackage) -> Identity<'a> {
-    installed
-        .source
-        .as_ref()
-        .and_then(|source| listed_git_commit(manifest, source))
-        .map_or_else(|| source_identity(manifest), Identity::Commit)
-}
-
-fn installed_identity(package: &ManagedPackage) -> Identity<'_> {
-    match &package.source {
-        Some(PackageSource::Git { commit, .. }) => Identity::Commit(commit),
-        _ => Identity::Archive(&package.archive_blake3),
-    }
-}
-
-fn same_release(installed: Identity<'_>, target: Identity<'_>) -> bool {
-    match (installed, target) {
-        (Identity::Archive(installed), Identity::Archive(target))
-        | (Identity::Commit(installed), Identity::Commit(target)) => installed == target,
-        _ => false,
-    }
 }
 
 fn dependent_checks(
