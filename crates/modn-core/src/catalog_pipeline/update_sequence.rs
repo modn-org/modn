@@ -7,6 +7,7 @@ use super::sequence::{
 };
 use crate::acquisition::{CacheUse, SourceAttempt};
 use crate::approval::Capabilities;
+use crate::error::{coded, ErrorCode};
 use crate::transactions::{CatalogReference, NativeInjectorPolicy};
 use anyhow::{bail, Context, Result};
 use std::path::Path;
@@ -209,10 +210,14 @@ pub fn prepare_update_consent(
         resolution.ensure_approved()?;
     }
     if !preview.reviewable() {
-        bail!(
-            "{}: update blocked; inspect it with --dry-run first",
-            plan.selected
-        );
+        return Err(coded(
+            ErrorCode::PlanBlocked,
+            format!(
+                "{}: update blocked; inspect it with --dry-run first{}",
+                plan.selected,
+                preview.plan.blocker_details()
+            ),
+        ));
     }
     if review.interactive {
         let PlanKind::Update(update) = &plan.kind else {

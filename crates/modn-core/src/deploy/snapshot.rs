@@ -9,6 +9,8 @@ use super::walk::{is_link_or_reparse, walk_declared};
 use super::GeneratedFileRecord;
 pub(crate) use super::RestoreSummary;
 use crate::error::{coded, ErrorCode};
+use crate::planning::case_collision;
+use crate::planning::disk_names::DiskNames;
 use anyhow::{Context, Result};
 use std::collections::{BTreeSet, HashSet};
 use std::fs::{self, File};
@@ -244,6 +246,8 @@ fn verify_changed(manifest: &SnapshotManifest, installation_root: &Path) -> Resu
             "deploy snapshot has no committed change record",
         )
     })?;
+    let known = known_names(manifest, changed);
+    let mut disk = DiskNames::default();
     for change in changed {
         let base = root_base(installation_root, &change.root)?;
         let target = resolve_target(&base, &change.path)?;
@@ -270,7 +274,16 @@ fn verify_changed(manifest: &SnapshotManifest, installation_root: &Path) -> Resu
                 }
             }
             DeployChangeAction::Deleted => match fs::symlink_metadata(&target) {
-                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                    if let Some(found) = disk.second_name_beside(&base, &change.path, &known) {
+                        let reason = format!(
+                            "cannot come back: {}: {}",
+                            case_collision::CODE,
+                            case_collision::same_name_message(&change.path, &found)
+                        );
+                        return Err(undo_conflict(&change.path, &reason));
+                    }
+                }
                 Ok(_) => {
                     return Err(undo_conflict(
                         &change.path,
@@ -282,6 +295,20 @@ fn verify_changed(manifest: &SnapshotManifest, installation_root: &Path) -> Resu
         }
     }
     Ok(())
+}
+
+fn known_names(manifest: &SnapshotManifest, changed: &[DeployFileChange]) -> HashSet<String> {
+    let created = changed
+        .iter()
+        .filter(|change| change.action == DeployChangeAction::Created)
+        .map(|change| &change.path);
+    let before = manifest.files.iter().map(|file| &file.path);
+    let folders = manifest.directories.iter().map(|folder| &folder.path);
+    created
+        .chain(before)
+        .chain(folders)
+        .flat_map(|path| case_collision::prefixes(path).map(str::to_owned))
+        .collect()
 }
 
 fn verify_object(objects: &Path, file: &SnapshotFile) -> Result<()> {
