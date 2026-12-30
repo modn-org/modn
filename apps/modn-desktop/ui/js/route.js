@@ -1,10 +1,11 @@
 import { readFilters } from './library/filters.js';
+import { readOnlineFilters } from './library/online-filters.js';
 import { pageFor } from './library/pages.js';
 
 /**
  * Reads a location hash such as `#/game/balatro/browse?path=C%3A%2FGames`.
  * @param {string} hash
- * @returns {{view: 'home'|'library'|'details'|'collection'|null, [key: string]: unknown}}
+ * @returns {{view: 'home'|'library'|'details'|'collection'|'online'|null, [key: string]: unknown}}
  *   `view` is null when no screen has this route
  */
 export function parseRoute(hash) {
@@ -19,7 +20,11 @@ export function parseRoute(hash) {
   const nxm = params.get('nxm');
   const page = pageFor(section);
   if (root === 'game' && (segments.length === 2 || segments.length === 3) && page) {
-    return { view: 'library', gameId, page, path, nxm, filters: readFilters(params) };
+    const filters = page === 'online' ? readOnlineFilters(params) : readFilters(params);
+    return { view: 'library', gameId, page, path, nxm, filters };
+  }
+  if (root === 'game' && section === 'online' && segments.length > 3) {
+    return { view: 'online', gameId, package: segments.slice(3).join('/'), path };
   }
   if (root === 'game' && section === 'mod' && segments.length === 4) {
     return { view: 'details', gameId, modId, path, nxm };

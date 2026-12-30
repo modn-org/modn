@@ -9,11 +9,16 @@ const SORT_LABELS = {
   required: 'Most required',
 };
 
-function createSortPicker(onChange) {
+/**
+ * @param {(sort: string) => void} onChange
+ * @param {Object<string, string>} [labels] the text of each order
+ * @param {string} [testId]
+ */
+export function createSortPicker(onChange, labels = SORT_LABELS, testId = 'library-sort') {
   const field = element('label', 'modn-library__picker');
   field.append(element('span', 'modn-library__label', 'Sort by'));
   const select = element('select', 'modn-select');
-  select.dataset.testid = 'library-sort';
+  select.dataset.testid = testId;
   select.setAttribute('aria-label', 'Sort by');
   select.addEventListener('change', () => onChange(select.value));
   field.append(select);
@@ -22,7 +27,7 @@ function createSortPicker(onChange) {
     const offered = sorts.includes(sort) ? sorts : [...sorts, sort];
     select.replaceChildren(
       ...offered.map((name) => {
-        const option = element('option', undefined, SORT_LABELS[name] || name);
+        const option = element('option', undefined, labels[name] || name);
         option.value = name;
         return option;
       }),

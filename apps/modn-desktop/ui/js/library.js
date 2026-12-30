@@ -1,4 +1,4 @@
-import { listInstallations } from './api.js';
+import { listInstallations, onlineSource } from './api.js';
 import { messageFor } from './messages.js';
 import { createCollectionsCard } from './library/collections.js';
 import { pageOf } from './library/data.js';
@@ -10,6 +10,7 @@ import { createHeader } from './library/header.js';
 import { createHealth } from './library/health.js';
 import { createInstallArchive } from './library/install-archive.js';
 import { openNxmDirect } from './library/nxm-direct.js';
+import { createOnline } from './library/online.js';
 import { createPackImport } from './library/pack-import.js';
 import { createPager } from './library/pager.js';
 import { createPageNavigation, pageHref } from './library/pages.js';
@@ -42,8 +43,8 @@ export function showPage(ctx) {
 }
 
 /**
- * Library view: one game installation with its Home, Browse, Installed,
- * Collections and Profiles pages and one-click operations.
+ * Library view: one game installation with its Home, Browse, online mod site,
+ * Installed, Collections and Profiles pages and one-click operations.
  * @param {HTMLElement} root
  * @param {{gameId: string, path: string, page: import('./library/pages.js').PageId,
  *   filters?: import('./library/filters.js').Filters, nxm?: string|null}} ctx
@@ -136,6 +137,11 @@ export async function render(root, ctx, signal) {
   const navigation = createPageNavigation(ctx, gameLabel(ctx.gameId));
   const summary = createSummary(ctx);
   const rows = createHomeRows(ctx, source);
+  const online = createOnline(ctx, {
+    onChange: changeFilters,
+    hrefOf: (number) => pageHref(ctx, 'online', { ...state.filters, page: number }),
+    signal,
+  });
   const page = element('section', 'modn-library__page');
   onViewAbort(signal, () => {
     if (mounted === followRoute) {
@@ -146,6 +152,7 @@ export async function render(root, ctx, signal) {
     collections?.destroy();
     suggestion.destroy();
     thumbnails.destroy();
+    online.destroy();
     sidebar.destroy();
     rows.destroy();
     profiles.destroy();
@@ -184,8 +191,9 @@ export async function render(root, ctx, signal) {
   );
   root.append(view);
   mountPage();
-  sidebar.follow(state.filters, state.page === 'browse');
+  followFilters();
   mounted = followRoute;
+  void offerOnline();
   if (ctx.nxm) {
     void openNxmDirect(ctx.nxm, { ...operationDeps, ctx, host: fomodHost, signal });
   }
@@ -204,12 +212,28 @@ export async function render(root, ctx, signal) {
       mountPage();
     }
     navigation.select(state.page, filters);
-    sidebar.follow(filters, state.page === 'browse');
+    followFilters();
     if (!sameList) {
       navigation.heading.focus();
     }
     void showMods();
     return true;
+  }
+
+  function followFilters() {
+    if (state.page === 'online') {
+      void online.show(state.filters);
+    } else {
+      sidebar.follow(state.filters, state.page === 'browse');
+    }
+  }
+
+  async function offerOnline() {
+    const { provider } = await onlineSource({ gameId: ctx.gameId }).catch(() => ({}));
+    if (provider && !signal?.aborted) {
+      online.setSite(provider.name);
+      navigation.offerOnline(provider.name);
+    }
   }
 
   function changeFilters(change, typing) {
@@ -230,6 +254,7 @@ export async function render(root, ctx, signal) {
     const content = {
       home: [summary.element, rows.element],
       browse: [listing],
+      online: [online.element],
       installed: [installedActions, listing],
       collections: [collections.element],
       profiles: [profiles.element],
