@@ -171,6 +171,58 @@ test('an install that ends after the user left the page reads no plan', async ()
   assert.equal(countCalls(calls, 'plan_install'), 1);
 });
 
+test('a reload after an operation reads the plan of the new page once', async () => {
+  let packages = [{ ...PACKAGE, archive_blake3: ENTRY.blake3 }];
+  const { root, calls } = await openTab('files', {
+    entries: [ENTRY],
+    answers: {
+      plan_install: PLAN,
+      list_packages: () => packages,
+      uninstall: () => {
+        packages = [];
+        return {};
+      },
+    },
+  });
+  assert.equal(countCalls(calls, 'plan_install'), 0);
+  findByTestId(root, 'op-button').click();
+  await flush();
+  assert.equal(countCalls(calls, 'plan_install'), 1);
+});
+
+test('Files says what comes first when the files are not known yet', async () => {
+  const executable = 'engine/tools/scc.exe';
+  const program = { code: 'EXECUTABLE_PAYLOAD', executable };
+  const asked = await openTab('files', {
+    entries: [ENTRY],
+    answers: {
+      plan_install: {
+        plan: { operations: [], blockers: [program, { code: 'NO_INSTALLABLE_FILES' }] },
+        approval: { required: true, uncovered: { executables: [executable] } },
+      },
+    },
+  });
+  assert.equal(asked.text('files-status'), 'Modn asks for your approval first: 1 executable.');
+
+  const framework = await openTab('files', {
+    entries: [ENTRY],
+    answers: {
+      plan_install: {
+        plan: { ...PLAN.plan, blockers: [{ code: 'REDSCRIPT_NOT_INSTALLED' }] },
+        dependencies: [{ reference: 'main/demo/redscript', state: 'missing', source: { kind: 'https' } }],
+      },
+    },
+  });
+  assert.equal(
+    framework.text('files-status'),
+    'An install writes 2 files · 2 KiB. It also installs 1 required mod. Modn checks the files of this mod again after that.',
+  );
+  assert.deepEqual(reasons(framework.root), []);
+
+  const empty = await openTab('files', { entries: [ENTRY], answers: { plan_install: { plan: {} } } });
+  assert.equal(empty.text('files-status'), 'An install writes 0 files · 0 B.');
+});
+
 function reasons(root) {
   return findAllByClass(root, 'modn-files__blocker').map((node) => node.textContent);
 }

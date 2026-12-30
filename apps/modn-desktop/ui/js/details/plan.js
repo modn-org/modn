@@ -4,7 +4,7 @@ import { messageFor } from '../messages.js';
 import { createOperationRuntime, isOperationActive } from '../operation-runtime.js';
 import { closePrompt, openPrompt } from '../prompt.js';
 import { element } from './dom.js';
-import { addedMods, archiveText, reasonsOf } from './plan-report.js';
+import { addedMods, archiveText, checksAgain, reasonsOf } from './plan-report.js';
 
 const BLOCKED_TEXT = 'Modn blocked this plan.';
 const EMPTY_TEXT = 'This plan writes no files.';
@@ -157,7 +157,7 @@ export function openDirectReview({
   note.dataset.testid = 'nxm-direct-approval';
   const blockers = plan && Array.isArray(plan.blockers) ? plan.blockers : [];
   const approval = { uncovered: uncoveredOf(blockers) };
-  renderPlan(plan, reasonsOf({ plan }), approvalNeeds({ approval }), status, list, note);
+  renderPlan(plan, reasonsOf({ plan, approval }), approvalNeeds({ approval }), status, list, note);
   if (target) {
     body.append(element('p', 'modn-review__muted', target));
   }
@@ -289,7 +289,8 @@ export function openDirectReview({
  * request reads again after a failed read or after `forget`.
  * @param {{gameId: string, modId: string, path: string}} ctx
  * @returns {{read: () => Promise<{plan: Object|null, operations: Object[], missing: string,
- *   reasons: {code: string, text: string}[], needs: string[], added: number}>,
+ *   reasons: {code: string, text: string}[], needs: string[], added: number,
+ *   checksAgain: boolean}>,
  *   forget: () => void}}
  *   `missing` says that the files are not known yet; `added` counts the
  *   required mods that the install also installs.
@@ -307,6 +308,7 @@ export function createPlanReader({ gameId, modId, path }) {
       reasons: reasonsOf(report),
       needs: approvalNeeds(report),
       added: addedMods(report),
+      checksAgain: checksAgain(report),
     };
   }
 

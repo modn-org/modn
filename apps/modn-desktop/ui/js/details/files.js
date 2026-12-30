@@ -18,13 +18,21 @@ function countText(files) {
   return `${files.length === 1 ? '1 file' : `${files.length} files`} · ${sizeText(total)}`;
 }
 
-function summaryOf({ operations, missing, reasons, needs, added }) {
+function summaryOf({ operations, missing, reasons, needs, added, checksAgain }) {
   if (reasons.length > 0) {
     return 'Modn blocked this plan.';
   }
-  const parts = [missing || `An install writes ${countText(operations)}.`];
+  const parts = [];
+  if (missing) {
+    parts.push(missing);
+  } else if (operations.length > 0 || (needs.length === 0 && !checksAgain)) {
+    parts.push(`An install writes ${countText(operations)}.`);
+  }
   if (added > 0) {
     parts.push(`It also installs ${added === 1 ? '1 required mod' : `${added} required mods`}.`);
+  }
+  if (checksAgain) {
+    parts.push('Modn checks the files of this mod again after that.');
   }
   if (needs.length > 0) {
     parts.push(`Modn asks for your approval first: ${needs.join(', ')}.`);
