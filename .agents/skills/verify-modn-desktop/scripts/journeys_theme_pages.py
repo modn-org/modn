@@ -1,5 +1,6 @@
 """The theme checks on each game page, the collection page and the mod page."""
 
+import uia
 from harness import open_page
 from journeys_pages import INSTALLED_ACTIONS
 from lifecycle import GAME_ID, _assert_clean_ui, open_tab
@@ -25,7 +26,10 @@ def _box_height(session, name, control_type):
 
 
 def _follow(session, name):
-    session.activate(session.wait_control(name=name, control_type=LINK))
+    link = session.wait_control(name=name, control_type=LINK)
+    count = len(session.find_all(name=name, control_type=LINK))
+    uia.require(count == 1, f"The page has {count} links with the name {name!r}")
+    session.activate(link)
 
 
 def page_heights(runner, step, session):
@@ -65,7 +69,11 @@ def _check_hidden_panels(runner, step, session):
 
 
 def check_growth(runner, step, before, after):
-    small = [page for page in before if not taller(after[page], before[page])]
+    small = [
+        page
+        for page in before
+        if before[page] <= 0 or not taller(after[page], before[page])
+    ]
     runner.check(
         not small,
         f"step {step}: the theme does not style {small}: {before} before, {after} after",
