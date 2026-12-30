@@ -63,8 +63,58 @@ test('a refused Undo from the toast says why and frees Pin', async () => {
   assert.equal(pin(view.root).disabled, false);
 });
 
+test('a refusal shows on its button and not also in a toast', async () => {
+  const { root } = await page({
+    entries: [ENTRY],
+    answers: {
+      install_mod: () => {
+        throw { code: 'CONFLICT' };
+      },
+    },
+  });
+  action(root).click();
+  await flush();
+  assert.equal(action(root).dataset.state, 'blocked');
+  assert.equal(toastHost()?.children.length ?? 0, 0);
+});
+
+async function askedByUndo() {
+  const view = await afterWrite({ before: [PACKAGE], after: [UPDATED] });
+  await view.undo();
+  view.waits.undo.reject({
+    code: 'APPROVAL_REQUIRED',
+    approval: { nativeInjector: true, executables: [], complete: true },
+  });
+  await flush();
+  return { ...view, asked: () => findAllByClass(document.body, 'modn-approval').length };
+}
+
+test('the question of a toast Undo closes when the user leaves the page', async () => {
+  const view = await askedByUndo();
+  assert.equal(view.asked(), 1);
+  assert.equal(pin(view.root).disabled, true);
+  view.controller.abort();
+  assert.equal(view.asked(), 0);
+  assert.equal(findByTestId(view.root, 'toast-undo-button'), null);
+});
+
+test('an Undo that the user allowed goes on after the user leaves the page', async () => {
+  const view = await askedByUndo();
+  findByTestId(document.body, 'ask-allow').click();
+  await flush();
+  view.controller.abort();
+  view.waits.undo.resolve({});
+  await flush();
+  assert.equal(lastText(), 'Undo done');
+});
+
 test('an Undo from the toast leaves the running action of the page alone', async () => {
-  const view = await afterWrite({ before: [UPDATED], after: [] });
+  let refused = false;
+  const uninstall = () => {
+    if (refused) throw { code: 'CONFLICT' };
+    return { operationId: 'op-1' };
+  };
+  const view = await afterWrite({ before: [UPDATED], after: [], answers: { uninstall } });
   const install = action(view.root);
   install.click();
   await view.undo();
@@ -78,6 +128,10 @@ test('an Undo from the toast leaves the running action of the page alone', async
   await flush();
   assert.equal(view.text('details-state'), 'Installed 2.0.0', 'the page makes up the reload');
   assert.equal(lastText(), 'This package is already installed.');
+  refused = true;
+  action(view.root).click();
+  await flush();
+  assert.equal(action(view.root).dataset.state, 'blocked', 'the reload is made up only once');
 });
 
 test('an Undo from the toast still runs after the user leaves the page', async () => {
@@ -87,9 +141,11 @@ test('an Undo from the toast still runs after the user leaves the page', async (
   assert.equal(view.calls.at(-1).command, 'undo');
   assert.equal(view.calls.at(-1).args.operationId, 'op-1');
   const reads = view.calls.length;
+  const [drawn] = view.root.children;
   view.waits.undo.resolve({});
   await flush();
   assert.equal(view.calls.length, reads, 'a page that is gone reads nothing');
+  assert.equal(view.root.children[0], drawn, 'a page that is gone is not drawn again');
 });
 
 for (const [name, testId, command] of [
