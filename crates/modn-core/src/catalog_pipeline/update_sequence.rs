@@ -188,7 +188,7 @@ pub fn review_update(
 /// # Errors
 ///
 /// Returns an uncovered capability as `APPROVAL_REQUIRED` or
-/// `NATIVE_INJECTOR_NOT_ALLOWED`, a blocked preview as an update-blocked error,
+/// `NATIVE_INJECTOR_NOT_ALLOWED`, a blocked preview as `PLAN_BLOCKED`,
 /// a declined prompt as a cancellation, or an error when the review has no
 /// preview.
 pub fn prepare_update_consent(
