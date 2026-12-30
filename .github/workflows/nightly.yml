@@ -243,12 +243,18 @@ jobs:
         run: |
           set -euo pipefail
           notes="Modn nightly $NIGHTLY_VERSION built from $GITHUB_SHA."
-          if ! gh release view nightly >/dev/null 2>&1; then
+          draft=$(gh release view nightly --json isDraft --jq .isDraft 2>/dev/null || echo missing)
+          if [[ "$draft" == true ]]; then
+            gh release delete nightly --yes
+            draft=missing
+          fi
+          if [[ "$draft" == missing ]]; then
             gh release create nightly dist/* latest.json \
               --target "$GITHUB_SHA" --prerelease --title "Modn Nightly" --notes "$notes"
             exit 0
           fi
           mapfile -t existing < <(gh release view nightly --json assets --jq '.assets[].name')
+          gh release edit nightly --notes "Modn replaces the files of this pre-release now."
           gh release upload nightly dist/* --clobber
           gh release upload nightly latest.json --clobber
           for name in "${existing[@]}"; do
