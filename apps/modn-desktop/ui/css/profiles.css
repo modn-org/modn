@@ -179,6 +179,11 @@
   overflow-wrap: anywhere;
 }
 
+.modn-priority__tally {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
 .modn-priority__moves {
   flex-wrap: nowrap;
 }
@@ -202,6 +207,10 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.modn-conflicts__pair[open] > .modn-conflicts__summary {
+  margin-bottom: var(--modn-space-s);
 }
 
 .modn-conflicts__summary {
