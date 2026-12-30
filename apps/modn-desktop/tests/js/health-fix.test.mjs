@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { showPage } from '../../ui/js/library.js';
 import { nextStepOf } from '../../ui/js/library/health-text.js';
 import { deferred, findAllByClass, findByTestId, flush, lastToast } from './support/fake-dom.mjs';
-import { mountGame } from './support/game-view.mjs';
+import { GAME, mountGame } from './support/game-view.mjs';
 
 const MODS = ['alpha', 'lovely'].map((id) => ({
   id,
@@ -25,7 +26,7 @@ const finding = (code, pkg = null) => ({
 });
 
 /** A game whose check reports `findings` until a write with `op` succeeds. */
-async function open(findings, op, reply = () => ({}), packages = [packageOf('alpha')]) {
+async function open(findings, op, reply = () => ({}), packages = [packageOf('alpha')], answers = {}) {
   let left = findings;
   const view = await mountGame({
     mods: MODS,
@@ -39,6 +40,7 @@ async function open(findings, op, reply = () => ({}), packages = [packageOf('alp
         }
         return answer;
       },
+      ...answers,
     },
   });
   await settle();
@@ -61,6 +63,57 @@ async function press(button) {
   button.blur();
   await settle();
 }
+
+test('a switch and Apply order wait for a fix', async () => {
+  const running = deferred();
+  const member = (id) => ({ package: id, rank: 1, enabled: true });
+  const answers = {
+    list_profiles: {
+      profiles: [
+        { name: 'main set', active: true, packages: [member('p-alpha'), member('p-beta')] },
+        { name: 'spare', active: false, packages: [] },
+      ],
+    },
+    plan_profile_order: { changes: [] },
+    plan_profile_switch: { from: 'main set', entering: [], leaving: [], unrestorable: [], write: [], remove: [] },
+  };
+  const view = await open(
+    [finding('OWNED_FILE_MISSING', 'p-alpha')],
+    'repair_mod',
+    () => running.promise,
+    undefined,
+    answers,
+  );
+  showPage({ ...GAME, page: 'profiles' });
+  await settle();
+  const find = (id) => findByTestId(view.root, id);
+  find('profile-switch').click();
+  find('priority-down').click();
+  await settle();
+  const disabled = () => ['profile-switch-run', 'priority-apply'].map((id) => find(id).disabled);
+  assert.deepEqual(disabled(), [false, false]);
+  await press(view.fix());
+  assert.deepEqual(disabled(), [true, true]);
+  for (const page of ['home', 'profiles']) {
+    showPage({ ...GAME, page });
+    await settle();
+  }
+  assert.deepEqual(disabled(), [true, true], 'a read during the fix ends no wait');
+  const plans = () => view.sent('plan_profile_switch').length;
+  const before = plans();
+  running.reject({ code: 'PROFILE_DRIFT' });
+  await settle();
+  assert.deepEqual(disabled(), [false, false]);
+  assert.equal(plans(), before + 1);
+
+  const last = deferred();
+  view.replies.repair_mod = () => last.promise;
+  await press(view.fix());
+  view.controller.abort();
+  last.reject({ code: 'PROFILE_DRIFT' });
+  await settle();
+  assert.equal(plans(), before + 1, 'nothing reads after the user left');
+});
 
 for (const [code, label, op, expected] of [
   ['OWNED_FILE_MISSING', 'Repair', 'repair_mod', { packageId: 'p-alpha', name: 'Alpha' }],

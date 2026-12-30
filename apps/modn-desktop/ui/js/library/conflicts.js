@@ -97,11 +97,13 @@ function summaryOf(conflicts) {
  * for each file that the game does not have from the mod that wins it.
  * @param {{gameId: string, path: string}} ctx
  * @param {{nameOf: (id: string) => string, onTallies: (tallies: Map<string, string>) => void,
- *   onRepaired: () => void|Promise<void>, onPending: () => void}} options
+ *   hold: () => () => void, onRepaired: () => void|Promise<void>,
+ *   onPending: () => void}} options `hold` runs before a repair, and the
+ *   function that it returns runs after it
  * @returns {{element: HTMLElement, load: (profile: Object|null) => Promise<void>,
  *   destroy: () => void}}
  */
-export function createConflicts(ctx, { nameOf, onTallies, onRepaired, onPending }) {
+export function createConflicts(ctx, { nameOf, onTallies, hold, onRepaired, onPending }) {
   const section = element('section', 'modn-conflicts');
   section.dataset.testid = 'conflicts';
   const title = element('h3', 'modn-conflicts__title', 'File conflicts');
@@ -189,6 +191,7 @@ export function createConflicts(ctx, { nameOf, onTallies, onRepaired, onPending 
   repair.addEventListener('click', async () => {
     const hadFocus = document.activeElement === repair;
     latest += 1;
+    const release = hold();
     repair.disabled = true;
     say('Repairing the files…');
     try {
@@ -203,6 +206,7 @@ export function createConflicts(ctx, { nameOf, onTallies, onRepaired, onPending 
         fail('', error);
       }
     } finally {
+      release();
       repair.disabled = false;
       if (hadFocus && document.activeElement === document.body) {
         repair.focus();

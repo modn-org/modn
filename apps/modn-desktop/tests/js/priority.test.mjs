@@ -22,12 +22,17 @@ const CHANGE = { path: 'Mods/shared.lua', action: 'replace', from: 'p-alpha', to
 const HEIGHT = 40;
 
 /** A backend that keeps the order of the default profile as `modn` does. */
-async function open({ order = ['p-alpha', 'p-beta', 'p-gamma'], page = 'profiles', ...answers } = {}) {
+async function open({
+  order = ['p-alpha', 'p-beta', 'p-gamma'],
+  page = 'profiles',
+  packages = PACKAGES,
+  ...answers
+} = {}) {
   const state = { order, off: new Set() };
   const view = await mountGame({
     page,
     mods: MODS,
-    packages: PACKAGES,
+    packages,
     answers: {
       list_profiles: () => ({
         profiles: [
@@ -195,7 +200,7 @@ test('a plan that Modn refuses says why and cannot be applied', async () => {
     },
   });
   await press(view.button('beta', 'up'));
-  assert.match(view.text(), /changed since Modn wrote it/);
+  assert.match(view.text(), /not the one that Modn expects/);
   assert.equal(view.find('priority-apply').disabled, true);
   assert.equal(view.find('priority-discard').disabled, false);
 });
@@ -338,6 +343,164 @@ test('a read during a failed apply compares the moves again after it', async () 
   await flush();
   assert.equal(view.sent('plan_profile_order').length, 2);
   assert.equal(view.find('priority-apply').disabled, false);
+});
+
+test('Apply waits for a running Enable and compares the moves after it', async () => {
+  const running = deferred();
+  let changes = [];
+  const view = await open({
+    enable_mod: () => running.promise,
+    plan_profile_order: () => ({ changes }),
+    packages: PACKAGES.map((entry) => ({ ...entry, enabled: entry.id !== 'p-gamma' })),
+  });
+  await press(view.button('beta', 'up'));
+  showPage({ ...GAME, page: 'installed' });
+  await flush();
+  findByTestId(view.root, 'mod-enable').click();
+  showPage({ ...GAME, page: 'profiles' });
+  await flush();
+  const apply = view.find('priority-apply');
+  assert.equal(apply.disabled, true);
+  await press(view.button('beta', 'down'));
+  await press(view.button('beta', 'up'));
+  assert.equal(apply.disabled, true, 'a move during the change offers no Apply');
+  assert.equal(view.sent('plan_profile_order').length, 1);
+  changes = [CHANGE];
+  running.resolve({ package: 'p-gamma' });
+  await flush();
+  await flush();
+  assert.equal(view.text(), 'This order is not applied yet. 1 file changes its winner.');
+  assert.equal(apply.disabled, false);
+});
+
+test('a failed Enable gives Apply back', async () => {
+  const view = await open({
+    enable_mod: () => Promise.reject({ code: 'PROFILE_FAILED' }),
+    packages: PACKAGES.map((entry) => ({ ...entry, enabled: entry.id !== 'p-gamma' })),
+  });
+  await press(view.button('beta', 'up'));
+  showPage({ ...GAME, page: 'installed' });
+  await flush();
+  findByTestId(view.root, 'mod-enable').click();
+  await flush();
+  assert.equal(view.sent('list_profiles').length, 1);
+  assert.equal(view.sent('plan_profile_order').length, 2);
+  showPage({ ...GAME, page: 'profiles' });
+  await flush();
+  assert.equal(view.find('priority-apply').disabled, false);
+});
+
+test('a failed read of the profile compares the moves and gives Apply back', async () => {
+  let broken = false;
+  const packages = ['p-alpha', 'p-beta'].map((id) => ({ package: id, rank: 1, enabled: true }));
+  const view = await open({
+    create_profile: {},
+    list_profiles: () => {
+      if (broken) throw { code: 'STATE_ERROR' };
+      return { profiles: [{ name: 'default', active: true, packages }] };
+    },
+  });
+  await press(view.button('beta', 'up'));
+  broken = true;
+  await readAgain(view);
+  await flush();
+  assert.equal(view.text(), 'This order is not applied yet. 1 file changes its winner.');
+  assert.equal(view.find('priority-apply').disabled, false);
+});
+
+test('a read that ends after the user left compares nothing', async () => {
+  const reading = deferred();
+  const view = await open({ create_profile: {} });
+  await press(view.button('beta', 'up'));
+  view.replies.list_profiles = () => reading.promise;
+  await readAgain(view);
+  view.controller.abort();
+  reading.reject({ code: 'STATE_ERROR' });
+  await flush();
+  assert.equal(view.sent('plan_profile_order').length, 1);
+});
+
+test('a refused order shows the saved order, also when the next read fails', async () => {
+  let broken = false;
+  const view = await open({
+    plan_profile_order: () => {
+      if (!broken) {
+        broken = true;
+        view.replies.list_profiles = () => Promise.reject({ code: 'STATE_ERROR' });
+        throw { code: 'INVALID_ARGUMENTS' };
+      }
+      return { changes: [CHANGE] };
+    },
+  });
+  await press(view.button('beta', 'up'));
+  await flush();
+  assert.deepEqual(view.names(), ['Alpha', 'Beta', 'Gamma']);
+  assert.match(view.text(), /Modn discarded the moves/);
+  await press(view.button('gamma', 'up'));
+  assert.deepEqual(view.names(), ['Alpha', 'Gamma', 'Beta']);
+  assert.deepEqual(view.sent('plan_profile_order').at(-1).packages, [
+    'p-alpha',
+    'p-gamma',
+    'p-beta',
+  ]);
+});
+
+test('a failed apply during a read waits for the read and keeps its reason', async () => {
+  const running = deferred();
+  const reading = deferred();
+  const view = await open({ create_profile: {}, set_profile_order: () => running.promise });
+  const answer = view.replies.list_profiles();
+  await press(view.button('beta', 'up'));
+  await press(view.find('priority-apply'));
+  view.replies.list_profiles = () => reading.promise;
+  await readAgain(view);
+  running.reject({ code: 'PROFILE_FAILED' });
+  await flush();
+  assert.equal(view.find('priority-apply').disabled, true);
+  reading.resolve(answer);
+  await flush();
+  assert.equal(view.find('priority-apply').disabled, false);
+
+  const again = deferred();
+  view.replies.set_profile_order = () => again.promise;
+  view.replies.list_profiles = () => answer;
+  await press(view.find('priority-apply'));
+  await readAgain(view);
+  again.reject({ code: 'PROFILE_FAILED' });
+  await flush();
+  assert.equal(view.text(), 'Modn could not change the profile. 1 file changes its winner.');
+});
+
+test('Apply takes no focus after an applied, discarded or refused order', async () => {
+  const view = await open();
+  const apply = view.find('priority-apply');
+  const moveWithoutFocus = async (id, way) => {
+    document.activeElement.blur();
+    view.button(id, way).click();
+    await flush();
+    assert.equal(document.activeElement, document.body);
+  };
+  await press(view.button('beta', 'up'));
+  await press(apply);
+  await moveWithoutFocus('gamma', 'up');
+
+  apply.focus();
+  const plan = view.replies.plan_profile_order;
+  view.replies.plan_profile_order = () => new Promise(() => {});
+  view.button('alpha', 'up').click();
+  await flush();
+  view.replies.plan_profile_order = plan;
+  await press(view.find('priority-discard'));
+  await moveWithoutFocus('gamma', 'up');
+
+  view.replies.set_profile_order = () => Promise.reject({ code: 'INVALID_ARGUMENTS' });
+  apply.focus();
+  apply.click();
+  apply.blur();
+  await flush();
+  await flush();
+  assert.equal(document.activeElement.textContent, 'Priority');
+  await moveWithoutFocus('gamma', 'up');
 });
 
 test('a refused order of an equal profile discards the moves and does not repeat', async () => {

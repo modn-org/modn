@@ -29,8 +29,9 @@ function contents({ packages }) {
  *   onPending: () => void}} options `onActive` receives the active profile
  *   after each load
  * @returns {{element: HTMLElement, load: () => Promise<void>,
- *   opened: () => Promise<void>, destroy: () => void}} `opened` runs at each
- *   visit of the page
+ *   opened: () => Promise<void>, hold: () => () => void, destroy: () => void}}
+ *   `opened` runs at each visit of the page. `hold` stops a switch and Apply of
+ *   the priority order until the caller runs the function that it returns
  */
 export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
   const page = element('div', 'modn-profiles');
@@ -53,6 +54,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
   const conflicts = createConflicts(ctx, {
     nameOf: priority.nameOf,
     onTallies: priority.showTallies,
+    hold,
     onRepaired: onSwitched,
     onPending,
   });
@@ -63,6 +65,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
   let profiles = [];
   let review = null;
   let loads = 0;
+  let holds = 0;
   let destroyed = false;
   let open = false;
 
@@ -105,6 +108,21 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
     draw();
     view.title.focus();
     return (await view.load()) && review?.view === view;
+  }
+
+  function hold() {
+    const release = priority.hold();
+    holds += 1;
+    if (review && !review.view.isBusy()) {
+      review.view.hold();
+    }
+    return () => {
+      holds -= 1;
+      release();
+      if (holds === 0) {
+        renewReview();
+      }
+    };
   }
 
   function renewReview() {
@@ -202,10 +220,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
 
   async function load() {
     const token = ++loads;
-    if (review && !review.view.isBusy()) {
-      review.view.hold();
-    }
-    priority.hold();
+    const release = hold();
     if (profiles.length === 0) {
       status.textContent = 'Loading profiles…';
     }
@@ -214,11 +229,13 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
       if (destroyed || token !== loads) {
         return;
       }
+      const before = JSON.stringify(profiles);
       profiles = Array.isArray(answer?.profiles) ? answer.profiles : [];
       showError('');
       form.element.hidden = false;
-      draw();
-      renewReview();
+      if (JSON.stringify(profiles) !== before) {
+        draw();
+      }
       const active = profiles.find((profile) => profile.active) ?? null;
       onActive(active?.name ?? '');
       priority.show(active);
@@ -233,6 +250,8 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
       if (error?.code === 'PENDING_TRANSACTION') {
         onPending();
       }
+    } finally {
+      release();
     }
   }
 
@@ -253,5 +272,5 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
     await (profiles.length > 0 ? load() : readDetails());
   }
 
-  return { element: page, load, opened, destroy };
+  return { element: page, load, opened, hold, destroy };
 }

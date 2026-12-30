@@ -160,11 +160,29 @@ test('a refused Repair says why and can run again', async () => {
   view.find('conflicts-repair').blur();
   running.reject({ code: 'PROFILE_DRIFT' });
   await flush();
-  assert.match(view.text(), /changed since Modn wrote it\. Open the game check beside Play and repair that mod first\./);
+  assert.match(view.text(), /The game check beside Play can repair the file of a mod\./);
   assert.equal(document.activeElement, view.find('conflicts-repair'));
   assert.equal(view.find('conflicts-repair').disabled, false);
   assert.equal(view.find('conflicts-broken').hidden, false);
   assert.equal(lastToast(), null);
+});
+
+test('Apply order waits for a Repair', async () => {
+  const running = deferred();
+  const view = await open(WRONG, {
+    apply_profile: () => running.promise,
+    plan_profile_order: { changes: [] },
+  });
+  const apply = view.find('priority-apply');
+  view.find('priority-down').click();
+  await flush();
+  assert.equal(apply.disabled, false);
+  await repair(view);
+  assert.equal(apply.disabled, true);
+  running.reject({ code: 'PROFILE_DRIFT' });
+  await flush();
+  assert.equal(apply.disabled, false);
+  assert.equal(view.sent('plan_profile_order').length, 2);
 });
 
 test('an interrupted operation shows Recover', async () => {
@@ -224,6 +242,34 @@ test('a read from before a Repair does not replace its message', async () => {
   await flush();
   assert.equal(view.text(), 'Repairing the files…');
   assert.equal(view.pairs().length, 1);
+});
+
+test('a failed read from before a Repair or from before the user left says nothing', async () => {
+  const running = deferred();
+  const repairing = await open(WRONG, { apply_profile: () => running.promise });
+  const visit = async (view) => {
+    const slow = deferred();
+    view.replies.list_conflicts = () => slow.promise;
+    for (const page of ['home', 'profiles']) {
+      showPage({ ...GAME, page });
+      await flush();
+    }
+    return slow;
+  };
+  const late = await visit(repairing);
+  await repair(repairing);
+  late.reject({ code: 'STATE_ERROR' });
+  await flush();
+  assert.equal(repairing.text(), 'Repairing the files…');
+  assert.equal(repairing.pairs().length, 1);
+
+  const left = await open(WRONG);
+  const before = left.text();
+  const last = await visit(left);
+  left.controller.abort();
+  last.reject({ code: 'STATE_ERROR' });
+  await flush();
+  assert.equal(left.text(), before);
 });
 
 test('answers after the user left the game change nothing', async () => {

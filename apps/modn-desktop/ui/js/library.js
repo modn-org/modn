@@ -94,8 +94,9 @@ export async function render(root, ctx, signal) {
     onSettled: refresh,
   });
   const header = createHeader(ctx, installations, () => state.page);
+  const hold = () => profiles.hold();
   const health = ctx.path
-    ? createHealth(ctx, { hooks, launchUndo, onChanged: refresh, onPending: recovery.show })
+    ? createHealth(ctx, { hooks, launchUndo, hold, onChanged: refresh, onPending: recovery.show })
     : null;
   if (health) {
     header.actions.append(health.button);
@@ -111,7 +112,13 @@ export async function render(root, ctx, signal) {
   count.setAttribute('role', 'status');
   count.dataset.testid = 'library-count';
   const thumbnails = createThumbnails(ctx);
-  const tileOptions = { onChanged: refresh, operations, undoHost, onPending: recovery.show };
+  const tileOptions = {
+    onChanged: refresh,
+    operations,
+    undoHost,
+    onPending: recovery.show,
+    hold,
+  };
   const grid = createModGrid(ctx, { ...tileOptions, thumbnails });
   const results = element('div', 'modn-library__results');
   const toolbar = element('div', 'modn-library__toolbar');

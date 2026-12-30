@@ -24,7 +24,7 @@ const MESSAGES = {
   PROFILE_ARCHIVE_MISSING:
     'Modn has no archive of a mod that this change needs. Uninstall that mod and install it again. If the change is about another mod, make it between these two steps.',
   PROFILE_DRIFT:
-    'A mod file in the game changed since Modn wrote it. Open the game check beside Play and repair that mod first.',
+    'A file in the game is not the one that Modn expects. The game check beside Play can repair the file of a mod. Move away a file that Modn did not write.',
   PROFILE_EXISTS: 'A profile with this name exists. Choose another name.',
   PROFILE_FAILED: 'Modn could not change the profile.',
   PROFILE_LAST: 'An installation needs at least one profile.',

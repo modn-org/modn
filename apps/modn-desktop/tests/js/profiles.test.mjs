@@ -71,6 +71,23 @@ async function open(options) {
   return { ...view, state, row, sent };
 }
 
+test('an equal list on a new visit keeps the focus on its button', async () => {
+  const reading = deferred();
+  const view = await open();
+  const answer = { profiles: structuredClone(view.state.profiles) };
+  view.replies.list_profiles = () => reading.promise;
+  for (const page of ['home', 'profiles']) {
+    showPage({ ...GAME, page });
+    await flush();
+  }
+  const change = findByTestId(view.row('spare'), 'profile-switch');
+  change.focus();
+  reading.resolve(answer);
+  await flush();
+  assert.equal(findByTestId(view.row('spare'), 'profile-switch'), change);
+  assert.equal(document.activeElement, change);
+});
+
 async function press(root, testId) {
   findByTestId(root, testId).click();
   await flush();
@@ -253,7 +270,7 @@ test('a refused plan or switch gives its reason beside the button', async () => 
   });
   await press(run.row('spare'), 'profile-switch');
   await press(run.root, 'profile-switch-run');
-  assert.match(findByTestId(run.root, 'profile-review').textContent, /changed since Modn wrote it/);
+  assert.match(findByTestId(run.root, 'profile-review').textContent, /not the one that Modn expects/);
   assert.match(run.row('default').textContent, /Active/);
 });
 

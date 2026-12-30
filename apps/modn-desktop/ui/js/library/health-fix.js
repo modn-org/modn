@@ -30,7 +30,7 @@ export function needsMods({ code, package: packageId }) {
  */
 
 /** @returns {Fix} */
-function writeButton({ label, name, run, done }, { onFixed, onPending }) {
+function writeButton({ label, name, run, done }, { hold, onFixed, onPending }) {
   const button = element('button', 'modn-button', label);
   button.type = 'button';
   button.dataset.testid = 'health-fix';
@@ -38,6 +38,7 @@ function writeButton({ label, name, run, done }, { onFixed, onPending }) {
   let busy = false;
   button.addEventListener('click', async () => {
     const hadFocus = document.activeElement === button;
+    const release = hold();
     busy = true;
     button.disabled = true;
     try {
@@ -52,6 +53,7 @@ function writeButton({ label, name, run, done }, { onFixed, onPending }) {
         showToast(`${name}: ${messageFor(error)}`);
       }
     } finally {
+      release();
       busy = false;
       button.disabled = false;
       if (hadFocus && document.activeElement === document.body) {
@@ -101,7 +103,8 @@ function installButton(modId, name, ctx, { hooks, launchUndo, onFixed, onPending
  * @param {import('../api/health.js').Finding} finding
  * @param {{gameId: string, path: string}} ctx
  * @param {{mods: import('./data.js').LibraryModel[], profile: string|null}} found
- * @param {{hooks: Object, launchUndo: Function, onFixed: () => Promise<void>,
+ * @param {{hooks: Object, launchUndo: Function, hold: () => () => void,
+ *   onFixed: () => Promise<void>,
  *   onPending: () => void}} options
  * @returns {Fix|null}
  */

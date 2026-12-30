@@ -51,12 +51,14 @@ function groupOf(severity, title, findings, itemOf) {
  * The health of one installation: a button with the result, and a panel with
  * each finding and its fix. The check never blocks another control.
  * @param {{gameId: string, path: string}} ctx
- * @param {{hooks: Object, launchUndo: Function, onChanged: () => Promise<void>,
- *   onPending: () => void}} options `onChanged` runs after a fix and starts a new check
+ * @param {{hooks: Object, launchUndo: Function, hold: () => () => void,
+ *   onChanged: () => Promise<void>, onPending: () => void}} options `hold` runs
+ *   before a fix, and the function that it returns runs after it. `onChanged`
+ *   runs after a fix and starts a new check
  * @returns {{button: HTMLButtonElement, panel: HTMLElement, check: () => Promise<void>,
  *   destroy: () => void}}
  */
-export function createHealth(ctx, { hooks, launchUndo, onChanged, onPending }) {
+export function createHealth(ctx, { hooks, launchUndo, hold, onChanged, onPending }) {
   const button = element('button', 'modn-button modn-button--quiet modn-health__button');
   button.type = 'button';
   button.dataset.testid = 'library-health';
@@ -117,7 +119,7 @@ export function createHealth(ctx, { hooks, launchUndo, onChanged, onPending }) {
       return [key, running];
     }
     running?.destroy();
-    const options = { hooks, launchUndo, onFixed: onChanged, onPending };
+    const options = { hooks, launchUndo, hold, onFixed: onChanged, onPending };
     return [key, found.mods && createFix(finding, ctx, found, options)];
   }
 
