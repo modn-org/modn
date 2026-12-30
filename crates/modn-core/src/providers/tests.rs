@@ -198,6 +198,25 @@ fn an_expired_answer_stands_in_for_at_most_7_days() {
 }
 
 #[test]
+fn a_list_that_is_gone_is_a_provider_problem_and_a_page_after_the_last_is_empty() {
+    let gone = || Answer::Fails(FetchError::Http(404));
+    let world = World::new(&[(SEARCH, gone())]);
+    assert_eq!(world.code(), Some(ErrorCode::ProviderAnswerInvalid));
+
+    world.network.set(SEARCH, results(&[tool()]));
+    world.search().expect("a list");
+    world.age("answers", Duration::from_secs(5 * HOUR));
+    world.network.set(SEARCH, gone());
+    let old = world.search().expect("the stored list");
+    assert!(old.stale.expect("age") >= Duration::from_secs(5 * HOUR));
+
+    let mut query = SearchQuery::new("valheim");
+    query.page = 2;
+    let page = world.client().search(&query).expect("page").value;
+    assert!(page.entries.is_empty() && !page.has_more);
+}
+
+#[test]
 fn an_install_never_uses_a_stored_answer() {
     let world = World::new(&[(PACKAGE, body(&tool()))]);
     let release = || world.client().release("valheim", &package(), &version());

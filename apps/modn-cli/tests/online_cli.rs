@@ -258,6 +258,8 @@ fn details_and_categories_come_from_the_site() {
     for (args, code) in [
         (["show", "Team/Nothing"], "MOD_NOT_FOUND"),
         (["show", "../Boats"], "INVALID_ARGUMENTS"),
+        (["search", "--page=0"], "INVALID_ARGUMENTS"),
+        (["search", "--category=mods"], "INVALID_ARGUMENTS"),
     ] {
         let output = online(&fixture, &site.address, &args);
         assert!(!output.status.success());

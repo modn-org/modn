@@ -253,6 +253,7 @@ impl<'a> Site<'a> {
                 format!("one command downloads at most {IMAGE_LIMIT} images"),
             ));
         }
+        self.client(control).prune()?;
         let (provider, cache) = (self.provider, self.roots.archive_cache_root().to_path_buf());
         let batch = Batch {
             limit: BATCH_TIME,
@@ -276,7 +277,6 @@ impl<'a> Site<'a> {
                 )
             },
         )?;
-        self.client(control).prune()?;
         let images: Vec<Value> = urls
             .iter()
             .zip(&images)
