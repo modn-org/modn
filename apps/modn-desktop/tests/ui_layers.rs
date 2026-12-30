@@ -144,6 +144,13 @@ fn hides_hidden_elements(rule: &Rule) -> bool {
     rule.selector == "[hidden]" && rule.declarations == [("display".to_owned(), "none".to_owned())]
 }
 
+fn one_class(selector: &str) -> bool {
+    selector.strip_prefix('.').is_some_and(|name| {
+        name.chars()
+            .all(|character| character.is_ascii_alphanumeric() || "-_".contains(character))
+    })
+}
+
 fn protected_hook(selector: &str) -> bool {
     selector.contains(".modn-review")
         || selector.contains(".modn-approval")
@@ -305,17 +312,36 @@ fn the_protected_stylesheet_is_one_protected_layer() {
         !body.contains("@layer "),
         "protected.css must not nest layers"
     );
+    assert!(
+        !body.contains('@'),
+        "protected.css must hold plain rules only, so no condition turns one off"
+    );
     assert!(!rules(body).is_empty(), "protected.css must hold rules");
 }
 
 #[test]
 fn no_theme_or_app_rule_can_show_a_hidden_element() {
     let cleaned = strip_comments(&stylesheet("protected.css"));
-    let body = layer_body(&cleaned, "protected");
+    let mut protected = rules(layer_body(&cleaned, "protected"));
+    let last = protected.pop().expect("protected.css holds rules");
     assert!(
-        rules(body).iter().any(hides_hidden_elements),
-        "protected.css must hide every element with the hidden attribute"
+        hides_hidden_elements(&last),
+        "the last rule of protected.css must hide every element with the hidden attribute"
     );
+    for rule in protected {
+        let shows = rule.declarations.iter().any(|(name, _)| name == "display");
+        assert!(
+            !shows || one_class(&rule.selector),
+            "{} would win over the rule that hides an element",
+            rule.selector
+        );
+    }
+    for (name, text) in css_files() {
+        assert!(
+            !strip_comments(&text).contains("!important"),
+            "{name} must not use !important, which wins over the protected layer"
+        );
+    }
 }
 
 #[test]

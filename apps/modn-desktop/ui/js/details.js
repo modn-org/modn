@@ -4,6 +4,7 @@ import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { showToast } from './toast.js';
 import { actionFor } from './details/action.js';
+import { createActivity } from './details/activity.js';
 import { canAdopt, createAdoptButton } from './details/adopt.js';
 import { element } from './details/dom.js';
 import { createFacts } from './details/facts.js';
@@ -69,9 +70,18 @@ async function renderPage(root, ctx, signal, kept) {
   about.append(description);
 
   const facts = createFacts(ctx);
+  let pin = null;
+  const activity = createActivity({
+    reload,
+    onChange(busy) {
+      if (pin) {
+        pin.disabled = busy;
+      }
+    },
+  });
   const requirements = createRequirements(ctx);
   const files = createFiles(ctx);
-  const historySection = createHistorySection(ctx, { reload });
+  const historySection = createHistorySection(ctx, activity);
   const tabs = createTabs({
     label: 'Mod information',
     selected: kept.tab,
@@ -163,11 +173,18 @@ async function renderPage(root, ctx, signal, kept) {
 
   async function reload() {
     if (signal?.aborted) {
-      return;
+      return null;
     }
     menu.close();
     root.replaceChildren();
-    await renderPage(root, ctx, signal, kept);
+    return renderPage(root, ctx, signal, kept);
+  }
+
+  async function onPinned({ hadFocus }) {
+    const page = await activity.settled();
+    if (hadFocus && document.activeElement === document.body) {
+      page?.focusPin();
+    }
   }
 
   function renderAction(model) {
@@ -192,7 +209,7 @@ async function renderPage(root, ctx, signal, kept) {
           modId: ctx.modId,
         }),
       run: choice.run,
-      onSettled: reload,
+      ...activity.follow(),
       onError: showError,
     });
     if (choice.blocked) {
@@ -204,11 +221,12 @@ async function renderPage(root, ctx, signal, kept) {
       adoption = null;
     }
     if (canAdopt(model)) {
-      adoption = createAdoptButton(ctx, { onSettled: reload, onError: showError });
+      adoption = createAdoptButton(ctx, { ...activity.follow(), onError: showError });
       actions.append(adoption.element);
     }
     if (model.installed) {
-      actions.append(createPinButton(model.installed, model.name, ctx, reload));
+      pin = createPinButton(model.installed, model.name, ctx, onPinned);
+      actions.append(pin);
     }
   }
 
@@ -265,4 +283,5 @@ async function renderPage(root, ctx, signal, kept) {
   }
 
   await apply();
+  return { focusPin: () => pin?.focus() };
 }

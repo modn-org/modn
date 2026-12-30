@@ -4,6 +4,7 @@ import test from 'node:test';
 import { createMediaSection } from '../../ui/js/details/media.js';
 import { modelOf } from '../../ui/js/details/model.js';
 import {
+  deferred,
   findAllByClass,
   findByTestId,
   fire,
@@ -158,7 +159,115 @@ test('the menu holds the diagnostics commands and works with the keyboard', asyn
   assert.equal(menu.hidden, true);
 });
 
-async function media({ count, automatic, files = [], first = [] }) {
+test('a homepage with other letters goes out as a plain address', async () => {
+  const { root, calls } = await page({ entries: [{ ...FULL, homepage: 'https://example.com/mäd' }] });
+  findByTestId(root, 'details-homepage').click();
+  await flush();
+  assert.equal(calls.at(-1).args.url, 'https://example.com/m%C3%A4d');
+});
+
+test('the menu closes when the page reloads or goes away', async () => {
+  const { root, controller } = await page({ entries: [ENTRY], packages: [PACKAGE] });
+  const open = () => {
+    findByTestId(root, 'details-more').click();
+    return findByTestId(root, 'details-menu');
+  };
+  const before = open();
+  findByTestId(root, 'tile-pin').click();
+  await flush();
+  assert.equal(before.hidden, true);
+  const after = open();
+  assert.notEqual(after, before);
+  controller.abort();
+  assert.equal(after.hidden, true);
+});
+
+test('Pin keeps the focus on the pin button', async () => {
+  const { root } = await page({ entries: [ENTRY], packages: [PACKAGE] });
+  const pin = findByTestId(root, 'tile-pin');
+  pin.focus();
+  pin.click();
+  await flush();
+  assert.notEqual(findByTestId(root, 'tile-pin'), pin);
+  assert.equal(document.activeElement, findByTestId(root, 'tile-pin'));
+});
+
+test('Pin waits for the main action, so the action keeps its Cancel', async () => {
+  const update = deferred();
+  const { root, calls } = await page({
+    entries: [ENTRY],
+    packages: [PACKAGE],
+    answers: { update: () => update.promise },
+  });
+  const pin = findByTestId(root, 'tile-pin');
+  const action = findByTestId(root, 'op-button');
+  action.click();
+  await flush();
+  assert.equal(action.dataset.state, 'running');
+  assert.equal(pin.disabled, true);
+
+  update.reject({ code: 'CONFLICT' });
+  await flush();
+  assert.equal(findByTestId(root, 'op-button'), action, 'the reason of the refusal stays');
+  assert.equal(action.dataset.state, 'blocked');
+  assert.equal(pin.disabled, false);
+  assert.equal(calls.some(({ command }) => command === 'set_pin'), false);
+});
+
+const INSTALLED_ONCE = [{ id: 'op-1', kind: 'install', packages: [{ mod_id: 'alpha' }] }];
+
+async function undoOf(root) {
+  findByTestId(root, 'tab-history').click();
+  await flush();
+  return findAllByClass(root, 'modn-history__entry')[0].children[1].children[0];
+}
+
+test('an undo from the history blocks Pin and then reloads the page', async () => {
+  const undone = deferred();
+  const { root } = await page({
+    entries: [ENTRY],
+    packages: [PACKAGE],
+    answers: { undo: () => undone.promise, history: INSTALLED_ONCE },
+  });
+  const pin = findByTestId(root, 'tile-pin');
+  (await undoOf(root)).click();
+  await flush();
+  assert.equal(pin.disabled, true);
+  undone.resolve({});
+  await flush();
+  assert.notEqual(findByTestId(root, 'tile-pin'), pin);
+});
+
+test('a write that ends beside a running one does not reload the page', async () => {
+  const waits = { set_pin: deferred(), update: deferred(), undo: deferred() };
+  const { root } = await page({
+    entries: [ENTRY],
+    packages: [PACKAGE],
+    answers: {
+      ...Object.fromEntries(
+        Object.entries(waits).map(([command, { promise }]) => [command, () => promise]),
+      ),
+      history: INSTALLED_ONCE,
+    },
+  });
+  const undoButton = await undoOf(root);
+  findByTestId(root, 'tile-pin').click();
+  undoButton.click();
+  const action = findByTestId(root, 'op-button');
+  action.click();
+  await flush();
+  waits.set_pin.resolve({});
+  waits.undo.resolve({});
+  await flush();
+  assert.equal(findByTestId(root, 'op-button'), action);
+  assert.equal(action.dataset.state, 'running');
+
+  waits.update.resolve({});
+  await flush();
+  assert.notEqual(findByTestId(root, 'op-button'), action, 'the last write reloads the page');
+});
+
+async function media({ count, automatic, files = [], first = [], settled = true }) {
   installDom();
   const calls = [];
   installWindow({
@@ -169,18 +278,21 @@ async function media({ count, automatic, files = [], first = [] }) {
         load_thumbnails: first,
         load_media: files,
       };
-      return answers[command] ?? {};
+      const answer = answers[command] ?? {};
+      return typeof answer === 'function' ? answer(args) : answer;
     },
   });
   const section = createMediaSection(CTX);
   document.body.append(section.element);
   const entry = { ...ENTRY, media: Array.from({ length: count }, () => ({})) };
-  await section.show(entry, 'Alpha Kit');
+  const shown = section.show(entry, 'Alpha Kit');
+  await (settled ? shown : flush());
   const find = (id) => findByTestId(section.element, id);
   return {
     section,
     entry,
     find,
+    calls,
     commands: () => calls.map((call) => call.command),
     stage: () => find('media-stage').children[0],
   };
@@ -189,7 +301,7 @@ async function media({ count, automatic, files = [], first = [] }) {
 const FILES = ['one', 'two', 'three'].map((src, index) => ({ index, src }));
 
 test('the first image shows without a click, and the other ones wait for the user', async () => {
-  const { find, stage, commands } = await media({
+  const { calls, find, stage, commands } = await media({
     count: 3,
     automatic: true,
     first: [{ bucket: 'main', modId: 'alpha', src: 'one' }],
@@ -201,9 +313,12 @@ test('the first image shows without a click, and the other ones wait for the use
   assert.equal(show.textContent, 'Show all 3 images');
   assert.equal(show.hidden, false);
 
+  assert.deepEqual(calls[1].args.mods, [{ bucket: 'main', modId: 'alpha' }]);
+
   show.focus();
   show.click();
   await flush();
+  assert.deepEqual(calls.at(-1).args, { gameId: 'demo', bucket: 'main', modId: 'alpha' });
   const thumbs = find('media-gallery').children;
   assert.equal(show.hidden, true);
   assert.equal(document.activeElement, thumbs[0], 'the focus does not fall out of the gallery');
@@ -254,4 +369,73 @@ test('a refresh of the same release keeps the chosen image', async () => {
   find('media-gallery').children[1].click();
   await section.show({ ...entry }, 'Alpha Kit');
   assert.equal(stage().src, 'two');
+});
+
+const OTHER = { bucket: 'main', blake3: undefined, media: [{ url: 'other' }] };
+
+test('another release shows its own pictures and offers them again', async () => {
+  const { section, find, stage } = await media({ count: 3, automatic: false, files: FILES });
+  find('show-media').click();
+  await flush();
+  assert.equal(stage().src, 'one');
+  await section.show(OTHER, 'Alpha Kit');
+  assert.equal(stage().textContent, 'AK');
+  assert.equal(find('show-media').hidden, false);
+  assert.equal(find('show-media').disabled, false);
+});
+
+test('pictures that arrive late do not replace the ones of a newer release', async () => {
+  const late = deferred();
+  const { section, find, stage } = await media({
+    count: 3,
+    automatic: false,
+    files: () => late.promise,
+  });
+  find('show-media').click();
+  await section.show(OTHER, 'Alpha Kit');
+  late.resolve(FILES);
+  await flush();
+  assert.equal(stage().textContent, 'AK');
+  assert.equal(find('media-gallery').hidden, true);
+  assert.equal(find('show-media').hidden, false);
+});
+
+test('the download of the first picture stops when the page goes away', async () => {
+  const { section, calls } = await media({
+    count: 1,
+    automatic: true,
+    first: () => new Promise(() => {}),
+    settled: false,
+  });
+  const { batchId } = calls.at(-1).args;
+  section.destroy();
+  await flush();
+  assert.deepEqual(calls.at(-1), { command: 'cancel_thumbnails', args: { batchId } });
+});
+
+test('a newer release stops the download for the older one', async () => {
+  const { section, commands } = await media({
+    count: 1,
+    automatic: true,
+    first: () => new Promise(() => {}),
+    settled: false,
+  });
+  void section.show(OTHER, 'Alpha Kit');
+  await flush();
+  assert.deepEqual(commands().slice(1), [
+    'load_thumbnails',
+    'cancel_thumbnails',
+    'auto_images',
+    'load_thumbnails',
+  ]);
+});
+
+test('the page stops its picture download when the user leaves', async () => {
+  const { calls, controller } = await page({
+    entries: [{ ...ENTRY, media: [{}] }],
+    answers: { auto_images: { enabled: true }, load_thumbnails: () => new Promise(() => {}) },
+  });
+  controller.abort();
+  await flush();
+  assert.equal(calls.at(-1).command, 'cancel_thumbnails');
 });
