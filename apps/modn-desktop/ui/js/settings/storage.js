@@ -42,7 +42,7 @@ export function createStorageSection(api = {}) {
   const warning = element(
     'p',
     'modn-muted',
-    'Removing unused archives keeps installed mods intact. Modn keeps each archive that it cannot download again, but an undo may need a new download.',
+    'Removing unused archives keeps installed mods intact. Modn keeps an archive that an undo needs and that it cannot download again. Another undo may need a new download.',
   );
   const note = element('p', 'modn-muted', '');
   note.dataset.testid = 'settings-cache-note';
@@ -106,7 +106,7 @@ export function createStorageSection(api = {}) {
           : 'No unused archives were removed.';
       await load();
     } catch (error) {
-      pruneButton.disabled = latest.unusedCount === 0;
+      await load();
       note.textContent = messageFor(error);
     }
   });

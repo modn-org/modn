@@ -162,7 +162,15 @@ fn a_running_program_beside_the_app_blocks_the_installer() {
     let error = close(&gate, &runs, &executable).err().expect("refused");
     assert_eq!(error.code(), "UPDATE_PROGRAM_RUNNING");
     drop(in_use);
-    assert!(close(&gate, &runs, &executable).is_ok());
+
+    let _itself = fs::File::options()
+        .read(true)
+        .share_mode(1)
+        .open(&executable)
+        .expect("hold the app");
+    for spelling in ["modn-desktop.exe", "MODN-DESKTOP.EXE"] {
+        assert!(close(&gate, &runs, &directory.join(spelling)).is_ok());
+    }
     let _ = fs::remove_dir_all(&directory);
 }
 

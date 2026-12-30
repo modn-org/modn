@@ -353,6 +353,37 @@ test('one section receives an offered update once', () => {
   assert.deepEqual(second, ['0.13.0']);
 });
 
+test('an update that Settings did not receive is gone when the page closes', async () => {
+  screen();
+  const card = createUpdatesSection({ load: () => new Promise(() => {}) });
+  offerUpdate(FOUND);
+  card.destroy();
+  const received = [];
+  receiveUpdateOffers((update) => received.push(update))();
+  assert.deepEqual(received, [], 'a later visit starts no update by itself');
+});
+
+test('a removal that stops early shows the new size of the cache', async () => {
+  screen();
+  const sizes = [
+    { bytes: 2048, count: 2, unusedBytes: 2048, unusedCount: 2 },
+    { bytes: 1024, count: 1, unusedBytes: 1024, unusedCount: 1 },
+  ];
+  const storage = await mounted(
+    createStorageSection({
+      status: async () => sizes.shift(),
+      prune: async () => {
+        throw { code: 'BACKEND_FAILED' };
+      },
+    }),
+  );
+  storage('settings-cache-prune').click();
+  await flush();
+  assert.match(storage('settings-cache-size').textContent, /1\.0 KiB \(1 archive\)/);
+  assert.notEqual(storage('settings-cache-note').textContent, '');
+  assert.equal(storage('settings-cache-prune').disabled, false);
+});
+
 test('each section announces its notes', async () => {
   screen();
   const storage = await mounted(createStorageSection({ status: async () => ({}) }));

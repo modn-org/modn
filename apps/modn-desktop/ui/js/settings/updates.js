@@ -3,7 +3,7 @@ import { button, element } from '../home/dom.js';
 import { messageFor } from '../messages.js';
 import { createOperationButton, isOperationActive } from '../op-button.js';
 import { createLatestSave } from './latest-save.js';
-import { receiveUpdateOffers } from './update-offer.js';
+import { dropUpdateOffer, receiveUpdateOffers } from './update-offer.js';
 
 const CHANNELS = [
   ['stable', 'Stable'],
@@ -281,6 +281,7 @@ export function createUpdatesSection(api = {}) {
   });
   card.destroy = () => {
     destroyed = true;
+    dropUpdateOffer();
     stopOffers();
     void install.cancel();
     install.destroy();

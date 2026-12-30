@@ -14,6 +14,11 @@ export function offerUpdate(update) {
   }
 }
 
+/** Forgets an update that no section received. */
+export function dropUpdateOffer() {
+  waiting = null;
+}
+
 /**
  * @param {(update: {version: string, notes?: string}) => void} receive
  * @returns {() => void} Stops receiving.

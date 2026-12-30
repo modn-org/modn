@@ -291,12 +291,17 @@ fn sibling_program_runs(executable: &Path) -> bool {
     let Some(entries) = executable.parent().and_then(|dir| fs::read_dir(dir).ok()) else {
         return false;
     };
+    let own = executable.file_name().unwrap_or_default();
     entries
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| {
-            path.extension().is_some_and(|ext| ext == "exe")
-                && path.file_name() != executable.file_name()
+            path.extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("exe"))
+                && !path
+                    .file_name()
+                    .unwrap_or_default()
+                    .eq_ignore_ascii_case(own)
         })
         .any(|path| fs::File::options().write(true).open(path).is_err())
 }

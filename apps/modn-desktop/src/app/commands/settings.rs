@@ -170,7 +170,7 @@ async fn confirm_cache_prune(app: &tauri::AppHandle) -> Result<bool, CommandErro
     tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .message(
-                "Remove unused cached archives? Installed mods stay intact. Modn keeps each archive that it cannot download again, but an undo may need a new download.",
+                "Remove unused cached archives? Installed mods stay intact. Modn keeps an archive that an undo needs and that it cannot download again. Another undo may need a new download.",
             )
             .title("Modn")
             .kind(MessageDialogKind::Warning)
