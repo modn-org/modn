@@ -2,8 +2,8 @@ use crate::app::error::CommandError;
 
 const LENGTH_LIMIT: usize = 2048;
 
-/// The address goes to the Windows protocol handler, so another scheme could
-/// start a program.
+// The address goes to the Windows protocol handler, so another scheme could
+// start a program.
 fn is_web_address(url: &str) -> bool {
     url.len() <= LENGTH_LIMIT
         && url
