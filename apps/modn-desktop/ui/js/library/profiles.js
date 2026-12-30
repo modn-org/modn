@@ -29,8 +29,9 @@ function contents({ packages }) {
  *   onPending: () => void}} options `onActive` receives the active profile
  *   after each load
  * @returns {{element: HTMLElement, load: () => Promise<void>,
- *   opened: () => Promise<void>, destroy: () => void}} `opened` runs at each
- *   visit of the page
+ *   opened: () => Promise<void>, hold: () => () => void, destroy: () => void}}
+ *   `opened` runs at each visit of the page. `hold` stops Apply of the priority
+ *   order until the caller runs the function that it returns
  */
 export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
   const page = element('div', 'modn-profiles');
@@ -202,7 +203,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
 
   async function load() {
     const token = ++loads;
-    priority.hold();
+    const release = priority.hold();
     if (profiles.length === 0) {
       status.textContent = 'Loading profiles…';
     }
@@ -211,10 +212,13 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
       if (destroyed || token !== loads) {
         return;
       }
+      const before = JSON.stringify(profiles);
       profiles = Array.isArray(answer?.profiles) ? answer.profiles : [];
       showError('');
       form.element.hidden = false;
-      draw();
+      if (JSON.stringify(profiles) !== before) {
+        draw();
+      }
       renewReview();
       const active = profiles.find((profile) => profile.active) ?? null;
       onActive(active?.name ?? '');
@@ -230,6 +234,8 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
       if (error?.code === 'PENDING_TRANSACTION') {
         onPending();
       }
+    } finally {
+      release();
     }
   }
 
@@ -250,5 +256,5 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
     await (profiles.length > 0 ? load() : readDetails());
   }
 
-  return { element: page, load, opened, destroy };
+  return { element: page, load, opened, hold: priority.hold, destroy };
 }

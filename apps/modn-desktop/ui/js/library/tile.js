@@ -78,6 +78,7 @@ function runningEntries(operations, subject, offered) {
  *   operations: Map<string, {button: ReturnType<typeof createOperationButton>}>,
  *   undoHost?: HTMLElement|null,
  *   onPending?: () => void,
+ *   hold?: () => () => void,
  *   thumbnails?: {watch: (model: Object, art: HTMLElement) => void}|null,
  * }} options
  * @returns {HTMLLIElement}
@@ -85,7 +86,7 @@ function runningEntries(operations, subject, offered) {
 export function createTile(
   model,
   ctx,
-  { onChanged, operations, undoHost = null, onPending = null, thumbnails = null },
+  { onChanged, operations, undoHost = null, onPending = null, hold, thumbnails = null },
 ) {
   const hooks = undoHooks(ctx.gameId);
   const installed = model.installedPackage;
@@ -228,7 +229,7 @@ export function createTile(
     actions.append(entry.button.element);
   }
   if (isDisabled(installed)) {
-    actions.append(createEnableButton(installed, model.name, ctx, { onChanged, onPending }));
+    actions.append(createEnableButton(installed, model.name, ctx, { onChanged, onPending, hold }));
   }
   if (installed) {
     actions.append(createPinButton(installed, model.name, ctx, onChanged, onPending));
