@@ -28,10 +28,7 @@ pub(crate) fn run() {
         run_silent_nxm_handler(action, launch_profile);
         return;
     }
-    let mut context = tauri::generate_context!();
-    if let Some(identifier) = launch_profile.identifier() {
-        context.config_mut().identifier = identifier.to_owned();
-    }
+    let context = launch_context(launch_profile);
     if let Some(action) = nxm_action {
         change_nxm_handler(action, launch_profile, context);
         return;
@@ -84,6 +81,14 @@ pub(crate) fn run() {
     }
 }
 
+fn launch_context(launch_profile: LaunchProfile) -> tauri::Context {
+    let mut context = tauri::generate_context!();
+    if let Some(identifier) = launch_profile.identifier() {
+        context.config_mut().identifier = identifier.to_owned();
+    }
+    context
+}
+
 fn forward_launch(app: &tauri::AppHandle, args: Vec<String>, _cwd: String) {
     if let Some(link) = nxm_links::link_in(&args)
         && app.state::<AppState>().nxm.receive(link).is_some()
@@ -100,8 +105,9 @@ fn forward_launch(app: &tauri::AppHandle, args: Vec<String>, _cwd: String) {
 const NXM_EVENT: &str = "modn://nxm";
 
 fn run_silent_nxm_handler(action: nxm_handler::Action, launch_profile: LaunchProfile) {
-    let result = nxm_handler_command(action, launch_profile)
-        .and_then(|command| nxm_handler::Handler::current_user().apply(action, &command));
+    let result = nxm_handler_command(action, launch_profile).and_then(|command| {
+        nxm_handler::Handler::current_user(launch_profile).apply(action, &command)
+    });
     if let Err(error) = result {
         eprintln!("Modn could not change the nxm:// handler: {error:#}");
         std::process::exit(1);
@@ -113,8 +119,9 @@ fn change_nxm_handler(
     launch_profile: LaunchProfile,
     context: tauri::Context,
 ) {
-    let result = nxm_handler_command(action, launch_profile)
-        .and_then(|command| nxm_handler::Handler::current_user().apply(action, &command));
+    let result = nxm_handler_command(action, launch_profile).and_then(|command| {
+        nxm_handler::Handler::current_user(launch_profile).apply(action, &command)
+    });
     let (message, kind, code) = match result {
         Ok(outcome) => (outcome.message().to_owned(), MessageDialogKind::Info, 0),
         Err(error) => (
@@ -170,4 +177,16 @@ fn guard_close(app: &mut tauri::App, launch_profile: LaunchProfile) {
                 .show(|_| {});
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LaunchProfile, launch_context};
+
+    #[test]
+    fn the_dev_profile_runs_under_its_own_identifier() {
+        let identifier = |profile| launch_context(profile).config().identifier.clone();
+        assert_eq!(identifier(LaunchProfile::Standard), "org.modn.desktop");
+        assert_eq!(identifier(LaunchProfile::Dev), "org.modn.desktop.dev");
+    }
 }

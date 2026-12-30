@@ -1,4 +1,4 @@
-use crate::backend::{Backend, LaunchProfile, NXM_HANDLER_FLAGS};
+use crate::backend::{Backend, DEV_FLAG, LaunchProfile, NXM_HANDLER_FLAGS};
 use anyhow::{Context, Result, bail};
 use std::ffi::OsString;
 use std::path::Path;
@@ -23,6 +23,7 @@ pub(crate) enum Outcome {
     Unregistered,
     NotRegistered,
     LeftOtherHandler,
+    HeldByOtherModn,
 }
 
 impl Outcome {
@@ -36,6 +37,9 @@ impl Outcome {
             Self::NotRegistered => "Modn is not the nxm:// handler. Nothing changed.",
             Self::LeftOtherHandler => {
                 "Another program now opens nxm:// links. Modn left that handler in place."
+            }
+            Self::HeldByOtherModn => {
+                "Another Modn on this computer opens nxm:// links. Change the setting there. Nothing changed here."
             }
         }
     }
@@ -65,7 +69,7 @@ pub(crate) fn command_line(
 ) -> Result<String> {
     let mut parts = vec![quote(exe)?];
     if launch_profile.is_dev() {
-        parts.push("--dev".to_owned());
+        parts.push(DEV_FLAG.to_owned());
     }
     let options = [
         ("--backend", Some(&backend.binary)),
@@ -97,21 +101,34 @@ fn quote(path: &Path) -> Result<String> {
 pub(crate) struct Handler<'a> {
     root: &'a Key,
     path: String,
+    launch_profile: LaunchProfile,
 }
 
 impl Handler<'static> {
-    pub(crate) fn current_user() -> Self {
+    pub(crate) fn current_user(launch_profile: LaunchProfile) -> Self {
         Self {
             root: CURRENT_USER,
             path: USER_NXM.to_owned(),
+            launch_profile,
         }
     }
 }
 
 impl<'a> Handler<'a> {
     #[cfg(test)]
-    pub(crate) fn at(root: &'a Key, path: String) -> Self {
-        Self { root, path }
+    pub(crate) fn at(root: &'a Key, path: String, launch_profile: LaunchProfile) -> Self {
+        Self {
+            root,
+            path,
+            launch_profile,
+        }
+    }
+
+    fn held_by_other_modn(&self, key: &Key) -> bool {
+        current_command(key).is_some_and(|current| {
+            key.get_string(MODN_COMMAND).ok().as_deref() == Some(current.as_str())
+                && profile_of(&current) != self.launch_profile
+        })
     }
 
     pub(crate) fn status(&self) -> Status {
@@ -121,7 +138,9 @@ impl<'a> Handler<'a> {
         let Some(current) = current_command(&key) else {
             return Status::Unset;
         };
-        if key.get_string(MODN_COMMAND).ok().as_deref() == Some(current.as_str()) {
+        if key.get_string(MODN_COMMAND).ok().as_deref() == Some(current.as_str())
+            && !self.held_by_other_modn(&key)
+        {
             Status::Modn
         } else {
             Status::OtherProgram
@@ -129,6 +148,11 @@ impl<'a> Handler<'a> {
     }
 
     pub(crate) fn apply(&self, action: Action, command: &str) -> Result<Outcome> {
+        if let Ok(key) = self.root.open(&self.path)
+            && self.held_by_other_modn(&key)
+        {
+            return Ok(Outcome::HeldByOtherModn);
+        }
         match action {
             Action::Register => self.register(command),
             Action::Unregister => self.unregister(),
@@ -187,6 +211,18 @@ impl<'a> Handler<'a> {
         }
         forget_markers(&key);
         Ok(Outcome::Unregistered)
+    }
+}
+
+fn profile_of(command: &str) -> LaunchProfile {
+    let options = command
+        .strip_prefix('"')
+        .and_then(|rest| rest.split_once("\" "))
+        .map_or("", |(_exe, options)| options);
+    if options.split(' ').next() == Some(DEV_FLAG) {
+        LaunchProfile::Dev
+    } else {
+        LaunchProfile::Standard
     }
 }
 

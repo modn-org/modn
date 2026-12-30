@@ -20,7 +20,11 @@ impl Scratch {
     }
 
     fn handler(&self) -> Handler<'static> {
-        Handler::at(CURRENT_USER, self.path.clone())
+        self.handler_of(LaunchProfile::Standard)
+    }
+
+    fn handler_of(&self, launch_profile: LaunchProfile) -> Handler<'static> {
+        Handler::at(CURRENT_USER, self.path.clone(), launch_profile)
     }
 
     fn command(&self) -> Option<String> {
@@ -175,6 +179,36 @@ fn a_later_handler_from_another_program_is_left_in_place() {
         handler.apply(Action::Unregister, "").expect("unregister"),
         Outcome::NotRegistered
     );
+}
+
+#[test]
+fn a_registration_of_the_other_launch_profile_is_left_in_place() {
+    use LaunchProfile::{Dev, Standard};
+    for (owner, visitor) in [(Standard, Dev), (Dev, Standard)] {
+        let scratch = Scratch::new();
+        scratch.set_command("vortex %1");
+        let exe = Path::new(r"C:\Modn --dev\modn-desktop.exe");
+        let command = command_line(exe, &backend(), owner).expect("command");
+        scratch
+            .handler_of(owner)
+            .apply(Action::Register, &command)
+            .expect("register");
+
+        let other = scratch.handler_of(visitor);
+        assert_eq!(other.status(), Status::OtherProgram);
+        for action in [Action::Register, Action::Unregister] {
+            assert_eq!(
+                other.apply(action, "other command").expect("refuse"),
+                Outcome::HeldByOtherModn
+            );
+            assert_eq!(scratch.command().as_deref(), Some(command.as_str()));
+        }
+
+        let handler = scratch.handler_of(owner);
+        assert_eq!(handler.status(), Status::Modn);
+        handler.apply(Action::Unregister, "").expect("unregister");
+        assert_eq!(scratch.command().as_deref(), Some("vortex %1"));
+    }
 }
 
 #[test]
