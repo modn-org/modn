@@ -342,6 +342,34 @@ fn undo_refuses_a_second_spelling_of_a_deleted_file() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn undo_refuses_an_empty_folder_that_it_would_not_remove() {
+    let temp = tempdir().expect("tempdir");
+    let state = temp.path().join("state");
+    fs::create_dir_all(&state).expect("state");
+    let game = temp.path().join("game");
+    write(&game, "mods/deleted.txt", b"before");
+    let snapshot = snapshot(&state, &game, "deploy-undo");
+    let deleted = change(
+        "mods/deleted.txt",
+        DeployChangeAction::Deleted,
+        Some(digest(&game.join("mods/deleted.txt"))),
+        None,
+        None,
+    );
+    fs::remove_dir_all(game.join("mods")).expect("delete");
+    record_changed(&snapshot, &[deleted]).expect("record changed");
+    fs::create_dir(game.join("Mods")).expect("another spelling of the output");
+
+    let error = restore_undo(&snapshot, &game).expect_err("the empty folder stays");
+    assert_eq!(code_of(&error), Some(ErrorCode::UndoConflict));
+    assert!(!game.join("mods").exists());
+    fs::remove_dir(game.join("Mods")).expect("clear");
+    restore_undo(&snapshot, &game).expect("no other spelling");
+    assert!(game.join("mods/deleted.txt").is_file());
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn undo_keeps_two_spellings_that_the_deploy_found() {
     let temp = tempdir().expect("tempdir");
     let state = temp.path().join("state");

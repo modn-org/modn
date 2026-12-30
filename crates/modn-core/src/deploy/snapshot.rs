@@ -281,7 +281,13 @@ fn verify_changed(manifest: &SnapshotManifest, installation_root: &Path) -> Resu
             DeployChangeAction::Deleted => match fs::symlink_metadata(&target) {
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {
                     while let Some(found) = disk.second_name_beside(&base, &change.path, &allowed) {
-                        if stays_after_undo(&base, &found, &created)? {
+                        let folders =
+                            walk_declared(installation_root, &manifest.outputs)?.directories;
+                        let goes = |path: &str| {
+                            created.contains(path)
+                                || folders.contains(&(change.root.clone(), path.to_owned()))
+                        };
+                        if stays_after_undo(&base, &found, &goes)? {
                             let reason = format!(
                                 "cannot come back: {}: {}",
                                 case_collision::CODE,
@@ -314,17 +320,20 @@ fn names_before(manifest: &SnapshotManifest) -> HashSet<String> {
         .collect()
 }
 
-fn stays_after_undo(base: &Path, relative: &str, created: &HashSet<&str>) -> Result<bool> {
+fn stays_after_undo(base: &Path, relative: &str, goes: &dyn Fn(&str) -> bool) -> Result<bool> {
     let path = base.join(relative);
+    if !goes(relative) {
+        return Ok(true);
+    }
     if !fs::symlink_metadata(&path)?.is_dir() {
-        return Ok(!created.contains(relative));
+        return Ok(false);
     }
     for entry in fs::read_dir(&path)? {
         let name = entry?.file_name();
         let Some(name) = name.to_str() else {
             return Ok(true);
         };
-        if stays_after_undo(base, &format!("{relative}/{name}"), created)? {
+        if stays_after_undo(base, &format!("{relative}/{name}"), goes)? {
             return Ok(true);
         }
     }
