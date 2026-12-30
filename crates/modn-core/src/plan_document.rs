@@ -29,9 +29,13 @@ impl ReviewIdentity {
     ///
     /// Returns an error when the plan cannot be encoded as JSON.
     pub fn of(plan: &InstallPlan) -> Result<Self> {
-        let canonical = serde_json::to_vec(plan).context("cannot encode the installation plan")?;
+        Self::of_value(IDENTITY_DOMAIN, plan)
+    }
+
+    pub(crate) fn of_value(domain: &[u8], value: &impl Serialize) -> Result<Self> {
+        let canonical = serde_json::to_vec(value).context("cannot encode the installation plan")?;
         let mut hasher = blake3::Hasher::new();
-        hasher.update(IDENTITY_DOMAIN);
+        hasher.update(domain);
         hasher.update(&canonical);
         Ok(Self(hasher.finalize().to_hex().to_string()))
     }

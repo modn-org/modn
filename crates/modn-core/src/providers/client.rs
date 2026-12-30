@@ -6,7 +6,7 @@ use super::{
     invalid_answer, PackagePage, Provider, ProviderCategory, ProviderPackage,
     ProviderPackageVersion, ProviderRelease, SearchPage, SearchQuery,
 };
-use crate::acquisition::{FetchError, SourcePolicy};
+use crate::acquisition::{FetchError, SourceBody, SourcePolicy};
 use crate::error::{code_of, coded, ErrorCode};
 use crate::media::prune_folder;
 use crate::progress::OperationControl;
@@ -212,22 +212,33 @@ impl<'a> ProviderClient<'a> {
 
     pub(super) fn fetch(&self, url: &str, limit: u64) -> Result<Vec<u8>> {
         let started = (self.now)();
+        let body = self.open(url, || {
+            let left = self.left(started);
+            if left.is_zero() {
+                return Err(self.unavailable(&FetchError::Timeout.to_string()));
+            }
+            Ok(SourcePolicy::new(
+                CONNECT_TIMEOUT.min(left / 2),
+                IDLE_TIMEOUT.min(left / 2),
+                0,
+            ))
+        })?;
+        self.read_body(body.reader, limit, started)
+    }
+
+    pub(super) fn open(
+        &self,
+        url: &str,
+        policy: impl Fn() -> Result<SourcePolicy>,
+    ) -> Result<SourceBody> {
         let mut url = url.to_owned();
         for _ in 0..=REDIRECT_LIMIT {
             if !allowed(&url, self.provider.hosts()) {
                 return Err(self.unavailable("the address is on a host that Modn does not allow"));
             }
             self.checkpoint()?;
-            let left = self.left(started);
-            if left.is_zero() {
-                return Err(self.unavailable(&FetchError::Timeout.to_string()));
-            }
-            let policy =
-                SourcePolicy::new(CONNECT_TIMEOUT.min(left / 2), IDLE_TIMEOUT.min(left / 2), 0);
-            match self.transport.get(&url, &policy) {
-                Ok(ProviderResponse::Body(body)) => {
-                    return self.read_body(body.reader, limit, started)
-                }
+            match self.transport.get(&url, &policy()?) {
+                Ok(ProviderResponse::Body(body)) => return Ok(body),
                 Ok(ProviderResponse::Redirect(location)) => {
                     url = redirected(&url, &location)
                         .ok_or_else(|| self.unavailable("a redirect is not a safe address"))?;
@@ -270,6 +281,16 @@ impl<'a> ProviderClient<'a> {
 
     fn left(&self, started: Instant) -> Duration {
         TOTAL_TIMEOUT.saturating_sub((self.now)().duration_since(started))
+    }
+
+    /// The [`id`](Provider::id) of its provider.
+    #[must_use]
+    pub fn provider_id(&self) -> &'static str {
+        self.provider.id()
+    }
+
+    pub(super) fn control(&self) -> &OperationControl {
+        self.control
     }
 
     fn checkpoint(&self) -> Result<()> {

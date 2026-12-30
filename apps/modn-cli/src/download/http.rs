@@ -98,9 +98,11 @@ impl ProviderTransport for HttpTransport {
         if status != 200 {
             return Err(FetchError::Http(status.as_u16()));
         }
+        let body = response.into_body();
+        let total = body.content_length();
         Ok(ProviderResponse::Body(SourceBody::new(
-            Box::new(response.into_body().into_reader()),
-            None,
+            Box::new(body.into_reader()),
+            total,
         )))
     }
 }

@@ -11,7 +11,8 @@ use modn_core::history::{HistoryKind, HistoryOperation, HistoryPackage, HistoryR
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::planning::{preview, PlanRequest, PreviewMode};
 use modn_core::transactions::{
-    CatalogReference, CatalogRelease, ManagedPackage, NativeInjectorPolicy, ReleaseDeclarations,
+    CatalogReference, CatalogRelease, ManagedPackage, NativeInjectorPolicy, ProviderInstall,
+    ReleaseDeclarations,
 };
 use modn_core::undo::UndoRestore;
 use std::collections::BTreeSet;
@@ -111,16 +112,17 @@ pub(super) fn restores(
         };
         let reference = rebuilt.as_ref().map(|rebuilt| &rebuilt.reference);
         let (approved, native_allowed) = approval(store, &target.installation, reference, args)?;
-        let policy = if rebuilt
-            .as_ref()
-            .is_some_and(|rebuilt| rebuilt.native_injector && native_allowed)
-        {
+        let provided = ProviderInstall::of_release(release);
+        let policy = if native_allowed && declarations.native_injector {
             NativeInjectorPolicy::Allow
         } else {
             NativeInjectorPolicy::Refuse
         };
         if let Some(rebuilt) = &rebuilt {
             rebuilt.ensure_native_injector_allowed(policy)?;
+        }
+        if let Some(provided) = &provided {
+            provided.ensure_native_injector_allowed(policy)?;
         }
         let source = release.source.as_ref().with_context(|| {
             format!(
@@ -237,7 +239,7 @@ pub(super) fn restores(
         restores.push(
             UndoRestore::new(archive, plan, expected, rebuilt, approved, policy)
                 .with_nexus(release.nexus.clone())
-                .with_provider(release.provider.clone()),
+                .with_provider(provided),
         );
     }
     Ok(restores)

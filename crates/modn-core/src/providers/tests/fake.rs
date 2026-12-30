@@ -13,6 +13,7 @@ use std::io::{self, Cursor, Read};
 pub(crate) const SEARCH: &str = "https://fake.example/api/valheim?q=&page=1";
 pub(crate) const CATEGORIES: &str = "https://fake.example/api/valheim/categories";
 pub(crate) const PACKAGE: &str = "https://fake.example/api/valheim/team/tool";
+pub(crate) const RELEASE: &str = "https://fake.example/api/valheim/team/tool/1.2.0";
 pub(crate) const IMAGE: &str = "https://cdn.fake.example/icons/tool.png";
 
 #[derive(Clone)]
@@ -209,7 +210,7 @@ impl Provider for Fake {
         package: &ProviderPackage,
         version: &ProviderPackageVersion,
     ) -> Result<ProviderRelease> {
-        let url = format!("https://fake.example/api/{community}/{package}");
+        let url = format!("https://fake.example/api/{community}/{package}/{version}");
         let item: Item = parse(&reads.get(&url)?)?;
         let needs: Result<Vec<_>> = item
             .needs

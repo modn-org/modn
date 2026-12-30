@@ -1,4 +1,3 @@
-use super::CatalogReference;
 use anyhow::Result;
 use std::fmt;
 
@@ -25,11 +24,11 @@ pub struct NativeInjectorNotAllowed {
 }
 
 impl NativeInjectorNotAllowed {
-    /// Refusal for the given catalog release.
+    /// Refusal for the package that `name` shows, such as a catalog reference.
     #[must_use]
-    pub fn new(reference: &CatalogReference) -> Self {
+    pub fn new(name: &impl fmt::Display) -> Self {
         Self {
-            package: reference.to_string(),
+            package: name.to_string(),
         }
     }
 
@@ -64,9 +63,9 @@ impl std::error::Error for NativeInjectorNotAllowed {}
 
 impl NativeInjectorPolicy {
     /// Refuse a package marked as a native injector unless the caller opted in.
-    pub fn check(self, reference: &CatalogReference, native_injector: bool) -> Result<()> {
+    pub fn check(self, name: &impl fmt::Display, native_injector: bool) -> Result<()> {
         if self == Self::Refuse && native_injector {
-            return Err(NativeInjectorNotAllowed::new(reference).into());
+            return Err(NativeInjectorNotAllowed::new(name).into());
         }
         Ok(())
     }
@@ -74,6 +73,7 @@ impl NativeInjectorPolicy {
 
 #[cfg(test)]
 mod tests {
+    use super::super::CatalogReference;
     use super::*;
 
     fn reference() -> CatalogReference {

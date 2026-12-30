@@ -1,0 +1,352 @@
+//! Install a package of an online provider with everything it needs.
+//!
+//! [`ProviderInstaller::resolve`] reads the packages, [`ProviderInstaller::review`]
+//! downloads and previews their archives, and [`ProviderInstaller::install`]
+//! commits the reviewed packages as one operation. No bucket maintainer
+//! reviewed them, and the provider publishes no digest, so a front end must
+//! show [`ProviderReview`] before it installs.
+
+use crate::acquisition::{ArchiveCache, ArchiveDigest};
+use crate::archive::{code_files, CodeFiles};
+use crate::catalog_pipeline::preview_release;
+use crate::error::{coded, ErrorCode};
+use crate::manager_roots::ManagerRoots;
+use crate::plan_document::ReviewIdentity;
+use crate::planning::case_collision::block_across;
+use crate::planning::{InstallPlan, PlanStatus};
+use crate::providers::{
+    ProviderClient, ProviderDependency, ProviderPackage, ProviderPackageVersion, ProviderRelease,
+};
+use crate::state::Store;
+use crate::transactions::{
+    CatalogReference, ManagedPackage, NativeInjectorPolicy, ProviderInstall, ProviderMember,
+    ProviderNeed, ProviderNeedState, ProviderProvenance,
+};
+use anyhow::Result;
+use serde::Serialize;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+const REVIEW_DOMAIN: &[u8] = b"modn-provider-review-v1\0";
+
+/// Where and from what an install of provider packages runs.
+#[expect(
+    clippy::exhaustive_structs,
+    reason = "a front end builds this from its selection"
+)]
+pub struct ProviderInstaller<'a> {
+    /// The manager-owned locations for the module registry.
+    pub roots: &'a ManagerRoots,
+    /// Registered game ID.
+    pub game_id: &'a str,
+    /// Canonical installation root.
+    pub installation: &'a Path,
+    /// The game's community on the provider.
+    pub community: &'a str,
+    /// Client of the provider.
+    pub client: &'a ProviderClient<'a>,
+    /// The provider packages that a bucket carries. The bucket mod wins.
+    pub carried: BTreeMap<ProviderPackage, CatalogReference>,
+}
+
+/// One package that an install adds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ResolvedPackage {
+    /// Its release on the provider.
+    pub release: ProviderRelease,
+    /// What the install records about it, before its files are known.
+    pub install: ProviderInstall,
+    /// The archive digest that Modn recorded for this version before. Without
+    /// one, nothing vouches for the bytes of the first download.
+    pub pin: Option<ArchiveDigest>,
+}
+
+/// One package with its verified archive and planned files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ReviewedPackage {
+    /// The resolved package. It records whether the package has native code.
+    pub resolved: ResolvedPackage,
+    /// Archive in the cache.
+    pub archive: PathBuf,
+    /// The proposal of the game module.
+    pub plan: InstallPlan,
+    /// The planned files that hold program code.
+    pub code: CodeFiles,
+}
+
+impl ReviewedPackage {
+    /// Whether the game module allows this package as previewed.
+    #[must_use]
+    pub fn reviewable(&self) -> bool {
+        self.plan.status == PlanStatus::Reviewable && self.plan.blockers.is_empty()
+    }
+}
+
+/// Everything that one install would do, needed packages first.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ProviderReview {
+    /// The packages in install order. The selected one is last.
+    pub packages: Vec<ReviewedPackage>,
+    /// Identity of the packages, digests, files and code of this review.
+    pub identity: ReviewIdentity,
+}
+
+impl ProviderInstaller<'_> {
+    /// Resolve `package` and the packages it needs, needed packages first.
+    ///
+    /// Without `version`, the newest version counts. A package that the game
+    /// has, from the provider or from a bucket, is not part of the answer.
+    ///
+    /// # Errors
+    ///
+    /// Returns `ALREADY_INSTALLED` for an installed package, `DEPENDENCY_MISSING`
+    /// when an installed package is too old or damaged or when a bucket carries
+    /// a needed package, `INVALID_ARGUMENTS` when a bucket carries `package`,
+    /// and the errors of [`ProviderClient::tree`].
+    pub fn resolve(
+        &self,
+        store: Option<&Store>,
+        package: &ProviderPackage,
+        version: Option<&ProviderPackageVersion>,
+    ) -> Result<Vec<ResolvedPackage>> {
+        if let Some(reference) = self.carried.get(package) {
+            return Err(coded(
+                ErrorCode::InvalidArguments,
+                format!(
+                    "the bucket {} has {package} as {}; install it with 'modn install {reference}'",
+                    reference.bucket, reference.mod_id
+                ),
+            ));
+        }
+        let page = self.client.package(self.community, package)?.value;
+        let version = version.cloned().or(page.entry.version).ok_or_else(|| {
+            coded(
+                ErrorCode::ModNotFound,
+                format!("{package} has no version to install"),
+            )
+        })?;
+        let root = ProviderDependency::new(package.clone(), version);
+        if !matches!(self.state(store, &root)?, ProviderNeedState::Missing) {
+            return Err(coded(
+                ErrorCode::AlreadyInstalled,
+                format!("{package} is already installed"),
+            ));
+        }
+        let tree = self
+            .client
+            .tree(self.community, &root, &|need| self.installed(store, need))?;
+        tree.into_iter()
+            .map(|release| self.resolved(store, release))
+            .collect()
+    }
+
+    /// Get the archives of `packages` and preview their files.
+    ///
+    /// `approved` names the tool executables that the user approved.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`ProviderClient::download`] and of the game
+    /// module, and `ARCHIVE_INVALID` for an archive that is not a ZIP file.
+    pub fn review(
+        &self,
+        store: Option<&Store>,
+        cache: &ArchiveCache,
+        packages: Vec<ResolvedPackage>,
+        approved: &[String],
+    ) -> Result<ProviderReview> {
+        let mut archives = Vec::new();
+        for package in &packages {
+            let archive = self
+                .client
+                .download(cache, &package.release, package.pin.as_ref())?;
+            archives.push(archive.path);
+        }
+        self.preview(store, packages.into_iter().zip(archives), approved)
+    }
+
+    /// Install the packages of `review` in order, as one operation.
+    ///
+    /// The game module plans again under the transaction lock, and any other
+    /// answer than the reviewed one stops the install before a file changes.
+    /// The caller sets the history context of `store` first.
+    ///
+    /// # Errors
+    ///
+    /// Returns `PLAN_BLOCKED` for a blocked package, `PLAN_STALE` when the
+    /// review no longer holds, and the errors of
+    /// [`Store::install_provider_stack`].
+    pub fn install(
+        &self,
+        store: &mut Store,
+        review: &ProviderReview,
+        approved: &[String],
+        policy: NativeInjectorPolicy,
+    ) -> Result<Vec<ManagedPackage>> {
+        for package in &review.packages {
+            ensure_reviewable(package.resolved.release.package.as_str(), &package.plan)?;
+        }
+        let members: Vec<ProviderMember> = review
+            .packages
+            .iter()
+            .map(|package| {
+                ProviderMember::new(
+                    package.archive.clone(),
+                    package.resolved.install.clone(),
+                    approved.to_vec(),
+                )
+            })
+            .collect();
+        let mut first = true;
+        store.install_provider_stack(self.installation, &members, policy, |store, member| {
+            if std::mem::take(&mut first) {
+                let again = review.packages.iter().map(|package| {
+                    let mut resolved = package.resolved.clone();
+                    resolved.install.native_injector = false;
+                    (resolved, package.archive.clone())
+                });
+                let again = self.preview(Some(store), again, approved)?;
+                if again.identity != review.identity {
+                    return Err(coded(
+                        ErrorCode::PlanStale,
+                        "the installation plan changed since review; review it again",
+                    ));
+                }
+            }
+            let plan = self.plan(Some(store), &member.archive, approved)?;
+            ensure_reviewable(&member.install.origin.package, &plan)?;
+            Ok(plan)
+        })
+    }
+
+    fn preview(
+        &self,
+        store: Option<&Store>,
+        packages: impl Iterator<Item = (ResolvedPackage, PathBuf)>,
+        approved: &[String],
+    ) -> Result<ProviderReview> {
+        let mut reviewed = Vec::new();
+        for (mut resolved, archive) in packages {
+            let plan = self.plan(store, &archive, approved)?;
+            let code = code_files(&archive, &plan)?;
+            resolved.install.native_injector = !code.native.is_empty();
+            reviewed.push(ReviewedPackage {
+                resolved,
+                archive,
+                plan,
+                code,
+            });
+        }
+        block_across(reviewed.iter_mut().map(|package| &mut package.plan));
+        let facts: Vec<ReviewFacts<'_>> = reviewed
+            .iter()
+            .map(|package| ReviewFacts {
+                origin: &package.resolved.install.origin,
+                needs: &package.resolved.install.needs,
+                plan: &package.plan,
+                code: &package.code,
+            })
+            .collect();
+        let identity = ReviewIdentity::of_value(REVIEW_DOMAIN, &facts)?;
+        Ok(ProviderReview {
+            packages: reviewed,
+            identity,
+        })
+    }
+
+    fn plan(
+        &self,
+        store: Option<&Store>,
+        archive: &Path,
+        approved: &[String],
+    ) -> Result<InstallPlan> {
+        preview_release(
+            store,
+            self.roots,
+            self.game_id,
+            self.installation,
+            archive,
+            approved,
+        )
+    }
+
+    fn resolved(&self, store: Option<&Store>, release: ProviderRelease) -> Result<ResolvedPackage> {
+        let origin = ProviderProvenance::new(
+            self.client.provider_id(),
+            &release.package,
+            &release.version,
+        )?;
+        let pin = match store {
+            Some(store) => store.provider_archive_pin(&origin)?,
+            None => None,
+        };
+        let needs = release
+            .dependencies
+            .iter()
+            .map(|need| self.need(need))
+            .collect();
+        Ok(ResolvedPackage {
+            install: ProviderInstall::new(origin, release.download_url.clone(), needs),
+            pin: pin.map(|pin| ArchiveDigest::new(&pin)).transpose()?,
+            release,
+        })
+    }
+
+    fn need(&self, need: &ProviderDependency) -> ProviderNeed {
+        let catalog = self.carried.get(&need.package).cloned();
+        ProviderNeed::new(&need.package, &need.version, catalog)
+    }
+
+    fn state(&self, store: Option<&Store>, need: &ProviderDependency) -> Result<ProviderNeedState> {
+        let Some(store) = store else {
+            return Ok(ProviderNeedState::Missing);
+        };
+        store.provider_need_state(
+            self.installation,
+            self.client.provider_id(),
+            &self.need(need),
+        )
+    }
+
+    fn installed(&self, store: Option<&Store>, need: &ProviderDependency) -> Result<bool> {
+        let (package, version) = (&need.package, &need.version);
+        let problem = match self.state(store, need)? {
+            ProviderNeedState::Ready(_) => return Ok(true),
+            ProviderNeedState::Damaged(id) => {
+                format!("{package} is installed, but its files are missing or changed; repair {id} first")
+            }
+            ProviderNeedState::Older(found) => format!(
+                "{package} {version} or later is needed, and {found} is installed; update it first"
+            ),
+            ProviderNeedState::Missing => match self.carried.get(package) {
+                None => return Ok(false),
+                Some(reference) => format!(
+                    "{package} is needed, and the bucket {} has it as {}; run 'modn install {reference}' first",
+                    reference.bucket, reference.mod_id
+                ),
+            },
+        };
+        Err(coded(ErrorCode::DependencyMissing, problem))
+    }
+}
+
+#[derive(Serialize)]
+struct ReviewFacts<'a> {
+    origin: &'a ProviderProvenance,
+    needs: &'a [ProviderNeed],
+    plan: &'a InstallPlan,
+    code: &'a CodeFiles,
+}
+
+fn ensure_reviewable(package: &str, plan: &InstallPlan) -> Result<()> {
+    if plan.status == PlanStatus::Reviewable && plan.blockers.is_empty() {
+        return Ok(());
+    }
+    Err(coded(
+        ErrorCode::PlanBlocked,
+        format!("{package}: installation blocked{}", plan.blocker_details()),
+    ))
+}

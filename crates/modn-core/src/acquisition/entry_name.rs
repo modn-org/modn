@@ -20,6 +20,18 @@ pub(super) fn extension(url: &str) -> String {
     }
 }
 
+pub(crate) fn provider_archive_prefix(provider: &str, package: &str, version: &str) -> String {
+    let hash = blake3::hash(package.as_bytes()).to_hex();
+    let mut name = component(package);
+    name.truncate(60);
+    format!(
+        "{}#{name}#{}#provider-v1-{}-blake3-",
+        component(provider),
+        component(version),
+        &hash[..16]
+    )
+}
+
 fn named(value: &str) -> bool {
     !value.is_empty()
         && value
@@ -80,6 +92,13 @@ pub(super) fn parse_entry_name(name: &str) -> Option<[&str; 3]> {
                         .strip_suffix(".zip")
                         .is_some_and(|digest| hex(digest, 64))
                 })
+        })
+    } else if let Some(archive) = rest.strip_prefix("provider-v1-") {
+        archive.split_once("-blake3-").is_some_and(|(id, archive)| {
+            hex(id, 16)
+                && archive
+                    .strip_suffix(".zip")
+                    .is_some_and(|digest| hex(digest, 64))
         })
     } else {
         rest.split_at_checked(7)

@@ -1,7 +1,7 @@
 use super::{HistoryContext, ReleaseMetadata};
 use crate::acquisition::{source_cache_url, ArchiveCache, ArchiveDigest, CacheKey};
 use crate::state::Store;
-use crate::transactions::{CatalogRelease, DirectOrigin, ReleaseDeclarations};
+use crate::transactions::{CatalogRelease, DirectOrigin, ProviderInstall, ReleaseDeclarations};
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use std::path::{Path, PathBuf};
@@ -13,7 +13,8 @@ pub(crate) fn metadata_for(
     archive_blake3: Option<&str>,
     origin: Option<DirectOrigin<'_>>,
 ) -> ReleaseMetadata {
-    let standalone = if release.is_none() {
+    let provided = origin.and_then(DirectOrigin::provider);
+    let standalone = if release.is_none() && provided.is_none() {
         context.standalone.as_ref()
     } else {
         None
@@ -21,26 +22,27 @@ pub(crate) fn metadata_for(
     ReleaseMetadata {
         mod_id: release
             .map(|release| release.reference.mod_id.clone())
+            .or_else(|| provided.map(|install| install.origin.package.clone()))
             .or_else(|| standalone.map(|package| package.mod_id.clone()))
             .unwrap_or_else(|| package_id.to_owned()),
         version: release
             .and_then(|release| release.version.clone())
+            .or_else(|| provided.map(|install| install.origin.version.clone()))
             .or_else(|| standalone.and_then(|package| package.version.clone())),
         source: release
             .and_then(|release| context.sources.get(&release.reference.to_string()).cloned())
+            .or_else(|| provided.map(ProviderInstall::source))
             .or_else(|| standalone.map(|package| package.source.clone())),
         archive_blake3: archive_blake3.map(str::to_owned),
         catalog: release.map(|release| release.reference.clone()),
-        declarations: Some(release.map_or_else(
-            || ReleaseDeclarations {
-                dependencies: Vec::new(),
-                conflicts: Vec::new(),
-                native_injector: false,
-            },
-            ReleaseDeclarations::of,
-        )),
+        declarations: Some(
+            release
+                .map(ReleaseDeclarations::of)
+                .or_else(|| provided.map(ProviderInstall::declarations))
+                .unwrap_or_default(),
+        ),
         nexus: origin.and_then(DirectOrigin::nexus).cloned(),
-        provider: origin.and_then(DirectOrigin::provider).cloned(),
+        provider: provided.map(|install| install.origin.clone()),
     }
 }
 

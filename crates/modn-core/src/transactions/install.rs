@@ -2,7 +2,6 @@ use super::catalog::{CatalogInstall, CatalogRelease};
 use super::journal::{lock_store, ManagedPackage};
 use super::native_injector::NativeInjectorPolicy;
 use super::nexus::NexusProvenance;
-use super::provider::ProviderProvenance;
 use super::withdrawal::TransactionContext;
 use super::DirectOrigin;
 use crate::planning::InstallPlan;
@@ -91,38 +90,6 @@ impl Store {
             approved,
             None,
             Some(DirectOrigin::Nexus(nexus)),
-            NativeInjectorPolicy::Refuse,
-        )
-    }
-
-    /// Install a standalone archive from an online provider, recording its
-    /// origin in the same transaction that commits ownership.
-    ///
-    /// Uninstall, rollback and undo remove the origin with the package.
-    /// `approved` names the tool executable destinations the user approved
-    /// for this archive, as in
-    /// [`Store::install_operations_zip_with_permissions`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the archive, plan or origin is refused, or when
-    /// the transaction fails and is rolled back.
-    pub fn install_operations_zip_with_provider(
-        &mut self,
-        game: &Path,
-        archive: &Path,
-        proposal: &InstallPlan,
-        origin: &ProviderProvenance,
-        approved: &[String],
-    ) -> Result<ManagedPackage> {
-        self.install_inner_with_permissions(
-            game,
-            archive,
-            proposal,
-            None,
-            approved,
-            None,
-            Some(DirectOrigin::Provider(origin)),
             NativeInjectorPolicy::Refuse,
         )
     }

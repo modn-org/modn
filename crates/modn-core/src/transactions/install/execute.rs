@@ -157,7 +157,26 @@ impl Store {
                 })
             })
             .transpose()?;
-        let package = release.map(|release| release.reference.to_string());
+        let origin = origin
+            .map(|origin| -> Result<super::super::OriginRecord<'_>> {
+                origin.validate()?;
+                Ok(super::super::OriginRecord {
+                    origin,
+                    dependency_ids: match origin.provider() {
+                        Some(install) => self.ready_provider_needs(&game, install)?,
+                        None => Vec::new(),
+                    },
+                })
+            })
+            .transpose()?;
+        let direct = origin.as_ref().map(|record| record.origin);
+        let package = release
+            .map(|release| release.reference.to_string())
+            .or_else(|| {
+                direct
+                    .and_then(super::super::DirectOrigin::provider)
+                    .map(|install| install.origin.package.clone())
+            });
         let control = self.control.clone();
         control.advance(ProgressEvent::Extract {
             package: package.clone(),
@@ -340,7 +359,7 @@ impl Store {
                 &journal_directories,
                 roots.content.as_deref(),
                 catalog.as_ref(),
-                origin,
+                origin.as_ref(),
                 archive_blake3.as_deref(),
                 stack_id,
             )
@@ -375,7 +394,7 @@ impl Store {
                 &id,
                 catalog.as_ref().map(|catalog| catalog.release),
                 archive_blake3.as_deref(),
-                origin,
+                direct,
             )
         });
         Ok(ManagedPackage {
@@ -385,10 +404,10 @@ impl Store {
             archive_blake3: inspection.blake3,
             directories,
             catalog: catalog.as_ref().map(|c| c.release.reference.clone()),
-            nexus: origin.and_then(super::super::DirectOrigin::nexus).cloned(),
-            provider: origin
+            nexus: direct.and_then(super::super::DirectOrigin::nexus).cloned(),
+            provider: direct
                 .and_then(super::super::DirectOrigin::provider)
-                .cloned(),
+                .map(|install| install.origin.clone()),
             mod_id: metadata.as_ref().map(|metadata| metadata.mod_id.clone()),
             version: metadata
                 .as_ref()
@@ -396,7 +415,13 @@ impl Store {
             source: metadata
                 .as_ref()
                 .and_then(|metadata| metadata.source.clone()),
-            declarations: release.map(super::super::catalog::ReleaseDeclarations::of),
+            declarations: release
+                .map(super::super::ReleaseDeclarations::of)
+                .or_else(|| {
+                    direct
+                        .and_then(super::super::DirectOrigin::provider)
+                        .map(super::super::ProviderInstall::declarations)
+                }),
             files: written
                 .into_iter()
                 .map(|f| OwnedFile {

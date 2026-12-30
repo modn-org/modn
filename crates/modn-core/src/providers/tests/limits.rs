@@ -1,4 +1,4 @@
-use super::fake::{Answer, Fake, FakeTransport, IMAGE, PACKAGE, SEARCH};
+use super::fake::{Answer, Fake, FakeTransport, IMAGE, PACKAGE, RELEASE, SEARCH};
 use super::{body, files, package, results, tool, version, World, HOUR, PNG};
 use crate::acquisition::{FetchError, SourceBody, SourcePolicy};
 use crate::error::{code_of, ErrorCode};
@@ -293,7 +293,11 @@ impl Provider for Careless {
 fn a_careless_provider_stays_within_the_limits() {
     let mut item = tool();
     item["needs"] = serde_json::json!([["team/lib", "1.0.0"]]);
-    let network = FakeTransport::new(&[(SEARCH, results(&[])), (PACKAGE, body(&item))]);
+    let network = FakeTransport::new(&[
+        (SEARCH, results(&[])),
+        (PACKAGE, body(&item)),
+        (RELEASE, body(&item)),
+    ]);
     let cache = tempfile::tempdir().expect("cache");
     let control = OperationControl::default();
     let client = ProviderClient::new(&Careless, &network, &control, cache.path());

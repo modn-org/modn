@@ -168,12 +168,15 @@ pub struct CatalogDependency {
 /// A history record stores this data so undo can rebuild the release without
 /// the bucket snapshot that produced it.
 #[expect(missing_docs, reason = "Field names state their meaning")]
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct ReleaseDeclarations {
     pub dependencies: Vec<CatalogDependency>,
     pub conflicts: Vec<CatalogConflict>,
     pub native_injector: bool,
+    /// What a package of an online provider needs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub provider_needs: Vec<super::ProviderNeed>,
 }
 
 impl ReleaseDeclarations {
@@ -184,6 +187,7 @@ impl ReleaseDeclarations {
             dependencies: release.dependencies.clone(),
             conflicts: release.conflicts.clone(),
             native_injector: release.native_injector,
+            provider_needs: Vec::new(),
         }
     }
 }
@@ -390,12 +394,7 @@ pub(super) fn record(tx: &Transaction<'_>, package_id: &str, record: &CatalogRec
             reference.mod_id
         ],
     )?;
-    for dependency in &record.dependency_ids {
-        tx.execute(
-            "INSERT INTO package_dependencies(package_id,dependency_id) VALUES (?1,?2)",
-            params![package_id, dependency],
-        )?;
-    }
+    link(tx, package_id, &record.dependency_ids)?;
     for dependency in &record.release.dependencies {
         let reference = &dependency.reference;
         tx.execute(
@@ -413,6 +412,20 @@ pub(super) fn record(tx: &Transaction<'_>, package_id: &str, record: &CatalogRec
         )?;
     }
     super::conflicts::record(tx, package_id, record.release)?;
+    Ok(())
+}
+
+pub(super) fn link(
+    tx: &Transaction<'_>,
+    package_id: &str,
+    dependency_ids: &[String],
+) -> Result<()> {
+    for dependency in dependency_ids {
+        tx.execute(
+            "INSERT INTO package_dependencies(package_id,dependency_id) VALUES (?1,?2)",
+            params![package_id, dependency],
+        )?;
+    }
     Ok(())
 }
 
@@ -462,18 +475,19 @@ mod tests;
 
 pub(super) fn dependents(store: &Store, package_id: &str) -> Result<Vec<String>> {
     let mut statement = store.connection.prepare(
-        "SELECT d.package_id, c.bucket, c.game_id, c.mod_id
-         FROM package_dependencies d
-         JOIN catalog_provenance c ON c.package_id = d.package_id
-         WHERE d.dependency_id=?1 ORDER BY d.package_id",
+        "SELECT package_id FROM package_dependencies
+         WHERE dependency_id=?1 ORDER BY package_id",
     )?;
-    let rows = statement.query_map([package_id], |row| {
-        let reference = CatalogReference {
-            bucket: row.get(1)?,
-            game_id: row.get(2)?,
-            mod_id: row.get(3)?,
-        };
-        Ok(format!("{} ({reference})", row.get::<_, String>(0)?))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
+    let ids = statement
+        .query_map([package_id], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    ids.into_iter()
+        .map(|id| {
+            let name = match reference_of(store, &id)? {
+                Some(reference) => Some(reference.to_string()),
+                None => store.provider_provenance(&id)?.map(|origin| origin.package),
+            };
+            Ok(name.map_or_else(|| id.clone(), |name| format!("{id} ({name})")))
+        })
+        .collect()
 }

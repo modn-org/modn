@@ -17,8 +17,8 @@ pub struct UndoRestore {
     pub release: Option<CatalogRelease>,
     /// Nexus provenance recorded for the release, when it came from an `nxm://` link.
     pub nexus: Option<super::super::NexusProvenance>,
-    /// Provider origin recorded for the release, when it came from an online provider.
-    pub provider: Option<super::super::ProviderProvenance>,
+    /// Provider install recorded for the release, when it came from an online provider.
+    pub provider: Option<super::super::ProviderInstall>,
     /// Tool executable destinations the user approved for this restore.
     pub approved_executables: Vec<String>,
     /// Whether a recorded native injector may be restored.
@@ -55,9 +55,9 @@ impl UndoRestore {
         self
     }
 
-    /// Record the provider origin the restored release carried.
+    /// Record the provider install the restored release carried.
     #[must_use]
-    pub fn with_provider(mut self, provider: Option<super::super::ProviderProvenance>) -> Self {
+    pub fn with_provider(mut self, provider: Option<super::super::ProviderInstall>) -> Self {
         self.provider = provider;
         self
     }

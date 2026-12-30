@@ -1,4 +1,5 @@
 pub(super) mod fake;
+mod install;
 mod limits;
 
 use super::contract::Contract;
@@ -11,7 +12,7 @@ use crate::acquisition::FetchError;
 use crate::buckets::BucketPackage;
 use crate::error::{code_of, ErrorCode};
 use crate::progress::OperationControl;
-use fake::{Answer, Fake, FakeTransport, CATEGORIES, IMAGE, PACKAGE, SEARCH};
+use fake::{Answer, Fake, FakeTransport, CATEGORIES, IMAGE, PACKAGE, RELEASE, SEARCH};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::path::Path;
@@ -101,6 +102,7 @@ fn the_fake_provider_keeps_the_contract() {
                 (SEARCH, results(&[tool()])),
                 (CATEGORIES, categories(&[("mods", "Mods")])),
                 (PACKAGE, body(&tool())),
+                (RELEASE, body(&tool())),
             ])
         },
         query: SearchQuery::new("valheim"),
@@ -218,7 +220,7 @@ fn a_list_that_is_gone_is_a_provider_problem_and_a_page_after_the_last_is_empty(
 
 #[test]
 fn an_install_never_uses_a_stored_answer() {
-    let world = World::new(&[(PACKAGE, body(&tool()))]);
+    let world = World::new(&[(RELEASE, body(&tool()))]);
     let release = || world.client().release("valheim", &package(), &version());
     release().expect("release");
     release().expect("release");
@@ -226,7 +228,7 @@ fn an_install_never_uses_a_stored_answer() {
 
     world
         .network
-        .set(PACKAGE, Answer::Fails(FetchError::Timeout));
+        .set(RELEASE, Answer::Fails(FetchError::Timeout));
     let error = release().expect_err("no stored release");
     assert_eq!(code_of(&error), Some(ErrorCode::ProviderUnavailable));
 }
@@ -367,7 +369,7 @@ fn answers_outside_the_contract_are_refused() {
     ] {
         let mut item = tool();
         item[field] = value.into();
-        let world = World::new(&[(PACKAGE, body(&item))]);
+        let world = World::new(&[(RELEASE, body(&item))]);
         let error = world
             .client()
             .release("valheim", &package(), &version())

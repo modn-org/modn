@@ -16,6 +16,8 @@ use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+mod install;
+
 const SHOWN_VERSIONS: usize = 10;
 const IMAGE_LIMIT: usize = 50;
 
@@ -32,6 +34,8 @@ pub(super) enum OnlineCommand {
         /// Name of the mod on its site, such as `team/mod`.
         package: String,
     },
+    /// Install an online mod with the mods it needs. Modn did not review them.
+    Install(install::OnlineInstallArgs),
     /// Download images of online mods into the cache.
     Images {
         /// Image URLs from a search or a details page, 50 at most.
@@ -122,6 +126,7 @@ pub(super) fn run(
         OnlineCommand::Categories => site.categories(control, json),
         OnlineCommand::Show { package } => site.show(&package, control, json),
         OnlineCommand::Images { urls } => site.images(urls, control, json),
+        OnlineCommand::Install(args) => site.install(&args, progress, json),
     }
 }
 

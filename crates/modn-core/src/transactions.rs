@@ -64,6 +64,8 @@ mod profile_toggle_tests;
 #[cfg(test)]
 mod progress_tests;
 pub(crate) mod provider;
+mod provider_install;
+mod provider_stack;
 #[cfg(test)]
 mod provider_tests;
 mod recovery;
@@ -113,6 +115,7 @@ pub use catalog::{
 };
 pub use cleanup::CleanupApproval;
 pub(crate) use direct_origin::DirectOrigin;
+use direct_origin::OriginRecord;
 pub(crate) use journal::lock_store;
 pub use journal::{ManagedPackage, OwnedFile};
 pub use native_injector::{
@@ -129,6 +132,8 @@ pub use profile_switch::{
     ProfileSwitchOutcome, ProfileSwitchPlan, UnchangedPath,
 };
 pub use provider::ProviderProvenance;
+pub use provider_install::{ProviderInstall, ProviderNeed, ProviderNeedState};
+pub use provider_stack::ProviderMember;
 pub use stack::StackMember;
 pub use uninstall_plan::{PlannedRemoval, PlannedRestore, UninstallScope};
 pub use update_changes::UpdateChanges;

@@ -1,4 +1,5 @@
 use super::text::line;
+use crate::buckets::VersionReq;
 use anyhow::{bail, Result};
 use serde::Serialize;
 use std::fmt;
@@ -62,6 +63,15 @@ impl ProviderPackageVersion {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// Whether this version is lower than `other`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when one of them is not a dotted number.
+    pub fn is_older_than(&self, other: &Self) -> Result<bool> {
+        VersionReq::parse(&format!("<{other}"))?.matches(&self.0)
     }
 }
 

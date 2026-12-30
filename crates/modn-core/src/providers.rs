@@ -8,6 +8,7 @@
 mod answers;
 mod catalog_match;
 mod client;
+mod download;
 mod endpoint;
 mod entry;
 mod image;
@@ -15,10 +16,12 @@ mod names;
 mod text;
 mod thunderstore;
 mod transport;
+mod tree;
 
 pub use answers::ProviderReads;
 pub use catalog_match::cataloged_packages;
 pub use client::{Listing, ProviderClient};
+pub use download::ProviderArchive;
 pub use endpoint::{request_url, uses_test_server};
 pub use entry::{
     PackagePage, ProviderCategory, ProviderDependency, ProviderEntry, ProviderRelease,
@@ -29,6 +32,7 @@ pub use image::ProviderImage;
 pub use names::{ProviderPackage, ProviderPackageVersion};
 pub use thunderstore::Thunderstore;
 pub use transport::{ProviderResponse, ProviderTransport};
+pub use tree::TREE_LIMIT;
 
 use crate::error::{coded, ErrorCode};
 use anyhow::Result;

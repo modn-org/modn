@@ -234,6 +234,9 @@ impl Store {
             if let Some(release) = &restore.release {
                 release.ensure_native_injector_allowed(restore.policy)?;
             }
+            if let Some(install) = &restore.provider {
+                install.ensure_native_injector_allowed(restore.policy)?;
+            }
             self.verify_restored_bytes(&restore.archive, &restore.plan, &restore.expected)?;
         }
         self.control.checkpoint()?;

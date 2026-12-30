@@ -30,7 +30,7 @@ impl Store {
         directories: &[JournalDirectory],
         content: Option<&Path>,
         catalog: Option<&super::catalog::CatalogRecord>,
-        origin: Option<super::DirectOrigin<'_>>,
+        origin: Option<&super::OriginRecord<'_>>,
         archive_blake3: Option<&str>,
         stack_id: Option<&str>,
     ) -> Result<()> {
@@ -56,7 +56,7 @@ impl Store {
                 id,
                 catalog.map(|catalog| catalog.release),
                 archive_blake3,
-                origin,
+                origin.map(|record| record.origin),
             )
         });
         let record = match (context.as_ref(), metadata.as_ref()) {
