@@ -167,6 +167,24 @@ test('a refused Repair says why and can run again', async () => {
   assert.equal(lastToast(), null);
 });
 
+test('Apply order waits for a Repair', async () => {
+  const running = deferred();
+  const view = await open(WRONG, {
+    apply_profile: () => running.promise,
+    plan_profile_order: { changes: [] },
+  });
+  const apply = view.find('priority-apply');
+  view.find('priority-down').click();
+  await flush();
+  assert.equal(apply.disabled, false);
+  await repair(view);
+  assert.equal(apply.disabled, true);
+  running.reject({ code: 'PROFILE_DRIFT' });
+  await flush();
+  assert.equal(apply.disabled, false);
+  assert.equal(view.sent('plan_profile_order').length, 2);
+});
+
 test('an interrupted operation shows Recover', async () => {
   const view = await open(WRONG, {
     apply_profile: () => {
