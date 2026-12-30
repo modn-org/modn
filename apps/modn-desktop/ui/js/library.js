@@ -112,14 +112,8 @@ export async function render(root, ctx, signal) {
   count.setAttribute('role', 'status');
   count.dataset.testid = 'library-count';
   const thumbnails = createThumbnails(ctx);
-  const tileOptions = {
-    onChanged: refresh,
-    operations,
-    undoHost,
-    onPending: recovery.show,
-    hold,
-  };
-  const grid = createModGrid(ctx, { ...tileOptions, thumbnails });
+  const tileOptions = { onChanged: refresh, operations, undoHost, onPending: recovery.show };
+  const grid = createModGrid(ctx, { ...tileOptions, hold, thumbnails });
   const results = element('div', 'modn-library__results');
   const toolbar = element('div', 'modn-library__toolbar');
   toolbar.append(count, sidebar.sort);
