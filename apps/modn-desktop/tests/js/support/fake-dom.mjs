@@ -340,6 +340,8 @@ const HOST_OPS = new Set([
   'prune_cache',
   'update_settings',
   'set_update_settings',
+  'check_for_update',
+  'install_update',
 ]);
 
 function resolvedCommand(command, args, op) {

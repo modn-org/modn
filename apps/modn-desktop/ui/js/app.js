@@ -1,8 +1,10 @@
+import { checkForUpdate, installUpdate, updateSettings } from './api.js';
 import * as collection from './collection.js';
 import * as details from './details.js';
 import * as home from './home.js';
 import * as library from './library.js';
 import * as settings from './settings.js';
+import { messageFor } from './messages.js';
 import { startNxmRouting } from './nxm.js';
 import { parseRoute } from './route.js';
 import { showToast } from './toast.js';
@@ -103,10 +105,34 @@ function updateRailCurrent(view) {
   }
 }
 
+async function checkForUpdatesOnStartup() {
+  try {
+    const preferences = await updateSettings();
+    if (preferences?.checkOnStartup !== true) {
+      return;
+    }
+    const result = await checkForUpdate();
+    if (result?.status !== 'available') {
+      return;
+    }
+    showToast(`Modn v${result.version} is available`, {
+      actionLabel: 'Update & Restart',
+      onAction: () => {
+        void installUpdate().catch((error) => {
+          showToast(messageFor(error));
+        });
+      },
+    });
+  } catch {
+    // Startup update checks are best effort and never block the app.
+  }
+}
+
 window.addEventListener('hashchange', () => {
   void renderRoute();
 });
 
 applyThemeFor(null);
 void renderRoute();
+void checkForUpdatesOnStartup();
 void startNxmRouting();

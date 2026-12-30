@@ -240,6 +240,14 @@ fn domain_enums_reject_unknown_ops_and_unknown_fields() {
         }))
         .is_err()
     );
+    serde_json::from_value::<HostOp>(json!({"op": "check_for_update"})).expect("check_for_update");
+    assert!(
+        serde_json::from_value::<HostOp>(json!({"op": "check_for_update", "extra": true})).is_err()
+    );
+    serde_json::from_value::<HostOp>(json!({"op": "install_update"})).expect("install_update");
+    assert!(
+        serde_json::from_value::<HostOp>(json!({"op": "install_update", "extra": true})).is_err()
+    );
 }
 
 #[test]

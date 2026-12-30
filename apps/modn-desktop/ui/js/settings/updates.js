@@ -1,5 +1,5 @@
-import { setUpdateSettings, updateSettings } from '../api.js';
-import { element } from '../home/dom.js';
+import { checkForUpdate, installUpdate, setUpdateSettings, updateSettings } from '../api.js';
+import { button, element } from '../home/dom.js';
 import { messageFor } from '../messages.js';
 
 const CHANNELS = [
@@ -7,15 +7,49 @@ const CHANNELS = [
   ['nightly', 'Nightly'],
 ];
 
+function unavailableText(reason) {
+  if (reason === 'unsigned_build') {
+    return 'Automatic updates are unavailable in unsigned builds.';
+  }
+  if (reason === 'dev_or_portable') {
+    return 'Automatic updates are unavailable in development or portable builds.';
+  }
+  return 'Automatic updates are unavailable for this build.';
+}
+
+function resultText(result, currentVersion) {
+  if (!result) {
+    return '';
+  }
+  if (result.status === 'available') {
+    return `Modn v${result.version} is available.`;
+  }
+  if (result.status === 'up_to_date') {
+    return `Modn v${result.version || currentVersion} is up to date.`;
+  }
+  if (result.status === 'unavailable') {
+    return unavailableText(result.reason);
+  }
+  if (result.status === 'installing') {
+    return 'Restarting to install the update…';
+  }
+  if (result.status === 'error') {
+    return result.message || messageFor(null);
+  }
+  return '';
+}
+
 /**
- * Updates section: current app version, Stable/Nightly update channel, and
- * automatic startup update check toggle.
- * @param {{load?: typeof updateSettings, save?: typeof setUpdateSettings}} [api]
+ * Updates section: current app version, update channel, startup check toggle,
+ * manual update checks and signed in-app update installation.
+ * @param {{load?: typeof updateSettings, save?: typeof setUpdateSettings, check?: typeof checkForUpdate, install?: typeof installUpdate}} [api]
  * @returns {HTMLElement}
  */
 export function createUpdatesSection(api = {}) {
   const loadSettings = api.load ?? updateSettings;
   const saveSettings = api.save ?? setUpdateSettings;
+  const requestCheck = api.check ?? checkForUpdate;
+  const requestInstall = api.install ?? installUpdate;
 
   const card = element('section', 'modn-card modn-settings__section modn-updates');
   card.dataset.testid = 'settings-updates';
@@ -25,7 +59,31 @@ export function createUpdatesSection(api = {}) {
   const versionRow = element('div', 'modn-updates__version');
   const versionText = element('p', undefined, 'Modn version: checking…');
   versionText.dataset.testid = 'settings-updates-version';
-  versionRow.append(versionText);
+  const checkButton = button(
+    'Check for updates',
+    'settings-check-update',
+    'Check for a newer version of Modn',
+    'modn-button modn-button--secondary',
+  );
+  versionRow.append(versionText, checkButton);
+
+  const result = element('p', 'modn-muted', '');
+  result.dataset.testid = 'settings-updates-result';
+  result.setAttribute('role', 'status');
+
+  const notes = element('p', 'modn-muted', '');
+  notes.dataset.testid = 'settings-updates-notes';
+  notes.hidden = true;
+
+  const installActions = element('div', 'modn-settings__actions');
+  installActions.hidden = true;
+  const installButton = button(
+    'Update & Restart',
+    'settings-install-update',
+    'Download, install, and restart Modn',
+    'modn-button',
+  );
+  installActions.append(installButton);
 
   const fieldset = element('fieldset', 'modn-settings__fieldset');
   const legend = element('legend', 'modn-settings__legend', 'Update channel');
@@ -70,10 +128,26 @@ export function createUpdatesSection(api = {}) {
   note.dataset.testid = 'settings-updates-note';
   note.setAttribute('role', 'status');
 
-  card.append(versionRow, fieldset, startupLabel, description, note);
+  card.append(
+    versionRow,
+    result,
+    notes,
+    installActions,
+    fieldset,
+    startupLabel,
+    description,
+    note,
+  );
 
   let state = { version: '', channel: 'stable', checkOnStartup: true };
+  let update = null;
   let busy = false;
+  let checking = false;
+  let installing = false;
+
+  function locked() {
+    return busy || checking || installing;
+  }
 
   function render() {
     versionText.textContent = state.version
@@ -81,10 +155,20 @@ export function createUpdatesSection(api = {}) {
       : 'Installed version: unknown';
     for (const [value, input] of channelInputs) {
       input.checked = state.channel === value;
-      input.disabled = busy;
+      input.disabled = locked();
     }
     startupBox.checked = state.checkOnStartup;
-    startupBox.disabled = busy;
+    startupBox.disabled = locked();
+    checkButton.disabled = locked();
+    checkButton.textContent = checking ? 'Checking…' : 'Check for updates';
+    installButton.disabled = locked();
+    installButton.textContent = installing ? 'Installing…' : 'Update & Restart';
+    result.textContent = resultText(update, state.version);
+    const available = update?.status === 'available';
+    notes.textContent = available ? update.notes || '' : '';
+    notes.hidden = !available || !update.notes;
+    installButton.hidden = !available;
+    installActions.hidden = !available;
   }
 
   async function commit(next) {
@@ -103,6 +187,9 @@ export function createUpdatesSection(api = {}) {
         channel: saved?.channel === 'nightly' ? 'nightly' : 'stable',
         checkOnStartup: saved?.checkOnStartup !== false,
       };
+      if (next.channel !== undefined && next.channel !== previous.channel) {
+        update = null;
+      }
       note.textContent = 'Update preferences saved.';
     } catch (error) {
       state = previous;
@@ -113,17 +200,60 @@ export function createUpdatesSection(api = {}) {
     }
   }
 
+  async function runCheck() {
+    if (locked()) {
+      return;
+    }
+    checking = true;
+    note.textContent = '';
+    render();
+    try {
+      update = await requestCheck();
+    } catch (error) {
+      update = { status: 'error', message: messageFor(error) };
+    } finally {
+      checking = false;
+      render();
+    }
+  }
+
+  async function runInstall() {
+    if (locked()) {
+      return;
+    }
+    installing = true;
+    render();
+    try {
+      const response = await requestInstall();
+      update =
+        response?.status === 'unavailable' || response?.status === 'up_to_date'
+          ? response
+          : { status: 'installing' };
+    } catch (error) {
+      update = { status: 'error', message: messageFor(error) };
+    } finally {
+      installing = false;
+      render();
+    }
+  }
+
   for (const [value, input] of channelInputs) {
     input.addEventListener('change', () => {
-      if (input.checked && !busy && value !== state.channel) {
+      if (input.checked && !locked() && value !== state.channel) {
         void commit({ channel: value });
       }
     });
   }
   startupBox.addEventListener('change', () => {
-    if (!busy) {
+    if (!locked()) {
       void commit({ checkOnStartup: startupBox.checked });
     }
+  });
+  checkButton.addEventListener('click', () => {
+    void runCheck();
+  });
+  installButton.addEventListener('click', () => {
+    void runInstall();
   });
 
   async function load() {

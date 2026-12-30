@@ -206,6 +206,125 @@ test('updates section loads version and channel, saves changes, and reverts on e
   assert.equal(startup.checked, false, 'failed save restores previous toggle state');
 });
 
+test('updates section checks for updates and shows available, current, and unavailable states', async () => {
+  installDom();
+  let reply = {
+    status: 'available',
+    version: '0.12.0',
+    notes: 'Fresh fixes and updates.',
+    channel: 'stable',
+  };
+  const card = createUpdatesSection({
+    load: async () => ({ version: '0.11.0', channel: 'stable', checkOnStartup: true }),
+    save: async () => ({ version: '0.11.0', channel: 'stable', checkOnStartup: true }),
+    check: async () => reply,
+    install: async () => ({}),
+  });
+  await card.ready;
+
+  const checkButton = findByTestId(card, 'settings-check-update');
+  const installButton = findByTestId(card, 'settings-install-update');
+  const result = findByTestId(card, 'settings-updates-result');
+  const notes = findByTestId(card, 'settings-updates-notes');
+  assert.equal(installButton.hidden, true);
+
+  checkButton.click();
+  await flush();
+  assert.match(result.textContent, /0\.12\.0/);
+  assert.equal(notes.textContent, 'Fresh fixes and updates.');
+  assert.equal(notes.hidden, false);
+  assert.equal(installButton.hidden, false);
+
+  reply = { status: 'up_to_date', version: '0.11.0', channel: 'stable' };
+  checkButton.click();
+  await flush();
+  assert.match(result.textContent, /up to date/i);
+  assert.equal(installButton.hidden, true);
+
+  reply = { status: 'unavailable', reason: 'dev_or_portable', channel: 'stable' };
+  checkButton.click();
+  await flush();
+  assert.match(result.textContent, /development or portable builds/);
+  assert.equal(installButton.hidden, true);
+
+  reply = { status: 'unavailable', reason: 'unsigned_build', channel: 'nightly' };
+  checkButton.click();
+  await flush();
+  assert.match(result.textContent, /unsigned builds/);
+  assert.equal(installButton.hidden, true);
+});
+
+test('updates section installs an available update and reports UPDATE_BUSY', async () => {
+  installDom();
+  let installs = 0;
+  let fail = false;
+  const card = createUpdatesSection({
+    load: async () => ({ version: '0.11.0', channel: 'stable', checkOnStartup: true }),
+    save: async () => ({ version: '0.11.0', channel: 'stable', checkOnStartup: true }),
+    check: async () => ({
+      status: 'available',
+      version: '0.12.0',
+      notes: '',
+      channel: 'stable',
+    }),
+    install: async () => {
+      installs += 1;
+      if (fail) {
+        throw { code: 'UPDATE_BUSY' };
+      }
+      return {};
+    },
+  });
+  await card.ready;
+
+  findByTestId(card, 'settings-check-update').click();
+  await flush();
+  findByTestId(card, 'settings-install-update').click();
+  await flush();
+  assert.equal(installs, 1);
+  assert.match(findByTestId(card, 'settings-updates-result').textContent, /Restarting/);
+
+  findByTestId(card, 'settings-check-update').click();
+  await flush();
+  fail = true;
+  findByTestId(card, 'settings-install-update').click();
+  await flush();
+  assert.equal(installs, 2);
+  assert.match(findByTestId(card, 'settings-updates-result').textContent, /busy/i);
+});
+
+test('changing the update channel clears a stale update check result', async () => {
+  installDom();
+  const card = createUpdatesSection({
+    load: async () => ({ version: '0.11.0', channel: 'stable', checkOnStartup: true }),
+    save: async ({ channel, checkOnStartup }) => ({
+      version: '0.11.0',
+      channel,
+      checkOnStartup,
+    }),
+    check: async () => ({
+      status: 'available',
+      version: '0.12.0',
+      notes: 'Available notes',
+      channel: 'stable',
+    }),
+    install: async () => ({}),
+  });
+  await card.ready;
+
+  findByTestId(card, 'settings-check-update').click();
+  await flush();
+  assert.equal(findByTestId(card, 'settings-install-update').hidden, false);
+
+  const nightly = findByTestId(card, 'settings-channel-nightly');
+  nightly.checked = true;
+  fire(nightly, 'change');
+  await flush();
+  assert.equal(findByTestId(card, 'settings-updates-result').textContent, '');
+  assert.equal(findByTestId(card, 'settings-install-update').hidden, true);
+  assert.equal(findByTestId(card, 'settings-updates-notes').hidden, true);
+});
+
 test('settings view mounts all seven sections', async () => {
   const document = installDom();
   installWindow({

@@ -12,6 +12,7 @@ mod theme_assets;
 mod theme_diagnostics;
 mod theme_protocol;
 mod update_settings;
+mod updater;
 mod window;
 
 use crate::backend::{Backend, has_default_theme_flag, has_silent_flag};
@@ -52,6 +53,7 @@ pub(crate) fn run() {
         tauri::Builder::default().plugin(tauri_plugin_single_instance::init(forward_launch)),
     ))
     .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_updater::Builder::new().build())
     .manage(state)
     .invoke_handler(tauri::generate_handler![
         commands::dispatch::cli_query,

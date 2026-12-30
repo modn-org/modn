@@ -27,5 +27,10 @@
   "bundle": {
     "active": false,
     "icon": ["icons/icon.ico"]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": ""
+    }
   }
 }

@@ -5,6 +5,7 @@ use super::{
 };
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
+use crate::app::updater;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -359,10 +360,20 @@ pub(crate) async fn host(
             Ok(Value::Null)
         }
         HostOp::PruneCache {} => settings::prune_cache(&app, &state).await,
-        HostOp::UpdateSettings {} => Ok(settings::update_settings(&state)),
+        HostOp::UpdateSettings {} => Ok(settings::update_settings(
+            &state,
+            &app.package_info().version.to_string(),
+        )),
         HostOp::SetUpdateSettings {
             channel,
             check_on_startup,
-        } => settings::set_update_settings(&state, channel, check_on_startup),
+        } => settings::set_update_settings(
+            &state,
+            channel,
+            check_on_startup,
+            &app.package_info().version.to_string(),
+        ),
+        HostOp::CheckForUpdate {} => updater::check_for_update(&app, &state).await,
+        HostOp::InstallUpdate {} => updater::install_update(&app, &state).await,
     }
 }

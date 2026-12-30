@@ -167,6 +167,8 @@ export {
 export {
   bucketStatus,
   cacheStatus,
+  checkForUpdate,
+  installUpdate,
   nexusAuthClear,
   nexusAuthLogin,
   nexusAuthStatus,

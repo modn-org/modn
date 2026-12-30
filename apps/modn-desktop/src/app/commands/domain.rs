@@ -290,4 +290,6 @@ pub(crate) enum HostOp {
         channel: String,
         check_on_startup: bool,
     },
+    CheckForUpdate {},
+    InstallUpdate {},
 }

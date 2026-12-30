@@ -87,14 +87,15 @@ pub(crate) async fn nexus_auth_clear(state: &AppState) -> Result<Value, CommandE
     Ok(json!({"signedIn": false, "source": null}))
 }
 
-pub(crate) fn update_settings(state: &AppState) -> Value {
-    format_update_settings(state.update_settings())
+pub(crate) fn update_settings(state: &AppState, version: &str) -> Value {
+    format_update_settings(state.update_settings(), version)
 }
 
 pub(crate) fn set_update_settings(
     state: &AppState,
     channel: String,
     check_on_startup: bool,
+    version: &str,
 ) -> Result<Value, CommandError> {
     let Some(channel) = UpdateChannel::parse(&channel) else {
         return Err(CommandError::new("INVALID_ARGUMENTS"));
@@ -104,12 +105,12 @@ pub(crate) fn set_update_settings(
         check_on_startup,
     };
     state.set_update_settings(next)?;
-    Ok(format_update_settings(next))
+    Ok(format_update_settings(next, version))
 }
 
-fn format_update_settings(preferences: UpdatePreferences) -> Value {
+fn format_update_settings(preferences: UpdatePreferences, version: &str) -> Value {
     json!({
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": version,
         "channel": preferences.channel.as_str(),
         "checkOnStartup": preferences.check_on_startup,
     })
@@ -179,7 +180,10 @@ async fn confirm_cache_prune(app: &tauri::AppHandle) -> Result<bool, CommandErro
 
 #[cfg(test)]
 mod tests {
-    use super::{format_cache_status, format_prune_result, sanitize_nexus_auth};
+    use super::{
+        UpdatePreferences, format_cache_status, format_prune_result, format_update_settings,
+        sanitize_nexus_auth,
+    };
     use serde_json::json;
 
     #[test]
@@ -213,6 +217,14 @@ mod tests {
             ),
             json!({"signedIn": false, "source": null})
         );
+    }
+
+    #[test]
+    fn update_settings_report_the_runtime_version() {
+        let value = format_update_settings(UpdatePreferences::default(), "0.12.0-nightly.1");
+        assert_eq!(value["version"], "0.12.0-nightly.1");
+        assert_eq!(value["channel"], "stable");
+        assert_eq!(value["checkOnStartup"], true);
     }
 
     #[test]

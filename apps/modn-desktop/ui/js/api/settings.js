@@ -55,3 +55,15 @@ export async function setUpdateSettings({ channel, checkOnStartup }) {
     request: { op: 'set_update_settings', channel, checkOnStartup },
   });
 }
+
+/**
+ * @returns {Promise<{status: 'available'|'up_to_date'|'unavailable', version?: string, notes?: string, reason?: string, channel: 'stable'|'nightly'}>}
+ */
+export async function checkForUpdate() {
+  return invoke('host', { request: { op: 'check_for_update' } });
+}
+
+/** @returns {Promise<{status?: string, version?: string, channel?: 'stable'|'nightly'}>} */
+export async function installUpdate() {
+  return invoke('host', { request: { op: 'install_update' } });
+}

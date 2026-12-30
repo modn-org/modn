@@ -72,6 +72,8 @@ const WRAPPER_CONTRACTS = [
   ['nexusAuthClear', () => api.nexusAuthClear(), 'cli_query', 'nexus_auth_clear'],
   ['updateSettings', () => api.updateSettings(), 'host', 'update_settings'],
   ['setUpdateSettings', () => api.setUpdateSettings({ channel: 'nightly', checkOnStartup: false }), 'host', 'set_update_settings'],
+  ['checkForUpdate', () => api.checkForUpdate(), 'host', 'check_for_update'],
+  ['installUpdate', () => api.installUpdate(), 'host', 'install_update'],
 ];
 
 test('every webview API wrapper invokes its expected domain command and op', async () => {
