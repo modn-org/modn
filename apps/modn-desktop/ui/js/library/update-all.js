@@ -38,11 +38,11 @@ export function createUpdateAll({ ctx, updates, status, onSettled }) {
     }
     running = true;
     sync();
-    status.classList.remove('modn-status--error');
     let done = 0;
     let failure = '';
     try {
       for (const { packageId, name } of list) {
+        status.classList.remove('modn-status--error');
         status.textContent = `Updating ${done + 1} of ${list.length}: ${name}`;
         await update({
           gameId: ctx.gameId,
