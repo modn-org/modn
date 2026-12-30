@@ -23,6 +23,7 @@ HEIGHTS = {
     "fixture-local": 80,
     "fixture-community": 88,
 }
+PAGE_HEIGHT = 64
 
 
 def _write_text(path, text):
@@ -37,6 +38,17 @@ def _write_text(path, text):
 def height_css(px):
     """Return a stylesheet that sets the theme button height in pixels."""
     return f".modn-theme-button {{ min-height: {px}px; }}\n"
+
+
+def pages_css(px):
+    """Return rules for the game navigation and for the tabs of the mod page.
+
+    The second rule tries to show the tab panels that Modn hides.
+    """
+    return (
+        f".modn-library__nav-link, .modn-details__tab {{ min-height: {px}px; }}\n"
+        ".modn-details__panel { display: grid; }\n"
+    )
 
 
 def write_theme(folder, theme_id, name, base_css, variants=None, game=THEME_GAME):
@@ -112,7 +124,7 @@ def build_local_theme(target):
         Path(target) / "fixture-local",
         "fixture-local",
         "Fixture Local",
-        height_css(HEIGHTS["fixture-local"]),
+        height_css(HEIGHTS["fixture-local"]) + pages_css(PAGE_HEIGHT),
     )
 
 
