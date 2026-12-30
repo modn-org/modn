@@ -159,7 +159,7 @@ def journey_blocked(runner):
     blocked = [c for c in session.find_all(control_type="ButtonControl") if c.Name and "blocked" in c.Name.lower()]
     runner.check(len(blocked) == 1, "Blocked reason is not shown once")
     runner.check(
-        blocked[0].Name == "Modn blocked this operation. Open details for the reason.",
+        blocked[0].Name == "Modn blocked this operation. The Files tab of the mod shows the reason.",
         f"Unexpected blocked reason: {blocked[0].Name!r}",
     )
     runner.check(not blocked[0].IsEnabled, "Blocked button is still enabled")

@@ -18,6 +18,17 @@ function countText(files) {
   return `${files.length === 1 ? '1 file' : `${files.length} files`} · ${sizeText(total)}`;
 }
 
+function summaryOf({ operations, missing, reasons, added }) {
+  if (reasons.length > 0) {
+    return 'Modn blocked this plan.';
+  }
+  const files = missing || `An install writes ${countText(operations)}.`;
+  if (added === 0) {
+    return files;
+  }
+  return `${files} It also installs ${added === 1 ? '1 required mod' : `${added} required mods`}.`;
+}
+
 function fileRow(path, bytes) {
   const row = element('li', 'modn-files__row');
   row.append(element('span', 'modn-files__path', path));
@@ -58,13 +69,10 @@ export function createFiles(ctx) {
     list.setAttribute('aria-label', 'Files that an install writes');
     status.textContent = 'Reading the install plan…';
     try {
-      const { operations, blockers } = await read();
-      status.textContent =
-        blockers.length > 0
-          ? 'Modn blocked this plan.'
-          : `An install writes ${countText(operations)}.`;
+      const { operations, missing, reasons, added } = await read();
+      status.textContent = summaryOf({ operations, missing, reasons, added });
       list.replaceChildren(
-        ...blockers.map(({ code }) => element('li', 'modn-files__blocker', messageFor(code))),
+        ...reasons.map(({ text }) => element('li', 'modn-files__blocker', text)),
         ...operations.map((operation) => fileRow(operation.destination, operation.bytes)),
       );
     } catch (error) {

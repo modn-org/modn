@@ -45,6 +45,9 @@ export function createTabs({ label, tabs, selected, onSelect }) {
   }
 
   list.addEventListener('keydown', (event) => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
     const last = parts.length - 1;
     const index = parts.findIndex(({ button }) => button === document.activeElement);
     const next = {
