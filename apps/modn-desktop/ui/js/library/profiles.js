@@ -247,7 +247,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
 
   async function opened() {
     open = true;
-    await readDetails();
+    await (profiles.length > 0 ? load() : readDetails());
   }
 
   return { element: page, load, opened, destroy };

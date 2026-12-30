@@ -4,7 +4,7 @@ import { showToast } from '../toast.js';
 import { element } from './dom.js';
 
 const INTRO =
-  'These mods write the same files. The game has the file of the mod that is higher in the priority list.';
+  'These mods write the same files. The mod that is higher in the priority list wins.';
 
 const files = (count) => (count === 1 ? '1 file' : `${count} files`);
 
@@ -85,7 +85,7 @@ export function conflictPair(label, shared, nameOf) {
 
 function summaryOf(conflicts) {
   if (conflicts.length === 0) {
-    return 'No two mods of this profile write the same file.';
+    return 'No two enabled mods of this profile write the same file.';
   }
   return conflicts.length === 1
     ? '1 file is in more than one mod.'
@@ -187,6 +187,7 @@ export function createConflicts(ctx, { nameOf, onTallies, onRepaired, onPending 
   }
 
   repair.addEventListener('click', async () => {
+    const hadFocus = document.activeElement === repair;
     latest += 1;
     repair.disabled = true;
     say('Repairing the files…');
@@ -203,6 +204,9 @@ export function createConflicts(ctx, { nameOf, onTallies, onRepaired, onPending 
       }
     } finally {
       repair.disabled = false;
+      if (hadFocus && document.activeElement === document.body) {
+        repair.focus();
+      }
     }
   });
 
