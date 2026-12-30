@@ -55,9 +55,10 @@ pub(crate) async fn cli_query(
             game_id,
             bucket,
             collection,
+            batch_id,
         } => {
             let args = args::collection_image(&game_id, &bucket, &collection)?;
-            library::load_media(&state, args).await
+            library::load_collection_image(&state, args, batch_id).await
         }
         CliQuery::LoadThumbnails {
             game_id,

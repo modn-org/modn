@@ -70,6 +70,7 @@ pub(crate) enum CliQuery {
         game_id: String,
         bucket: String,
         collection: String,
+        batch_id: String,
     },
     #[serde(rename_all = "camelCase")]
     LoadThumbnails {
