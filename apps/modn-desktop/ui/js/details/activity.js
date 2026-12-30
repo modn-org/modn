@@ -48,7 +48,7 @@ export function createActivity({ gameId }) {
         } else {
           asks.delete(owner);
         }
-        page.onChange(running.size > 0);
+        page.onChange(running.size > 0, page === home);
         if (missed && running.size === 0) {
           void reload();
         }
@@ -65,7 +65,11 @@ export function createActivity({ gameId }) {
   return {
     /** Holds the running Undo of a toast. */
     element: undoHost,
-    /** @param {{reload: () => Promise<Object>, onChange: (busy: boolean) => void}} next */
+    /**
+     * @param {{reload: () => Promise<Object>,
+     *   onChange: (busy: boolean, isOwn: boolean) => void}} next `isOwn` tells
+     *   an operation of this drawing from one that the page before it started
+     */
     show(next) {
       page = next;
     },

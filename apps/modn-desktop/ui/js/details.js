@@ -75,11 +75,11 @@ async function renderPage(root, ctx, signal, kept) {
   let pin = null;
   activity.show({
     reload,
-    onChange(busy) {
+    onChange(busy, isOwn) {
       if (pin) {
         pin.disabled = busy;
       }
-      if (!busy) {
+      if (!busy && isOwn) {
         files.forget();
         showTab();
       }
