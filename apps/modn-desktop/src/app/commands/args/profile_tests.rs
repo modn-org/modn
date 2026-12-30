@@ -1,6 +1,6 @@
 use super::profile::{
-    create_profile, delete_profile, plan_profile_order, plan_profile_switch, profiles, set_enabled,
-    set_profile_order, switch_profile,
+    apply_profile, conflicts, create_profile, delete_profile, plan_profile_order,
+    plan_profile_switch, profiles, set_enabled, set_profile_order, switch_profile,
 };
 use super::tests::{game, strings};
 use crate::app::error::CommandError;
@@ -51,6 +51,20 @@ fn each_profile_command_names_its_installation() {
         built(set_enabled(&game, "txn-1", false)),
         vector(&["disable", "txn-1", "--yes"])
     );
+    assert_eq!(
+        built(apply_profile(&game, "Hard run")),
+        vector(&["apply", "--profile", "Hard run", "--yes"])
+    );
+    assert_eq!(
+        strings(conflicts(&game)),
+        [
+            "--game",
+            "balatro",
+            "conflicts",
+            "--path",
+            r"C:\games\balatro"
+        ]
+    );
 }
 
 #[test]
@@ -77,6 +91,7 @@ fn a_name_cannot_become_an_option() {
         assert!(delete_profile(&game, name).is_err());
         assert!(plan_profile_switch(&game, name).is_err());
         assert!(switch_profile(&game, name).is_err());
+        assert!(apply_profile(&game, name).is_err());
         assert!(set_enabled(&game, name, true).is_err());
         assert!(plan_profile_order(&game, name, &[]).is_err());
         assert!(set_profile_order(&game, "copy", &[name.to_owned()]).is_err());

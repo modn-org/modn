@@ -20,6 +20,12 @@ import { installation, invoke } from './invoke.js';
  * @property {string} profile
  * @property {{path: string, action: string, from: string|null, to: string|null}[]} changes
  *   the files that get another winner, with package IDs
+ *
+ * @typedef {Object} PathConflict
+ * @property {string} path
+ * @property {string|null} winner the package whose file the game has
+ * @property {boolean} consistent whether that package is the first claim
+ * @property {{package: string}[]} claims in priority order, winner first
  */
 
 /**
@@ -90,6 +96,27 @@ export async function setProfileOrder({ gameId, path, name, packages }) {
       name,
       packages,
     },
+  });
+}
+
+/**
+ * The files that two or more enabled mods of the active profile share.
+ * @param {{gameId: string, path: string}} args
+ * @returns {Promise<{conflicts: PathConflict[]}>}
+ */
+export async function listConflicts({ gameId, path }) {
+  return invoke('cli_query', {
+    request: { op: 'list_conflicts', installation: installation(gameId, path) },
+  });
+}
+
+/**
+ * Makes the game files follow the stored priority order.
+ * @param {{gameId: string, path: string, name: string}} args
+ */
+export async function applyProfile({ gameId, path, name }) {
+  return invoke('cli_query', {
+    request: { op: 'apply_profile', installation: installation(gameId, path), name },
   });
 }
 

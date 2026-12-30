@@ -123,6 +123,16 @@ pub(crate) async fn cli_query(
             )
             .await
         }
+        CliQuery::ListConflicts { installation } => {
+            call_cli(&state, args::profile::conflicts(&installation.into_game())).await
+        }
+        CliQuery::ApplyProfile { installation, name } => {
+            profiles::write(
+                &state,
+                args::profile::apply_profile(&installation.into_game(), &name)?,
+            )
+            .await
+        }
         CliQuery::SetEnabled {
             installation,
             package_id,

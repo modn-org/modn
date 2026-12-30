@@ -165,8 +165,10 @@ export {
 } from './api/nxm.js';
 
 export {
+  applyProfile,
   createProfile,
   deleteProfile,
+  listConflicts,
   listProfiles,
   planProfileOrder,
   planProfileSwitch,

@@ -74,6 +74,19 @@ pub(crate) fn set_profile_order(
     Ok(command(game, &order_words(name, packages, "--yes")?))
 }
 
+pub(crate) fn conflicts(game: &Game) -> Vec<OsString> {
+    let mut args = selected(game);
+    args.push("conflicts".into());
+    with_path(args, &game.path)
+}
+
+pub(crate) fn apply_profile(game: &Game, name: &str) -> Result<Vec<OsString>, CommandError> {
+    Ok(command(
+        game,
+        &["apply", "--profile", checked(name)?, "--yes"],
+    ))
+}
+
 pub(crate) fn set_enabled(
     game: &Game,
     package_id: &str,

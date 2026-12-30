@@ -112,6 +112,15 @@ pub(crate) enum CliQuery {
         packages: Vec<String>,
     },
     #[serde(rename_all = "camelCase")]
+    ListConflicts {
+        installation: Installation,
+    },
+    #[serde(rename_all = "camelCase")]
+    ApplyProfile {
+        installation: Installation,
+        name: String,
+    },
+    #[serde(rename_all = "camelCase")]
     SetEnabled {
         installation: Installation,
         package_id: String,

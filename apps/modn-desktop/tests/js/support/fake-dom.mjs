@@ -298,6 +298,8 @@ const CLI_QUERY_OPS = new Set([
   'play',
   'fomod_installer',
   'diagnostics',
+  'apply_profile',
+  'list_conflicts',
   'list_profiles',
   'create_profile',
   'plan_profile_order',

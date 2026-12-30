@@ -1,6 +1,7 @@
 import { deleteProfile, listProfiles } from '../api.js';
 import { messageFor } from '../messages.js';
 import { showToast } from '../toast.js';
+import { createConflicts } from './conflicts.js';
 import { element } from './dom.js';
 import { pageHref } from './pages.js';
 import { createPriority } from './priority.js';
@@ -21,8 +22,8 @@ function contents({ packages }) {
 
 /**
  * The Profiles page: every profile of the installation, a review before each
- * switch, the priority order of the active profile, and the form for a new
- * profile.
+ * switch, the priority order and the file conflicts of the active profile, and
+ * the form for a new profile.
  * @param {{gameId: string, path: string}} ctx
  * @param {{onSwitched: () => void|Promise<void>, onActive: (name: string) => void,
  *   onPending: () => void}} options `onActive` receives the active profile
@@ -49,9 +50,15 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
   });
   form.element.hidden = true;
   const priority = createPriority(ctx, { onApplied: onSwitched, onStale: load, onPending });
+  const conflicts = createConflicts(ctx, {
+    nameOf: priority.nameOf,
+    onTallies: priority.showTallies,
+    onRepaired: onSwitched,
+    onPending,
+  });
   const intro = element('div');
   intro.append(element('p', 'modn-muted', INTRO), status);
-  page.append(intro, list, priority.element, form.element);
+  page.append(intro, list, priority.element, conflicts.element, form.element);
   const rows = new Map();
   let profiles = [];
   let review = null;
@@ -196,7 +203,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
       onActive(active?.name ?? '');
       priority.show(active);
       if (open) {
-        void priority.loadNames();
+        void readDetails();
       }
     } catch (error) {
       if (destroyed || token !== loads) {
@@ -213,11 +220,17 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
     destroyed = true;
     review?.view.destroy();
     priority.destroy();
+    conflicts.destroy();
+  }
+
+  async function readDetails() {
+    await priority.loadNames();
+    await conflicts.load(profiles.find((profile) => profile.active) ?? null);
   }
 
   async function opened() {
     open = true;
-    await priority.loadNames();
+    await readDetails();
   }
 
   return { element: page, load, opened, destroy };

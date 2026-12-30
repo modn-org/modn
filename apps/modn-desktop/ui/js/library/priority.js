@@ -29,8 +29,10 @@ function winnerText(changes) {
  *   onPending: () => void}} options `onStale` runs when the profile has other
  *   mods than the list
  * @returns {{element: HTMLElement, show: (profile: Object|null) => void,
- *   loadNames: () => Promise<void>, destroy: () => void}} `loadNames` replaces
- *   package IDs by mod names, when the page is open
+ *   loadNames: () => Promise<void>, nameOf: (id: string) => string,
+ *   showTallies: (tallies: Map<string, string>) => void, destroy: () => void}}
+ *   `loadNames` replaces package IDs by mod names, when the page is open;
+ *   `showTallies` says how many shared files each mod wins and loses
  */
 export function createPriority(ctx, { onApplied, onStale, onPending }) {
   const section = element('section', 'modn-priority');
@@ -62,6 +64,7 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
 
   const rows = new Map();
   let names = new Map();
+  let tallies = new Map();
   let drawn = '';
   let profile = null;
   let saved = [];
@@ -97,23 +100,25 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
     handle.setAttribute('aria-hidden', 'true');
     const rank = element('span', 'modn-priority__rank');
     const name = element('span', 'modn-priority__name', nameOf(id));
+    const tally = element('span', 'modn-priority__tally modn-muted');
     const up = moveButton(id, -1, 'up', '↑');
     const down = moveButton(id, 1, 'down', '↓');
     const moves = element('div', 'modn-actions modn-priority__moves');
     moves.append(up, down);
-    item.append(handle, rank, name);
+    item.append(handle, rank, name, tally);
     if (!enabled) {
       item.append(element('span', 'modn-tag', 'Disabled'));
     }
     item.append(moves);
     reorder.watch(handle, item);
-    return { item, rank, up, down };
+    return { item, rank, tally, up, down };
   }
 
   function mark() {
     order.forEach((id, index) => {
-      const { rank, up, down } = rows.get(id);
+      const { rank, tally, up, down } = rows.get(id);
       rank.textContent = String(index + 1);
+      tally.textContent = tallies.get(id) ?? '';
       up.disabled = busy || index === 0;
       down.disabled = busy || index === order.length - 1;
     });
@@ -235,6 +240,11 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
 
   return {
     element: section,
+    nameOf,
+    showTallies(next) {
+      tallies = next;
+      mark();
+    },
     show(next) {
       const packages = next?.packages ?? [];
       const ids = packages.map((member) => member.package);
