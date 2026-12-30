@@ -232,6 +232,14 @@ fn a_repair_of_an_owned_folder_records_the_new_folder() {
         .store
         .verified_managed_directory(&fixture.package, "data/mods", &folder));
 
+    for enabled in [false, true] {
+        fixture
+            .store
+            .profile_toggle(&fixture.game, "default", &fixture.package, enabled)
+            .expect("toggle");
+        fixture.store.recover().expect("prune");
+        assert!(folder.is_dir(), "the folder stays with its package");
+    }
     fs::write(folder.join("runtime.log"), b"written by the game").expect("runtime file");
     fixture
         .store

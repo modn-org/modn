@@ -174,6 +174,29 @@ test('a fix that starts while the switch review reads its plan stops the switch'
   assert.equal(find('profile-switch-run').disabled, false);
 });
 
+test('a switch that ends without a result during a fix waits for the fix', async () => {
+  for (const code of ['CANCELLED', 'PROFILE_DRIFT', 'CONFLICT']) {
+    const switching = deferred();
+    const running = deferred();
+    const { find, plans, fix } = await openProfiles(() => running.promise, {
+      switch_profile: () => switching.promise,
+    });
+    find('profile-switch').click();
+    await settle();
+    find('profile-switch-run').click();
+    await settle();
+    await press(fix());
+    const before = plans();
+    switching.reject({ code });
+    await settle();
+    assert.equal(find('profile-switch-run').disabled, true, code);
+    running.resolve({});
+    await settle();
+    assert.equal(find('profile-switch-run').disabled, false, code);
+    assert.equal(plans(), before + 1, code);
+  }
+});
+
 test('Switch back during a fix starts once, after the fix', async () => {
   const running = deferred();
   let current = 'main set';

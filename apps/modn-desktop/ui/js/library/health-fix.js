@@ -30,7 +30,7 @@ export function needsMods({ code, package: packageId }) {
  */
 
 const REPAIR_DRIFT =
-  'Modn did not repair the mod, because the game files are not as the last check found them. Read the new results.';
+  'Modn did not repair the mod, because a file or a folder is not in the state that Modn expects. Read the results of the new check.';
 
 /** @returns {Fix} */
 function writeButton({ label, name, run, done, drift }, { hold, onFixed, onPending }) {
