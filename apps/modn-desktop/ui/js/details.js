@@ -9,7 +9,7 @@ import { canAdopt, createAdoptButton } from './details/adopt.js';
 import { element } from './details/dom.js';
 import { createFacts } from './details/facts.js';
 import { createFiles } from './details/files.js';
-import { createHistorySection, undoHooks } from './details/history.js';
+import { createHistorySection } from './details/history.js';
 import { createMediaSection } from './details/media.js';
 import { describeMod, modelOf, stateLabel } from './details/model.js';
 import { createRequirements } from './details/requirements.js';
@@ -31,11 +31,12 @@ export async function render(root, ctx, signal) {
   }
   const media = createMediaSection(ctx);
   signal?.addEventListener('abort', media.destroy, { once: true });
-  await renderPage(root, ctx, signal, { media, tab: 'description' });
+  const activity = createActivity(ctx);
+  await renderPage(root, ctx, signal, { media, activity, tab: 'description' });
 }
 
 async function renderPage(root, ctx, signal, kept) {
-  const { media } = kept;
+  const { media, activity } = kept;
   const view = element('div', 'modn-view modn-details');
   view.dataset.testid = 'mod-details';
   view.dataset.gameId = ctx.gameId;
@@ -71,7 +72,7 @@ async function renderPage(root, ctx, signal, kept) {
 
   const facts = createFacts(ctx);
   let pin = null;
-  const activity = createActivity({
+  activity.show({
     reload,
     onChange(busy) {
       if (pin) {
@@ -117,7 +118,7 @@ async function renderPage(root, ctx, signal, kept) {
       { label: 'Open log folder', testId: 'open-log-folder', onPick: openLog },
     ],
   });
-  bar.append(state, actions, footer);
+  bar.append(state, actions, activity.element, footer);
 
   const layout = element('div', 'modn-details__layout');
   const main = element('div', 'modn-details__main');
@@ -183,7 +184,6 @@ async function renderPage(root, ctx, signal, kept) {
       return null;
     }
     menu.close();
-    shown = null;
     root.replaceChildren();
     return renderPage(root, ctx, signal, kept);
   }
@@ -205,7 +205,7 @@ async function renderPage(root, ctx, signal, kept) {
     }
     const choice = actionFor(model, ctx);
     operation = createOperationButton({
-      ...undoHooks(ctx.gameId),
+      ...activity.follow(),
       ask: true,
       label: choice.label,
       action: choice.action,
@@ -217,7 +217,6 @@ async function renderPage(root, ctx, signal, kept) {
           modId: ctx.modId,
         }),
       run: choice.run,
-      ...activity.follow(),
       onError: showError,
     });
     if (choice.blocked) {
@@ -233,7 +232,8 @@ async function renderPage(root, ctx, signal, kept) {
       actions.append(adoption.element);
     }
     if (model.installed) {
-      pin = createPinButton(model.installed, model.name, ctx, onPinned);
+      pin = createPinButton(model.installed, model.name, ctx, onPinned, null, activity.isBusy);
+      pin.disabled = activity.isBusy();
       actions.append(pin);
     }
   }
