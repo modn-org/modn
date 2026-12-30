@@ -75,6 +75,7 @@ function createTagList(onChange) {
       }
     }
     const focused = document.activeElement;
+    const top = list.scrollTop;
     const names = [...counts.keys()].sort((left, right) => left.localeCompare(right));
     list.replaceChildren(
       ...names.map((name) => {
@@ -84,8 +85,10 @@ function createTagList(onChange) {
         return box.item;
       }),
     );
+    list.scrollTop = top;
     if (list.contains(focused)) {
       focused.focus({ preventScroll: true });
+      focused.scrollIntoView({ block: 'nearest' });
     }
     group.hidden = names.length === 0;
   }
@@ -100,26 +103,41 @@ function createTagList(onChange) {
  *   `typing` is true while the user writes in the search field
  */
 export function createSidebar(onChange) {
-  const search = createSearch((text) => onChange({ text }, true));
-  const states = createFilterTabs((state) => onChange({ state }, false));
-  const sort = createSortPicker((value) => onChange({ sort: value }, false));
-  const tags = createTagList((value) => onChange({ tags: value }, false));
+  const search = createSearch((typed) => onChange(typed, true));
+  const choose = (change) => onChange({ ...search.take(), ...change }, false);
+  const states = createFilterTabs((state) => choose({ state }));
+  const sort = createSortPicker((value) => choose({ sort: value }));
+  const tags = createTagList((value) => choose({ tags: value }));
   const aside = element('search', 'modn-library__sidebar');
   aside.setAttribute('aria-label', 'Filter mods');
   aside.append(search.element, states.element, tags.element);
 
+  let offered = { sorts: [], tags: [] };
+
   /**
+   * Marks the filters of a new route.
    * @param {import('./filters.js').Filters} filters
-   * @param {import('./data.js').LibraryPage} result
    * @param {boolean} withStates
    */
-  function show(filters, result, withStates) {
+  function follow(filters, withStates) {
     search.show(filters.text);
     states.element.hidden = !withStates;
     states.show(filters.state);
+    sort.show(filters.sort, offered.sorts);
+    tags.show(filters.tags, offered.tags);
+  }
+
+  /**
+   * Offers the orders and tags of an answer. The search field stays as it is,
+   * because the user can already type the next text.
+   * @param {import('./filters.js').Filters} filters
+   * @param {import('./data.js').LibraryPage} result
+   */
+  function offer(filters, result) {
+    offered = result;
     sort.show(filters.sort, result.sorts);
     tags.show(filters.tags, result.tags);
   }
 
-  return { element: aside, sort: sort.element, show, destroy: search.destroy };
+  return { element: aside, sort: sort.element, follow, offer, destroy: search.destroy };
 }

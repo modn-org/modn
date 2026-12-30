@@ -120,6 +120,10 @@
   gap: var(--modn-space-2xl);
 }
 
+.modn-library__row {
+  min-width: 0;
+}
+
 .modn-library__row-head {
   display: flex;
   align-items: center;
@@ -143,6 +147,7 @@
   padding: var(--modn-space-2xs);
   overflow-x: auto;
   overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--modn-space-2xs);
   scroll-snap-type: x mandatory;
   scrollbar-width: thin;
   list-style: none;
