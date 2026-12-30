@@ -24,7 +24,7 @@ use crate::transactions::{
 };
 use anyhow::Result;
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 const REVIEW_DOMAIN: &[u8] = b"modn-provider-review-v1\0";
@@ -45,8 +45,9 @@ pub struct ProviderInstaller<'a> {
     pub community: &'a str,
     /// Client of the provider.
     pub client: &'a ProviderClient<'a>,
-    /// The provider packages that a bucket carries. The bucket mod wins.
-    pub carried: BTreeMap<ProviderPackage, CatalogReference>,
+    /// The provider packages that buckets carry, with every bucket mod that
+    /// carries one. A bucket mod wins over the provider.
+    pub carried: BTreeMap<ProviderPackage, Vec<CatalogReference>>,
 }
 
 /// One package that an install adds.
@@ -112,7 +113,7 @@ impl ProviderInstaller<'_> {
         package: &ProviderPackage,
         version: Option<&ProviderPackageVersion>,
     ) -> Result<Vec<ResolvedPackage>> {
-        if let Some(reference) = self.carried.get(package) {
+        if let Some(reference) = self.carrier(package) {
             return Err(coded(
                 ErrorCode::InvalidArguments,
                 format!(
@@ -170,9 +171,11 @@ impl ProviderInstaller<'_> {
 
     /// Install the packages of `review` in order, as one operation.
     ///
-    /// The game module plans again under the transaction lock, and any other
-    /// answer than the reviewed one stops the install before a file changes.
-    /// The caller sets the history context of `store` first.
+    /// The game module plans every package again under the transaction lock,
+    /// and any other answer than the reviewed one stops the install before a
+    /// file changes. It plans a package once more just before its turn. When
+    /// the files of the earlier packages change that plan, this call removes
+    /// them again. The caller sets the history context of `store` first.
     ///
     /// # Errors
     ///
@@ -201,6 +204,7 @@ impl ProviderInstaller<'_> {
             })
             .collect();
         let mut first = true;
+        let mut reviewed = review.packages.iter();
         store.install_provider_stack(self.installation, &members, policy, |store, member| {
             if std::mem::take(&mut first) {
                 let again = review.packages.iter().map(|package| {
@@ -210,14 +214,17 @@ impl ProviderInstaller<'_> {
                 });
                 let again = self.preview(Some(store), again, approved)?;
                 if again.identity != review.identity {
-                    return Err(coded(
-                        ErrorCode::PlanStale,
-                        "the installation plan changed since review; review it again",
-                    ));
+                    return Err(stale("the installation plan"));
                 }
             }
             let plan = self.plan(Some(store), &member.archive, approved)?;
             ensure_reviewable(&member.install.origin.package, &plan)?;
+            let same = reviewed
+                .next()
+                .is_some_and(|package| same_files(&package.plan, &plan));
+            if !same {
+                return Err(stale("the file list of this package"));
+            }
             Ok(plan)
         })
     }
@@ -286,8 +293,8 @@ impl ProviderInstaller<'_> {
         let needs = release
             .dependencies
             .iter()
-            .map(|need| self.need(need))
-            .collect();
+            .map(|need| self.need(store, need))
+            .collect::<Result<_>>()?;
         Ok(ResolvedPackage {
             install: ProviderInstall::new(origin, release.download_url.clone(), needs),
             pin: pin.map(|pin| ArchiveDigest::new(&pin)).transpose()?,
@@ -295,9 +302,26 @@ impl ProviderInstaller<'_> {
         })
     }
 
-    fn need(&self, need: &ProviderDependency) -> ProviderNeed {
-        let catalog = self.carried.get(&need.package).cloned();
-        ProviderNeed::new(&need.package, &need.version, catalog)
+    fn carrier(&self, package: &ProviderPackage) -> Option<&CatalogReference> {
+        self.carried.get(package)?.first()
+    }
+
+    fn need(&self, store: Option<&Store>, need: &ProviderDependency) -> Result<ProviderNeed> {
+        let mut catalog = self.carrier(&need.package);
+        if let (Some(store), Some(references)) = (store, self.carried.get(&need.package)) {
+            let installed = store.installed(self.installation)?;
+            let managed = |reference: &&CatalogReference| {
+                installed
+                    .iter()
+                    .any(|package| package.catalog.as_ref() == Some(*reference))
+            };
+            catalog = references.iter().find(managed).or(catalog);
+        }
+        Ok(ProviderNeed::new(
+            &need.package,
+            &need.version,
+            catalog.cloned(),
+        ))
     }
 
     fn state(&self, store: Option<&Store>, need: &ProviderDependency) -> Result<ProviderNeedState> {
@@ -307,7 +331,7 @@ impl ProviderInstaller<'_> {
         store.provider_need_state(
             self.installation,
             self.client.provider_id(),
-            &self.need(need),
+            &self.need(Some(store), need)?,
         )
     }
 
@@ -321,7 +345,7 @@ impl ProviderInstaller<'_> {
             ProviderNeedState::Older(found) => format!(
                 "{package} {version} or later is needed, and {found} is installed; update it first"
             ),
-            ProviderNeedState::Missing => match self.carried.get(package) {
+            ProviderNeedState::Missing => match self.carrier(package) {
                 None => return Ok(false),
                 Some(reference) => format!(
                     "{package} is needed, and the bucket {} has it as {}; run 'modn install {reference}' first",
@@ -339,6 +363,23 @@ struct ReviewFacts<'a> {
     needs: &'a [ProviderNeed],
     plan: &'a InstallPlan,
     code: &'a CodeFiles,
+}
+
+fn same_files(reviewed: &InstallPlan, plan: &InstallPlan) -> bool {
+    let files = |plan: &InstallPlan| -> BTreeSet<[String; 3]> {
+        let files = plan.operations.iter();
+        files
+            .map(|file| [&file.root, &file.source, &file.destination].map(ToString::to_string))
+            .collect()
+    };
+    reviewed.archive_blake3 == plan.archive_blake3 && files(reviewed) == files(plan)
+}
+
+fn stale(what: &str) -> anyhow::Error {
+    coded(
+        ErrorCode::PlanStale,
+        format!("{what} changed since review; review it again"),
+    )
 }
 
 fn ensure_reviewable(package: &str, plan: &InstallPlan) -> Result<()> {

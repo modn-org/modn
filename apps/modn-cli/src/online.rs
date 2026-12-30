@@ -334,10 +334,11 @@ fn error_json(error: &anyhow::Error) -> Value {
 
 fn entry_json(
     entry: &ProviderEntry,
-    carried: &BTreeMap<ProviderPackage, &BucketPackage>,
+    carried: &BTreeMap<ProviderPackage, Vec<&BucketPackage>>,
 ) -> Result<Value> {
     let mut value = serde_json::to_value(entry).context("online entry")?;
-    value["catalog"] = json!(carried.get(&entry.package).map(|release| {
+    let release = carried.get(&entry.package).and_then(|them| them.first());
+    value["catalog"] = json!(release.map(|release| {
         json!({"bucket": release.bucket, "mod": release.package.id, "name": release.package.name})
     }));
     Ok(value)

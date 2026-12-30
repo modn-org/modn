@@ -463,13 +463,19 @@ fn a_bucket_release_carries_only_the_package_that_its_urls_name() {
     ];
     let carried: Vec<_> = cataloged_packages(&Fake, &releases)
         .into_iter()
-        .map(|(package, release)| (package.to_string(), release.package.id.clone()))
+        .map(|(package, releases)| {
+            let ids: Vec<_> = releases.iter().map(|it| it.package.id.clone()).collect();
+            (package.to_string(), ids)
+        })
         .collect();
     assert_eq!(
         carried,
         [
-            ("team/lib".to_owned(), "by-source".to_owned()),
-            ("team/tool".to_owned(), "by-homepage".to_owned())
+            ("team/lib".to_owned(), vec!["by-source".to_owned()]),
+            (
+                "team/tool".to_owned(),
+                vec!["by-homepage".to_owned(), "second".to_owned()]
+            )
         ]
     );
 }

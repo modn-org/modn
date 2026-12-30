@@ -85,7 +85,10 @@ impl Site<'_> {
             client: &client,
             carried: cataloged_packages(self.provider, catalog.all_releases())
                 .into_iter()
-                .map(|(package, release)| (package, release.reference()))
+                .map(|(package, releases)| {
+                    let references = releases.iter().map(|release| release.reference());
+                    (package, references.collect())
+                })
                 .collect(),
         };
         let resolved = installer.resolve(store.as_ref(), &package, version.as_ref())?;

@@ -21,18 +21,27 @@ struct World {
     site: Site,
 }
 
-// A small x64 library with a .NET header.
-fn plugin() -> Vec<u8> {
-    let mut bytes = vec![0; 0x80];
-    bytes[..2].copy_from_slice(b"MZ");
-    bytes[0x3c] = 0x80;
-    bytes.extend(b"PE\0\0");
-    bytes.extend([0; 20]);
-    let mut optional = vec![0; 112 + 16 * 8];
-    optional[..2].copy_from_slice(&0x20b_u16.to_le_bytes());
-    optional[108] = 16;
-    optional[112 + 14 * 8] = 1;
-    bytes.extend(optional);
+fn dotnet_library() -> Vec<u8> {
+    let mut bytes = vec![0; 0x400];
+    let fields: [(usize, &[u8]); 14] = [
+        (0, b"MZ"),
+        (0x3c, &[0x80]),
+        (0x80, b"PE\0\0"),
+        (0x86, &[1]),
+        (0x94, &[0xf0]),
+        (0x98, &[0x0b, 0x02]),
+        (0xb9, &[0x20]),
+        (0x104, &[16]),
+        (0x178, &[0x10, 0x20, 0, 0, 72]),
+        (0x195, &[0x20, 0, 0, 0, 0x02, 0, 0, 0, 0x02]),
+        (0x210, &[72]),
+        (0x218, &[0x80, 0x20]),
+        (0x220, &[1]),
+        (0x280, b"BSJB"),
+    ];
+    for (at, value) in fields {
+        bytes[at..at + value.len()].copy_from_slice(value);
+    }
     bytes
 }
 
@@ -70,8 +79,8 @@ impl World {
             fixture,
             site: Site::new(),
         };
-        world.publish("Boats", "1.2.0", &[LOADER], &plugin());
-        world.publish("Loader", "5.4.0", &[], &plugin());
+        world.publish("Boats", "1.2.0", &[LOADER], &dotnet_library());
+        world.publish("Loader", "5.4.0", &[], &dotnet_library());
         world
     }
 
@@ -307,17 +316,55 @@ fn a_changed_or_blocked_plan_writes_nothing() {
     answer_of(&world.install(&["Team/Boats", "--version", "1.2.0", "--yes"]));
 }
 
+fn carry(world: &World, id: &str, pin: &str) {
+    let page = json!({"homepage": "https://thunderstore.io/c/valheim/p/Team/Loader/"});
+    world
+        .fixture
+        .bucket_with("harbor", "test-game", id, pin, &[], page);
+}
+
+fn bucket_archive(world: &World, text: &str) -> (String, String) {
+    let bytes = archive(&[("package/plugins/Loader.dll", text.into())]);
+    let path = world.fixture.temp.path().join(format!("{text}.zip"));
+    fs::write(&path, &bytes).expect("archive");
+    let pin = blake3::hash(&bytes).to_hex().to_string();
+    (path.to_str().expect("path").to_owned(), pin)
+}
+
+#[test]
+fn a_needed_bucket_mod_updates_to_a_version_that_is_high_enough() {
+    let world = World::new();
+    let (old, pin) = bucket_archive(&world, "old");
+    carry(&world, "another", PIN);
+    let folder = world.fixture.temp.path().join("harbor/mods/test-game");
+    let publish = |version: &str, pin: &str| {
+        let manifest = fs::read(folder.join("another.json")).expect("manifest");
+        let mut manifest: Value = serde_json::from_slice(&manifest).expect("JSON");
+        manifest["id"] = json!("loader");
+        manifest["version"] = json!(version);
+        manifest["blake3"] = json!(pin);
+        fs::write(folder.join("loader.json"), manifest.to_string()).expect("manifest");
+    };
+    let loader = "harbor/test-game/loader";
+    publish("5.4.0", &pin);
+    answer_of(&world.run(&["install", loader, "--file", &old, "--yes"]));
+    answer_of(&world.install(&["Team/Boats", "--yes"]));
+
+    let (new, pin) = bucket_archive(&world, "new");
+    let update = ["update", loader, "--file", &new, "--yes"];
+    publish("5.3.9", &pin);
+    world.refused(&update, "", "Team/Boats requires loader >=5.4.0");
+    publish("5.10.0", &pin);
+    answer_of(&world.run(&update));
+    let library = fs::read(world.fixture.game.join("addons/Loader.dll")).expect("library");
+    assert_eq!(library, b"new");
+    world.refused(&["uninstall", loader, "--yes"], "", "Team/Boats");
+}
+
 #[test]
 fn a_mod_that_a_bucket_carries_comes_from_the_bucket() {
     let world = World::new();
-    world.fixture.bucket_with(
-        "harbor",
-        "test-game",
-        "loader",
-        PIN,
-        &[],
-        json!({"homepage": "https://thunderstore.io/c/valheim/p/Team/Loader/"}),
-    );
+    carry(&world, "loader", PIN);
     let command = "modn install harbor/test-game/loader";
     for (package, code) in [
         ("Team/Loader", "INVALID_ARGUMENTS"),

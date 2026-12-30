@@ -37,6 +37,24 @@ impl ProviderNeed {
             catalog,
         }
     }
+
+    /// The need as a version requirement, such as `>=1.31.0`.
+    #[must_use]
+    pub fn requirement(&self) -> String {
+        format!(">={}", self.version)
+    }
+
+    /// Whether `version` is high enough. An unknown version and one that
+    /// cannot be compared count as high enough.
+    #[must_use]
+    pub fn accepts(&self, version: Option<&str>) -> bool {
+        let Some(version) = version else {
+            return true;
+        };
+        VersionReq::parse(&self.requirement())
+            .and_then(|lowest| lowest.matches(version))
+            .unwrap_or(true)
+    }
 }
 
 /// What one game installation has for a [`ProviderNeed`].
@@ -162,11 +180,9 @@ impl Store {
         let Some(package) = found else {
             return Ok(ProviderNeedState::Missing);
         };
-        if let Some(version) = &package.version {
-            let enough = VersionReq::parse(&format!(">={}", need.version))
-                .and_then(|lowest| lowest.matches(version));
-            if matches!(enough, Ok(false)) {
-                return Ok(ProviderNeedState::Older(version.clone()));
+        if let Some(version) = package.version.as_deref() {
+            if !need.accepts(Some(version)) {
+                return Ok(ProviderNeedState::Older(version.to_owned()));
             }
         }
         let content = usable_content_root(self, &game)?;

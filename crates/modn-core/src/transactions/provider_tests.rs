@@ -259,9 +259,9 @@ fn the_first_archive_of_a_version_is_its_pin() {
             .expect("pin")
     };
     assert_eq!(pin(&fixture, "tool"), None);
-    let package = install_one(&mut fixture, "tool", Vec::new());
     let bytes = fs::read(fixture.archive("tool")).expect("archive");
     let expected = Some(blake3::hash(&bytes).to_hex().to_string());
+    let package = install_one(&mut fixture, "tool", Vec::new());
     assert_eq!(pin(&fixture, "tool"), expected);
     assert_eq!(pin(&fixture, "other"), None);
     fixture.uninstall(&package.id).expect("uninstall");
@@ -269,6 +269,18 @@ fn the_first_archive_of_a_version_is_its_pin() {
         pin(&fixture, "tool"),
         expected,
         "an uninstall keeps the pin"
+    );
+
+    let mut other = member(&fixture, "tool", Vec::new());
+    other.archive = fixture.archive("other-bytes");
+    fixture.game = fixture.game.parent().expect("folder").join("second");
+    fs::create_dir_all(&fixture.game).expect("second game");
+    fixture.game = fixture.game.canonicalize().expect("second game");
+    install(&mut fixture, &[other]).expect("install elsewhere");
+    assert_eq!(
+        pin(&fixture, "tool"),
+        expected,
+        "the first record counts, for every game"
     );
 }
 

@@ -12,7 +12,6 @@ use std::time::Duration;
 
 type Answers = Arc<Mutex<BTreeMap<String, (u16, Vec<u8>)>>>;
 
-// A local server that has every provider host as the first part of its paths.
 pub struct Site {
     pub address: String,
     answers: Answers,
