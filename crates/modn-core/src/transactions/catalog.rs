@@ -1,7 +1,8 @@
+use super::journal::ManagedPackage;
 use super::NativeInjectorPolicy;
 use crate::acquisition::ReleaseDigest;
 use crate::error::{coded, ErrorCode};
-use crate::integrity::package_intact;
+use crate::integrity::{package_intact, usable_content_root};
 use crate::state::Store;
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension, Transaction};
@@ -280,6 +281,9 @@ impl Store {
         }
         let game = self.transaction_root(game)?;
         let installed = self.installed(&game)?;
+        let content = usable_content_root(self, &game)?;
+        let intact =
+            |package: &&ManagedPackage| package_intact(self, &game, content.as_deref(), package);
         dependencies
             .iter()
             .map(|dependency| {
@@ -289,12 +293,12 @@ impl Store {
                         installed
                             .iter()
                             .filter(|package| recorded.contains(&package.id))
-                            .partition(|package| package_intact(self, &game, package))
+                            .partition(intact)
                     }
                     Some(digest) => installed
                         .iter()
                         .filter(|package| package.archive_blake3.as_str() == digest)
-                        .partition(|package| package_intact(self, &game, package)),
+                        .partition(intact),
                 };
                 if !intact.is_empty() {
                     return Ok(DependencyState::Ready {

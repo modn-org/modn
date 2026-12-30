@@ -420,8 +420,9 @@ pub(super) fn verify_reviewable(preview: &ReleasePreview) -> Result<()> {
         return Err(coded(
             ErrorCode::PlanBlocked,
             format!(
-                "{}: installation blocked; inspect with --dry-run first",
-                preview.reference
+                "{}: installation blocked; inspect with --dry-run first{}",
+                preview.reference,
+                preview.plan.blocker_details()
             ),
         ));
     }

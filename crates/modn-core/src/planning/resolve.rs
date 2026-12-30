@@ -1,4 +1,6 @@
+use super::case_collision::{self, Spellings};
 use super::destination::existing_destination_issue;
+use super::disk_names::DiskNames;
 use super::types::{InstallPlan, PlanIssue, PlanStatus, PlannedFile};
 use crate::transactions::{path_key, Standing};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -110,6 +112,7 @@ pub fn resolve(request: &super::ResolveRequest<'_>) -> anyhow::Result<InstallPla
         }
         let game = request.game.canonicalize()?;
         let managed = store.managed_claim_keys(&game, request.replaced_package)?;
+        let claimed = store.claimed_spellings(&game, request.replaced_package)?;
         let standing = request
             .replaced_package
             .map(|package_id| Standing::of(store, &game, package_id))
@@ -120,16 +123,17 @@ pub fn resolve(request: &super::ResolveRequest<'_>) -> anyhow::Result<InstallPla
                     .as_ref()
                     .is_some_and(|standing| !standing.writes(root, destination))
         };
-        let mut plan = resolve_inner(request, &may_exist)?;
+        let mut plan = resolve_inner(request, &may_exist, claimed)?;
         plan.overrides = store.claim_overrides(&game, &plan, request.replaced_package)?;
         return Ok(plan);
     }
-    resolve_inner(request, &|_, _| false)
+    resolve_inner(request, &|_, _| false, Spellings::default())
 }
 
 fn resolve_inner(
     request: &super::ResolveRequest<'_>,
     may_exist: &dyn Fn(&str, &str) -> bool,
+    mut spellings: Spellings,
 ) -> anyhow::Result<InstallPlan> {
     let roots = request.roots;
     let game_id = request.game_id;
@@ -153,6 +157,7 @@ fn resolve_inner(
             (Some(base.clone()), Some(root.clone()))
         });
     let mut blockers = Vec::new();
+    let mut disk = DiskNames::default();
     let mut sources = HashMap::new();
     let approved_sources: HashSet<_> = proposed
         .operations
@@ -341,6 +346,17 @@ fn resolve_inner(
             );
             continue;
         }
+        if case_collision::HOST_KEEPS_BOTH_SPELLINGS {
+            if spellings.conflicts(root_label, &request.destination) {
+                issue(
+                    &mut blockers,
+                    case_collision::CODE,
+                    case_collision::message(&request.destination),
+                );
+                continue;
+            }
+            spellings.insert(root_label, &request.destination);
+        }
         let root_path = match request.root {
             crate::state::RootKind::Game => &game,
             crate::state::RootKind::Content => match &content_root {
@@ -365,6 +381,12 @@ fn resolve_inner(
                 &mut blockers,
                 code,
                 format!("Occupied or unsafe target: {}", request.destination),
+            );
+        } else if let Some(found) = disk.second_name(root_path, &request.destination) {
+            issue(
+                &mut blockers,
+                case_collision::CODE,
+                case_collision::same_name_message(&request.destination, &found),
             );
         }
         operations.push(PlannedFile {

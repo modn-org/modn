@@ -22,6 +22,25 @@ impl Fixture {
         .unwrap_err()
     }
 
+    #[cfg(target_os = "linux")]
+    fn rename_as_an_earlier_release_recorded(&self, from: &str, to: &str) {
+        fs::rename(self.game.join(from), self.game.join(to)).unwrap();
+        for table in ["managed_files", "file_claims", "created_directories"] {
+            let changed = self
+                .store
+                .connection
+                .execute(
+                    &format!(
+                        "UPDATE {table} SET relative_path=replace(relative_path, ?1, ?2),
+                         path_key=replace(path_key, ?1, ?2) WHERE instr(relative_path, ?1)=1"
+                    ),
+                    [from, to],
+                )
+                .unwrap();
+            assert_eq!(changed, 1, "{table}");
+        }
+    }
+
     fn recover(&mut self) {
         self.store.recover().unwrap();
     }
@@ -217,11 +236,16 @@ fn directories_differing_only_in_case_are_separate_on_linux() {
     let upper = fixture.archive("upper");
     let lower = fixture.archive("lower");
     let a = fixture.install_into(&upper, "mods/Foo").unwrap();
-    let b = fixture.install_into(&lower, "mods/foo").unwrap();
+    let b = fixture.install_into(&lower, "mods/bar").unwrap();
+    fixture.rename_as_an_earlier_release_recorded("mods/bar", "mods/foo");
     assert_eq!(fixture.count("created_directories"), 3);
     fixture.uninstall(&a.id).unwrap();
+    assert!(!fixture.game.join("mods/Foo").exists());
+    assert!(fixture.game.join("mods/foo/lower.plugin").is_file());
+    assert_eq!(fixture.count("created_directories"), 2);
     fixture.uninstall(&b.id).unwrap();
     assert!(!fixture.game.join("mods").exists());
+    assert_eq!(fixture.count("created_directories"), 0);
 }
 
 #[cfg(any(windows, target_os = "linux"))]
