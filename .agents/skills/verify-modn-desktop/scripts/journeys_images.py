@@ -108,6 +108,8 @@ def journey_images(runner):
     runner.check(not session.exists(name="Show images"), "The mod page asks for a shown image")
     _assert_clean_ui(runner, session, "images-1-mod-page")
 
+    session.click(name=f"Back to the {GAME_ID} library", control_type="HyperlinkControl")
+    session.wait_control(name="Back to games", control_type="HyperlinkControl")
     _back_home(session)
     runner.check(
         "sees your IP address" in session.text(), "The setting does not name the IP address"

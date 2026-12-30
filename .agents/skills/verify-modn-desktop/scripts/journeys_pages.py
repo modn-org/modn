@@ -167,7 +167,10 @@ def journey_pages(runner):
     _assert_clean_ui(runner, session, "pages-1-installed")
 
     _check_smallest(runner, session)
-    session.click(name="Open details for Alpha Kit", control_type="HyperlinkControl")
+    open_page(session, "Browse")
+    session.activate(
+        session.wait_control(name="Open details for Alpha Kit", control_type="HyperlinkControl")
+    )
     session.wait_control(name="Uninstall Alpha Kit", control_type="ButtonControl")
     problems = [
         found
