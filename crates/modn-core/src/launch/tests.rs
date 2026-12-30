@@ -221,6 +221,40 @@ fn warns_about_changed_managed_files_without_refusing() {
     assert!(matches!(plan.target, LaunchTarget::Executable { .. }));
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_launch_plan_names_the_wine_dll_override() {
+    let module = module(r#"{"executable":"Game.exe"}"#, "{}");
+    let game = game();
+    let installation = canonical(&game);
+    fs::write(installation.join("winmm.dll"), b"proxy").expect("proxy");
+    let state = tempfile::tempdir().expect("state");
+    let store = Store::open(&state.path().join("state.sqlite")).expect("state store");
+    let game_text = installation.to_string_lossy().into_owned();
+    store
+        .connection
+        .execute_batch(&format!(
+            "INSERT INTO managed_packages (id, game_path, archive_blake3)
+             VALUES ('fixture', '{game_text}', 'fixture');
+             INSERT INTO managed_files
+             (game_path, path_key, relative_path, package_id, blake3, bytes)
+             VALUES ('{game_text}', 'winmm.dll', 'winmm.dll', 'fixture', 'fixture', 5);"
+        ))
+        .expect("managed file");
+    let roots = ManagerRoots::new(module.path(), None)
+        .with_development_modules(Some(module.path().to_path_buf()));
+
+    let plan =
+        plan_launch(&roots, Some(&store), "launch-game", &installation, &[]).expect("launch plan");
+
+    assert!(
+        plan.warnings
+            .iter()
+            .any(|warning| warning.starts_with("LAUNCH_WINE_DLL_OVERRIDE:")),
+        "{plan:#?}"
+    );
+}
+
 #[cfg(windows)]
 fn symlink_file(original: &Path, link: &Path) -> std::io::Result<()> {
     std::os::windows::fs::symlink_file(original, link)

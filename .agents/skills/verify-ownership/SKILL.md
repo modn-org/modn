@@ -77,7 +77,8 @@ seed is fixed, so a rerun checks the same cases. To explore new cases, set
 
 The ownership-key property is meaningful on Windows, where NTFS folds case.
 On a case-sensitive file system it finds no same-file pairs, and it then skips
-its floor.
+its floor. On Linux, `planning/case_collision.rs` refuses names that differ only
+in case. Example tests cover it, and no property does.
 
 ## Expected result at the sync commit
 

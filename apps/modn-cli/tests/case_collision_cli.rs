@@ -1,0 +1,115 @@
+#[path = "support/main_bucket.rs"]
+mod main_bucket;
+
+#[path = "support/catalog.rs"]
+mod support;
+
+#[path = "support/undo.rs"]
+mod undo;
+
+use serde_json::{json, Value};
+use std::fs;
+use support::Fixture;
+use undo::{archive, cache, history, https, id_of, install, json_of, manifest_extra};
+
+fn publish(fixture: &Fixture, id: &str, file: &str, dependencies: &[&str]) {
+    let (path, hash) = archive(fixture, id, &[(file, id)]);
+    let url = format!("https://example.invalid/{id}.zip");
+    let extra = json!({ "dependencies": dependencies });
+    manifest_extra(fixture, id, "1.0", &hash, https(&url), extra);
+    cache(fixture, id, "1.0", &url, &path);
+}
+
+fn fixture() -> Fixture {
+    let fixture = Fixture::new();
+    fixture.bucket("deps", "test-game", "seed", &"a".repeat(64), &[]);
+    fixture.register();
+    fixture
+}
+
+fn refused(fixture: &Fixture, args: &[&str], code: &str, reason: &str) {
+    let output = fixture.run(args);
+    assert!(!output.status.success(), "{args:?} must fail");
+    let report: Value = serde_json::from_slice(&output.stderr).expect("JSON error");
+    assert_eq!(report["error"], code, "{report}");
+    let message = report["message"].as_str().expect("message");
+    assert!(message.contains(reason), "{message}");
+}
+
+#[cfg(target_os = "linux")]
+fn addons(fixture: &Fixture) -> Vec<String> {
+    fs::read_dir(fixture.game.join("addons"))
+        .expect("addons")
+        .map(|entry| {
+            let entry = entry.expect("entry");
+            entry.file_name().to_string_lossy().into_owned()
+        })
+        .collect()
+}
+
+#[test]
+fn undo_dry_run_names_the_blocker_of_the_restore() {
+    let fixture = fixture();
+    publish(&fixture, "example", "own.plugin", &[]);
+    json_of(&install(&fixture, "example", &[]));
+    json_of(&fixture.run(&["--json", "uninstall", "example", "--yes"]));
+    let target = id_of(&history(&fixture)[0]);
+    fs::create_dir_all(fixture.game.join("addons")).expect("folder");
+    let user = fixture.game.join("addons/own.plugin");
+    fs::write(&user, "user").expect("user file");
+
+    for mode in ["--dry-run", "--yes"] {
+        let args = ["--json", "undo", &target, mode];
+        refused(&fixture, &args, "PLAN_BLOCKED", "EXISTING_FILE");
+    }
+    assert_eq!(fs::read_to_string(&user).expect("user file"), "user");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn enable_and_switch_refuse_a_second_spelling_of_a_user_folder() {
+    let fixture = fixture();
+    publish(&fixture, "example", "Foo/a.plugin", &[]);
+    json_of(&install(&fixture, "example", &[]));
+    json_of(&fixture.run(&["--json", "profile", "create", "other"]));
+    let packages = json_of(&fixture.run(&["--json", "list"]));
+    let id = packages[0]["id"].as_str().expect("package ID");
+    json_of(&fixture.run(&["--json", "profile", "switch", "other", "--yes"]));
+    let owned = fixture.game.join("addons/Foo");
+    let user = fixture.game.join("addons/foo");
+    let _ = fs::remove_dir(&owned);
+    fs::create_dir_all(&user).expect("user folder");
+    fs::write(user.join("mine.txt"), "user").expect("user file");
+
+    for mode in ["--dry-run", "--yes"] {
+        let args = ["--json", "profile", "switch", "default", mode];
+        refused(&fixture, &args, "CONFLICT", "CASE_COLLISION");
+    }
+    assert_eq!(addons(&fixture), ["foo"]);
+
+    fs::remove_dir_all(&user).expect("clear");
+    json_of(&fixture.run(&["--json", "profile", "switch", "default", "--yes"]));
+    json_of(&fixture.run(&["--json", "profile", "disable", id, "--yes"]));
+    let _ = fs::remove_dir(&owned);
+    fs::create_dir_all(&user).expect("user folder");
+    for mode in ["--dry-run", "--yes"] {
+        let args = ["--json", "profile", "enable", id, mode];
+        refused(&fixture, &args, "CONFLICT", "CASE_COLLISION");
+    }
+    assert_eq!(addons(&fixture), ["foo"]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_stack_with_two_spellings_is_blocked_in_the_dry_run_too() {
+    let fixture = fixture();
+    publish(&fixture, "base", "Foo/a.plugin", &[]);
+    publish(&fixture, "top", "foo/b.plugin", &["base"]);
+
+    let preview = json_of(&fixture.run(&["--json", "install", "top", "--dry-run"]));
+
+    assert!(preview.to_string().contains("CASE_COLLISION"), "{preview}");
+    let args = ["--json", "install", "top", "--yes"];
+    refused(&fixture, &args, "PLAN_BLOCKED", "CASE_COLLISION");
+    assert!(!fixture.game.join("addons").exists());
+}

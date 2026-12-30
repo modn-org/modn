@@ -137,6 +137,20 @@ fn single_component_destination_plans_installs_and_uninstalls() {
     assert_eq!(observed.installs, 1);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn a_claim_under_another_spelling_blocks_the_dry_run() {
+    let case = Case {
+        user_files: Vec::new(),
+        first: vec!["single.lua".into()],
+        second: vec!["Single.LUA".into()],
+    };
+    let mut observed = Observed::default();
+    let result = ownership_case(&case, &mut observed);
+    assert!(result.is_ok(), "{result:?}");
+    assert_eq!(observed.installs, 1);
+}
+
 #[test]
 #[ignore = "full 256-case run belongs to verify-ownership (--include-ignored)"]
 fn reviewable_dry_run_predicts_the_install() {

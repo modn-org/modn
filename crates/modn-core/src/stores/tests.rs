@@ -1,3 +1,4 @@
+use super::platform::linux_steam_roots;
 use super::{GogRecord, StoreInstallation, StoreLibraries, Storefront};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -141,4 +142,52 @@ fn gog_reads_registry_records_with_numeric_ids() {
 fn test_builds_read_only_the_fixture_named_by_the_environment() {
     assert!(std::env::var_os("MODN_STORE_LIBRARIES").is_none());
     assert_eq!(StoreLibraries::system(), StoreLibraries::default());
+}
+
+#[test]
+fn linux_steam_roots_cover_the_native_and_flatpak_installs() {
+    let home = tempfile::tempdir().expect("home");
+    let native = home.path().join(".local/share/Steam");
+    let flatpak = home
+        .path()
+        .join(".var/app/com.valvesoftware.Steam/.local/share/Steam");
+    let extra = home.path().join("SteamLibrary");
+    assert!(linux_steam_roots(home.path()).is_empty());
+
+    app_manifest(&native, "1091500", "Cyberpunk 2077");
+    app_manifest(&flatpak, "2379780", "Balatro");
+    app_manifest(&extra, "892970", "Valheim");
+    write(
+        &flatpak.join("steamapps/libraryfolders.vdf"),
+        &format!("\"path\" \"{}\"\n", vdf_path(&extra)),
+    );
+
+    let roots = linux_steam_roots(home.path());
+    assert_eq!(
+        roots,
+        [&native, &flatpak].map(|root| root.canonicalize().expect("root"))
+    );
+    let ids: Vec<_> = StoreLibraries::new(roots, Vec::new(), Vec::new())
+        .installations()
+        .into_iter()
+        .map(|installation| installation.store_id)
+        .collect();
+    assert_eq!(ids, ["1091500", "2379780", "892970"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn linked_steam_roots_are_read_once() {
+    let home = tempfile::tempdir().expect("home");
+    let native = home.path().join(".local/share/Steam");
+    fs::create_dir_all(&native).expect("native");
+    fs::create_dir(home.path().join(".steam")).expect("links");
+    for name in ["steam", "root"] {
+        std::os::unix::fs::symlink(&native, home.path().join(".steam").join(name)).expect("link");
+    }
+
+    assert_eq!(
+        linux_steam_roots(home.path()),
+        [native.canonicalize().expect("root")]
+    );
 }

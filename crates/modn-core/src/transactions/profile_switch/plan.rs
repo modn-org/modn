@@ -1,8 +1,9 @@
 use super::super::journal::parse_root_kind;
+use super::super::new_paths::NewPaths;
 use super::super::verified_members::{
     missing_switch_error, Member, MemberCheck, MemberStatus, VerifiedMembers,
 };
-use super::refuse::{self, ProfileRef};
+use super::refuse::{self, ProfileRef, SwitchContext};
 use super::{PathAction, PlannedPath, ProfileSwitchPlan, UnchangedPath};
 use crate::error::{coded, ErrorCode};
 use crate::profile_priority;
@@ -133,7 +134,7 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
         }
     }
     refuse_archives(store, &writes)?;
-    refuse_collisions(&writes)?;
+    refuse_collisions(store, &context, &writes)?;
     let from_members = members(store, &context.from.id)?;
     let to_members = members(store, &context.to.id)?;
     let plan = ProfileSwitchPlan {
@@ -302,10 +303,13 @@ fn refuse_archives(store: &Store, writes: &[Write]) -> Result<()> {
     Err(missing_switch_error(&missing))
 }
 
-fn refuse_collisions(writes: &[Write]) -> Result<()> {
+fn refuse_collisions(store: &Store, context: &SwitchContext, writes: &[Write]) -> Result<()> {
+    let mut new_paths = NewPaths::of(store, &context.game)?;
     for write in writes.iter().filter(|write| write.replaces.is_none()) {
         match fs::symlink_metadata(&write.target) {
-            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                new_paths.require_one_spelling(&context.roots, write.root, &write.relative_path)?;
+            }
             Ok(_) => {
                 return Err(coded(
                     ErrorCode::Conflict,

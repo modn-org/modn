@@ -462,3 +462,32 @@ fn forged_compiler_kind_cannot_bypass_default_executable_denial() {
     assert!(store.installed(&game).unwrap().is_empty());
     assert!(store.pending().unwrap().is_empty());
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_second_spelling_is_refused_on_disk_in_a_plan_and_against_a_claim() {
+    let (_dir, mut store, game, archive) = fixture();
+    let refused = |store: &mut Store, destinations: [&str; 2]| {
+        let mut proposal = plan(&game, &archive);
+        for (operation, destination) in proposal.operations.iter_mut().zip(destinations) {
+            operation.destination = destination.into();
+        }
+        let error = store
+            .install_operations_zip(&game, &archive, &proposal)
+            .unwrap_err();
+        assert!(format!("{error:#}").contains("CASE_COLLISION"), "{error:#}");
+        assert!(store.pending().unwrap().is_empty());
+    };
+
+    refused(&mut store, ["Data/one.bin", "data/two.bin"]);
+    fs::create_dir(game.join("Data")).unwrap();
+    refused(&mut store, ["data/one.bin", "data/two.bin"]);
+    fs::remove_dir(game.join("Data")).unwrap();
+
+    store
+        .install_operations_zip(&game, &archive, &plan(&game, &archive))
+        .unwrap();
+    fs::remove_dir_all(game.join("data")).unwrap();
+    refused(&mut store, ["Data/one.bin", "Data/two.bin"]);
+    assert!(!game.join("Data").exists());
+}
