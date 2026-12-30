@@ -82,12 +82,12 @@ pub(crate) struct Rule {
 }
 
 pub(crate) fn rules(body: &str) -> Vec<Rule> {
-    let mut rules = Vec::new();
+    let mut found = Vec::new();
     let mut rest = body;
     loop {
         rest = rest.trim_start();
         if rest.is_empty() {
-            return rules;
+            return found;
         }
         let Some(open) = rest.find('{') else {
             panic!("a rule has no opening brace: {rest:.80}");
@@ -111,6 +111,11 @@ pub(crate) fn rules(body: &str) -> Vec<Rule> {
             }
         }
         let close = close.unwrap_or_else(|| panic!("unterminated rule {selector}"));
+        if selector.starts_with("@media") {
+            found.extend(rules(&after[..close]));
+            rest = &after[close + 1..];
+            continue;
+        }
         let declarations = after[..close]
             .split(';')
             .filter_map(|declaration| {
@@ -127,7 +132,7 @@ pub(crate) fn rules(body: &str) -> Vec<Rule> {
                 ))
             })
             .collect();
-        rules.push(Rule {
+        found.push(Rule {
             selector,
             declarations,
         });
@@ -251,6 +256,13 @@ fn the_first_loaded_stylesheet_declares_the_layer_order() {
         1,
         "the layer order statement must appear once"
     );
+}
+
+#[test]
+fn the_rules_inside_a_media_block_are_checked_too() {
+    let found = rules("@media (width > 1rem) { .a { top: 0; } } .b { left: 0; }");
+    let selectors: Vec<&str> = found.iter().map(|rule| rule.selector.as_str()).collect();
+    assert_eq!(selectors, [".a", ".b"]);
 }
 
 #[test]
@@ -396,6 +408,16 @@ fn protected_stylesheet_covers_every_moved_hook() {
             "protected.css must hold a safety rule for {required}"
         );
     }
+}
+
+#[test]
+fn hidden_parts_of_the_library_stay_hidden_at_any_depth() {
+    let css = read("ui/css/library.css").replace("\r\n", "\n");
+    let rule = ".modn-library [hidden],\n.modn-library > div:empty {\n  display: none;\n}";
+    assert!(
+        css.contains(rule),
+        "a display rule must not show a hidden part"
+    );
 }
 
 #[test]

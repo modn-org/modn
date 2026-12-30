@@ -54,6 +54,10 @@ test('every page marks its own link and moves the focus to its heading', async (
   ]) {
     assert.equal(showPage({ ...GAME, page }), true);
     assert.deepEqual(currentLinks(root), [label]);
+    assert.deepEqual(
+      findAllByClass(root, 'modn-library__nav-link--current').map((link) => link.textContent),
+      [label],
+    );
     const heading = findByTestId(root, 'page-title');
     assert.equal(heading.textContent, label);
     assert.equal(document.activeElement, heading);
@@ -186,6 +190,21 @@ test('Home counts no pinned update, and new counts keep the focused link', async
   await flush();
   assert.equal(findByTestId(root, 'summary-updates'), updates);
   assert.equal(updates.textContent, '1 update');
+});
+
+test('a collection install that meets an interrupted operation offers Recover', async () => {
+  const { root } = await mount({
+    page: 'collections',
+    answers: {
+      install_collection: () => {
+        throw { code: 'PENDING_TRANSACTION', message: 'interrupted' };
+      },
+    },
+  });
+  await flush();
+  findByTestId(root, 'collection-install-main-extras').click();
+  await flush();
+  assert.ok(findByTestId(root, 'library-recover'));
 });
 
 test('Recover, the suggestion and the installer wizard show on every page', async () => {

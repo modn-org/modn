@@ -62,6 +62,13 @@ export function createFilterTabs(onSelect) {
   return { element: tabs, show };
 }
 
+/**
+ * The search field. It reports the text after a pause in typing.
+ * @param {(change: {text?: string}) => void} onInput
+ * @returns {{element: HTMLElement, show: (text: string) => void,
+ *   take: () => {text?: string}, destroy: () => void}} `take` gives the text
+ *   that still waits for the pause, and ends the wait
+ */
 export function createSearch(onInput) {
   const field = element('label', 'modn-library__search');
   field.append(element('span', 'modn-library__label', 'Search mods'));
@@ -72,19 +79,28 @@ export function createSearch(onInput) {
   input.setAttribute('aria-label', 'Search mods');
   input.placeholder = 'Search mods';
   let timer = null;
-  const stop = () => window.clearTimeout(timer);
+  const stop = () => {
+    window.clearTimeout(timer);
+    timer = null;
+  };
   input.addEventListener('input', () => {
     stop();
-    timer = window.setTimeout(() => onInput(input.value.trim()), TYPING_PAUSE);
+    timer = window.setTimeout(() => onInput(take()), TYPING_PAUSE);
   });
   field.append(input);
 
   function show(text) {
+    stop();
     if (input.value.trim() !== text) {
-      stop();
       input.value = text;
     }
   }
 
-  return { element: field, show, destroy: stop };
+  function take() {
+    const typed = timer === null ? {} : { text: input.value.trim() };
+    stop();
+    return typed;
+  }
+
+  return { element: field, show, take, destroy: stop };
 }
