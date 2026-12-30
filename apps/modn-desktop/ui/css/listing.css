@@ -120,6 +120,10 @@
   gap: var(--modn-space-2xl);
 }
 
+.modn-library__row {
+  min-width: 0;
+}
+
 .modn-library__row-head {
   display: flex;
   align-items: center;
