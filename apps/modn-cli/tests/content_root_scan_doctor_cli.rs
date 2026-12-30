@@ -140,6 +140,30 @@ fn doctor_reports_a_missing_content_root_and_writes_nothing() {
 }
 
 #[test]
+fn doctor_reports_an_unknown_appdata_base() {
+    let fixture = Fixture::new();
+    fixture.register();
+    let game = fixture.game.to_str().expect("game");
+    let output = fixture
+        .command(&["--json", "doctor", "--path", game])
+        .env_remove("MODN_APPDATA")
+        .env_remove("APPDATA")
+        .output()
+        .expect("run modn");
+
+    assert!(output.status.success(), "{}", support::error(&output));
+    let report: Value = serde_json::from_slice(&output.stdout).expect("JSON output");
+    let found = report["diagnostics"]
+        .as_array()
+        .expect("diagnostics")
+        .iter()
+        .find(|item| item["code"] == "CONTENT_ROOT_UNAVAILABLE")
+        .expect("the content root is unavailable");
+    let message = found["message"].as_str().expect("message");
+    assert!(message.contains("APPDATA is not set"), "{message}");
+}
+
+#[test]
 fn doctor_reports_a_content_root_that_is_not_a_folder() {
     let fixture = Fixture::new();
     fixture.register();

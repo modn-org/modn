@@ -289,6 +289,50 @@ fn undo_restores_only_changed_paths_and_keeps_user_files() {
     assert_eq!(summary.files_deleted, 1);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn undo_refuses_a_second_spelling_of_a_deleted_file() {
+    let temp = tempdir().expect("tempdir");
+    let state = temp.path().join("state");
+    fs::create_dir_all(&state).expect("state");
+    let game = temp.path().join("game");
+    write(&game, "mods/Pack/deleted.txt", b"before");
+    let snapshot = snapshot(&state, &game, "deploy-undo");
+    let before = digest(&game.join("mods/Pack/deleted.txt"));
+    let deleted = change(
+        "mods/Pack/deleted.txt",
+        DeployChangeAction::Deleted,
+        Some(before),
+        None,
+        None,
+    );
+    fs::remove_dir_all(game.join("mods/Pack")).expect("delete");
+
+    record_changed(&snapshot, std::slice::from_ref(&deleted)).expect("record changed");
+    write(&game, "mods/pack/user.txt", b"user");
+    let error = restore_undo(&snapshot, &game).expect_err("a second spelling");
+    assert_eq!(code_of(&error), Some(ErrorCode::UndoConflict));
+    assert!(format!("{error:#}").contains("CASE_COLLISION"), "{error:#}");
+    assert!(!game.join("mods/Pack").exists());
+
+    fs::remove_dir_all(game.join("mods/pack")).expect("clear");
+    write(&game, "mods/pack/deleted.txt", b"created");
+    let created = change(
+        "mods/pack/deleted.txt",
+        DeployChangeAction::Created,
+        None,
+        Some(digest(&game.join("mods/pack/deleted.txt"))),
+        Some(7),
+    );
+    record_changed(&snapshot, &[created, deleted]).expect("record changed");
+    restore_undo(&snapshot, &game).expect("the deploy made the other spelling");
+    assert_eq!(
+        fs::read(game.join("mods/Pack/deleted.txt")).expect("restored"),
+        b"before"
+    );
+    assert!(!game.join("mods/pack").exists());
+}
+
 #[test]
 fn undo_refuses_an_external_edit_before_writing() {
     let temp = tempdir().expect("tempdir");

@@ -113,17 +113,23 @@ impl Fixture {
     }
 
     pub fn run_env(&self, args: &[&str], environment: &[(&str, &str)]) -> Output {
+        let mut command = self.command(args);
+        for (name, value) in environment {
+            command.env(name, value);
+        }
+        command.output().expect("run modn")
+    }
+
+    pub fn command(&self, args: &[&str]) -> main_bucket::SeededCommand {
         let mut command = main_bucket::command(env!("CARGO_BIN_EXE_modn"));
         command
             .arg("--state-dir")
             .arg(&self.state)
             .env("MODN_GAME_MODULES_DIR", &self.modules)
             .env("MODN_APPDATA", &self.appdata)
-            .env("APPDATA", &self.appdata);
-        for (name, value) in environment {
-            command.env(name, value);
-        }
-        command.args(args).output().expect("run modn")
+            .env("APPDATA", &self.appdata)
+            .args(args);
+        command
     }
 
     pub fn ok(&self, args: &[&str]) -> Output {

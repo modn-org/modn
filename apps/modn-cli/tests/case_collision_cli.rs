@@ -67,6 +67,45 @@ fn undo_dry_run_names_the_blocker_of_the_restore() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn undo_dry_run_counts_a_claim_whose_file_is_gone() {
+    let fixture = fixture();
+    publish(&fixture, "example", "Foo/a.plugin", &[]);
+    publish(&fixture, "other", "foo/b.plugin", &[]);
+    json_of(&install(&fixture, "example", &[]));
+    json_of(&fixture.run(&["--json", "uninstall", "example", "--yes"]));
+    let target = id_of(&history(&fixture)[0]);
+    json_of(&install(&fixture, "other", &[]));
+    fs::remove_dir_all(fixture.game.join("addons")).expect("remove by hand");
+
+    for mode in ["--dry-run", "--yes"] {
+        let args = ["--json", "undo", &target, mode];
+        refused(&fixture, &args, "PLAN_BLOCKED", "CASE_COLLISION");
+    }
+}
+
+#[test]
+fn a_blocked_update_names_its_blocker() {
+    let fixture = fixture();
+    publish(&fixture, "example", "own.plugin", &[]);
+    json_of(&install(&fixture, "example", &[]));
+    let (path, hash) = archive(
+        &fixture,
+        "example-2",
+        &[("own.plugin", "2"), ("new.plugin", "2")],
+    );
+    let url = "https://example.invalid/example-2.zip";
+    manifest_extra(&fixture, "example", "2.0", &hash, https(url), json!({}));
+    cache(&fixture, "example", "2.0", url, &path);
+    let user = fixture.game.join("addons/new.plugin");
+    fs::write(&user, "user").expect("user file");
+
+    let args = ["--json", "update", "example", "--yes"];
+    refused(&fixture, &args, "PLAN_BLOCKED", "EXISTING_FILE");
+    assert_eq!(fs::read_to_string(&user).expect("user file"), "user");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn enable_and_switch_refuse_a_second_spelling_of_a_user_folder() {
     let fixture = fixture();
     publish(&fixture, "example", "Foo/a.plugin", &[]);
