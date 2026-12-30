@@ -301,6 +301,10 @@ fn the_protected_stylesheet_is_one_protected_layer() {
         !body.contains("@layer "),
         "protected.css must not nest layers"
     );
+    assert!(
+        !body.contains('@'),
+        "protected.css must hold plain rules only, so no condition turns one off"
+    );
     assert!(!rules(body).is_empty(), "protected.css must hold rules");
 }
 
