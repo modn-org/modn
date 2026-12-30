@@ -61,8 +61,8 @@ fn each_profile_command_names_its_installation() {
         vector(&["repair", "txn-1", "--dry-run"])
     );
     assert_eq!(
-        built(repair_mod(&game, "txn-1")),
-        vector(&["repair", "txn-1", "--yes"])
+        built(repair_mod(&game, "txn-1", 2)),
+        vector(&["repair", "txn-1", "--yes", "--expect-changed=2"])
     );
     assert_eq!(
         built(apply_profile(&game, "Hard run")),
@@ -109,7 +109,7 @@ fn a_name_cannot_become_an_option() {
         assert!(plan_disable(&game, name).is_err());
         assert!(disable_mod(&game, name).is_err());
         assert!(plan_repair(&game, name).is_err());
-        assert!(repair_mod(&game, name).is_err());
+        assert!(repair_mod(&game, name, 0).is_err());
         assert!(plan_profile_order(&game, name, &[]).is_err());
         assert!(set_profile_order(&game, "copy", &[name.to_owned()]).is_err());
     }

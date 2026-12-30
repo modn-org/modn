@@ -1,5 +1,6 @@
 use super::directory::case_key;
 use super::journal::{target_path, Roots};
+use super::ownership_key;
 use crate::state::{resolve_root, RootKind, Store};
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Transaction};
@@ -329,6 +330,11 @@ pub(super) fn commit(
         let Some(identity) = identity else {
             continue;
         };
+        tx.execute(
+            "UPDATE managed_directories SET identity=?1
+             WHERE game_path=?2 AND root=?3 AND path_key=?4",
+            params![identity, game_path, root, ownership_key(relative)],
+        )?;
         let owner = base_path.as_deref().unwrap_or(game_path.as_ref());
         tx.execute(
             "INSERT OR REPLACE INTO created_directories

@@ -96,8 +96,14 @@ pub(crate) fn plan_repair(game: &Game, package_id: &str) -> Result<Vec<OsString>
     Ok(command(game, &["repair", package, "--dry-run"]))
 }
 
-pub(crate) fn repair_mod(game: &Game, package_id: &str) -> Result<Vec<OsString>, CommandError> {
-    Ok(command(game, &["repair", checked(package_id)?, "--yes"]))
+pub(crate) fn repair_mod(
+    game: &Game,
+    package_id: &str,
+    changed: usize,
+) -> Result<Vec<OsString>, CommandError> {
+    let package = checked(package_id)?;
+    let expected = format!("--expect-changed={changed}");
+    Ok(command(game, &["repair", package, "--yes", &expected]))
 }
 
 pub(crate) fn plan_disable(game: &Game, package_id: &str) -> Result<Vec<OsString>, CommandError> {

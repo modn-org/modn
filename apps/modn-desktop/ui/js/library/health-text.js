@@ -70,6 +70,9 @@ const NEXT_STEP = {
   UNMANAGED_CONTENT: 'Remove these mods as their authors describe, and then install them with Modn.',
 };
 
+/** The next step of a finding whose fix needs the mods that Modn cannot list. */
+export const UNREAD_MODS = 'Modn could not read the installed mods. Check the game again.';
+
 const UNKNOWN = 'The check found something that this version of Modn cannot explain.';
 
 /**

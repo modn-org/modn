@@ -3,7 +3,7 @@ import { messageFor } from '../messages.js';
 import { showToast } from '../toast.js';
 import { element } from './dom.js';
 import { createFix, needsMods } from './health-fix.js';
-import { findingText, nextStepOf } from './health-text.js';
+import { findingText, nextStepOf, UNREAD_MODS } from './health-text.js';
 import { installedMods } from './package-names.js';
 
 const PANEL_ID = 'modn-health-panel';
@@ -118,7 +118,6 @@ export function createHealth(ctx, { hooks, launchUndo, hold, onChanged, onPendin
     if (running?.isBusy()) {
       return [key, running];
     }
-    running?.destroy();
     const options = { hooks, launchUndo, hold, onFixed: onChanged, onPending };
     return [key, found.mods && createFix(finding, ctx, found, options)];
   }
@@ -131,13 +130,14 @@ export function createHealth(ctx, { hooks, launchUndo, hold, onChanged, onPendin
     }
     item.append(element('span', undefined, findingText(finding)));
     const [key, fix] = fixOf(finding, found);
+    const step = nextStepOf(finding) || (!found.mods && needsMods(finding) ? UNREAD_MODS : '');
     if (fix) {
       next.set(key, fix);
       const place = element('div', 'modn-actions');
       place.append(fix.element);
       item.append(place);
-    } else if (nextStepOf(finding)) {
-      item.append(element('span', 'modn-muted', nextStepOf(finding)));
+    } else if (step) {
+      item.append(element('span', 'modn-muted', step));
     }
     return item;
   }
@@ -162,6 +162,13 @@ export function createHealth(ctx, { hooks, launchUndo, hold, onChanged, onPendin
       groupOf(severity, heading, findings, (finding) => itemOf(finding, { mods, profile }, next)),
     );
     results.replaceChildren(...draft);
+    for (const [key, fix] of fixes) {
+      if (!next.has(key) && fix.isBusy()) {
+        next.set(key, fix);
+      } else if (next.get(key) !== fix) {
+        fix.destroy();
+      }
+    }
     fixes = next;
     if (hadFocus) {
       (results.contains(activeElement) ? activeElement : title).focus();

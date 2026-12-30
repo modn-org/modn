@@ -7,12 +7,12 @@ use super::types::{
     WriteBack,
 };
 use crate::error::{coded, ErrorCode};
-use crate::state::{recorded_root, RootKind, Store};
+use crate::state::{resolve_root, RootKind, Store};
 use anyhow::Result;
 use rusqlite::params;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 enum OnDisk {
     Intact,
@@ -39,24 +39,35 @@ impl Store {
 
     /// Write the files of `package` that are missing or changed.
     ///
+    /// `expected_changed` is the number of changed files that the caller
+    /// agreed to replace. `None` agrees to any number.
+    ///
     /// # Errors
     ///
-    /// Refuses as [`Self::plan_package_repair`] does. After any failure, each
-    /// file is as it was before the call.
-    pub fn repair_package(&mut self, game: &Path, package: &str) -> Result<PackageRepair> {
+    /// Refuses as [`Self::plan_package_repair`] does, and when another number
+    /// of files changed. After any failure, each file is as it was before the
+    /// call.
+    pub fn repair_package(
+        &mut self,
+        game: &Path,
+        package: &str,
+        expected_changed: Option<usize>,
+    ) -> Result<PackageRepair> {
         let _guard = lock_store(self)?;
         self.ensure_idle()?;
-        self.repair_package_with_fault_locked(game, package, None)
+        self.repair_package_with_fault_locked(game, package, expected_changed, None)
     }
 
     pub(in crate::transactions) fn repair_package_with_fault_locked(
         &mut self,
         game: &Path,
         package: &str,
+        expected_changed: Option<usize>,
         fault: Option<super::super::install::Fault>,
     ) -> Result<PackageRepair> {
         let prepared = self.prepare_repair(game, package)?;
         if !prepared.entries.is_empty() {
+            check_changed(&prepared, expected_changed)?;
             super::execute::execute_materialize(self, &prepared, fault)?;
         }
         Ok(report(package, &prepared))
@@ -66,7 +77,7 @@ impl Store {
         let game = self.transaction_root(game)?;
         let files = self.files_in_game(&game, package)?;
         let content = if files.iter().any(|(root, _)| *root == RootKind::Content) {
-            recorded_root(&self.connection, &game, RootKind::Content)?
+            Some(self.content_root_to_repair(&game)?)
         } else {
             None
         };
@@ -117,6 +128,17 @@ impl Store {
         })
     }
 
+    fn content_root_to_repair(&self, game: &Path) -> Result<PathBuf> {
+        resolve_root(&self.connection, game, RootKind::Content).map_err(|error| {
+            coded(
+                ErrorCode::ProfileDrift,
+                format!(
+                    "PROFILE_DRIFT: the content folder of this game is not in its recorded place; put it back first: {error:#}"
+                ),
+            )
+        })
+    }
+
     fn files_in_game(
         &self,
         game: &Path,
@@ -156,6 +178,23 @@ impl Store {
         rows.into_iter()
             .map(|(root, file)| Ok((parse_root_kind(&root)?, file)))
             .collect()
+    }
+}
+
+fn check_changed(prepared: &PreparedMaterialize, expected: Option<usize>) -> Result<()> {
+    let changed = prepared
+        .entries
+        .iter()
+        .filter(|entry| entry.change.action == ToggleAction::Replace)
+        .count();
+    match expected {
+        Some(expected) if expected != changed => Err(coded(
+            ErrorCode::ProfileDrift,
+            format!(
+                "PROFILE_DRIFT: {changed} file(s) changed after Modn wrote them, not {expected}; look at the changes again with --dry-run"
+            ),
+        )),
+        _ => Ok(()),
     }
 }
 

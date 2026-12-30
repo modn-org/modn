@@ -44,7 +44,10 @@ function changeLine(plan) {
  * @param {{gameId: string, path: string}} ctx
  * @param {string} name
  * @param {{onSettled: () => void|Promise<void>, onClose: () => void,
- *   onSwitchBack: (from: string) => void, onPending: () => void}} options
+ *   onSwitchBack: (from: string) => void, onPending: () => void,
+ *   whenFree: () => Promise<void>|null}} options `whenFree` answers null when
+ *   nothing holds the review. After its promise, `load` ran again when the
+ *   review still applies
  * @returns {{element: HTMLElement, title: HTMLElement, isBusy: () => boolean,
  *   start: () => void, hold: () => void, load: () => Promise<boolean>,
  *   destroy: () => void}}
@@ -121,41 +124,50 @@ export function createSwitchReview(ctx, name, options) {
     return answer;
   }
 
-  async function compare(mine) {
-    hold();
+  async function read() {
     try {
       const [plan, names] = await Promise.all([
         planProfileSwitch({ ...ctx, name }),
         packageNames(ctx),
       ]);
-      if (mine !== turn) {
-        return answer;
-      }
-      from = plan.from;
-      facts.replaceChildren(
-        ...[
-          modLine('Turns on', plan.entering, names),
-          modLine('Turns off', plan.leaving, names),
-          modLine('Modn has no archive of', plan.unrestorable, names, LOSS),
-          changeLine(plan),
-        ].filter(Boolean),
-      );
-      operation.setExternalDisabled(false);
-      if (hadFocus && document.activeElement === document.body) {
-        operation.button.focus();
-      }
-      hadFocus = false;
-      return true;
+      return { plan, names };
     } catch (error) {
-      if (mine !== turn) {
-        return answer;
-      }
+      return { error };
+    }
+  }
+
+  async function compare(mine) {
+    hold();
+    const { plan, names, error } = await read();
+    const free = options.whenFree();
+    if (free) {
+      await free;
+    }
+    if (free || mine !== turn) {
+      return mine !== turn && answer;
+    }
+    if (error) {
       showError(messageFor(error));
-      if (error?.code === 'PENDING_TRANSACTION') {
+      if (error.code === 'PENDING_TRANSACTION') {
         options.onPending();
       }
       return false;
     }
+    from = plan.from;
+    facts.replaceChildren(
+      ...[
+        modLine('Turns on', plan.entering, names),
+        modLine('Turns off', plan.leaving, names),
+        modLine('Modn has no archive of', plan.unrestorable, names, LOSS),
+        changeLine(plan),
+      ].filter(Boolean),
+    );
+    operation.setExternalDisabled(false);
+    if (hadFocus && document.activeElement === document.body) {
+      operation.button.focus();
+    }
+    hadFocus = false;
+    return true;
   }
 
   return {

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { showPage } from '../../ui/js/library.js';
-import { nextStepOf } from '../../ui/js/library/health-text.js';
+import { nextStepOf, UNREAD_MODS } from '../../ui/js/library/health-text.js';
+import { browseAnswer } from './support/browse-answer.mjs';
 import { deferred, findAllByClass, findByTestId, flush, lastToast } from './support/fake-dom.mjs';
 import { GAME, mountGame } from './support/game-view.mjs';
 
@@ -51,6 +52,33 @@ async function open(findings, op, reply = () => ({}), packages = [packageOf('alp
   return { ...view, panel, fix, sent };
 }
 
+const member = (id) => ({ package: id, rank: 1, enabled: true });
+const PROFILES = {
+  list_profiles: {
+    profiles: [
+      { name: 'main set', active: true, packages: [member('p-alpha'), member('p-beta')] },
+      { name: 'spare', active: false, packages: [] },
+    ],
+  },
+  plan_profile_order: { changes: [] },
+  plan_profile_switch: { from: 'main set', entering: [], leaving: [], unrestorable: [], write: [], remove: [] },
+};
+
+/** A game on its Profiles page, with one mod that Repair can fix. */
+async function openProfiles(repair, answers = {}) {
+  const view = await open(
+    [finding('OWNED_FILE_MISSING', 'p-alpha')],
+    'repair_mod',
+    repair,
+    undefined,
+    { ...PROFILES, ...answers },
+  );
+  showPage({ ...GAME, page: 'profiles' });
+  await settle();
+  const find = (id) => findByTestId(view.root, id);
+  return { ...view, find, plans: () => view.sent('plan_profile_switch').length };
+}
+
 async function settle() {
   for (let turn = 0; turn < 6; turn += 1) {
     await flush();
@@ -66,27 +94,8 @@ async function press(button) {
 
 test('a switch and Apply order wait for a fix', async () => {
   const running = deferred();
-  const member = (id) => ({ package: id, rank: 1, enabled: true });
-  const answers = {
-    list_profiles: {
-      profiles: [
-        { name: 'main set', active: true, packages: [member('p-alpha'), member('p-beta')] },
-        { name: 'spare', active: false, packages: [] },
-      ],
-    },
-    plan_profile_order: { changes: [] },
-    plan_profile_switch: { from: 'main set', entering: [], leaving: [], unrestorable: [], write: [], remove: [] },
-  };
-  const view = await open(
-    [finding('OWNED_FILE_MISSING', 'p-alpha')],
-    'repair_mod',
-    () => running.promise,
-    undefined,
-    answers,
-  );
-  showPage({ ...GAME, page: 'profiles' });
-  await settle();
-  const find = (id) => findByTestId(view.root, id);
+  const view = await openProfiles(() => running.promise);
+  const { find, plans } = view;
   find('profile-switch').click();
   find('priority-down').click();
   await settle();
@@ -99,7 +108,6 @@ test('a switch and Apply order wait for a fix', async () => {
     await settle();
   }
   assert.deepEqual(disabled(), [true, true], 'a read during the fix ends no wait');
-  const plans = () => view.sent('plan_profile_switch').length;
   const before = plans();
   running.reject({ code: 'PROFILE_DRIFT' });
   await settle();
@@ -113,6 +121,118 @@ test('a switch and Apply order wait for a fix', async () => {
   last.reject({ code: 'PROFILE_DRIFT' });
   await settle();
   assert.equal(plans(), before + 1, 'nothing reads after the user left');
+});
+
+test('a switch review that opens during a fix waits for it', async () => {
+  const running = deferred();
+  const { find, plans, fix, replies, root } = await openProfiles(() => running.promise);
+  await press(fix());
+  replies.plan_profile_switch = () => {
+    throw { code: 'PENDING_TRANSACTION' };
+  };
+  find('profile-switch').click();
+  await settle();
+  assert.equal(plans(), 1);
+  assert.equal(find('profile-switch-run').disabled, true);
+  assert.equal(findByTestId(root, 'library-recover'), null, 'the operation in progress is the fix');
+  replies.plan_profile_switch = PROFILES.plan_profile_switch;
+  running.resolve({});
+  await settle();
+  assert.equal(plans(), 2);
+  assert.equal(find('profile-switch-run').disabled, false);
+});
+
+test('a waiting switch review closes when its profile is active after the fix', async () => {
+  const running = deferred();
+  const { find, fix, replies } = await openProfiles(() => running.promise);
+  await press(fix());
+  find('profile-switch').click();
+  await settle();
+  replies.list_profiles = {
+    profiles: [{ name: 'spare', active: true, packages: [member('p-alpha')] }],
+  };
+  running.resolve({});
+  await settle();
+  assert.equal(find('profile-review'), null);
+});
+
+test('a fix that starts while the switch review reads its plan stops the switch', async () => {
+  const running = deferred();
+  const plan = deferred();
+  const { find, plans, fix } = await openProfiles(() => running.promise, {
+    plan_profile_switch: () => plan.promise,
+  });
+  find('profile-switch').click();
+  await settle();
+  await press(fix());
+  plan.resolve(PROFILES.plan_profile_switch);
+  await settle();
+  assert.equal(find('profile-switch-run').disabled, true);
+  running.resolve({});
+  await settle();
+  assert.equal(plans(), 2);
+  assert.equal(find('profile-switch-run').disabled, false);
+});
+
+test('Switch back during a fix starts once, after the fix', async () => {
+  const running = deferred();
+  let current = 'main set';
+  const { find, fix, sent } = await openProfiles(() => running.promise, {
+    list_profiles: () => ({
+      profiles: PROFILES.list_profiles.profiles.map((profile) => ({
+        ...profile,
+        active: profile.name === current,
+      })),
+    }),
+    plan_profile_switch: () => ({ ...PROFILES.plan_profile_switch, from: current }),
+    switch_profile: ({ name }) => {
+      current = name;
+      return {};
+    },
+  });
+  find('profile-switch').click();
+  await settle();
+  find('profile-switch-run').click();
+  await settle();
+  assert.equal(current, 'spare');
+  const back = findByTestId(document.body, 'toast-switch-back');
+  await press(fix());
+  back.click();
+  await settle();
+  assert.equal(sent('switch_profile').length, 1);
+  running.resolve({});
+  await settle();
+  assert.deepEqual(
+    sent('switch_profile').map(({ args }) => args.name),
+    ['spare', 'main set'],
+  );
+});
+
+test('a switch waits for the install of a loader and for its question', async () => {
+  const running = deferred();
+  const view = await open(
+    [finding('LOVELY_MISSING')],
+    'install_mod',
+    () => running.promise,
+    undefined,
+    PROFILES,
+  );
+  showPage({ ...GAME, page: 'profiles' });
+  await settle();
+  findByTestId(view.root, 'profile-switch').click();
+  await settle();
+  const disabled = () => findByTestId(view.root, 'profile-switch-run').disabled;
+  assert.equal(disabled(), false);
+  view.fix().click();
+  await settle();
+  assert.equal(disabled(), true);
+  running.reject({ code: 'NATIVE_INJECTOR_NOT_ALLOWED' });
+  await settle();
+  assert.ok(findByTestId(document.body, 'ask-allow'));
+  assert.equal(disabled(), true);
+  findByTestId(document.body, 'ask-decline').click();
+  await settle();
+  assert.equal(disabled(), false);
 });
 
 for (const [code, label, op, expected] of [
@@ -220,6 +340,53 @@ test('an interrupted operation offers Recover, from a fix and from the check', a
   const checked = await mountGame({ mods: MODS, answers: { check_health: pending } });
   await settle();
   assert.ok(findByTestId(checked.root, 'library-recover'));
+});
+
+test('a repair that finds other files checks the game again', async () => {
+  const { fix, sent } = await open([finding('OWNED_FILE_MODIFIED', 'p-alpha')], 'repair_mod', () => {
+    throw { code: 'PROFILE_DRIFT' };
+  });
+  await press(fix());
+  assert.match(lastToast().textContent, /^Alpha: Modn did not repair the mod/);
+  assert.equal(sent('check_health').length, 2);
+  assert.equal(fix().disabled, false);
+});
+
+test('a check that lists the finding no more keeps its open question until the user leaves', async () => {
+  const { panel, fix, replies, controller } = await open([finding('LOVELY_MISSING')], 'install_mod', () => {
+    throw { code: 'NATIVE_INJECTOR_NOT_ALLOWED' };
+  });
+  fix().click();
+  await settle();
+  replies.check_health = { findings: [], profile: 'main set' };
+  for (let checks = 0; checks < 2; checks += 1) {
+    findByTestId(panel, 'health-again').click();
+    await settle();
+  }
+  assert.equal(fix(), null);
+  assert.ok(findByTestId(document.body, 'ask-allow'));
+  controller.abort();
+  assert.equal(findByTestId(document.body, 'ask-allow'), null);
+});
+
+test('a finding says what to do when the installed mods did not load', async () => {
+  const { fix, panel } = await open(
+    [finding('OWNED_FILE_MISSING', 'p-alpha'), finding('LOVELY_MISSING'), finding('OWNED_FILE_UNSAFE', 'p-alpha')],
+    'repair_mod',
+    undefined,
+    undefined,
+    {
+      browse: ({ filters }) => {
+        if (filters.state === 'installed') {
+          throw { code: 'STATE_BUSY' };
+        }
+        return browseAnswer(MODS, [], filters);
+      },
+    },
+  );
+  assert.equal(fix(), null);
+  assert.equal(panel.textContent.split(UNREAD_MODS).length - 1, 2);
+  assert.match(panel.textContent, /Move the link or the folder away\./);
 });
 
 test('a new check keeps the button of a running fix', async () => {

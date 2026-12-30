@@ -193,6 +193,9 @@ pub(crate) struct RepairArgs {
     /// Confirm changing game files. A changed file loses its changes.
     #[arg(long)]
     pub(crate) yes: bool,
+    /// Refuse when the number of files that lose their changes is not COUNT.
+    #[arg(long, value_name = "COUNT")]
+    pub(crate) expect_changed: Option<usize>,
     /// Game installation directory; defaults to the selected installation.
     #[arg(long, value_name = "DIR")]
     pub(crate) path: Option<PathBuf>,
