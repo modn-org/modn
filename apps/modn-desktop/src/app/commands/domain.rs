@@ -317,6 +317,7 @@ pub(crate) enum HostOp {
         package_id: String,
         name: String,
     },
+    #[serde(rename_all = "camelCase")]
     RepairMod {
         installation: Installation,
         package_id: String,

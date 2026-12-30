@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
 import test from 'node:test';
 
 import * as api from '../../ui/js/api.js';
@@ -7,6 +8,7 @@ import { installWindow } from './support/fake-dom.mjs';
 const ALLOWED = new Set(['cli_query', 'cli_write', 'theme', 'nxm', 'host']);
 const INSTALL = { gameId: 'balatro', path: 'C:/game' };
 
+const REQUESTS = new URL('./support/webview-requests.json', import.meta.url);
 const WRAPPER_CONTRACTS = [
   ['listGames', () => api.listGames(), 'cli_query', 'list_games'],
   ['listInstallations', () => api.listInstallations({ gameId: 'balatro' }), 'cli_query', 'list_installations'],
@@ -97,6 +99,16 @@ test('every webview API wrapper invokes its expected domain command and op', asy
     assert.equal(call.command, expectedCommand, `${name} command mismatch`);
     assert.equal(call.args.request.op, expectedOp, `${name} op mismatch`);
   }
+  const requests = calls.map(({ command, args }) => ({ command, request: args.request }));
+  if (process.env.MODN_UPDATE_REQUESTS) {
+    const lines = requests.map((request) => `  ${JSON.stringify(request)}`);
+    writeFileSync(REQUESTS, `[\n${lines.join(',\n')}\n]\n`);
+  }
+  assert.deepEqual(
+    JSON.parse(readFileSync(REQUESTS, 'utf8')),
+    JSON.parse(JSON.stringify(requests)),
+    'run this test with MODN_UPDATE_REQUESTS=1, then run the Rust test that reads the file',
+  );
 
   const byOp = new Map(calls.map((call) => [call.args.request.op, call]));
   assert.deepEqual(byOp.get('list_games'), {
