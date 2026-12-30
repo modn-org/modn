@@ -142,5 +142,12 @@ export function createSidebar(onChange) {
     tags.show(filters.tags, result.tags);
   }
 
-  return { element: aside, sort: sort.element, follow, offer, destroy: search.destroy };
+  return {
+    element: aside,
+    sort: sort.element,
+    follow,
+    offer,
+    stopTyping: search.destroy,
+    destroy: search.destroy,
+  };
 }

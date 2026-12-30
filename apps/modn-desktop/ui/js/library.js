@@ -222,8 +222,10 @@ export async function render(root, ctx, signal) {
 
   function followFilters() {
     if (state.page === 'online') {
+      sidebar.stopTyping();
       void online.show(state.filters);
     } else {
+      online.leave();
       sidebar.follow(state.filters, state.page === 'browse');
     }
   }
