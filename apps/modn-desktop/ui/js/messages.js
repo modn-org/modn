@@ -22,7 +22,7 @@ const MESSAGES = {
   PROFILE_ACTIVE: 'This profile is active. Switch to another profile first.',
   PROFILE_ARCHIVE_MISSING:
     'This change needs a mod that Modn has no archive of. Uninstall that mod, make the change, and then install the mod again.',
-  PROFILE_DRIFT: 'A mod file in the game changed since Modn wrote it. Reinstall that mod first.',
+  PROFILE_DRIFT: 'A mod file in the game changed since Modn wrote it. Put the original file back first.',
   PROFILE_EXISTS: 'A profile with this name exists. Choose another name.',
   PROFILE_FAILED: 'Modn could not change the profile.',
   PROFILE_LAST: 'An installation needs at least one profile.',

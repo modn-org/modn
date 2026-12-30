@@ -92,7 +92,10 @@ test('the winner of a file has one pair with each mod that loses it', () => {
 
 test('a profile without a shared file says so', async () => {
   const view = await open([]);
-  assert.equal(view.text(), 'No two mods of this profile write the same file.');
+  assert.equal(view.text(), 'No two enabled mods of this profile write the same file.');
+  const intro = findAllByClass(view.find('conflicts'), 'modn-muted')[0];
+  assert.match(intro.textContent, /^These mods write/);
+  assert.equal(intro.hidden, true);
   assert.deepEqual(view.pairs(), []);
   assert.deepEqual(view.tallies(), ['', '', '']);
   assert.equal(view.find('conflicts-broken').hidden, true);
@@ -151,11 +154,14 @@ test('Repair writes the files of the mods that win them', async () => {
 test('a refused Repair says why and can run again', async () => {
   const running = deferred();
   const view = await open(WRONG, { apply_profile: () => running.promise });
+  view.find('conflicts-repair').focus();
   await repair(view);
   assert.equal(view.find('conflicts-repair').disabled, true);
+  view.find('conflicts-repair').blur();
   running.reject({ code: 'PROFILE_DRIFT' });
   await flush();
-  assert.match(view.text(), /changed since Modn wrote it/);
+  assert.match(view.text(), /changed since Modn wrote it\. Put the original file back first\./);
+  assert.equal(document.activeElement, view.find('conflicts-repair'));
   assert.equal(view.find('conflicts-repair').disabled, false);
   assert.equal(view.find('conflicts-broken').hidden, false);
   assert.equal(lastToast(), null);
@@ -168,6 +174,91 @@ test('an interrupted operation shows Recover', async () => {
     },
   });
   await repair(view);
+  assert.equal(view.find('library-recover').disabled, false);
+});
+
+test('a page that opens again reads the order and keeps an equal list', async () => {
+  const profile = (packages) => ({
+    profiles: [
+      {
+        name: 'default',
+        active: true,
+        packages: packages.map((id, index) => ({ package: id, rank: index + 1, enabled: true })),
+      },
+    ],
+  });
+  let order = ['p-alpha', 'p-beta'];
+  let current = TWO;
+  const view = await open(() => ({ conflicts: current }), { list_profiles: () => profile(order) });
+  const visit = async () => {
+    for (const page of ['home', 'profiles']) {
+      showPage({ ...GAME, page });
+      await flush();
+    }
+  };
+  const names = () => findAllByClass(view.root, 'modn-priority__name').map((node) => node.textContent);
+  const [pair] = findAllByClass(view.root, 'modn-conflicts__pair');
+  await visit();
+  assert.equal(findAllByClass(view.root, 'modn-conflicts__pair')[0], pair, 'an open pair stays open');
+
+  order = ['p-beta', 'p-alpha'];
+  current = [conflict('Mods/a.lua', order)];
+  await visit();
+  assert.deepEqual(names(), ['Beta', 'Alpha']);
+  assert.deepEqual(view.pairs(), ['Beta wins over Alpha · 1 file']);
+});
+
+test('a read from before a Repair does not replace its message', async () => {
+  let slow = null;
+  const running = deferred();
+  const view = await open(() => slow?.promise ?? { conflicts: WRONG }, {
+    apply_profile: () => running.promise,
+  });
+  slow = deferred();
+  for (const page of ['home', 'profiles']) {
+    showPage({ ...GAME, page });
+    await flush();
+  }
+  await repair(view);
+  slow.resolve({ conflicts: [] });
+  await flush();
+  assert.equal(view.text(), 'Repairing the files…');
+  assert.equal(view.pairs().length, 1);
+});
+
+test('answers after the user left the game change nothing', async () => {
+  const read = deferred();
+  const loading = await open(() => read.promise);
+  loading.controller.abort();
+  read.resolve({ conflicts: TWO });
+  await flush();
+  assert.equal(loading.text(), 'Reading the shared files…');
+  assert.deepEqual(loading.tallies(), ['', '', '']);
+
+  const running = deferred();
+  const repairing = await open(WRONG, { apply_profile: () => running.promise });
+  await repair(repairing);
+  const before = repairing.sent('list_profiles').length;
+  repairing.controller.abort();
+  running.resolve({});
+  await flush();
+  assert.match(lastToast().textContent, /Files repaired/);
+  assert.equal(repairing.sent('list_profiles').length, before);
+  assert.notEqual(document.activeElement.textContent, 'File conflicts');
+
+  const failing = deferred();
+  const refused = await open(WRONG, { apply_profile: () => failing.promise });
+  await repair(refused);
+  refused.controller.abort();
+  failing.reject({ code: 'PROFILE_DRIFT' });
+  await flush();
+  assert.equal(refused.text(), 'Repairing the files…');
+});
+
+test('an interrupted operation that stops the read shows Recover', async () => {
+  const view = await open(() => {
+    throw { code: 'PENDING_TRANSACTION' };
+  });
   assert.equal(view.find('library-recover').disabled, false);
 });
 

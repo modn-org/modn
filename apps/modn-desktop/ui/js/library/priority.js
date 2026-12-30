@@ -28,10 +28,12 @@ function winnerText(changes) {
  * @param {{onApplied: () => void|Promise<void>, onStale: () => void|Promise<void>,
  *   onPending: () => void}} options `onStale` runs when the profile has other
  *   mods than the list
- * @returns {{element: HTMLElement, show: (profile: Object|null) => void,
- *   loadNames: () => Promise<void>, nameOf: (id: string) => string,
+ * @returns {{element: HTMLElement, hold: () => void,
+ *   show: (profile: Object|null) => void, loadNames: () => Promise<void>,
+ *   nameOf: (id: string) => string,
  *   showTallies: (tallies: Map<string, string>) => void, destroy: () => void}}
- *   `loadNames` replaces package IDs by mod names, when the page is open;
+ *   `hold` stops Apply until `show` compares the moves with the profile again.
+ *   `loadNames` replaces package IDs by mod names, when the page is open.
  *   `showTallies` says how many shared files each mod wins and loses
  */
 export function createPriority(ctx, { onApplied, onStale, onPending }) {
@@ -71,6 +73,8 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
   let order = [];
   let latest = 0;
   let busy = false;
+  let stale = false;
+  let applyHadFocus = false;
   let destroyed = false;
 
   const reorder = createReorder(list, {
@@ -126,7 +130,36 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
     review.hidden = sameOrder(order, saved);
   }
 
+  /** Moves the focus of a disabled Apply button, which the browser drops. */
+  function returnFocus(target) {
+    if (applyHadFocus && document.activeElement === document.body) {
+      target.focus();
+    }
+    applyHadFocus = false;
+  }
+
+  function hold() {
+    latest += 1;
+    applyHadFocus ||= document.activeElement === apply;
+    apply.disabled = true;
+  }
+
+  function focusedMove() {
+    const { activeElement } = document;
+    for (const [id, { up, down }] of rows) {
+      if (activeElement === up || activeElement === down) {
+        return () => {
+          const row = rows.get(id);
+          const [first, other] = activeElement === up ? [row?.up, row?.down] : [row?.down, row?.up];
+          (first?.disabled ? other : first)?.focus();
+        };
+      }
+    }
+    return () => {};
+  }
+
   function draw() {
+    const focusAgain = focusedMove();
     drawn = lookOf();
     reorder.cancel();
     rows.clear();
@@ -135,6 +168,7 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
     }
     list.replaceChildren(...order.map((id) => rows.get(id).item));
     mark();
+    focusAgain();
   }
 
   function lookOf() {
@@ -162,19 +196,21 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
 
   async function fail(error) {
     if (error?.code === 'INVALID_ARGUMENTS') {
+      order = [...saved];
       await onStale();
       say('The mods of this profile changed. The list shows them again.', true);
       return;
     }
     say(messageFor(error), true);
+    returnFocus(title);
     if (error?.code === 'PENDING_TRANSACTION') {
       onPending();
     }
   }
 
   async function compare(moved) {
-    const turn = ++latest;
-    apply.disabled = true;
+    hold();
+    const turn = latest;
     files.replaceChildren();
     say(moved);
     if (sameOrder(order, saved)) {
@@ -188,6 +224,7 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
       say(`${moved} ${winnerText(changes)}`);
       files.replaceChildren(...changes.map(fileRow));
       apply.disabled = false;
+      returnFocus(apply);
     } catch (error) {
       if (!destroyed && turn === latest) {
         await fail(error);
@@ -205,8 +242,8 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
   }
 
   apply.addEventListener('click', async () => {
+    hold();
     busy = true;
-    apply.disabled = true;
     mark();
     say('Applying the order…');
     const applied = [...order];
@@ -221,14 +258,27 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
       }
     } catch (error) {
       apply.disabled = false;
+      returnFocus(apply);
       if (!destroyed) {
         await fail(error);
       }
     } finally {
       busy = false;
       mark();
+      if (stale) {
+        stale = false;
+        compareAgain();
+      }
     }
   });
+
+  function compareAgain() {
+    if (busy) {
+      stale = true;
+    } else if (!sameOrder(order, saved)) {
+      void compare('This order is not applied yet.');
+    }
+  }
 
   discard.addEventListener('click', () => {
     latest += 1;
@@ -245,6 +295,7 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
       tallies = next;
       mark();
     },
+    hold,
     show(next) {
       const packages = next?.packages ?? [];
       const ids = packages.map((member) => member.package);
@@ -259,6 +310,9 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
       }
       if (!section.hidden && lookOf() !== drawn) {
         draw();
+      }
+      if (kept) {
+        compareAgain();
       }
     },
     async loadNames() {

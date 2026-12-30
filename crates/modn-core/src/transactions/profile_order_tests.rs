@@ -98,6 +98,24 @@ fn a_refused_order_changes_nothing() {
 }
 
 #[test]
+fn an_order_keeps_a_file_that_the_user_changed() {
+    let mut fixture = Fixture::new();
+    let [first, second, third] = three(&mut fixture);
+    let before = members(&fixture, "default");
+    fs::write(fixture.game.join(SHARED), b"edited").expect("edit");
+
+    let error = fixture
+        .store
+        .set_profile_order(&fixture.game, "default", &[first, second, third])
+        .expect_err("refuse");
+
+    assert_eq!(code_of(&error), Some(ErrorCode::ProfileDrift));
+    assert_eq!(members(&fixture, "default"), before);
+    assert_eq!(fixture.bytes(), b"edited");
+    assert_eq!(fixture.pending(), 0);
+}
+
+#[test]
 fn an_order_must_name_every_mod_once() {
     let mut fixture = Fixture::new();
     let [first, second, third] = three(&mut fixture);
