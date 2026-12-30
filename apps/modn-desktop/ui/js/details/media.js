@@ -4,6 +4,10 @@ import { initials } from '../library/dom.js';
 import { messageFor } from '../messages.js';
 import { element } from './dom.js';
 
+function picturesOf({ bucket, media }) {
+  return JSON.stringify([bucket, media]);
+}
+
 /**
  * The pictures of a mod: a large one, and small ones to choose from. The
  * first picture follows the automatic image setting. Modn downloads the other
@@ -36,6 +40,13 @@ export function createMediaSection(ctx) {
   let name = ctx.modId;
   let current = null;
   let batchId = null;
+
+  function stopBatch() {
+    if (batchId) {
+      cancelThumbnails({ batchId }).catch(() => {});
+      batchId = null;
+    }
+  }
 
   function showPlaceholder() {
     const letters = element('span', 'modn-tile__initials', initials(name));
@@ -88,22 +99,32 @@ export function createMediaSection(ctx) {
     if (enabled !== true || current !== entry) {
       return null;
     }
-    batchId = newRunId();
-    const files = await loadThumbnails({
-      gameId: ctx.gameId,
-      mods: [{ bucket: entry.bucket, modId: ctx.modId }],
-      batchId,
-    });
-    batchId = null;
-    return files[0]?.src;
+    const id = newRunId();
+    batchId = id;
+    try {
+      const files = await loadThumbnails({
+        gameId: ctx.gameId,
+        mods: [{ bucket: entry.bucket, modId: ctx.modId }],
+        batchId: id,
+      });
+      return files[0]?.src;
+    } finally {
+      if (batchId === id) {
+        batchId = null;
+      }
+    }
   }
 
   more.addEventListener('click', async () => {
+    const entry = current;
     const hadFocus = document.activeElement === more;
     more.disabled = true;
     note.textContent = 'Downloading images…';
     try {
-      const files = await loadMedia({ gameId: ctx.gameId, modId: ctx.modId });
+      const files = await loadMedia({ gameId: ctx.gameId, bucket: entry.bucket, modId: ctx.modId });
+      if (current !== entry) {
+        return;
+      }
       more.hidden = true;
       if (files.length === 0) {
         note.textContent = 'No images available for this mod.';
@@ -114,8 +135,10 @@ export function createMediaSection(ctx) {
         (files.length > 1 ? gallery.children[0] : section).focus();
       }
     } catch (error) {
-      note.textContent = messageFor(error);
-      more.disabled = false;
+      if (current === entry) {
+        note.textContent = messageFor(error);
+        more.disabled = false;
+      }
     }
   });
 
@@ -124,11 +147,14 @@ export function createMediaSection(ctx) {
     element: section,
     async show(entry, title) {
       const count = Array.isArray(entry?.media) ? entry.media.length : 0;
-      if (current && entry && current.blake3 === entry.blake3 && current.bucket === entry.bucket) {
+      if (current && entry && picturesOf(current) === picturesOf(entry)) {
         return;
       }
+      stopBatch();
       current = entry;
       name = title;
+      note.textContent = '';
+      more.disabled = false;
       showPlaceholder();
       gallery.hidden = true;
       more.hidden = true;
@@ -147,9 +173,7 @@ export function createMediaSection(ctx) {
     },
     destroy() {
       current = null;
-      if (batchId) {
-        cancelThumbnails({ batchId }).catch(() => {});
-      }
+      stopBatch();
     },
   };
 }

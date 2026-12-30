@@ -43,8 +43,13 @@ pub(crate) async fn cli_query(
             )
             .await
         }
-        CliQuery::LoadMedia { game_id, mod_id } => {
-            library::load_media(&state, args::media(&game_id, &mod_id)?).await
+        CliQuery::LoadMedia {
+            game_id,
+            bucket,
+            mod_id,
+        } => {
+            let args = args::media(&game_id, &args::CatalogMod { bucket, mod_id })?;
+            library::load_media(&state, args).await
         }
         CliQuery::LoadCollectionImage {
             game_id,

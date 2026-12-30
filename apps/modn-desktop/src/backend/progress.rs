@@ -1,5 +1,5 @@
 use super::error::BackendError;
-use super::{Backend, OUTPUT_LIMIT, SEQUENCE};
+use super::{ANSWER_LIMIT, Backend, SEQUENCE, STDERR_LIMIT};
 use serde_json::Value;
 use std::ffi::OsString;
 use std::fs;
@@ -106,7 +106,7 @@ pub(super) fn exec(
     let start = Instant::now();
     let activity = Arc::new(AtomicU64::new(0));
     let raw_limit = if backend.evidence.is_some() {
-        OUTPUT_LIMIT as usize
+        STDERR_LIMIT
     } else {
         DIAGNOSTIC_STDERR_LIMIT
     };
@@ -175,7 +175,7 @@ pub(super) fn exec(
                     }
                     if !stdout_truncated {
                         stdout_bytes.extend_from_slice(&bytes);
-                        if stdout_bytes.len() as u64 > OUTPUT_LIMIT {
+                        if stdout_bytes.len() as u64 > ANSWER_LIMIT {
                             stdout_truncated = true;
                             stdout_bytes.clear();
                         }

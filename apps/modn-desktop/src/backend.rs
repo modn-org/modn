@@ -31,7 +31,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
-pub(crate) const OUTPUT_LIMIT: u64 = 1024 * 1024;
+pub(crate) const ANSWER_LIMIT: u64 = 16 * 1024 * 1024;
+pub(crate) const STDERR_LIMIT: usize = 1024 * 1024;
 const ARCHIVE_LIMIT: u64 = 4 * 1024 * 1024 * 1024;
 static SEQUENCE: AtomicU64 = AtomicU64::new(1);
 

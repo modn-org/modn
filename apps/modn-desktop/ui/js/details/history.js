@@ -25,10 +25,10 @@ export function undoHooks(gameId) {
  * Operation history of one mod, newest first, each row with Undo. `load` reads
  * it once, so a second visit does not replace a row while its Undo runs.
  * @param {{gameId: string, modId: string, path: string}} ctx
- * @param {{reload: () => Promise<void>|void}} options
+ * @param {ReturnType<typeof import('./activity.js').createActivity>} activity
  * @returns {{element: HTMLElement, load: (model: Object) => Promise<void>}}
  */
-export function createHistorySection(ctx, { reload }) {
+export function createHistorySection(ctx, activity) {
   const section = element('div', 'modn-details__panel modn-details__history');
   section.dataset.testid = 'details-history';
   const status = element('p', 'modn-status');
@@ -69,7 +69,7 @@ export function createHistorySection(ctx, { reload }) {
           allowNativeInjector: approvals.native,
           allowExecutables: approvals.executables,
         }),
-      onSettled: reload,
+      ...activity.follow(),
       onError: showError,
     });
     row.append(text, action.element);

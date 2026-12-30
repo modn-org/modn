@@ -50,8 +50,11 @@ function commitOf(entry, repository) {
 /**
  * Whether the installed package is the catalog release. As in `modn update`,
  * the archive hash or the commit decides, not the version label.
+ * @param {Object} installed
+ * @param {Object} entry
+ * @returns {boolean}
  */
-function isRelease(installed, entry) {
+export function isRelease(installed, entry) {
   const { source } = installed;
   return source?.kind === 'git'
     ? source.commit === commitOf(entry, source.repository)
