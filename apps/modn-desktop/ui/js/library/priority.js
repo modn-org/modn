@@ -8,6 +8,7 @@ import { createReorder, placeItem } from './reorder.js';
 const INTRO =
   'When two mods write the same file, the game uses the file of the mod that is higher in this list. Drag a mod, or use its buttons.';
 
+const isRefused = (error) => error?.code === 'INVALID_ARGUMENTS';
 const sameOrder = (one, other) =>
   one.length === other.length && one.every((id, index) => id === other[index]);
 
@@ -28,10 +29,11 @@ function winnerText(changes) {
  * @param {{onApplied: () => void|Promise<void>, onStale: () => void|Promise<void>,
  *   onPending: () => void}} options `onStale` runs when the profile has other
  *   mods than the list
- * @returns {{element: HTMLElement, hold: () => void,
+ * @returns {{element: HTMLElement, hold: () => () => void,
  *   show: (profile: Object|null) => void, loadNames: () => Promise<void>,
- *   destroy: () => void}} `hold` stops Apply until `show` compares the moves
- *   with the profile again. `loadNames` replaces package IDs by mod names, when
+ *   destroy: () => void}} `hold` stops Apply while something else reads or
+ *   writes the profile. It returns the function that ends the stop and compares
+ *   the moves again. `loadNames` replaces package IDs by mod names, when
  *   the page is open
  */
 export function createPriority(ctx, { onApplied, onStale, onPending }) {
@@ -70,6 +72,7 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
   let order = [];
   let latest = 0;
   let busy = false;
+  let holds = 0;
   let stale = false;
   let applyHadFocus = false;
   let destroyed = false;
@@ -133,10 +136,24 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
     applyHadFocus = false;
   }
 
-  function hold() {
+  function freeze() {
     latest += 1;
     applyHadFocus ||= document.activeElement === apply;
     apply.disabled = true;
+  }
+
+  function offerApply() {
+    apply.disabled = false;
+    returnFocus(apply);
+  }
+
+  function hold() {
+    freeze();
+    holds += 1;
+    return () => {
+      holds -= 1;
+      compareAgain();
+    };
   }
 
   function focusedMove() {
@@ -190,10 +207,12 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
   }
 
   async function fail(error) {
-    if (error?.code === 'INVALID_ARGUMENTS') {
+    if (isRefused(error)) {
       order = [...saved];
+      draw();
       await onStale();
-      say('The mods of this profile changed. The list shows them again.', true);
+      say('The mods of this profile changed. Modn discarded the moves.', true);
+      returnFocus(title);
       return;
     }
     say(messageFor(error), true);
@@ -204,11 +223,11 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
   }
 
   async function compare(moved) {
-    hold();
+    freeze();
     const turn = latest;
     files.replaceChildren();
     say(moved);
-    if (sameOrder(order, saved)) {
+    if (holds > 0 || sameOrder(order, saved)) {
       return;
     }
     try {
@@ -218,8 +237,7 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
       }
       say(`${moved} ${winnerText(changes)}`);
       files.replaceChildren(...changes.map(fileRow));
-      apply.disabled = false;
-      returnFocus(apply);
+      offerApply();
     } catch (error) {
       if (!destroyed && turn === latest) {
         await fail(error);
@@ -237,7 +255,7 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
   }
 
   apply.addEventListener('click', async () => {
-    hold();
+    freeze();
     busy = true;
     mark();
     say('Applying the order…');
@@ -245,6 +263,7 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
     try {
       await setProfileOrder({ ...ctx, name: profile.name, packages: applied });
       saved = applied;
+      applyHadFocus = false;
       say('');
       showToast('Priority order applied');
       if (!destroyed) {
@@ -252,8 +271,9 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
         await onApplied();
       }
     } catch (error) {
-      apply.disabled = false;
-      returnFocus(apply);
+      if (holds === 0 && !isRefused(error)) {
+        offerApply();
+      }
       if (!destroyed) {
         await fail(error);
       }
@@ -262,21 +282,22 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
       mark();
       if (stale) {
         stale = false;
-        compareAgain();
+        compareAgain(status.textContent);
       }
     }
   });
 
-  function compareAgain() {
+  function compareAgain(before = 'This order is not applied yet.') {
     if (busy) {
       stale = true;
-    } else if (!sameOrder(order, saved)) {
-      void compare('This order is not applied yet.');
+    } else if (!destroyed && !sameOrder(order, saved)) {
+      void compare(before);
     }
   }
 
   discard.addEventListener('click', () => {
     latest += 1;
+    applyHadFocus = false;
     order = [...saved];
     draw();
     say('The moves are discarded.');
@@ -300,9 +321,6 @@ export function createPriority(ctx, { onApplied, onStale, onPending }) {
       }
       if (!section.hidden && lookOf() !== drawn) {
         draw();
-      }
-      if (kept) {
-        compareAgain();
       }
     },
     async loadNames() {
