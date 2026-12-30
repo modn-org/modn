@@ -67,7 +67,7 @@ async function renderedPlan() {
   app.className = 'modn-app';
   document.body.append(app);
   const opener = createPlanReview(
-    createPlanReader({ gameId: 'game', modId: 'mod', path: 'C:/game' }),
+    createPlanReader({ gameId: 'game', modId: 'mod', path: 'C:/game' }).read,
   );
   app.append(opener);
   opener.click();

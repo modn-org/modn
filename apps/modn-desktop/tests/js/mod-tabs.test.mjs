@@ -2,27 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { deferred, findAllByClass, findByTestId, fire, flush } from './support/fake-dom.mjs';
-import { ENTRY, PACKAGE, page } from './support/mod-page.mjs';
+import { countCalls, ENTRY, openTab, PACKAGE, page, texts } from './support/mod-page.mjs';
 
 const HOSTILE = '<img src=x onerror=alert(1)><b>[link](https://example.com)</b>';
-const PLAN = {
-  plan: {
-    operations: [
-      { destination: 'Mods/alpha/main.lua', bytes: 1536 },
-      { destination: 'Mods/alpha/art.png', bytes: 512 },
-    ],
-  },
-};
-
-async function open(id, options) {
-  const view = await page(options);
-  findByTestId(view.root, `tab-${id}`).click();
-  await flush();
-  return view;
-}
-
-const count = (calls, command) => calls.filter((call) => call.command === command).length;
-const texts = (node) => node.children.map((child) => child.textContent);
 
 test('the page opens on the description and reads nothing for the other tabs', async () => {
   const { root, calls } = await page({ entries: [ENTRY] });
@@ -45,8 +27,8 @@ test('the page opens on the description and reads nothing for the other tabs', a
     assert.equal(tabs[index].getAttribute('aria-controls'), panel.id);
     assert.equal(panel.getAttribute('aria-labelledby'), tabs[index].id);
   });
-  assert.equal(count(calls, 'plan_install'), 0);
-  assert.equal(count(calls, 'history'), 0);
+  assert.equal(countCalls(calls, 'plan_install'), 0);
+  assert.equal(countCalls(calls, 'history'), 0);
 });
 
 test('the arrow keys move between the tabs, and only a click opens one', async () => {
@@ -85,11 +67,11 @@ test('the arrow keys move between the tabs, and only a click opens one', async (
   press('x');
   assert.equal(document.activeElement, first, 'Alt and an arrow go back in the app');
   assert.equal(kept, 5);
-  assert.equal(count(calls, 'history'), 0);
+  assert.equal(countCalls(calls, 'history'), 0);
   last.click();
   assert.equal(last.getAttribute('aria-selected'), 'true');
   assert.deepEqual([first.tabIndex, last.tabIndex], [-1, 0]);
-  assert.equal(count(calls, 'history'), 1);
+  assert.equal(countCalls(calls, 'history'), 1);
 });
 
 test('catalog text stays text in every tab', async () => {
@@ -102,7 +84,7 @@ test('catalog text stays text in every tab', async () => {
     dependency_versions: { [HOSTILE]: HOSTILE },
   };
   const answers = { plan_install: { plan: { operations: [{ destination: HOSTILE, bytes: 1 }] } } };
-  const { root } = await open('files', { entries: [entry], answers });
+  const { root } = await openTab('files', { entries: [entry], answers });
   const nodes = [];
   const visit = (node) => {
     nodes.push(node);
@@ -122,7 +104,7 @@ test('each requirement shows its rule and state, and links to its page', async (
     dependencies: ['base', 'extra', 'gone'],
     dependency_versions: { base: '>=1.2.0' },
   };
-  const { root, text } = await open('requirements', {
+  const { root, text } = await openTab('requirements', {
     entries: [
       { ...ENTRY, bucket: 'other', id: 'gone', name: 'Another bucket' },
       { ...ENTRY, id: 'base', name: 'Base Library' },
@@ -150,7 +132,7 @@ test('each requirement shows its rule and state, and links to its page', async (
 });
 
 test('a required mod in another version says that it needs an update', async () => {
-  const { root, text } = await open('requirements', {
+  const { root, text } = await openTab('requirements', {
     entries: [
       { ...ENTRY, id: 'base', name: 'Base Library' },
       { ...ENTRY, dependencies: ['base'], dependency_versions: { base: '>=2.0.0' } },
@@ -162,177 +144,29 @@ test('a required mod in another version says that it needs an update', async () 
   assert.match(text('requirements-note'), /^Update the required mods first\./);
 });
 
+test('an installed mod from a source without a published hash needs no update', async () => {
+  const { blake3, ...release } = ENTRY;
+  assert.equal(blake3, 'new');
+  const { root } = await openTab('requirements', {
+    entries: [
+      { ...release, id: 'base', name: 'Base Library' },
+      { ...ENTRY, dependencies: ['base'] },
+    ],
+    packages: [{ ...PACKAGE, catalog: { bucket: 'main', mod_id: 'base' } }],
+  });
+  const [row] = findAllByClass(root, 'modn-details__requirements')[0].children;
+  assert.equal(row.children[1].textContent, 'Installed 1.0.0');
+});
+
 test('a mod without requirements says so', async () => {
-  const { text } = await open('requirements', { entries: [{ ...ENTRY, dependencies: [] }] });
+  const { text } = await openTab('requirements', { entries: [{ ...ENTRY, dependencies: [] }] });
   assert.equal(text('requirements-note'), 'This mod needs no other mod.');
   assert.equal(text('tab-requirements'), 'Requirements');
 });
 
-test('the files of a new mod come from one read of the install plan', async () => {
-  const { root, calls, text } = await open('files', {
-    entries: [ENTRY],
-    answers: { plan_install: PLAN },
-  });
-  assert.equal(text('files-status'), 'An install writes 2 files · 2 KiB.');
-  assert.deepEqual(findByTestId(root, 'files-list').children.map(texts), [
-    ['Mods/alpha/main.lua', '1.5 KiB'],
-    ['Mods/alpha/art.png', '512 B'],
-  ]);
-  findByTestId(root, 'tab-description').click();
-  findByTestId(root, 'tab-files').click();
-  findByTestId(root, 'details-plan').click();
-  await flush();
-  assert.equal(count(calls, 'plan_install'), 1);
-  assert.equal(findAllByClass(document.body, 'modn-review__row').length, 2);
-});
-
-test('a blocked plan shows its reasons in the tab and in the review', async () => {
-  const { root, text } = await open('files', {
-    entries: [ENTRY],
-    answers: {
-      plan_install: { plan: { ...PLAN.plan, blockers: [{ code: 'DESTINATION_EXISTS' }] } },
-    },
-  });
-  assert.equal(text('files-status'), 'Modn blocked this plan.');
-  const [reason] = findAllByClass(root, 'modn-files__blocker');
-  findByTestId(root, 'details-plan').click();
-  await flush();
-  assert.equal(
-    reason.textContent,
-    findAllByClass(document.body, 'modn-review__blocker')[0].textContent,
-  );
-});
-
-function reasons(root) {
-  return findAllByClass(root, 'modn-files__blocker').map((node) => node.textContent);
-}
-
-test('each reason for a refusal shows in the tab and in the review', async () => {
-  const required = (state, more = {}) => ({
-    reference: `main/demo/${state}`,
-    version: '2.0',
-    archive: null,
-    source: { kind: 'https' },
-    state,
-    ...more,
-  });
-  const { root, text } = await open('files', {
-    entries: [ENTRY],
-    answers: {
-      plan_install: {
-        ...PLAN,
-        conflicts: ['main/demo/alpha conflicts with installed txn-1 (main/demo/beta)', 'other text'],
-        dependencies: [
-          required('ready'),
-          required('damaged'),
-          required('other_release'),
-          required('missing'),
-          required('missing', { reference: 'main/demo/manual', source: { kind: 'manual' } }),
-          required('missing', { source: { kind: 'manual' }, archive: 'C:/cache/a.zip' }),
-        ],
-      },
-    },
-  });
-  assert.equal(text('files-status'), 'Modn blocked this plan.');
-  assert.deepEqual(reasons(root), [
-    'alpha does not work with the installed mod beta.',
-    'other text',
-    'Files of the required mod damaged changed or are missing. Install damaged again first.',
-    'This mod needs other_release 2.0, and another version is installed. Update other_release first.',
-    'Modn cannot download the required mod manual. Install it from its archive first.',
-  ]);
-  findByTestId(root, 'details-plan').click();
-  await flush();
-  const review = findAllByClass(document.body, 'modn-review__blocker');
-  assert.deepEqual(review.map((node) => node.textContent), reasons(root));
-  assert.deepEqual([...new Set(review.map((node) => node.dataset.code))], [
-    'CONFLICT',
-    'DEPENDENCY_MISSING',
-  ]);
-});
-
-test('the file count names the required mods that come with the install', async () => {
-  const missing = { reference: 'main/demo/base', state: 'missing', source: { kind: 'https' } };
-  const status = async (dependencies) => {
-    const answers = { plan_install: { ...PLAN, dependencies } };
-    return (await open('files', { entries: [ENTRY], answers })).text('files-status');
-  };
-  assert.equal(
-    await status([missing, { ...missing, state: 'ready' }]),
-    'An install writes 2 files · 2 KiB. It also installs 1 required mod.',
-  );
-  assert.match(await status([missing, missing]), /installs 2 required mods\.$/);
-});
-
-test('an archive that Modn does not have yet is not an empty plan', async () => {
-  const report = {
-    plan: null,
-    archive_needed: 'Modn downloads it from https://example.com/a.zip',
-    source: { kind: 'https' },
-  };
-  const { root, text } = await open('files', { entries: [ENTRY], answers: { plan_install: report } });
-  const expected =
-    'Modn has not downloaded this archive yet, so it does not know the files. Install downloads it.';
-  assert.equal(text('files-status'), expected);
-  assert.deepEqual(findByTestId(root, 'files-list').children, []);
-  findByTestId(root, 'details-plan').click();
-  await flush();
-  const review = (id) => findByTestId(document.body, id).textContent;
-  assert.equal(review('details-plan-empty'), expected);
-  assert.equal(
-    review('details-plan-approval'),
-    'Modn asks for an approval when the archive needs one.',
-  );
-  assert.equal(
-    findAllByClass(document.body, 'modn-review__status')[0].textContent,
-    'The files are not known yet.',
-  );
-
-  const manual = await open('files', {
-    entries: [ENTRY],
-    answers: { plan_install: { ...report, source: { kind: 'manual' } } },
-  });
-  assert.equal(
-    manual.text('files-status'),
-    'Modn cannot download this archive, so it does not know the files yet.',
-  );
-});
-
-test('a failed read of the plan shows why, and the next visit reads again', async () => {
-  let failing = true;
-  const { root, text } = await open('files', {
-    entries: [ENTRY],
-    answers: {
-      plan_install: () => {
-        if (failing) throw { code: 'NETWORK_ERROR' };
-        return PLAN;
-      },
-    },
-  });
-  const status = findByTestId(root, 'files-status');
-  assert.equal(status.classList.contains('modn-status--error'), true);
-  failing = false;
-  findByTestId(root, 'tab-files').click();
-  await flush();
-  assert.equal(text('files-status'), 'An install writes 2 files · 2 KiB.');
-  assert.equal(status.classList.contains('modn-status--error'), false);
-});
-
-test('the files of an installed mod are the ones that Modn owns', async () => {
-  const files = [{ destination: 'Mods/alpha.lua', bytes: 3 * 1024 * 1024 }];
-  const own = await open('files', { packages: [{ ...PACKAGE, files, directories: ['Mods/kit'] }] });
-  assert.equal(own.text('files-status'), 'Modn owns 1 file · 3 MiB.');
-  assert.deepEqual(findByTestId(own.root, 'files-list').children.map(texts), [
-    ['Mods/alpha.lua', '3 MiB'],
-    ['Mods/kit/'],
-  ]);
-  assert.equal(count(own.calls, 'plan_install'), 0);
-  assert.equal(findByTestId(own.root, 'details-plan').hidden, true, 'no release has a plan');
-});
-
 test('the history loads once and keeps its tab after an undo', async () => {
   const undo = deferred();
-  const { root, calls } = await open('history', {
+  const { root, calls } = await openTab('history', {
     entries: [ENTRY],
     packages: [PACKAGE],
     answers: {
@@ -346,17 +180,17 @@ test('the history loads once and keeps its tab after an undo', async () => {
   findByTestId(root, 'tab-files').click();
   findByTestId(root, 'tab-history').click();
   await flush();
-  assert.equal(count(calls, 'history'), 1);
+  assert.equal(countCalls(calls, 'history'), 1);
   assert.equal(findByTestId(root, 'history-undo'), button, 'the running row stays');
   undo.resolve({ operation_id: 'op-2' });
   await flush(60);
-  assert.equal(count(calls, 'history'), 2, 'the page loads again after the undo');
+  assert.equal(countCalls(calls, 'history'), 2, 'the page loads again after the undo');
   assert.equal(findByTestId(root, 'tab-history').getAttribute('aria-selected'), 'true');
   assert.equal(findByTestId(root, 'details-history').hidden, false);
 });
 
 test('a page that cannot load keeps the history and claims nothing else', async () => {
-  const { root, text } = await open('history', {
+  const { root, text } = await openTab('history', {
     entries: [ENTRY],
     answers: {
       list_packages: () => {

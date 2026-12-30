@@ -12,7 +12,7 @@ async function approvalNote(report) {
     invoke: async (command) => (command === 'plan_install' ? report : {}),
   });
   const opener = createPlanReview(
-    createPlanReader({ gameId: 'game', modId: 'top', path: 'C:/game' }),
+    createPlanReader({ gameId: 'game', modId: 'top', path: 'C:/game' }).read,
   );
   document.body.append(opener);
   opener.click();

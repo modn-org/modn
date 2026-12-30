@@ -19,10 +19,11 @@ export function isDisabled(installed) {
  * @param {{id: string, enabled?: boolean}} installed
  * @param {string} name
  * @param {{gameId: string, path: string}} ctx
- * @param {{onChanged: (change: {hadFocus: boolean}) => void|Promise<void>, onPending?: (() => void)|null}} options
+ * @param {{onChanged: (change: {hadFocus: boolean}) => void|Promise<void>, onPending?: (() => void)|null,
+ *   isBusy?: () => boolean}} options
  * @returns {HTMLButtonElement}
  */
-export function createEnableButton(installed, name, ctx, { onChanged, onPending = null }) {
+export function createEnableButton(installed, name, ctx, { onChanged, onPending = null, isBusy = () => false }) {
   const enabled = isDisabled(installed);
   const label = enabled ? 'Enable' : 'Disable';
   const button = element('button', `modn-button${enabled ? '' : ' modn-button--quiet'}`, label);
@@ -43,7 +44,7 @@ export function createEnableButton(installed, name, ctx, { onChanged, onPending 
         showToast(messageFor(error));
       }
     } finally {
-      button.disabled = false;
+      button.disabled = isBusy();
     }
   });
   return button;
