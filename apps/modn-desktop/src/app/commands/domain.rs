@@ -65,6 +65,12 @@ pub(crate) enum CliQuery {
         mod_id: String,
     },
     #[serde(rename_all = "camelCase")]
+    LoadCollectionImage {
+        game_id: String,
+        bucket: String,
+        collection: String,
+    },
+    #[serde(rename_all = "camelCase")]
     LoadThumbnails {
         game_id: String,
         mods: Vec<CatalogMod>,

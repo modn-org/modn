@@ -3,6 +3,7 @@ use super::{args, run_blocking};
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
 use serde_json::Value;
+use std::ffi::OsString;
 use std::sync::Arc;
 use tauri_plugin_dialog::DialogExt;
 
@@ -22,10 +23,8 @@ pub(crate) async fn catalog(
 
 pub(crate) async fn load_media(
     state: &AppState,
-    game_id: String,
-    mod_id: String,
+    args: Vec<OsString>,
 ) -> Result<Value, CommandError> {
-    let args = args::media(&game_id, &mod_id)?;
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
     let answer = run_blocking(&busy, move || backend.call(&args)).await?;

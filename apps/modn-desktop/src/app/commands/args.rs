@@ -118,6 +118,20 @@ pub(super) fn media(game_id: &str, mod_id: &str) -> Result<Vec<OsString>, Comman
     ])
 }
 
+pub(super) fn collection_image(
+    game_id: &str,
+    bucket: &str,
+    collection: &str,
+) -> Result<Vec<OsString>, CommandError> {
+    Ok(vec![
+        "--game".into(),
+        checked_id(game_id)?.into(),
+        "media".into(),
+        "--collection".into(),
+        collection_reference(game_id, bucket, collection)?.into(),
+    ])
+}
+
 pub(super) fn thumbnails(
     game_id: &str,
     mods: &[CatalogMod],

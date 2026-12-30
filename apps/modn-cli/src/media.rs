@@ -1,4 +1,5 @@
 use crate::catalog_install;
+use crate::collections;
 use crate::download::HttpTransport;
 use crate::progress::Progress;
 use anyhow::Result;
@@ -25,6 +26,10 @@ pub(super) struct MediaArgs {
     /// Fetch only the first image of each mod and report a failure per mod.
     #[arg(long)]
     thumbnails: bool,
+
+    /// Fetch the image of the collection TARGET instead of the media of a mod.
+    #[arg(long, conflicts_with_all = ["index", "thumbnails"])]
+    collection: bool,
 }
 
 pub(super) fn run(
@@ -38,13 +43,18 @@ pub(super) fn run(
     let cache = MediaCache::new(roots.archive_cache_root());
     if args.thumbnails {
         thumbnails::run(&args.targets, &catalog, &cache, json, progress.control())?;
-    } else if let [target] = args.targets.as_slice() {
-        fetch_one(target, args.index, &catalog, &cache, json)?;
     } else {
-        return Err(coded(
-            ErrorCode::InvalidArguments,
-            "several mods need --thumbnails",
-        ));
+        let [target] = args.targets.as_slice() else {
+            return Err(coded(
+                ErrorCode::InvalidArguments,
+                "several mods need --thumbnails",
+            ));
+        };
+        if args.collection {
+            fetch_collection_image(target, &catalog, &cache, json)?;
+        } else {
+            fetch_one(target, args.index, &catalog, &cache, json)?;
+        }
     }
     cache.prune(MEDIA_CACHE_LIMIT)
 }
@@ -99,6 +109,37 @@ fn fetch_one(
                 item["path"].as_str().unwrap_or_default()
             );
         }
+    }
+    Ok(())
+}
+
+fn fetch_collection_image(
+    target: &str,
+    catalog: &BucketSnapshot,
+    cache: &MediaCache,
+    json: bool,
+) -> Result<()> {
+    let item = collections::resolve(catalog, target)?;
+    let collection = &item.collection;
+    let image = match &collection.image {
+        Some(entry) => {
+            let cached = cache.fetch(entry, &HttpTransport, &SourcePolicy::default())?;
+            Some(entry_json(0, entry, &cached))
+        }
+        None => None,
+    };
+    if json {
+        let value = json!({
+            "bucket": item.bucket,
+            "game": collection.game,
+            "collection": collection.id,
+            "media": Vec::from_iter(image),
+        });
+        println!("{}", serde_json::to_string_pretty(&value)?);
+    } else if let Some(image) = image {
+        println!("{}", image["path"].as_str().unwrap_or_default());
+    } else {
+        println!("{} declares no image.", collection.id);
     }
     Ok(())
 }

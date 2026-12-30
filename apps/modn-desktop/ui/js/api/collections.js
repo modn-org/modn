@@ -33,6 +33,17 @@ export async function listCollections({ gameId }) {
 }
 
 /**
+ * Downloads the pinned image of a collection.
+ * @param {{gameId: string, bucket: string, collection: string}} args
+ * @returns {Promise<{index: number, src: string}[]>} empty without an image
+ */
+export async function loadCollectionImage({ gameId, bucket, collection }) {
+  return invoke('cli_query', {
+    request: { op: 'load_collection_image', gameId, bucket, collection },
+  });
+}
+
+/**
  * Remember that the user declined a suggested collection.
  * @param {{gameId: string, bucket: string, collection: string}} args
  */
