@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createPlanSection } from '../../ui/js/details/plan.js';
+import { createPlanReader, createPlanReview } from '../../ui/js/details/plan.js';
 import { renderAsk } from '../../ui/js/library/ask.js';
 import { findAllByClass, findByTestId, flush, installDom, installWindow } from './support/fake-dom.mjs';
 
@@ -66,7 +66,9 @@ async function renderedPlan() {
   const app = document.createElement('div');
   app.className = 'modn-app';
   document.body.append(app);
-  const opener = createPlanSection({ gameId: 'game', modId: 'mod', path: 'C:/game' });
+  const opener = createPlanReview(
+    createPlanReader({ gameId: 'game', modId: 'mod', path: 'C:/game' }),
+  );
   app.append(opener);
   opener.click();
   await flush();

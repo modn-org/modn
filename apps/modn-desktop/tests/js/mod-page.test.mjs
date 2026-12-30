@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { render } from '../../ui/js/details.js';
 import { createMediaSection } from '../../ui/js/details/media.js';
 import { modelOf } from '../../ui/js/details/model.js';
 import {
@@ -12,16 +11,8 @@ import {
   installDom,
   installWindow,
 } from './support/fake-dom.mjs';
+import { CTX, ENTRY, PACKAGE, page } from './support/mod-page.mjs';
 
-const CTX = { gameId: 'demo', modId: 'alpha', path: 'C:/game' };
-const ENTRY = {
-  bucket: 'main',
-  id: 'alpha',
-  name: 'Alpha Kit',
-  version: '2.0.0',
-  blake3: 'new',
-  sources: [{ kind: 'github-release', repository: 'ana/alpha', tag: 'v2', asset: 'a.zip' }],
-};
 const FULL = {
   ...ENTRY,
   summary: 'Adds forty jokers.',
@@ -31,32 +22,6 @@ const FULL = {
   released_on: '2026-11-14',
   homepage: 'https://example.com/alpha',
 };
-const PACKAGE = {
-  id: 'pkg-1',
-  version: '1.0.0',
-  archive_blake3: 'old',
-  pinned: false,
-  catalog: { bucket: 'main', game_id: 'demo', mod_id: 'alpha' },
-};
-
-async function page({ entries = [], packages = [], answers = {} } = {}) {
-  const root = installDom().createElement('div');
-  document.body.append(root);
-  const calls = [];
-  installWindow({
-    invoke: async (command, args) => {
-      calls.push({ command, args });
-      if (command === 'catalog') return entries;
-      if (command === 'list_packages') return packages;
-      if (command === 'history') return [];
-      return answers[command] ?? {};
-    },
-  });
-  await render(root, CTX);
-  await flush();
-  return { root, calls, text: (id) => findByTestId(root, id).textContent };
-}
-
 function facts(root) {
   return Object.fromEntries(
     findAllByClass(root, 'modn-details__fact').map((row) => {

@@ -45,10 +45,11 @@ function homepageNode(url) {
 export function createFacts(ctx) {
   const aside = element('aside', 'modn-card modn-details__facts');
   aside.setAttribute('aria-label', 'Facts');
+  const heading = element('h2', 'modn-details__heading', 'About this mod');
   aside.hidden = true;
   const list = element('dl', 'modn-details__meta');
   list.dataset.testid = 'details-meta';
-  aside.append(list);
+  aside.append(heading, list);
 
   function show(model) {
     const entry = model.entry || {};

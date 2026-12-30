@@ -76,7 +76,7 @@ function operationRow(operation) {
 
 /**
  * Renders one plan's operations, blockers and approval note into the given
- * review elements. Shared by the Details plan and the direct Nexus review.
+ * review elements. Shared by the install review of the mod page and the direct Nexus review.
  * @param {Object|null} plan
  * @param {Object[]} blockers
  * @param {string[]} needs
@@ -302,22 +302,53 @@ export function openDirectReview({
 }
 
 /**
- * File plan button. It opens the install review in the protected prompt
- * layer and reads the plan on the first open. It never blocks or confirms
- * the one-click operation.
+ * Reads the install plan of one mod once and shares the answer. A failed read
+ * runs again at the next request.
  * @param {{gameId: string, modId: string, path: string}} ctx
+ * @returns {() => Promise<{plan: Object|null, operations: Object[],
+ *   blockers: Object[], needs: string[]}>}
+ */
+export function createPlanReader({ gameId, modId, path }) {
+  let answer = null;
+
+  async function readPlan() {
+    const report = await planInstall({ gameId, path, modId });
+    const plan = planOf(report);
+    return {
+      plan,
+      operations: operationsOf(plan),
+      blockers: blockersOf(report, plan),
+      needs: approvalNeeds(report),
+    };
+  }
+
+  return () => {
+    answer ??= readPlan().catch((error) => {
+      answer = null;
+      throw error;
+    });
+    return answer;
+  };
+}
+
+/**
+ * Button that opens the install review in the protected prompt layer. It never
+ * blocks or confirms the one-click operation.
+ * @param {() => Promise<Object>} read the plan reader of the mod
  * @returns {HTMLButtonElement}
  */
-export function createPlanSection(ctx) {
-  const opener = element('button', 'modn-button modn-button--secondary', 'Details');
+export function createPlanReview(read) {
+  const opener = element(
+    'button',
+    'modn-button modn-button--secondary',
+    'Review the install plan',
+  );
   opener.type = 'button';
   opener.dataset.testid = 'details-plan';
   opener.setAttribute('aria-haspopup', 'dialog');
 
-  const section = document.createElement('section');
-  section.className = 'modn-review';
+  const section = element('section', 'modn-review');
   section.setAttribute('data-modn-protected', 'install-review');
-  const summary = element('h2', 'modn-review__summary', 'Details');
   const body = element('div', 'modn-review__body');
   const status = element('p', 'modn-review__status');
   status.setAttribute('role', 'status');
@@ -330,40 +361,22 @@ export function createPlanSection(ctx) {
   close.dataset.testid = 'details-plan-close';
   close.addEventListener('click', closePrompt);
   body.append(status, list, note);
-  section.append(summary, body, close);
+  section.append(element('h2', 'modn-review__summary', 'Install plan'), body, close);
 
-  let loadStatus = 'idle';
-
-  async function loadPlan() {
-    if (loadStatus === 'loading' || loadStatus === 'loaded') {
-      return;
-    }
-    if (!ctx.path) {
-      status.textContent = 'Choose an installation first.';
-      loadStatus = 'loaded';
-      return;
-    }
-    loadStatus = 'loading';
+  async function showPlan() {
     status.classList.remove('modn-review__status--error');
     status.textContent = 'Reading the file plan…';
     try {
-      const report = await planInstall({
-        gameId: ctx.gameId,
-        path: ctx.path,
-        modId: ctx.modId,
-      });
-      const plan = planOf(report);
-      renderPlan(plan, blockersOf(report, plan), approvalNeeds(report), status, list, note);
-      loadStatus = 'loaded';
+      const { plan, blockers, needs } = await read();
+      renderPlan(plan, blockers, needs, status, list, note);
     } catch (error) {
       status.textContent = messageFor(error);
       status.classList.add('modn-review__status--error');
-      loadStatus = 'error';
     }
   }
 
   opener.addEventListener('click', () => {
-    void loadPlan();
+    void showPlan();
     openPrompt(section, { label: 'File plan' });
   });
 

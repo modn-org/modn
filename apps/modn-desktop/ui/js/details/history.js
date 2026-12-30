@@ -22,15 +22,15 @@ export function undoHooks(gameId) {
 }
 
 /**
- * Operation history of one mod, newest first, each row with Undo.
+ * Operation history of one mod, newest first, each row with Undo. `load` reads
+ * it once, so a second visit does not replace a row while its Undo runs.
  * @param {{gameId: string, modId: string, path: string}} ctx
  * @param {{reload: () => Promise<void>|void}} options
  * @returns {{element: HTMLElement, load: (model: Object) => Promise<void>}}
  */
 export function createHistorySection(ctx, { reload }) {
-  const section = element('section', 'modn-card modn-details__history');
+  const section = element('div', 'modn-details__panel modn-details__history');
   section.dataset.testid = 'details-history';
-  section.append(element('h2', 'modn-details__heading', 'History'));
   const status = element('p', 'modn-status');
   status.setAttribute('role', 'status');
   const list = element('ul', 'modn-history');
@@ -38,6 +38,7 @@ export function createHistorySection(ctx, { reload }) {
   section.append(status, list);
 
   const hooks = undoHooks(ctx.gameId);
+  let loadStatus = 'idle';
 
   function showError(message) {
     status.textContent = message;
@@ -89,6 +90,10 @@ export function createHistorySection(ctx, { reload }) {
   }
 
   async function load(model) {
+    if (loadStatus !== 'idle') {
+      return;
+    }
+    loadStatus = 'loading';
     status.classList.remove('modn-status--error');
     status.textContent = 'Loading history…';
     try {
@@ -99,9 +104,10 @@ export function createHistorySection(ctx, { reload }) {
           : '';
       renderEntries(historyForMod(entries, ctx.modId, packageId));
       status.textContent = '';
+      loadStatus = 'loaded';
     } catch (error) {
-      status.textContent = messageFor(error);
-      status.classList.add('modn-status--error');
+      showError(messageFor(error));
+      loadStatus = 'idle';
     }
   }
 

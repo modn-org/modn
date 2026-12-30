@@ -7,16 +7,19 @@ import { actionFor } from './details/action.js';
 import { canAdopt, createAdoptButton } from './details/adopt.js';
 import { element } from './details/dom.js';
 import { createFacts } from './details/facts.js';
+import { createFiles } from './details/files.js';
 import { createHistorySection, undoHooks } from './details/history.js';
 import { createMediaSection } from './details/media.js';
 import { describeMod, modelOf, stateLabel } from './details/model.js';
-import { createPlanSection } from './details/plan.js';
+import { createRequirements } from './details/requirements.js';
+import { createTabs } from './details/tabs.js';
 import { lastPageHref } from './library/pages.js';
 import { createPinButton } from './library/pin.js';
 
 /**
  * The page of one mod: its pictures, an install bar with the one main action,
- * a facts sidebar, the description and the operation history with Undo.
+ * a facts sidebar, and tabs for the description, the required mods, the files
+ * and the operation history with Undo.
  * @param {HTMLElement} root
  * @param {{gameId: string, modId: string, path: string}} ctx
  * @param {AbortSignal} [signal]
@@ -27,10 +30,11 @@ export async function render(root, ctx, signal) {
   }
   const media = createMediaSection(ctx);
   signal?.addEventListener('abort', media.destroy, { once: true });
-  await renderPage(root, ctx, signal, media);
+  await renderPage(root, ctx, signal, { media, tab: 'description' });
 }
 
-async function renderPage(root, ctx, signal, media) {
+async function renderPage(root, ctx, signal, kept) {
+  const { media } = kept;
   const view = element('div', 'modn-view modn-details');
   view.dataset.testid = 'mod-details';
   view.dataset.gameId = ctx.gameId;
@@ -59,20 +63,35 @@ async function renderPage(root, ctx, signal, media) {
   state.dataset.testid = 'details-state';
   const actions = element('div', 'modn-actions modn-details__actions');
 
-  const about = element('section', 'modn-details__about');
+  const about = element('div', 'modn-details__panel modn-details__about');
   const description = element('p', 'modn-details__description', 'Loading mod…');
   description.dataset.testid = 'details-description';
-  about.append(element('h2', 'modn-details__heading', 'Description'), description);
+  about.append(description);
 
   const facts = createFacts(ctx);
-  const plan = createPlanSection(ctx);
+  const requirements = createRequirements(ctx);
+  const files = createFiles(ctx);
   const historySection = createHistorySection(ctx, { reload });
+  const tabs = createTabs({
+    label: 'Mod information',
+    selected: kept.tab,
+    tabs: [
+      { id: 'description', label: 'Description', panel: about },
+      { id: 'requirements', label: 'Requirements', panel: requirements.element },
+      { id: 'files', label: 'Files', panel: files.element },
+      { id: 'history', label: 'History', panel: historySection.element },
+    ],
+    onSelect(id) {
+      kept.tab = id;
+      showTab();
+    },
+  });
   const footer = element('div', 'modn-details__footer');
   const more = element('button', 'modn-button modn-button--quiet', '⋯');
   more.type = 'button';
   more.dataset.testid = 'details-more';
   more.setAttribute('aria-label', 'More actions');
-  footer.append(plan, more);
+  footer.append(more);
   const menu = createMenu({
     anchor: more,
     container: footer,
@@ -88,11 +107,12 @@ async function renderPage(root, ctx, signal, media) {
 
   const layout = element('div', 'modn-details__layout');
   const main = element('div', 'modn-details__main');
-  main.append(media.element, bar, about, historySection.element);
+  main.append(media.element, bar, tabs.element);
   layout.append(main, facts.element);
   view.append(back, header, layout);
   root.append(view);
 
+  let shown = null;
   let operation = null;
   let adoption = null;
 
@@ -128,6 +148,14 @@ async function renderPage(root, ctx, signal, media) {
     openLogFolder().catch((error) => showToast(messageFor(error)));
   }
 
+  function showTab() {
+    if (shown && kept.tab === 'files') {
+      void files.show(shown);
+    } else if (shown && kept.tab === 'history') {
+      void historySection.load(shown);
+    }
+  }
+
   function showError(message) {
     status.textContent = message;
     status.classList.add('modn-status--error');
@@ -139,7 +167,7 @@ async function renderPage(root, ctx, signal, media) {
     }
     menu.close();
     root.replaceChildren();
-    await renderPage(root, ctx, signal, media);
+    await renderPage(root, ctx, signal, kept);
   }
 
   function renderAction(model) {
@@ -191,6 +219,7 @@ async function renderPage(root, ctx, signal, media) {
     status.classList.remove('modn-status--error');
     status.textContent = 'Loading mod…';
     let model = modelOf(ctx.modId, [], []);
+    requirements.show(model, [], []);
     if (!ctx.path) {
       description.textContent = 'Choose an installation first.';
       state.textContent = 'No installation selected';
@@ -199,7 +228,7 @@ async function renderPage(root, ctx, signal, media) {
     } else {
       try {
         const [entries, packages] = await Promise.all([
-          catalog({ gameId: ctx.gameId, path: ctx.path, query: ctx.modId }),
+          catalog({ gameId: ctx.gameId, path: ctx.path }),
           listPackages({ gameId: ctx.gameId, path: ctx.path }),
         ]);
         if (signal?.aborted) {
@@ -211,6 +240,8 @@ async function renderPage(root, ctx, signal, media) {
         summary.hidden = summary.textContent === '';
         description.textContent = describeMod(model.entry);
         facts.show(model);
+        const needed = requirements.show(model, entries, packages);
+        tabs.rename('requirements', needed > 0 ? `Requirements (${needed})` : 'Requirements');
         void media.show(model.entry, model.name);
         state.textContent = stateLabel(model);
         renderAction(model);
@@ -229,10 +260,8 @@ async function renderPage(root, ctx, signal, media) {
         }
       }
     }
-    if (signal?.aborted) {
-      return;
-    }
-    await historySection.load(model);
+    shown = model;
+    showTab();
   }
 
   await apply();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { createPlanSection } from '../../ui/js/details/plan.js';
+import { createPlanReader, createPlanReview } from '../../ui/js/details/plan.js';
 import { findByTestId, flush, installDom, installWindow } from './support/fake-dom.mjs';
 
 const COVERED = { required: false, uncovered: { native_injector: false, executables: [] } };
@@ -11,7 +11,9 @@ async function approvalNote(report) {
   installWindow({
     invoke: async (command) => (command === 'plan_install' ? report : {}),
   });
-  const opener = createPlanSection({ gameId: 'game', modId: 'top', path: 'C:/game' });
+  const opener = createPlanReview(
+    createPlanReader({ gameId: 'game', modId: 'top', path: 'C:/game' }),
+  );
   document.body.append(opener);
   opener.click();
   await flush();

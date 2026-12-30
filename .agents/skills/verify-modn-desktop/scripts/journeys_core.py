@@ -436,7 +436,6 @@ def journey_play(runner):
         session.activate(session.wait_control(prefix="Open details for", control_type="HyperlinkControl"))
         session.activate(session.wait_control(name="More actions", control_type="ButtonControl"))
         session.wait_for(lambda s: s.find_all(name="Copy diagnostics"), "the menu of the mod page")
-        runner.check(session.exists(name="Operation history"), "History section is missing")
         fx.clipboard_file.unlink(missing_ok=True)
         toast, report = copy_diagnostics(session, fx.clipboard_file)
         installation = report.get("scan", {}).get("installation")
