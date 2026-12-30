@@ -23,6 +23,8 @@ pub mod profile_health;
 mod attribution_tests;
 #[cfg(test)]
 mod profile_health_tests;
+#[cfg(test)]
+mod required_package_tests;
 
 struct OwnershipScan {
     report: ScanReport,

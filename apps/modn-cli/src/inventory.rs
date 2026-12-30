@@ -233,10 +233,12 @@ pub(super) fn doctor(
             }
         );
         for issue in &profile.issues {
-            println!(
-                "profile issue {}: {} ({}) {}",
-                issue.kind, issue.path, issue.package, issue.detail
-            );
+            let place = if issue.path.is_empty() {
+                issue.package.clone()
+            } else {
+                format!("{} ({})", issue.path, issue.package)
+            };
+            println!("profile issue {}: {place} {}", issue.kind, issue.detail);
             println!("  Next: {}", issue.advice);
         }
     }

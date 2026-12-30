@@ -13,14 +13,14 @@ const GAME_ID: &str = "test-game";
 const SHARED: &str = "addons/shared.plugin";
 const OTHER: &str = "addons/other.plugin";
 
-struct Fixture {
+pub(super) struct Fixture {
     _dir: TempDir,
-    store: Store,
+    pub(super) store: Store,
     game: PathBuf,
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = tempdir().expect("fixture");
         let game = dir.path().join("game");
         fs::create_dir_all(game.join("addons")).expect("addons");
@@ -46,7 +46,7 @@ impl Fixture {
         self.game.to_string_lossy().into_owned()
     }
 
-    fn profile(&self, name: &str, active: bool) -> String {
+    pub(super) fn profile(&self, name: &str, active: bool) -> String {
         let id = format!("profile-{name}");
         self.store
             .connection
@@ -58,7 +58,7 @@ impl Fixture {
         id
     }
 
-    fn member(&self, profile: &str, package: &str, priority: i64, enabled: bool) {
+    pub(super) fn member(&self, profile: &str, package: &str, priority: i64, enabled: bool) {
         self.store
             .connection
             .execute(
@@ -74,7 +74,7 @@ impl Fixture {
             .expect("membership");
     }
 
-    fn package(
+    pub(super) fn package(
         &self,
         name: &str,
         profile: &str,
@@ -198,7 +198,7 @@ impl Fixture {
         .expect("index");
     }
 
-    fn report(&self) -> ProfileHealth {
+    pub(super) fn report(&self) -> ProfileHealth {
         health(&self.store, &self.game)
             .expect("health")
             .expect("active profile")

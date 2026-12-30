@@ -70,7 +70,7 @@ fn file_findings(files: &[OwnedFileCheck]) -> Vec<Finding> {
                     _ => FindingSeverity::Problem,
                 };
                 let code = format!("{OWNED_FILE}{}", file.status.as_str().to_uppercase());
-                (severity, code, file.package_id.clone())
+                (severity, code, file.package_id.clone(), 1)
             }),
     )
 }
@@ -79,18 +79,19 @@ fn profile_findings(profile: &ProfileHealth) -> Vec<Finding> {
     use super::profile_health::IssueKind;
     grouped(profile.issues.iter().map(|issue| {
         let severity = match issue.kind {
-            IssueKind::WinnerMismatch => FindingSeverity::Problem,
+            IssueKind::WinnerMismatch | IssueKind::RequiredPackageOff => FindingSeverity::Problem,
             _ => FindingSeverity::Warning,
         };
         let code = issue.kind.label().to_uppercase();
-        (severity, code, issue.package.clone())
+        let files = usize::from(!issue.path.is_empty());
+        (severity, code, issue.package.clone(), files)
     }))
 }
 
-fn grouped(items: impl Iterator<Item = (FindingSeverity, String, String)>) -> Vec<Finding> {
+fn grouped(items: impl Iterator<Item = (FindingSeverity, String, String, usize)>) -> Vec<Finding> {
     let mut counts = BTreeMap::new();
-    for item in items {
-        *counts.entry(item).or_insert(0) += 1;
+    for (severity, code, package, files) in items {
+        *counts.entry((severity, code, package)).or_insert(0) += files;
     }
     counts
         .into_iter()

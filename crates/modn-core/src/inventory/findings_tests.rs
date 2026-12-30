@@ -119,10 +119,13 @@ fn profile_issues_count_for_each_mod() {
         issue(IssueKind::WinnerMismatch, "alpha", "b"),
         issue(IssueKind::ShadowedClaimUnrecoverable, "beta", "a"),
         issue(IssueKind::OtherProfileArchiveMissing, "beta", "c"),
+        issue(IssueKind::RequiredPackageOff, "gamma", ""),
+        issue(IssueKind::RequiredPackageOff, "gamma", ""),
     ];
     assert_eq!(
         lines(&report(Vec::new(), issues, Vec::new())),
         [
+            "Problem REQUIRED_PACKAGE_OFF gamma 0",
             "Problem WINNER_MISMATCH alpha 2",
             "Warning OTHER_PROFILE_ARCHIVE_MISSING beta 1",
             "Warning SHADOWED_CLAIM_UNRECOVERABLE beta 1",
