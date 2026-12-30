@@ -41,7 +41,7 @@ const GAME_TEXT = {
   SCAN_UNREADABLE_ENTRY: 'Modn skipped files that it cannot read.',
   SCAN_UNSAFE_ENTRY: 'Modn skipped links in the game folder.',
   TWEAKXL_NOT_INSTALLED: 'TweakXL is missing. Some installed mods need it.',
-  UNMANAGED_CONTENT: 'The game has mods that Modn did not install. Modn does not change them.',
+  UNMANAGED_CONTENT: 'The game has mods or files that Modn did not install. Modn does not change them.',
 };
 
 const STORE = 'Get the REDmod tools from the page of the game in your store.';
