@@ -76,7 +76,23 @@ fn one_more_file_or_folder_keeps_the_folder_unmanaged() {
 #[test]
 fn a_folder_with_a_similar_name_does_not_match() {
     let (_dir, game) = game();
-    let records = [owned("Kit-2/main.lua", "one", IntegrityStatus::Intact)];
+    let similar = owned("Kit-2/main.lua", "two", IntegrityStatus::Intact);
+    assert!(!kit(&game, std::slice::from_ref(&similar)).managed);
+    let mut records = intact("one");
+    records.insert(0, similar);
+    records.push(owned("Kits/main.lua", "three", IntegrityStatus::Missing));
+    let kit = kit(&game, &records);
+    assert_eq!(kit.package_id.as_deref(), Some("one"));
+    assert_eq!(kit.integrity, Some(IntegrityStatus::Intact));
+}
+
+#[test]
+fn a_record_of_the_other_root_does_not_match() {
+    let (_dir, game) = game();
+    let mut records = intact("one");
+    for record in &mut records {
+        record.root = ScanRoot::Content;
+    }
     assert!(!kit(&game, &records).managed);
 }
 

@@ -7,7 +7,7 @@
 use super::profile_health::ProfileHealth;
 use crate::scan::{Diagnostic, DoctorReport, IntegrityStatus, OwnedFileCheck};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const OWNED_FILE: &str = "OWNED_FILE_";
 const CONTENT_FILE_MISSING: &str = "CONTENT_ROOT_OWNED_FILE_MISSING";
@@ -35,8 +35,8 @@ pub struct Finding {
     pub code: String,
     /// Managed package that the finding is about, or `null` for the game.
     pub package: Option<String>,
-    /// Files of the package that have this finding; 0 when it is not about
-    /// the files of a package.
+    /// Different files of the package that have this finding; 0 when it is
+    /// not about the files of a package.
     pub files: usize,
 }
 
@@ -70,7 +70,8 @@ fn file_findings(files: &[OwnedFileCheck]) -> Vec<Finding> {
                     _ => FindingSeverity::Problem,
                 };
                 let code = format!("{OWNED_FILE}{}", file.status.as_str().to_uppercase());
-                (severity, code, file.package_id.clone(), 1)
+                let path = (Some(file.root.label()), file.relative_path.as_str());
+                ((severity, code, file.package_id.clone()), Some(path))
             }),
     )
 }
@@ -83,23 +84,26 @@ fn profile_findings(profile: &ProfileHealth) -> Vec<Finding> {
             _ => FindingSeverity::Warning,
         };
         let code = issue.kind.label().to_uppercase();
-        let files = usize::from(!issue.path.is_empty());
-        (severity, code, issue.package.clone(), files)
+        let path = (!issue.path.is_empty()).then_some((None, issue.path.as_str()));
+        ((severity, code, issue.package.clone()), path)
     }))
 }
 
-fn grouped(items: impl Iterator<Item = (FindingSeverity, String, String, usize)>) -> Vec<Finding> {
-    let mut counts = BTreeMap::new();
-    for (severity, code, package, files) in items {
-        *counts.entry((severity, code, package)).or_insert(0) += files;
+type Subject = (FindingSeverity, String, String);
+type FilePath<'a> = (Option<&'static str>, &'a str);
+
+fn grouped<'a>(items: impl Iterator<Item = (Subject, Option<FilePath<'a>>)>) -> Vec<Finding> {
+    let mut paths: BTreeMap<Subject, BTreeSet<FilePath>> = BTreeMap::new();
+    for (subject, path) in items {
+        paths.entry(subject).or_default().extend(path);
     }
-    counts
+    paths
         .into_iter()
         .map(|((severity, code, package), files)| Finding {
             severity,
             code,
             package: Some(package),
-            files,
+            files: files.len(),
         })
         .collect()
 }
