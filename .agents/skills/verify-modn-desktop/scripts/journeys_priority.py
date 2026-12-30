@@ -50,7 +50,7 @@ def journey_priority(runner):
     registered = _cli(fx, "game", "add", GAME_ID, "--path", game)
     runner.check(registered.returncode == 0, f"game add failed: {registered.stderr}")
     for mod_id, name in MODS.items():
-        files = {f"Mods/{mod_id}/main.lua": "-- mod\n", f"Mods/{SHARED}": f"-- {mod_id}\n"}
+        files = {f"Mods/shared/{mod_id}.json": "{}", f"Mods/{SHARED}": f"-- {mod_id}\n"}
         add_catalog_release(fx, GAME_ID, mod_id, "1.0.0", files, name=name)
         installed = _cli(fx, "--game", GAME_ID, "install", mod_id, "--yes", "--path", game)
         runner.check(installed.returncode == 0, f"install failed: {installed.stderr}")

@@ -151,7 +151,6 @@ impl Store {
         prepared.materialize.entries = if enabled {
             self.plan_enable(&prepared, &profile_id, package, priority)?
         } else {
-            prepared.toggle.unrestorable = restore::unrestorable(self, [&package.to_owned()])?;
             self.plan_disable(&prepared, package)?
         };
         prepared.toggle.changes = prepared
@@ -160,6 +159,14 @@ impl Store {
             .iter()
             .map(|entry| entry.change.clone())
             .collect();
+        prepared.toggle.unrestorable = restore::unrestorable(
+            self,
+            prepared
+                .toggle
+                .changes
+                .iter()
+                .filter_map(|change| change.from.as_deref()),
+        )?;
         Ok(prepared)
     }
 

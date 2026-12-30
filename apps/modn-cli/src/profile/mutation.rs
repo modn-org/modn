@@ -121,7 +121,7 @@ pub(super) fn print_toggle_changes(changes: &[ToggleChange]) {
 pub(super) fn print_unrestorable(packages: &[String]) {
     if !packages.is_empty() {
         println!(
-            "  no archive in the cache, so Modn cannot turn these on again: {}",
+            "  no archive in the cache, so Modn cannot put the files of these back: {}",
             packages.join(", ")
         );
     }

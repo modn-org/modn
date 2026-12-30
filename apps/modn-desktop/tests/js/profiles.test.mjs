@@ -127,8 +127,77 @@ test('the review names the mods that Modn cannot turn on again', async () => {
     assert.equal(findByTestId(root, 'profile-switch-run').disabled, false);
     return findByTestId(root, 'profile-review').textContent;
   };
-  assert.match(await review(['p-beta']), /no archive of 1 mod: Beta\. To use them again after the switch, uninstall them/);
+  assert.match(await review(['p-beta']), /no archive of 1 mod: Beta, and the switch takes their files away\. .*uninstall these mods, switch back/);
   assert.doesNotMatch(await review([]), /no archive/);
+});
+
+test('an open review reads its plan again each time that the page loads', async () => {
+  let lost = [];
+  let slow = null;
+  let active = 'default';
+  const planOf = (unrestorable) => ({
+    from: 'default', to: 'spare', entering: [], leaving: [], write: [], remove: [], unrestorable,
+  });
+  const { root, row, state, sent } = await open({
+    plan_profile_switch: () => slow?.promise ?? planOf(lost),
+    delete_profile: ({ name }) => {
+      state.profiles = state.profiles
+        .filter((profile) => profile.name !== name)
+        .map((profile) => ({ ...profile, active: profile.name === active }));
+      return { deleted: name };
+    },
+    create_profile: () => {
+      const extra = ['one', 'two', 'three'].map((name) => ({ name, active: false, packages: [] }));
+      state.profiles = [...state.profiles, ...extra];
+      return {};
+    },
+  });
+  findByTestId(root, 'profile-name').value = 'one';
+  await submit(root);
+  const loadAgain = (name) => press(row(name), 'profile-delete');
+  const text = () => findByTestId(root, 'profile-review')?.textContent;
+  const run = () => findByTestId(root, 'profile-switch-run');
+  await press(row('spare'), 'profile-switch');
+  assert.doesNotMatch(text(), /no archive/);
+
+  lost = ['p-alpha'];
+  await loadAgain('one');
+  assert.match(text(), /no archive of 1 mod: Alpha/);
+  assert.equal(run().disabled, false);
+
+  const first = deferred();
+  slow = first;
+  await loadAgain('two');
+  assert.equal(run().disabled, true, 'an old plan starts no switch');
+  slow = null;
+  lost = [];
+  active = 'spare';
+  first.resolve(planOf(['p-beta']));
+  await flush();
+  assert.match(text(), /no archive of 1 mod: Beta/);
+
+  await loadAgain('three');
+  assert.equal(text(), undefined, 'the review of a profile that is now active closes');
+  assert.deepEqual(sent('switch_profile'), []);
+});
+
+test('a plan that arrives late does not replace a newer one', async () => {
+  const plans = [deferred(), deferred()];
+  let asked = 0;
+  const planOf = (unrestorable) => ({
+    from: 'default', to: 'spare', entering: [], leaving: [], write: [], remove: [], unrestorable,
+  });
+  const { root, row } = await open({ plan_profile_switch: () => plans[asked++].promise });
+  await press(row('spare'), 'profile-switch');
+  findByTestId(root, 'profile-name').value = 'one';
+  await submit(root);
+  assert.equal(asked, 2);
+  plans[1].resolve(planOf(['p-alpha']));
+  await flush();
+  plans[0].resolve(planOf(['p-beta']));
+  await flush();
+  assert.match(findByTestId(root, 'profile-review').textContent, /no archive of 1 mod: Alpha/);
+  assert.equal(findByTestId(root, 'profile-switch-run').disabled, false);
 });
 
 test('a finished switch updates the page and offers the way back, not Undo', async () => {
@@ -173,7 +242,7 @@ test('a refused plan or switch gives its reason beside the button', async () => 
     },
   });
   await press(plan.row('spare'), 'profile-switch');
-  assert.match(findByTestId(plan.root, 'profile-review').textContent, /no copy of an archive/);
+  assert.match(findByTestId(plan.root, 'profile-review').textContent, /Uninstall that mod, make the change/);
   assert.equal(findByTestId(plan.root, 'profile-switch-run').disabled, true);
 
   const run = await open({
@@ -259,6 +328,30 @@ test('a profile leaves the list only after the user confirms', async () => {
   assert.equal(row('spare'), null);
   assert.match(lastToast().textContent, /Profile spare deleted/);
   assert.equal(document.activeElement.textContent, 'default');
+});
+
+test('a button that waits for an answer keeps the keyboard focus', async () => {
+  const blur = () => document.activeElement.blur();
+  const { root, row } = await open({
+    delete_profile: () => {
+      blur();
+      return null;
+    },
+    create_profile: () => {
+      blur();
+      return {};
+    },
+  });
+  const drop = findByTestId(row('spare'), 'profile-delete');
+  drop.focus();
+  await press(row('spare'), 'profile-delete');
+  assert.equal(document.activeElement, drop);
+
+  const create = findByTestId(root, 'profile-create');
+  create.focus();
+  findByTestId(root, 'profile-name').value = 'one';
+  await submit(root);
+  assert.equal(document.activeElement, create);
 });
 
 test('a list that does not load says why and hides the form', async () => {

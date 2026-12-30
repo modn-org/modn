@@ -138,7 +138,10 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
     refuse_collisions(store, &context, &writes)?;
     let from_members = members(store, &context.from.id)?;
     let to_members = members(store, &context.to.id)?;
-    let leaving: Vec<String> = from_members.difference(&to_members).cloned().collect();
+    let losing = remove
+        .iter()
+        .map(|remove| remove.package_id.as_str())
+        .chain(writes.iter().filter_map(|write| write.replaces.as_deref()));
     let plan = ProfileSwitchPlan {
         game: game_id,
         path: game_path,
@@ -149,8 +152,8 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
         unchanged: unchanged.len(),
         unchanged_paths: unchanged,
         entering: to_members.difference(&from_members).cloned().collect(),
-        unrestorable: restore::unrestorable(store, &leaving)?,
-        leaving,
+        leaving: from_members.difference(&to_members).cloned().collect(),
+        unrestorable: restore::unrestorable(store, losing)?,
         bytes_to_write: writes.iter().map(|write| write.bytes).sum(),
     };
     for (index, remove) in remove.iter_mut().enumerate() {

@@ -94,6 +94,7 @@ export function createProfileForm(ctx, { active, onCreated, onPending }) {
       name.focus();
       return;
     }
+    const hadFocus = document.activeElement === submit;
     submit.disabled = true;
     try {
       await createProfile({ ...ctx, name: wanted, copyOf: copy.input.checked ? active() : null });
@@ -108,6 +109,9 @@ export function createProfileForm(ctx, { active, onCreated, onPending }) {
       }
     } finally {
       submit.disabled = false;
+      if (hadFocus && document.activeElement === document.body) {
+        submit.focus();
+      }
     }
   });
 
