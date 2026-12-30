@@ -134,6 +134,27 @@ fn webview_api_invokes_exactly_the_registered_commands() {
 }
 
 #[test]
+fn every_request_of_the_webview_parses() {
+    let requests: Vec<Value> = serde_json::from_str(include_str!(
+        "../../../tests/js/support/webview-requests.json"
+    ))
+    .expect("fixture");
+    assert!(requests.len() > 60, "{} requests", requests.len());
+    for mut entry in requests {
+        let request = entry["request"].take();
+        let problem = match entry["command"].as_str() {
+            Some("cli_query") => serde_json::from_value::<CliQuery>(request.clone()).err(),
+            Some("cli_write") => serde_json::from_value::<CliWrite>(request.clone()).err(),
+            Some("host") => serde_json::from_value::<HostOp>(request.clone()).err(),
+            Some("nxm") => serde_json::from_value::<NxmOp>(request.clone()).err(),
+            Some("theme") => serde_json::from_value::<ThemeOp>(request.clone()).err(),
+            other => panic!("unknown command {other:?}"),
+        };
+        assert!(problem.is_none(), "{request}: {problem:?}");
+    }
+}
+
+#[test]
 fn domain_enums_reject_unknown_ops_and_unknown_fields() {
     serde_json::from_value::<CliQuery>(json!({"op": "list_games"})).expect("valid query");
     assert!(serde_json::from_value::<CliQuery>(json!({"op": "unknown_op"})).is_err());
@@ -202,7 +223,11 @@ fn domain_enums_reject_unknown_ops_and_unknown_fields() {
         .is_err()
     );
 
-    serde_json::from_value::<HostOp>(json!({"op": "copy_diagnostics"})).expect("valid host op");
+    let game = json!({"gameId": "balatro", "path": "C:/game"});
+    for installation in [Value::Null, game] {
+        let op = json!({"op": "copy_diagnostics", "installation": installation});
+        serde_json::from_value::<HostOp>(op).expect("valid host op");
+    }
     assert!(
         serde_json::from_value::<HostOp>(json!({"op": "copy_diagnostics", "extra": 1})).is_err()
     );

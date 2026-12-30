@@ -108,6 +108,7 @@
 }
 
 .modn-library__label {
+  padding: 0;
   color: var(--modn-color-text);
   font-size: var(--modn-font-size-label-s);
   line-height: var(--modn-font-line-label-s);

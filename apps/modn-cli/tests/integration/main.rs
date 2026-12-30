@@ -185,6 +185,8 @@ mod nexus_provenance_cli;
 mod nxm_resolve_cli;
 #[path = "../official_catalog.rs"]
 mod official_catalog;
+#[path = "../online_cli.rs"]
+mod online_cli;
 #[allow(dead_code, reason = "shared test fixture helpers")]
 #[path = "../override_cli.rs"]
 mod override_cli;
@@ -238,6 +240,8 @@ mod sevenz_cli;
 mod source_fallback_cli;
 #[path = "../stack_install_cli.rs"]
 mod stack_install_cli;
+#[path = "../state_migration_cli.rs"]
+mod state_migration_cli;
 #[path = "../state_selection_cli.rs"]
 mod state_selection_cli;
 #[path = "../theme_cli.rs"]

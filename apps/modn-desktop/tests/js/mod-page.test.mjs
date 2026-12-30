@@ -11,6 +11,7 @@ import {
   flush,
   installDom,
   installWindow,
+  lastToast,
 } from './support/fake-dom.mjs';
 import { CTX, ENTRY, PACKAGE, page } from './support/mod-page.mjs';
 
@@ -91,20 +92,58 @@ test('an installed mod that left the catalog still opens and uninstalls', async 
     Bucket: ['main'],
     Source: ['Direct download · example.com'],
   });
-  assert.deepEqual(buttons(root), ['Uninstall', 'Pin']);
+  assert.deepEqual(buttons(root), ['Uninstall', 'Disable', 'Pin']);
 });
 
 test('each state has one main action, and a pin stops the update', async () => {
   const update = await page({ entries: [ENTRY], packages: [PACKAGE] });
   assert.equal(update.text('details-state'), 'Installed 1.0.0 · Update to 2.0.0 available');
-  assert.deepEqual(buttons(update.root), ['Update', 'Pin']);
+  assert.deepEqual(buttons(update.root), ['Update', 'Disable', 'Pin']);
 
   const pinned = await page({ entries: [ENTRY], packages: [{ ...PACKAGE, pinned: true }] });
   assert.equal(
     pinned.text('details-state'),
     'Installed 1.0.0 · Pinned · Update to 2.0.0 available',
   );
-  assert.deepEqual(buttons(pinned.root), ['Uninstall', 'Unpin']);
+  assert.deepEqual(buttons(pinned.root), ['Uninstall', 'Disable', 'Unpin']);
+});
+
+test('a mod that the profile does not use says so and can be enabled', async () => {
+  const { root, text, calls } = await page({
+    entries: [ENTRY],
+    packages: [{ ...PACKAGE, version: ENTRY.version, archive_blake3: ENTRY.blake3, enabled: false }],
+  });
+  assert.equal(text('details-state'), 'Installed 2.0.0 · Disabled');
+  assert.deepEqual(buttons(root), ['Uninstall', 'Enable', 'Pin']);
+  findByTestId(root, 'mod-enable').click();
+  await flush();
+  const { args } = calls.find(({ command }) => command === 'enable_mod');
+  assert.equal(args.packageId, PACKAGE.id);
+});
+
+test('a mod that the user keeps on stays as it was, without a message', async () => {
+  const installed = { ...PACKAGE, version: ENTRY.version, archive_blake3: ENTRY.blake3 };
+  const { root, text, calls } = await page({
+    entries: [ENTRY],
+    packages: [installed],
+    answers: {
+      disable_mod: () => {
+        document.activeElement.blur();
+        return null;
+      },
+    },
+  });
+  const shown = lastToast();
+  const button = findByTestId(root, 'mod-disable');
+  button.focus();
+  button.click();
+  await flush();
+  const { command, args } = calls.at(-1);
+  assert.deepEqual([command, args.packageId, args.name], ['disable_mod', PACKAGE.id, ENTRY.name]);
+  assert.equal(lastToast(), shown);
+  assert.equal(document.activeElement, button);
+  assert.equal(text('details-state'), 'Installed 2.0.0');
+  assert.equal(findByTestId(root, 'mod-disable').disabled, false);
 });
 
 test('only the release of its own bucket updates an installed mod', () => {
@@ -184,17 +223,19 @@ test('the menu closes when the page reloads or goes away', async () => {
   assert.equal(after.hidden, true);
 });
 
-test('Pin keeps the focus on the pin button', async () => {
-  const { root } = await page({ entries: [ENTRY], packages: [PACKAGE] });
-  const pin = findByTestId(root, 'tile-pin');
-  pin.focus();
-  pin.click();
-  await flush();
-  assert.notEqual(findByTestId(root, 'tile-pin'), pin);
-  assert.equal(document.activeElement, findByTestId(root, 'tile-pin'));
-});
+for (const [name, testId] of [['Pin', 'tile-pin'], ['Disable', 'mod-disable']]) {
+  test(`${name} keeps the focus on its own button`, async () => {
+    const { root } = await page({ entries: [ENTRY], packages: [PACKAGE] });
+    const button = findByTestId(root, testId);
+    button.focus();
+    button.click();
+    await flush();
+    assert.notEqual(findByTestId(root, testId), button);
+    assert.equal(document.activeElement, findByTestId(root, testId));
+  });
+}
 
-test('Pin waits for the main action, so the action keeps its Cancel', async () => {
+test('Pin and Disable wait for the main action, so the action keeps its Cancel', async () => {
   const update = deferred();
   const { root, calls } = await page({
     entries: [ENTRY],
@@ -207,12 +248,14 @@ test('Pin waits for the main action, so the action keeps its Cancel', async () =
   await flush();
   assert.equal(action.dataset.state, 'running');
   assert.equal(pin.disabled, true);
+  assert.equal(findByTestId(root, 'mod-disable').disabled, true);
 
   update.reject({ code: 'CONFLICT' });
   await flush();
   assert.equal(findByTestId(root, 'op-button'), action, 'the reason of the refusal stays');
   assert.equal(action.dataset.state, 'blocked');
   assert.equal(pin.disabled, false);
+  assert.equal(findByTestId(root, 'mod-disable').disabled, false);
   assert.equal(calls.some(({ command }) => command === 'set_pin'), false);
 });
 

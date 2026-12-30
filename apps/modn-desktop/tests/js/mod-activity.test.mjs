@@ -98,6 +98,28 @@ test('the question of a toast Undo closes when the user leaves the page', async 
   assert.equal(findByTestId(view.root, 'toast-undo-button'), null);
 });
 
+test('the question of an Undo in the history closes when the user leaves the page', async () => {
+  const { root, controller } = await openTab('history', {
+    entries: [ENTRY],
+    packages: [PACKAGE],
+    answers: {
+      history: [{ id: 'op-1', kind: 'install', packages: [{ mod_id: 'alpha', after: 'pkg-1' }] }],
+      undo: () => {
+        throw {
+          code: 'APPROVAL_REQUIRED',
+          approval: { nativeInjector: true, executables: [], complete: true },
+        };
+      },
+    },
+  });
+  const asked = () => findAllByClass(document.body, 'modn-approval').length;
+  findByTestId(root, 'history-undo').click();
+  await flush();
+  assert.equal(asked(), 1);
+  controller.abort();
+  assert.equal(asked(), 0);
+});
+
 test('an Undo that the user allowed goes on after the user leaves the page', async () => {
   const view = await askedByUndo();
   findByTestId(document.body, 'ask-allow').click();
@@ -148,22 +170,27 @@ test('an Undo from the toast still runs after the user leaves the page', async (
   assert.equal(view.root.children[0], drawn, 'a page that is gone is not drawn again');
 });
 
-test('Pin stays disabled when its write ends beside a running action', async () => {
-  const pinned = deferred();
-  const update = deferred();
-  const { root } = await page({
-    entries: [ENTRY],
-    packages: [PACKAGE],
-    answers: { set_pin: () => pinned.promise, update: () => update.promise },
+for (const [name, testId, command] of [
+  ['Pin', 'tile-pin', 'set_pin'],
+  ['Disable', 'mod-disable', 'disable_mod'],
+]) {
+  test(`${name} stays disabled when its write ends beside a running action`, async () => {
+    const written = deferred();
+    const update = deferred();
+    const { root } = await page({
+      entries: [ENTRY],
+      packages: [PACKAGE],
+      answers: { [command]: () => written.promise, update: () => update.promise },
+    });
+    const button = findByTestId(root, testId);
+    button.click();
+    action(root).click();
+    written.resolve({});
+    await flush();
+    assert.equal(findByTestId(root, testId), button);
+    assert.equal(button.disabled, true);
   });
-  const button = pin(root);
-  button.click();
-  action(root).click();
-  pinned.resolve({});
-  await flush();
-  assert.equal(pin(root), button);
-  assert.equal(button.disabled, true);
-});
+}
 
 test('the page does not take the focus back from another control', async () => {
   const pinned = deferred();
@@ -212,4 +239,5 @@ test('Pin also waits when the Undo started before the page was drawn again', asy
   read.resolve([UPDATED]);
   await flush();
   assert.equal(pin(view.root).disabled, true);
+  assert.equal(findByTestId(view.root, 'mod-disable').disabled, true);
 });

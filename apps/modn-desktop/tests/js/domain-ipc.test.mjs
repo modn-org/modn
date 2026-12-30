@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
 import test from 'node:test';
 
 import * as api from '../../ui/js/api.js';
@@ -7,6 +8,7 @@ import { installWindow } from './support/fake-dom.mjs';
 const ALLOWED = new Set(['cli_query', 'cli_write', 'theme', 'nxm', 'host']);
 const INSTALL = { gameId: 'balatro', path: 'C:/game' };
 
+const REQUESTS = new URL('./support/webview-requests.json', import.meta.url);
 const WRAPPER_CONTRACTS = [
   ['listGames', () => api.listGames(), 'cli_query', 'list_games'],
   ['listInstallations', () => api.listInstallations({ gameId: 'balatro' }), 'cli_query', 'list_installations'],
@@ -41,10 +43,28 @@ const WRAPPER_CONTRACTS = [
   ['declineCollection', () => api.declineCollection({ gameId: 'balatro', bucket: 'main', collection: 'starter' }), 'cli_query', 'decline_collection'],
   ['installCollection', () => api.installCollection({ ...INSTALL, bucket: 'main', collection: 'starter', skip: [], allowNativeInjector: false, runId: 'r9' }), 'cli_write', 'install_collection'],
   ['browse', () => api.browse({ ...INSTALL, text: 'ui', tags: ['qol'], state: 'installed', sort: 'name', page: 1, pageSize: 30 }), 'cli_query', 'browse'],
+  ['listProfiles', () => api.listProfiles(INSTALL), 'cli_query', 'list_profiles'],
+  ['createProfile', () => api.createProfile({ ...INSTALL, name: 'spare', copyOf: 'default' }), 'cli_query', 'create_profile'],
+  ['planProfileSwitch', () => api.planProfileSwitch({ ...INSTALL, name: 'spare' }), 'cli_query', 'plan_profile_switch'],
+  ['switchProfile', () => api.switchProfile({ ...INSTALL, name: 'spare', runId: 'r11' }), 'cli_write', 'switch_profile'],
+  ['deleteProfile', () => api.deleteProfile({ ...INSTALL, name: 'spare' }), 'host', 'delete_profile'],
+  ['enableMod', () => api.enableMod({ ...INSTALL, packageId: 'pkg-1' }), 'cli_query', 'enable_mod'],
+  ['disableMod', () => api.disableMod({ ...INSTALL, packageId: 'pkg-1', name: 'Alpha' }), 'host', 'disable_mod'],
+  ['repairMod', () => api.repairMod({ ...INSTALL, packageId: 'pkg-1', name: 'Alpha' }), 'host', 'repair_mod'],
+  ['planProfileOrder', () => api.planProfileOrder({ ...INSTALL, name: 'default', packages: ['pkg-1'] }), 'cli_query', 'plan_profile_order'],
+  ['setProfileOrder', () => api.setProfileOrder({ ...INSTALL, name: 'default', packages: ['pkg-1'] }), 'cli_query', 'set_profile_order'],
+  ['listConflicts', () => api.listConflicts(INSTALL), 'cli_query', 'list_conflicts'],
+  ['applyProfile', () => api.applyProfile({ ...INSTALL, name: 'default' }), 'cli_query', 'apply_profile'],
   ['pickArchive', () => api.pickArchive(), 'host', 'pick_archive'],
   ['pickPack', () => api.pickPack(), 'host', 'pick_pack'],
   ['diagnostics', () => api.diagnostics(), 'cli_query', 'diagnostics'],
-  ['copyDiagnostics', () => api.copyDiagnostics(), 'host', 'copy_diagnostics'],
+  ['copyDiagnostics', () => api.copyDiagnostics(INSTALL), 'host', 'copy_diagnostics'],
+  ['checkHealth', () => api.checkHealth(INSTALL), 'cli_query', 'check_health'],
+  ['onlineSource', () => api.onlineSource({ gameId: 'valheim' }), 'cli_query', 'online_source'],
+  ['searchOnline', () => api.searchOnline({ gameId: 'valheim', text: 'boats', categories: ['17'], sort: 'updated', page: 1, deprecated: false, adult: false }), 'cli_query', 'search_online'],
+  ['onlineCategories', () => api.onlineCategories({ gameId: 'valheim' }), 'cli_query', 'online_categories'],
+  ['onlineMod', () => api.onlineMod({ gameId: 'valheim', package: 'Team/Boats' }), 'cli_query', 'online_mod'],
+  ['loadOnlineImages', () => api.loadOnlineImages({ gameId: 'valheim', urls: ['https://example.com/a.png'], batchId: 'b' }), 'cli_query', 'load_online_images'],
   ['openLogFolder', () => api.openLogFolder(), 'host', 'open_log_folder'],
   ['openLink', () => api.openLink({ url: 'https://example.com' }), 'host', 'open_link'],
   ['autoImages', () => api.autoImages(), 'host', 'auto_images'],
@@ -95,6 +115,16 @@ test('every webview API wrapper invokes its expected domain command and op', asy
     assert.equal(call.command, expectedCommand, `${name} command mismatch`);
     assert.equal(call.args.request.op, expectedOp, `${name} op mismatch`);
   }
+  const requests = calls.map(({ command, args }) => ({ command, request: args.request }));
+  if (process.env.MODN_UPDATE_REQUESTS) {
+    const lines = requests.map((request) => `  ${JSON.stringify(request)}`);
+    writeFileSync(REQUESTS, `[\n${lines.join(',\n')}\n]\n`);
+  }
+  assert.deepEqual(
+    JSON.parse(readFileSync(REQUESTS, 'utf8')),
+    JSON.parse(JSON.stringify(requests)),
+    'run this test with MODN_UPDATE_REQUESTS=1, then run the Rust test that reads the file',
+  );
 
   const byOp = new Map(calls.map((call) => [call.args.request.op, call]));
   assert.deepEqual(byOp.get('list_games'), {
@@ -136,7 +166,7 @@ test('every webview API wrapper invokes its expected domain command and op', asy
   });
   assert.deepEqual(byOp.get('copy_diagnostics'), {
     command: 'host',
-    args: { request: { op: 'copy_diagnostics' } },
+    args: { request: { op: 'copy_diagnostics', installation: INSTALL } },
   });
   assert.deepEqual(byOp.get('install_nxm_direct'), {
     command: 'cli_write',

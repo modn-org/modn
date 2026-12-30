@@ -1,4 +1,4 @@
-import { listInstallations } from './api.js';
+import { listInstallations, onlineSource } from './api.js';
 import { messageFor } from './messages.js';
 import { createCollectionsCard } from './library/collections.js';
 import { pageOf } from './library/data.js';
@@ -7,11 +7,14 @@ import { noFilters } from './library/filters.js';
 import { createFomodSheet } from './library/fomod.js';
 import { createModGrid } from './library/grid.js';
 import { createHeader } from './library/header.js';
+import { createHealth } from './library/health.js';
 import { createInstallArchive } from './library/install-archive.js';
 import { openNxmDirect } from './library/nxm-direct.js';
+import { createOnline } from './library/online.js';
 import { createPackImport } from './library/pack-import.js';
 import { createPager } from './library/pager.js';
 import { createPageNavigation, pageHref } from './library/pages.js';
+import { createProfiles } from './library/profiles.js';
 import { createRecentMenu } from './library/recent.js';
 import { createRecovery } from './library/recovery.js';
 import { createHomeRows } from './library/rows.js';
@@ -40,8 +43,8 @@ export function showPage(ctx) {
 }
 
 /**
- * Library view: one game installation with its Home, Browse, Installed and
- * Collections pages and one-click operations.
+ * Library view: one game installation with its Home, Browse, online mod site,
+ * Installed, Collections and Profiles pages and one-click operations.
  * @param {HTMLElement} root
  * @param {{gameId: string, path: string, page: import('./library/pages.js').PageId,
  *   filters?: import('./library/filters.js').Filters, nxm?: string|null}} ctx
@@ -68,6 +71,7 @@ export async function render(root, ctx, signal) {
   const view = element('div', 'modn-view modn-library');
   const status = element('p', 'modn-status');
   status.setAttribute('role', 'status');
+  status.dataset.testid = 'library-status';
   const undoHost = element('div', 'modn-actions');
   const fomodHost = element('div');
   const operations = new Map();
@@ -91,6 +95,13 @@ export async function render(root, ctx, signal) {
     onSettled: refresh,
   });
   const header = createHeader(ctx, installations, () => state.page);
+  const hold = () => profiles.hold();
+  const health = ctx.path
+    ? createHealth(ctx, { hooks, launchUndo, hold, onChanged: refresh, onPending: recovery.show })
+    : null;
+  if (health) {
+    header.actions.append(health.button);
+  }
   header.actions.append(createRecentMenu({ gameId: ctx.gameId, onChanged: refresh, undoHost }));
   const installedActions = element('div', 'modn-actions');
   installedActions.append(installButton.element, packButton.element, updateAll.element);
@@ -103,7 +114,7 @@ export async function render(root, ctx, signal) {
   count.dataset.testid = 'library-count';
   const thumbnails = createThumbnails(ctx);
   const tileOptions = { onChanged: refresh, operations, undoHost, onPending: recovery.show };
-  const grid = createModGrid(ctx, { ...tileOptions, thumbnails });
+  const grid = createModGrid(ctx, { ...tileOptions, hold, thumbnails });
   const results = element('div', 'modn-library__results');
   const toolbar = element('div', 'modn-library__toolbar');
   toolbar.append(count, sidebar.sort);
@@ -118,9 +129,19 @@ export async function render(root, ctx, signal) {
     signal,
   });
   const collections = ctx.path ? createCollectionsCard(ctx, { ...operationDeps, onBlocked }) : null;
+  const profiles = createProfiles(ctx, {
+    onSwitched: refresh,
+    onActive: header.showProfile,
+    onPending: recovery.show,
+  });
   const navigation = createPageNavigation(ctx, gameLabel(ctx.gameId));
   const summary = createSummary(ctx);
   const rows = createHomeRows(ctx, source);
+  const online = createOnline(ctx, {
+    onChange: changeFilters,
+    hrefOf: (number) => pageHref(ctx, 'online', { ...state.filters, page: number }),
+    signal,
+  });
   const page = element('section', 'modn-library__page');
   onViewAbort(signal, () => {
     if (mounted === followRoute) {
@@ -131,8 +152,11 @@ export async function render(root, ctx, signal) {
     collections?.destroy();
     suggestion.destroy();
     thumbnails.destroy();
+    online.destroy();
     sidebar.destroy();
     rows.destroy();
+    profiles.destroy();
+    health?.destroy();
     for (const entry of operations.values()) {
       entry.button.destroy();
     }
@@ -155,6 +179,7 @@ export async function render(root, ctx, signal) {
   }
 
   view.append(
+    health.panel,
     navigation.element,
     status,
     recovery.element,
@@ -166,8 +191,9 @@ export async function render(root, ctx, signal) {
   );
   root.append(view);
   mountPage();
-  sidebar.follow(state.filters, state.page === 'browse');
+  followFilters();
   mounted = followRoute;
+  void offerOnline();
   if (ctx.nxm) {
     void openNxmDirect(ctx.nxm, { ...operationDeps, ctx, host: fomodHost, signal });
   }
@@ -186,12 +212,30 @@ export async function render(root, ctx, signal) {
       mountPage();
     }
     navigation.select(state.page, filters);
-    sidebar.follow(filters, state.page === 'browse');
+    followFilters();
     if (!sameList) {
       navigation.heading.focus();
     }
     void showMods();
     return true;
+  }
+
+  function followFilters() {
+    if (state.page === 'online') {
+      sidebar.stopTyping();
+      void online.show(state.filters);
+    } else {
+      online.leave();
+      sidebar.follow(state.filters, state.page === 'browse');
+    }
+  }
+
+  async function offerOnline() {
+    const { provider } = await onlineSource({ gameId: ctx.gameId }).catch(() => ({}));
+    if (provider && !signal?.aborted) {
+      online.setSite(provider.name);
+      navigation.offerOnline(provider.name);
+    }
   }
 
   function changeFilters(change, typing) {
@@ -212,10 +256,15 @@ export async function render(root, ctx, signal) {
     const content = {
       home: [summary.element, rows.element],
       browse: [listing],
+      online: [online.element],
       installed: [installedActions, listing],
       collections: [collections.element],
+      profiles: [profiles.element],
     }[state.page];
     page.replaceChildren(navigation.heading, ...content);
+    if (state.page === 'profiles') {
+      void profiles.opened();
+    }
   }
 
   function showError(message) {
@@ -313,7 +362,10 @@ export async function render(root, ctx, signal) {
   async function refresh() {
     if (!signal?.aborted) {
       source.clear();
-      await showMods();
+      await Promise.all([showMods(), profiles.load()]);
+    }
+    if (!signal?.aborted) {
+      void health.check();
     }
   }
 

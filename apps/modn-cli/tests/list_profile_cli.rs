@@ -87,6 +87,48 @@ fn collect(root: &Path, directory: &Path, files: &mut BTreeMap<PathBuf, Vec<u8>>
     }
 }
 
+fn findings(doctor: &Value) -> Vec<Value> {
+    let findings = doctor["findings"].as_array().expect("findings");
+    let about_mods = findings
+        .iter()
+        .filter(|finding| !finding["package"].is_null());
+    about_mods.cloned().collect()
+}
+
+#[test]
+fn doctor_json_counts_the_missing_files_of_each_mod() {
+    let fixture = ProfileFixture::new();
+    let files: [(&str, &[u8]); 2] = [
+        ("archive/pc/mod/one.archive", b"1"),
+        ("archive/pc/mod/two.archive", b"2"),
+    ];
+    let alpha = package_id(&install(&fixture, "alpha", &files));
+    assert_eq!(findings(&fixture.json(&["doctor"])), [] as [Value; 0]);
+    for (file, _) in files {
+        fs::remove_file(fixture.game().join(file)).expect("remove managed file");
+    }
+
+    let doctor = fixture.json(&["doctor"]);
+
+    assert_eq!(
+        findings(&doctor),
+        [serde_json::json!({
+            "severity": "problem", "code": "OWNED_FILE_MISSING", "package": alpha, "files": 2
+        })]
+    );
+    let game = doctor["findings"].as_array().expect("findings").iter();
+    let codes: Vec<_> = game
+        .map(|finding| finding["code"].as_str().expect("code"))
+        .collect();
+    assert_eq!(
+        codes
+            .iter()
+            .filter(|code| code.starts_with("OWNED_FILE_"))
+            .count(),
+        1
+    );
+}
+
 fn issue_kinds(doctor: &Value) -> Vec<String> {
     doctor["profile"]["issues"]
         .as_array()
@@ -269,6 +311,12 @@ fn doctor_json_reports_a_winner_mismatch_after_a_priority_change() {
     assert_eq!(issue["path"], SHARED);
     assert_eq!(issue["package"], first);
     assert_eq!(issue["advice"], "modn profile apply --yes");
+    assert_eq!(
+        findings(&doctor),
+        [serde_json::json!({
+            "severity": "problem", "code": "WINNER_MISMATCH", "package": first, "files": 1
+        })]
+    );
 }
 
 #[test]

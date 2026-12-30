@@ -1,7 +1,7 @@
 use super::{HistoryContext, ReleaseMetadata};
 use crate::acquisition::{source_cache_url, ArchiveCache, ArchiveDigest, CacheKey};
 use crate::state::Store;
-use crate::transactions::{CatalogRelease, NexusProvenance, ReleaseDeclarations};
+use crate::transactions::{CatalogRelease, DirectOrigin, ReleaseDeclarations};
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use std::path::{Path, PathBuf};
@@ -11,7 +11,7 @@ pub(crate) fn metadata_for(
     package_id: &str,
     release: Option<&CatalogRelease>,
     archive_blake3: Option<&str>,
-    nexus: Option<&NexusProvenance>,
+    origin: Option<DirectOrigin<'_>>,
 ) -> ReleaseMetadata {
     let standalone = if release.is_none() {
         context.standalone.as_ref()
@@ -39,7 +39,8 @@ pub(crate) fn metadata_for(
             },
             ReleaseDeclarations::of,
         )),
-        nexus: nexus.cloned(),
+        nexus: origin.and_then(DirectOrigin::nexus).cloned(),
+        provider: origin.and_then(DirectOrigin::provider).cloned(),
     }
 }
 
@@ -111,10 +112,12 @@ pub(crate) fn package_metadata(
         })
         .optional()?;
     let nexus = crate::transactions::nexus::of_connection(connection, package_id)?;
+    let provider = crate::transactions::provider::of_connection(connection, package_id)?;
     row.map(
         |(mod_id, version, source, archive_blake3, catalog, declarations)| {
             Ok(ReleaseMetadata {
                 nexus: nexus.clone(),
+                provider: provider.clone(),
                 mod_id,
                 version,
                 source: source

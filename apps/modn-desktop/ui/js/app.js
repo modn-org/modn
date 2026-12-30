@@ -6,12 +6,13 @@ import * as library from './library.js';
 import * as settings from './settings.js';
 import { messageFor } from './messages.js';
 import { startNxmRouting } from './nxm.js';
+import * as online from './online.js';
 import { parseRoute } from './route.js';
 import { showToast } from './toast.js';
 import { clearTheme, loadThemeForGame } from './theme/controller.js';
 import { createThemePanel } from './theme/panel.js';
 
-const SCREENS = { home, library, details, collection, settings };
+const SCREENS = { home, library, details, collection, online, settings };
 const mount = document.getElementById('modn-view');
 const themePanel = createThemePanel(document.getElementById('modn-theme-host'));
 let navigation = 0;

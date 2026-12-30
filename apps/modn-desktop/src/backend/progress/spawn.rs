@@ -63,6 +63,10 @@ pub(crate) fn spawn(backend: &Backend, args: &[OsString], stdin: Stdio) -> io::R
     } else if let Some(value) = std::env::var_os("LOCALAPPDATA") {
         command.env("LOCALAPPDATA", value);
     }
+    #[cfg(feature = "verification")]
+    if let Some(value) = std::env::var_os("MODN_TEST_PROVIDER_SERVER") {
+        command.env("MODN_TEST_PROVIDER_SERVER", value);
+    }
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

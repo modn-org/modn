@@ -189,6 +189,20 @@ test('the history loads once and keeps its tab after an undo', async () => {
   assert.equal(findByTestId(root, 'details-history').hidden, false);
 });
 
+test('a profile switch in the history says what it is and offers no undo', async () => {
+  const entry = (id, kind) => ({ id, kind, packages: [{ mod_id: 'alpha' }] });
+  const { root } = await openTab('history', {
+    entries: [ENTRY],
+    packages: [PACKAGE],
+    answers: { history: [entry('op-2', 'profile_switch'), entry('op-1', 'install')] },
+  });
+  const rows = findAllByClass(root, 'modn-history__entry');
+  assert.deepEqual(
+    rows.map((row) => [row.textContent, findByTestId(row, 'history-undo') !== null]),
+    [['Switched the profile', false], ['InstalledUndo', true]],
+  );
+});
+
 test('a page that cannot load keeps the history and claims nothing else', async () => {
   const { root, text } = await openTab('history', {
     entries: [ENTRY],

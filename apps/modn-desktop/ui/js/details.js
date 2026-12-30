@@ -15,6 +15,7 @@ import { describeMod, modelOf, stateLabel } from './details/model.js';
 import { createRelated } from './details/related.js';
 import { createRequirements } from './details/requirements.js';
 import { createTabs } from './details/tabs.js';
+import { createEnableButton } from './library/enable.js';
 import { lastPageHref } from './library/pages.js';
 import { createPinButton } from './library/pin.js';
 
@@ -76,12 +77,12 @@ async function renderPage(root, ctx, signal, kept) {
   const related = createRelated(ctx);
   const side = element('div', 'modn-details__side');
   side.append(facts.element, ...related.elements);
-  let pin = null;
+  const toggles = {};
   activity.show({
     reload,
     onChange(busy, isOwn) {
-      if (pin) {
-        pin.disabled = busy;
+      for (const toggle of Object.values(toggles)) {
+        toggle.disabled = busy;
       }
       if (!busy && isOwn) {
         files.forget();
@@ -157,7 +158,7 @@ async function renderPage(root, ctx, signal, kept) {
 
   async function copyReport() {
     try {
-      await copyDiagnostics();
+      await copyDiagnostics(ctx);
       showToast('Diagnostics copied.');
     } catch (error) {
       showToast(messageFor(error));
@@ -193,10 +194,10 @@ async function renderPage(root, ctx, signal, kept) {
     return renderPage(root, ctx, signal, kept);
   }
 
-  async function onPinned({ hadFocus }) {
+  async function onToggled(name, { hadFocus }) {
     const page = await activity.settled();
     if (hadFocus && document.activeElement === document.body) {
-      page?.focusPin();
+      page?.focusToggle(name);
     }
   }
 
@@ -237,9 +238,23 @@ async function renderPage(root, ctx, signal, kept) {
       actions.append(adoption.element);
     }
     if (model.installed) {
-      pin = createPinButton(model.installed, model.name, ctx, onPinned, null, activity.isBusy);
-      pin.disabled = activity.isBusy();
-      actions.append(pin);
+      const { isBusy } = activity;
+      toggles.enable = createEnableButton(model.installed, model.name, ctx, {
+        onChanged: (change) => onToggled('enable', change),
+        isBusy,
+      });
+      toggles.pin = createPinButton(
+        model.installed,
+        model.name,
+        ctx,
+        (change) => onToggled('pin', change),
+        null,
+        isBusy,
+      );
+      for (const toggle of Object.values(toggles)) {
+        toggle.disabled = isBusy();
+        actions.append(toggle);
+      }
     }
   }
 
@@ -297,5 +312,5 @@ async function renderPage(root, ctx, signal, kept) {
   }
 
   await apply();
-  return { focusPin: () => pin?.focus() };
+  return { focusToggle: (name) => toggles[name]?.focus() };
 }

@@ -144,6 +144,16 @@ export {
   setAutoImages,
 } from './api/host.js';
 
+export { checkHealth } from './api/health.js';
+
+export {
+  loadOnlineImages,
+  onlineCategories,
+  onlineMod,
+  onlineSource,
+  searchOnline,
+} from './api/online.js';
+
 export {
   importTheme,
   listThemes,
@@ -163,6 +173,21 @@ export {
   setNxmHandler,
   takeNxmLinks,
 } from './api/nxm.js';
+
+export {
+  applyProfile,
+  createProfile,
+  deleteProfile,
+  disableMod,
+  enableMod,
+  listConflicts,
+  listProfiles,
+  planProfileOrder,
+  planProfileSwitch,
+  repairMod,
+  setProfileOrder,
+  switchProfile,
+} from './api/profiles.js';
 
 export {
   bucketStatus,

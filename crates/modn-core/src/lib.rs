@@ -55,6 +55,7 @@ mod profile_priority;
 pub mod profiles;
 pub mod progress;
 mod proton;
+pub mod providers;
 /// Inventory detected game files and produce diagnostic findings.
 pub mod scan;
 /// The archives this PC seeds to peers, and the limits on seeding.

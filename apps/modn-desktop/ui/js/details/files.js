@@ -1,4 +1,5 @@
 import { messageFor } from '../messages.js';
+import { createSharedFiles } from './conflicts.js';
 import { element } from './dom.js';
 import { createPlanReader, createPlanReview } from './plan.js';
 
@@ -51,7 +52,8 @@ function fileRow(path, bytes) {
 
 /**
  * The files of a mod: the ones that Modn owns for an installed mod, or the
- * ones that an install writes. The install review stays in the protected
+ * ones that an install writes. An installed mod also shows the files that it
+ * shares with other mods. The install review stays in the protected
  * prompt layer; this list repeats its files and its reasons for a refusal.
  * @param {{gameId: string, modId: string, path: string}} ctx
  * @returns {{element: HTMLElement, show: (model: Object) => Promise<void>,
@@ -67,7 +69,8 @@ export function createFiles(ctx) {
   const plan = createPlanReader(ctx);
   const review = createPlanReview(plan.read);
   let latest = 0;
-  panel.append(status, list, review);
+  const shared = createSharedFiles(ctx);
+  panel.append(status, shared.element, list, review);
 
   function showOwned({ files = [], directories = [] }) {
     list.setAttribute('aria-label', 'Installed files');
@@ -107,6 +110,7 @@ export function createFiles(ctx) {
     async show(model) {
       status.classList.remove('modn-status--error');
       review.hidden = !model.entry;
+      void shared.show(model.installed?.id ?? null);
       if (model.installed) {
         showOwned(model.installed);
       } else if (model.entry) {

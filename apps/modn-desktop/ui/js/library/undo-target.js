@@ -11,3 +11,13 @@ export function operationIdOf(result) {
   }
   return typeof result.operationId === 'string' ? result.operationId : '';
 }
+
+/**
+ * Whether Modn can undo a history entry. The way back from a profile switch
+ * is another switch.
+ * @param {{kind?: string}} entry
+ * @returns {boolean}
+ */
+export function hasUndo(entry) {
+  return entry.kind !== 'profile_switch';
+}

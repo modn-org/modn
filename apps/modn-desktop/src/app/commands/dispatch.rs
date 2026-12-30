@@ -1,7 +1,7 @@
-use super::domain::{CliQuery, CliWrite, HostOp, NxmOp, ThemeOp};
+use super::domain::{CliQuery, CliWrite, HostOp, Installation, NxmOp, ThemeOp};
 use super::{
-    adoption, appearance, args, call_cli, fomod, games, library, link, nxm, operations, settings,
-    themes, write_cli,
+    adoption, appearance, args, call_cli, fomod, games, library, link, nxm, online, operations,
+    profiles, settings, themes, write_cli,
 };
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
@@ -77,6 +77,63 @@ pub(crate) async fn cli_query(
             )
             .await
         }
+        CliQuery::ListProfiles { installation } => {
+            call_cli(&state, args::profile::profiles(&installation.into_game())).await
+        }
+        CliQuery::CreateProfile {
+            installation,
+            name,
+            copy_of,
+        } => {
+            call_cli(
+                &state,
+                args::profile::create_profile(
+                    &installation.into_game(),
+                    &name,
+                    copy_of.as_deref(),
+                )?,
+            )
+            .await
+        }
+        CliQuery::PlanProfileSwitch { installation, name } => {
+            profiles::plan_switch(&state, installation.into_game(), &name).await
+        }
+        CliQuery::PlanProfileOrder {
+            installation,
+            name,
+            packages,
+        } => {
+            profiles::call(
+                &state,
+                args::profile::plan_profile_order(&installation.into_game(), &name, &packages)?,
+            )
+            .await
+        }
+        CliQuery::SetProfileOrder {
+            installation,
+            name,
+            packages,
+        } => {
+            profiles::call(
+                &state,
+                args::profile::set_profile_order(&installation.into_game(), &name, &packages)?,
+            )
+            .await
+        }
+        CliQuery::ListConflicts { installation } => {
+            call_cli(&state, args::profile::conflicts(&installation.into_game())).await
+        }
+        CliQuery::ApplyProfile { installation, name } => {
+            profiles::call(
+                &state,
+                args::profile::apply_profile(&installation.into_game(), &name)?,
+            )
+            .await
+        }
+        CliQuery::EnableMod {
+            installation,
+            package_id,
+        } => profiles::enable_mod(&state, installation.into_game(), &package_id).await,
         CliQuery::Recover { game_id } => call_cli(&state, args::recover(&game_id)?).await,
         CliQuery::CollectionSuggestion { installation } => {
             call_cli(&state, args::collection_suggest(&installation.into_game())?).await
@@ -105,6 +162,26 @@ pub(crate) async fn cli_query(
         }
         CliQuery::Play { installation } => games::play(&state, installation.into_game()).await,
         CliQuery::FomodInstaller { archive } => fomod::fomod_installer(&state, archive).await,
+        CliQuery::CheckHealth { installation } => {
+            library::check_health(&state, &installation.into_game()).await
+        }
+        CliQuery::OnlineSource { game_id } => {
+            online::ask(&state, args::online::source(&game_id)?).await
+        }
+        CliQuery::SearchOnline { game_id, search } => {
+            online::ask(&state, args::online::search(&game_id, &search)?).await
+        }
+        CliQuery::OnlineCategories { game_id } => {
+            online::ask(&state, args::online::categories(&game_id)?).await
+        }
+        CliQuery::OnlineMod { game_id, package } => {
+            online::ask(&state, args::online::show(&game_id, &package)?).await
+        }
+        CliQuery::LoadOnlineImages {
+            game_id,
+            urls,
+            batch_id,
+        } => online::load_images(&state, &game_id, &urls, &batch_id).await,
         CliQuery::Diagnostics {} => Ok(Value::String(library::diagnostics(&state).await?)),
         CliQuery::BucketStatus {} => settings::bucket_status(&state).await,
         CliQuery::CacheStatus {} => settings::cache_status(&state).await,
@@ -254,6 +331,15 @@ pub(crate) async fn cli_write(
             )
             .await
         }
+        CliWrite::SwitchProfile { installation, name } => {
+            write_cli(
+                &app,
+                &state,
+                run,
+                args::profile::switch_profile(&installation.into_game(), &name)?,
+            )
+            .await
+        }
         CliWrite::AdoptCatalog {
             installation,
             mod_id,
@@ -333,8 +419,27 @@ pub(crate) async fn host(
         HostOp::RemoveGame { installation } => Ok(json!(
             games::remove_game(&app, &state, installation.into_game()).await?
         )),
-        HostOp::CopyDiagnostics {} => {
-            library::copy_diagnostics(&state).await?;
+        HostOp::DeleteProfile { installation, name } => Ok(json!(
+            profiles::delete_profile(&app, &state, installation.into_game(), name).await?
+        )),
+        HostOp::DisableMod {
+            installation,
+            package_id,
+            name,
+        } => Ok(json!(
+            profiles::disable_mod(&app, &state, installation.into_game(), &package_id, name)
+                .await?
+        )),
+        HostOp::RepairMod {
+            installation,
+            package_id,
+            name,
+        } => Ok(json!(
+            profiles::repair_mod(&app, &state, installation.into_game(), &package_id, name).await?
+        )),
+        HostOp::CopyDiagnostics { installation } => {
+            let game = installation.map(Installation::into_game);
+            library::copy_diagnostics(&state, game.as_ref()).await?;
             Ok(Value::Null)
         }
         HostOp::OpenLogFolder {} => {

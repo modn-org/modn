@@ -152,8 +152,9 @@ fn details_wire_the_commands_and_the_clipboard() {
         "Copy diagnostics must use the Rust clipboard command"
     );
     assert!(
-        read("ui/js/api/host.js")
-            .contains("invoke('host', { request: { op: 'copy_diagnostics' } })"),
+        read("ui/js/api/host.js").contains(
+            "invoke('host', { request: { op: 'copy_diagnostics', installation: game } })"
+        ),
         "the API must invoke the copy_diagnostics command"
     );
     assert!(

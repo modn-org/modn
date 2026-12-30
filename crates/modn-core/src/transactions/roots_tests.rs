@@ -87,7 +87,7 @@ fn schema_version(store: &Store) -> i64 {
 #[test]
 fn interrupted_install_under_v3_recovers() {
     let mut lab = Lab::new();
-    assert_eq!(schema_version(&lab.store), 10);
+    assert_eq!(schema_version(&lab.store), 11);
     let archive = lab.archive("crash");
     lab.crash_install(&archive);
     assert!(lab.game.join("data/mods/crash-1.bin").exists());
@@ -102,6 +102,27 @@ fn interrupted_install_under_v3_recovers() {
         .install_operations_zip(&lab.game, &archive, &plan(&lab.game, &archive))
         .unwrap();
     assert_eq!(package.files.len(), 2);
+}
+
+#[test]
+fn an_install_interrupted_under_schema_ten_recovers_before_the_migration() {
+    let mut lab = Lab::new();
+    let path = lab.dir.path().join("state/state.sqlite");
+    lab.store
+        .connection
+        .execute_batch("DROP TABLE provider_provenance; PRAGMA user_version = 10;")
+        .unwrap();
+    lab.crash_install(&lab.archive("crash"));
+
+    assert!(Store::open(&path).is_err());
+    lab.store = Store::open_for_recovery(&path).unwrap();
+    assert_eq!(lab.store.recover().unwrap(), 1);
+    assert_eq!(schema_version(&lab.store), 10);
+    assert!(tree(&lab.game).is_empty());
+
+    lab.store = Store::open(&path).unwrap();
+    assert_eq!(schema_version(&lab.store), 11);
+    assert!(lab.store.pending().unwrap().is_empty());
 }
 
 #[test]

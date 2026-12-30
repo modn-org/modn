@@ -1,6 +1,7 @@
 use super::install::Fault;
 use super::journal::lock_store;
-use super::restore::{self, RestoreCandidate};
+use super::restore::RestoreCandidate;
+use super::verified_members::VerifiedMembers;
 use super::withdrawal::{RemovalCommit, WithdrawalKind};
 use super::ManagedPackage;
 use crate::archive::inspect;
@@ -351,8 +352,8 @@ fn restore_uses_a_verified_index_hint_without_rewriting_the_index() {
     fixture.write_index(&pin, &hinted_name);
     let index = fs::read(fixture.index_path()).expect("index");
 
-    let cache = restore::cache(&fixture.store);
-    let archive = restore::verified_archive(&fixture.store, &cache, &candidate(&first.id))
+    let archive = VerifiedMembers::new(&fixture.store)
+        .archive(&candidate(&first.id).package_id)
         .expect("lookup")
         .expect("verified archive");
 

@@ -62,6 +62,12 @@ impl ArchiveIndex {
         self.entries.get(pin).map(String::as_str)
     }
 
+    pub(super) fn digest_of(&self, file_name: &str) -> Option<&str> {
+        self.entries
+            .iter()
+            .find_map(|(pin, name)| (name == file_name).then_some(pin.hex.as_str()))
+    }
+
     pub(super) fn insert(&mut self, pin: ArchivePin, name: String) {
         self.entries.insert(pin, name);
     }

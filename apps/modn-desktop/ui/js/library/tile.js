@@ -2,6 +2,7 @@ import { installMod, planInstall, undo, uninstall, update } from '../api.js';
 import { createOperationButton, isOperationActive } from '../op-button.js';
 import { showToast } from '../toast.js';
 import { element, detailsHref, initials } from './dom.js';
+import { createEnableButton, isDisabled } from './enable.js';
 import { createPinButton } from './pin.js';
 
 /**
@@ -42,6 +43,14 @@ function operationEntry(operations, key, build) {
   return entry;
 }
 
+function stateOf({ installedPackage, hasUpdate }) {
+  if (!installedPackage) {
+    return 'Not installed';
+  }
+  const state = hasUpdate ? 'Update available' : 'Installed';
+  return isDisabled(installedPackage) ? `${state} · Disabled` : state;
+}
+
 function operationSubject(model) {
   const installed = model.installedPackage;
   return installed ? `package-${installed.id}` : `${model.bucket}:${model.modId}`;
@@ -69,6 +78,7 @@ function runningEntries(operations, subject, offered) {
  *   operations: Map<string, {button: ReturnType<typeof createOperationButton>}>,
  *   undoHost?: HTMLElement|null,
  *   onPending?: () => void,
+ *   hold?: () => () => void,
  *   thumbnails?: {watch: (model: Object, art: HTMLElement) => void}|null,
  * }} options
  * @returns {HTMLLIElement}
@@ -76,7 +86,7 @@ function runningEntries(operations, subject, offered) {
 export function createTile(
   model,
   ctx,
-  { onChanged, operations, undoHost = null, onPending = null, thumbnails = null },
+  { onChanged, operations, undoHost = null, onPending = null, hold, thumbnails = null },
 ) {
   const hooks = undoHooks(ctx.gameId);
   const installed = model.installedPackage;
@@ -117,11 +127,7 @@ export function createTile(
     body.append(tags);
   }
 
-  const state = element(
-    'p',
-    'modn-tile__state',
-    installed ? (model.hasUpdate ? 'Update available' : 'Installed') : 'Not installed',
-  );
+  const state = element('p', 'modn-tile__state', stateOf(model));
   const actions = element('div', 'modn-tile__actions');
   body.append(state, actions);
 
@@ -221,6 +227,9 @@ export function createTile(
   buttons.push(...runningEntries(operations, subject, buttons));
   for (const entry of buttons) {
     actions.append(entry.button.element);
+  }
+  if (isDisabled(installed)) {
+    actions.append(createEnableButton(installed, model.name, ctx, { onChanged, onPending, hold }));
   }
   if (installed) {
     actions.append(createPinButton(installed, model.name, ctx, onChanged, onPending));

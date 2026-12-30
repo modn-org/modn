@@ -69,4 +69,5 @@ test('an empty plan is a reason only when nothing else explains it', () => {
   assert.deepEqual(texts([{ code: 'TOO_MANY_FILES' }, empty]), [
     'The archive has more files than Modn can install.',
   ]);
+  assert.equal(texts([empty, empty]).length, 1, 'the rules of the game and Modn both report it');
 });

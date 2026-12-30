@@ -1,4 +1,5 @@
 use modn_core::acquisition::{FetchError, SourceBody, SourcePolicy, SourceTransport};
+use modn_core::providers::{request_url, uses_test_server, ProviderResponse, ProviderTransport};
 use std::io::Read;
 
 #[cfg(test)]
@@ -6,7 +7,7 @@ use super::fixture_response;
 
 fn agent(policy: &SourcePolicy, redirects: bool) -> ureq::Agent {
     let mut builder = ureq::Agent::config_builder()
-        .https_only(true)
+        .https_only(!uses_test_server())
         .timeout_connect(Some(policy.connect_timeout()))
         .timeout_per_read(Some(policy.idle_timeout()))
         .user_agent(concat!("modn/", env!("CARGO_PKG_VERSION")));
@@ -70,5 +71,32 @@ impl SourceTransport for HttpTransport {
             Box::new(response.into_body().into_reader()),
             total,
         ))
+    }
+}
+
+impl ProviderTransport for HttpTransport {
+    fn get(&self, url: &str, policy: &SourcePolicy) -> Result<ProviderResponse, FetchError> {
+        let response = agent(policy, false)
+            .get(request_url(url).as_ref())
+            .header("Accept", "application/json, image/*")
+            .call()
+            .map_err(classify)?;
+        let status = response.status();
+        if status.is_redirection() {
+            let location = response
+                .headers()
+                .get("location")
+                .and_then(|value| value.to_str().ok());
+            return location
+                .map(|location| ProviderResponse::Redirect(location.to_owned()))
+                .ok_or(FetchError::Http(status.as_u16()));
+        }
+        if status != 200 {
+            return Err(FetchError::Http(status.as_u16()));
+        }
+        Ok(ProviderResponse::Body(SourceBody::new(
+            Box::new(response.into_body().into_reader()),
+            None,
+        )))
     }
 }

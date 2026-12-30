@@ -19,6 +19,7 @@ pub(crate) use directory::case_key as directory_candidate_key;
 pub(crate) use directory::ownership_key;
 mod cleanup;
 mod commit;
+mod direct_origin;
 mod directory_ledger;
 #[cfg(test)]
 mod generic_tests;
@@ -48,7 +49,13 @@ mod override_tests;
 mod profile_apply_crash_tests;
 #[cfg(test)]
 mod profile_apply_tests;
+#[cfg(test)]
+mod profile_join_tests;
 mod profile_materialize;
+#[cfg(test)]
+mod profile_order_tests;
+#[cfg(test)]
+mod profile_repair_tests;
 mod profile_switch;
 #[cfg(test)]
 mod profile_toggle_crash_tests;
@@ -56,6 +63,9 @@ mod profile_toggle_crash_tests;
 mod profile_toggle_tests;
 #[cfg(test)]
 mod progress_tests;
+pub(crate) mod provider;
+#[cfg(test)]
+mod provider_tests;
 mod recovery;
 mod restore;
 #[cfg(test)]
@@ -102,6 +112,7 @@ pub use catalog::{
     RecordedDependency, ReleaseDeclarations,
 };
 pub use cleanup::CleanupApproval;
+pub(crate) use direct_origin::DirectOrigin;
 pub(crate) use journal::lock_store;
 pub use journal::{ManagedPackage, OwnedFile};
 pub use native_injector::{
@@ -111,12 +122,13 @@ pub use native_injector::{
 pub use nexus::NexusProvenance;
 pub(crate) use profile_materialize::{member_order, write_ranks};
 pub use profile_materialize::{
-    PriorityReport, ProfileApply, ProfileToggle, ToggleAction, ToggleChange,
+    PackageRepair, PriorityReport, ProfileApply, ProfileToggle, ToggleAction, ToggleChange,
 };
 pub use profile_switch::{
     plan_profile_switch, profile_switch, PathAction, PlannedPath, ProfileSwitchOptions,
     ProfileSwitchOutcome, ProfileSwitchPlan, UnchangedPath,
 };
+pub use provider::ProviderProvenance;
 pub use stack::StackMember;
 pub use uninstall_plan::{PlannedRemoval, PlannedRestore, UninstallScope};
 pub use update_changes::UpdateChanges;

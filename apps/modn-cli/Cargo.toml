@@ -41,7 +41,7 @@ ureq = "3"
 uuid = { version = "1", features = ["v4"] }
 
 [dev-dependencies]
-modn-core = { path = "../../crates/modn-core", features = ["test-catalog-dht", "test-checkver-endpoints", "test-instruction-budget", "test-known-source-redirect", "test-main-bucket-releases", "test-main-key", "test-pack-github", "test-pack-peer", "test-seed"] }
+modn-core = { path = "../../crates/modn-core", features = ["test-catalog-dht", "test-checkver-endpoints", "test-instruction-budget", "test-known-source-redirect", "test-main-bucket-releases", "test-main-key", "test-pack-github", "test-pack-peer", "test-provider-server", "test-seed"] }
 proptest = { version = "1", default-features = false, features = ["std"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 sevenz-rust2 = { version = "0.24", default-features = false, features = ["compress"] }

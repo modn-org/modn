@@ -15,13 +15,19 @@ use std::path::Path;
 use crate::transactions::ownership_key;
 
 pub mod clusters;
+pub mod findings;
+mod folders;
 pub(crate) mod generated;
 pub mod profile_health;
 
 #[cfg(test)]
 mod attribution_tests;
 #[cfg(test)]
+mod folders_tests;
+#[cfg(test)]
 mod profile_health_tests;
+#[cfg(test)]
+mod required_package_tests;
 
 struct OwnershipScan {
     report: ScanReport,
@@ -150,6 +156,7 @@ fn scan_inner_selected(
             }
         }
     }
+    folders::attribute(&mut report.mods, &report.owned_files, &game, content);
     let generated = generated::checks(store, &game, &roots)?;
     generated::apply(&mut report, &generated, &game, content);
     Ok(OwnershipScan {
@@ -315,7 +322,9 @@ pub fn doctor_with_ownership_appdata(
             diagnostics: source_diagnostics,
             created_directories,
             profile,
-        });
+            findings: Vec::new(),
+        }
+        .with_findings());
     }
     let selection = ModuleSelection::resolve(roots, game_id)?;
     let outcome = scan_inner_selected(&selection, store, installation, appdata)?;
@@ -349,7 +358,7 @@ pub fn doctor_with_ownership_appdata(
     report.diagnostics.extend(source_diagnostics);
     report.created_directories = store.created_directories(installation)?;
     report.profile = profile_health::health(store, installation)?;
-    Ok(report)
+    Ok(report.with_findings())
 }
 
 fn module_source_diagnostics(roots: &ManagerRoots, game_id: &str) -> Result<Vec<Diagnostic>> {

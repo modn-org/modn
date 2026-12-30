@@ -19,6 +19,7 @@ const BLOCKERS = {
   EXECUTABLE_PAYLOAD: 'The archive has a program that Modn does not install.',
   SOURCE_CHANGED: 'The archive changed while Modn read it. Try again.',
 };
+const NO_FILES = 'NO_INSTALLABLE_FILES';
 const FRAMEWORK = /_NOT_INSTALLED$/;
 const MISSING_FRAMEWORK = 'This mod needs a framework that the game does not have. Install the framework first.';
 const REFUSED_ARCHIVE = 'Modn does not accept the files of this archive for this game.';
@@ -58,7 +59,7 @@ function blockerReasons(report) {
   const reasons = new Map();
   for (const { code, executable } of blockers) {
     const isQuestion = Boolean(executable) && asked.includes(executable);
-    const isEcho = code === 'NO_INSTALLABLE_FILES' && blockers.length > 1;
+    const isEcho = code === NO_FILES && blockers.some((other) => other.code !== NO_FILES);
     const isOpen = FRAMEWORK.test(code) && addedMods(report) > 0;
     if (!isQuestion && !isEcho && !isOpen) {
       const text = blockerText(code);

@@ -101,15 +101,17 @@ keys use `case_key`: per-character uppercase on Windows and exact paths elsewher
 Writable state opens migrate stored file, directory and created-directory
 keys in one transaction. Exact keys require no updates.
 A collision refuses the open and
-preserves every ownership record. Read-only opens do not migrate state.
-Schema version 10 records each installation root in `installation_roots`, and
+preserves every ownership record. Read-only opens do not migrate stored keys.
+The manager state schema records each installation root in `installation_roots`, and
 every ownership and created-directory key is qualified by
 `(game_path, root, path_key)`. The current schema keeps `profiles`,
 `profile_packages` and `file_claims`, makes `managed_files` hold one winner row
 per path with its `profile_id`, and adds the schema 9 deploy tables
-(`generated_files`, `pending_deploys`) and schema 10 `nexus_provenance`;
-`state/schema.rs` validates the exact schema version and required layout. Store
-opens refuse any other version or layout and have no migration path. The
+(`generated_files`, `pending_deploys`), schema 10 `nexus_provenance` and schema
+11 `provider_provenance`. `state/schema.rs` validates the exact schema version
+and required layout. A writable open changes a schema 10 database to schema 11
+after it writes a backup, and a read-only open reads schema 10 through a copy in
+memory (`state/migrate.rs`). Every other version or layout is refused. The
 checks record only the `game` root; a declared content root is exercised by
 the content-root CLI tests, not by these properties.
 
