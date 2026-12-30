@@ -199,4 +199,90 @@ impl ArchiveCache {
         }
         Ok(entries)
     }
+
+    /// List cached archives that are retired or whose BLAKE3 digest is not in `used_digests`.
+    pub fn unused_entries(
+        &self,
+        used_digests: &std::collections::BTreeSet<String>,
+    ) -> Result<Vec<CacheEntry>> {
+        let mut unused = Vec::new();
+        for entry in self.entries(None)? {
+            if entry.retired {
+                unused.push(entry);
+                continue;
+            }
+            let digest = blake3_hex_file(&entry.path)?;
+            if !used_digests.contains(&digest) {
+                unused.push(entry);
+            }
+        }
+        Ok(unused)
+    }
+
+    /// Remove every entry reported by [`ArchiveCache::unused_entries`].
+    pub fn remove_unused(
+        &self,
+        used_digests: &std::collections::BTreeSet<String>,
+    ) -> Result<Vec<CacheEntry>> {
+        let entries = self.unused_entries(used_digests)?;
+        for entry in &entries {
+            fs::remove_file(&entry.path)
+                .with_context(|| format!("cannot remove {}", entry.path.display()))?;
+        }
+        Ok(entries)
+    }
+}
+
+fn blake3_hex_file(path: &Path) -> Result<String> {
+    let mut file =
+        fs::File::open(path).with_context(|| format!("cannot read {}", path.display()))?;
+    let mut hasher = blake3::Hasher::new();
+    let mut buffer = [0u8; 64 * 1024];
+    loop {
+        let count = file.read(&mut buffer)?;
+        if count == 0 {
+            break;
+        }
+        hasher.update(&buffer[..count]);
+    }
+    Ok(hasher.finalize().to_hex().to_string())
+}
+
+#[cfg(test)]
+mod unused_tests {
+    use super::ArchiveCache;
+    use std::collections::BTreeSet;
+    use std::fs;
+
+    #[test]
+    fn remove_unused_keeps_active_digests_and_removes_unreferenced_and_retired() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache = ArchiveCache::new(dir.path().to_path_buf());
+        let used_bytes = b"used-archive-payload";
+        let unused_bytes = b"unused-archive-payload";
+        let used_path = dir.path().join("balatro#used#1.0.0#aaaaaaa.zip");
+        let unused_path = dir.path().join("balatro#unused#1.0.0#bbbbbbb.zip");
+        let retired_path = dir.path().join(format!(
+            "balatro#old#1.0.0#git-{}-{}.zip",
+            "a".repeat(40),
+            "b".repeat(64)
+        ));
+        fs::write(&used_path, used_bytes).expect("used");
+        fs::write(&unused_path, unused_bytes).expect("unused");
+        fs::write(&retired_path, used_bytes).expect("retired");
+
+        let mut active = BTreeSet::new();
+        active.insert(blake3::hash(used_bytes).to_hex().to_string());
+
+        let unused = cache.unused_entries(&active).expect("unused entries");
+        assert_eq!(unused.len(), 2);
+        assert!(unused.iter().any(|entry| entry.mod_id == "unused"));
+        assert!(unused.iter().any(|entry| entry.retired));
+
+        let removed = cache.remove_unused(&active).expect("remove unused");
+        assert_eq!(removed.len(), 2);
+        assert!(used_path.is_file(), "active archive must remain cached");
+        assert!(!unused_path.exists());
+        assert!(!retired_path.exists());
+    }
 }

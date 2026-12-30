@@ -12,7 +12,7 @@ use crate::commands::CacheCommand;
 use crate::nxm::NxmLink;
 use crate::progress::Progress;
 use anyhow::{bail, Result};
-pub(crate) use http::{fetch, HttpTransport};
+pub(crate) use http::{fetch_measured, HttpTransport};
 use modn_core::acquisition::SourceTransport;
 use modn_core::acquisition::{
     source_cache_url, ArchiveCache, FetchError, RecordedArchive, SourceAttempt, SourcePolicy,
@@ -230,30 +230,60 @@ fn refetchable_source(sources: &[PackageSource]) -> Option<&PackageSource> {
     })
 }
 
+fn active_digests(roots: &ManagerRoots) -> Result<std::collections::BTreeSet<String>> {
+    let db = roots.state_database();
+    if !db.exists() {
+        return Ok(std::collections::BTreeSet::new());
+    }
+    modn_core::state::Store::open_readonly(&db)?.active_archive_digests()
+}
+
 pub(super) fn run(command: CacheCommand, roots: &ManagerRoots, json: bool) -> Result<()> {
     let cache = roots.archive_cache();
-    let (entries, removed) = match command {
-        CacheCommand::Show { mod_id } => (cache.entries(mod_id.as_deref())?, false),
-        CacheCommand::Rm { mod_id, all } => {
-            let filter = match (mod_id, all) {
-                (Some(_), true) => bail!("choose a mod ID or --all, not both"),
-                (None, false) => bail!("name a mod ID to remove, or pass --all"),
-                (mod_id, _) => mod_id,
+    let (entries, removed, unused_summary) = match command {
+        CacheCommand::Show { mod_id } => {
+            let entries = cache.entries(mod_id.as_deref())?;
+            let summary = if mod_id.is_none() {
+                let used = active_digests(roots)?;
+                let unused = cache.unused_entries(&used)?;
+                let unused_bytes: u64 = unused.iter().map(|entry| entry.bytes).sum();
+                Some((unused.len(), unused_bytes))
+            } else {
+                None
             };
-            (cache.remove(filter.as_deref())?, true)
+            (entries, false, summary)
         }
+        CacheCommand::Rm {
+            mod_id,
+            all,
+            unused,
+        } => match (mod_id, all, unused) {
+            (Some(_), true, _) | (Some(_), _, true) | (_, true, true) => {
+                bail!("choose a mod ID, --unused, or --all, not more than one")
+            }
+            (None, false, false) => bail!("name a mod ID to remove, or pass --unused or --all"),
+            (None, false, true) => {
+                let used = active_digests(roots)?;
+                (cache.remove_unused(&used)?, true, None)
+            }
+            (mod_id, _, false) => (cache.remove(mod_id.as_deref())?, true, None),
+        },
     };
     let bytes: u64 = entries.iter().map(|entry| entry.bytes).sum();
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&serde_json::json!({
-                "cache": cache.root(),
-                "removed": removed,
-                "entries": entries,
-                "bytes": bytes,
-            }))?
-        );
+        let mut payload = serde_json::json!({
+            "cache": cache.root(),
+            "removed": removed,
+            "entries": entries,
+            "bytes": bytes,
+        });
+        if let (Some((unused_count, unused_bytes)), Some(object)) =
+            (unused_summary, payload.as_object_mut())
+        {
+            object.insert("unused_count".to_owned(), serde_json::json!(unused_count));
+            object.insert("unused_bytes".to_owned(), serde_json::json!(unused_bytes));
+        }
+        println!("{}", serde_json::to_string_pretty(&payload)?);
         return Ok(());
     }
     for entry in &entries {

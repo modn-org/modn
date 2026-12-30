@@ -10,6 +10,7 @@
 use anyhow::Result;
 use modn_core::acquisition::NexusApiKey;
 use modn_core::error::{coded, ErrorCode};
+use modn_core::progress::OperationControl;
 use serde::Deserialize;
 use std::io;
 use std::net::TcpStream;
@@ -49,15 +50,32 @@ struct ReplyData {
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
 impl SignIn<'_> {
+    #[cfg_attr(
+        not(test),
+        expect(
+            dead_code,
+            reason = "CLI calls run_with_control; tests call run directly"
+        )
+    )]
     pub(super) fn run(&self, open: &mut dyn FnMut(&str)) -> Result<NexusApiKey> {
+        self.run_with_control(open, &OperationControl::default())
+    }
+
+    pub(super) fn run_with_control(
+        &self,
+        open: &mut dyn FnMut(&str),
+        control: &OperationControl,
+    ) -> Result<NexusApiKey> {
         validate_application(self.application)?;
+        control.begin()?;
         let id = uuid::Uuid::new_v4().to_string();
         let deadline = Instant::now() + self.timeout;
         let mut token: Option<String> = None;
         let mut reconnects = 0;
         loop {
+            control.checkpoint()?;
             let mut socket = self.connect(&id, token.as_deref())?;
-            match self.listen(&mut socket, &id, &mut token, deadline, open)? {
+            match self.listen(&mut socket, &id, &mut token, deadline, open, control)? {
                 Some(key) => {
                     socket.close(None).ok();
                     return Ok(key);
@@ -97,8 +115,10 @@ impl SignIn<'_> {
         token: &mut Option<String>,
         deadline: Instant,
         open: &mut dyn FnMut(&str),
+        control: &OperationControl,
     ) -> Result<Option<NexusApiKey>> {
         loop {
+            control.checkpoint()?;
             if Instant::now() >= deadline {
                 return Err(coded(
                     ErrorCode::NexusSsoTimeout,

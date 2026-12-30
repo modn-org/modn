@@ -239,6 +239,22 @@ impl Store {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(installations)
     }
+
+    /// Lowercase BLAKE3 archive digests currently referenced by installed
+    /// packages or pending transactions across every registered game.
+    pub fn active_archive_digests(&self) -> Result<std::collections::BTreeSet<String>> {
+        let mut statement = self.connection.prepare(
+            "SELECT DISTINCT lower(archive_blake3) FROM managed_packages
+             WHERE archive_blake3 IS NOT NULL AND archive_blake3 != ''
+             UNION
+             SELECT DISTINCT lower(archive_blake3) FROM pending_transactions
+             WHERE archive_blake3 IS NOT NULL AND archive_blake3 != ''",
+        )?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<rusqlite::Result<std::collections::BTreeSet<_>>>()?;
+        Ok(rows)
+    }
 }
 
 // Canonicalize the nearest existing parent when an uninstalled game folder

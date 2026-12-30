@@ -1,4 +1,5 @@
 use crate::commands::BucketCommand;
+use crate::progress::Progress;
 use crate::state_access::validate_write_targets;
 use anyhow::{anyhow, bail, Context, Result};
 use modn_core::buckets::{
@@ -220,6 +221,7 @@ pub(super) fn run(
     roots: &ManagerRoots,
     json_output: bool,
     game: Option<&str>,
+    progress: &Progress,
 ) -> Result<()> {
     let store = BucketStore::new(roots);
     if matches!(
@@ -294,7 +296,7 @@ pub(super) fn run(
             return untrust_modules(&store, &bucket, json_output);
         }
         BucketCommand::Update { name } => {
-            return crate::bucket_update::run(name.as_deref(), roots, json_output);
+            return crate::bucket_update::run(name.as_deref(), roots, json_output, progress);
         }
         BucketCommand::Add { name, path } => serde_json::to_value(store.add(&name, &path)?)?,
         BucketCommand::Remove { name } => {
@@ -302,6 +304,28 @@ pub(super) fn run(
             serde_json::json!({"removed": name})
         }
         BucketCommand::List => serde_json::to_value(store.list()?)?,
+        BucketCommand::Status => {
+            let status = store.main_status()?;
+            let registered = store.list_registered()?;
+            let mut value = serde_json::to_value(&status)?;
+            if let Some(object) = value.as_object_mut() {
+                object.insert("buckets".to_owned(), serde_json::to_value(&registered)?);
+            }
+            if json_output {
+                println!("{}", serde_json::to_string_pretty(&value)?);
+            } else if status.present {
+                let version = status
+                    .release
+                    .as_deref()
+                    .or(status.digest.as_deref())
+                    .unwrap_or("unknown");
+                let updated = status.updated_at.as_deref().unwrap_or("unknown");
+                println!("main: {version} (updated {updated})");
+            } else {
+                println!("main: not installed; run `modn bucket update`");
+            }
+            return Ok(());
+        }
         BucketCommand::Show { package } => serde_json::to_value(store.show(&package)?)?,
     };
     if json_output {

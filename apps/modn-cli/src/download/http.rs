@@ -45,11 +45,7 @@ pub(super) fn fetch_metadata(url: &str) -> anyhow::Result<Box<dyn Read>> {
     Ok(Box::new(response.into_body().into_reader()))
 }
 
-pub(crate) fn fetch(url: &str) -> anyhow::Result<Box<dyn Read>> {
-    Ok(fetch_measured(url)?.0)
-}
-
-pub(super) fn fetch_measured(url: &str) -> anyhow::Result<(Box<dyn Read>, Option<u64>)> {
+pub(crate) fn fetch_measured(url: &str) -> anyhow::Result<(Box<dyn Read>, Option<u64>)> {
     let body = HttpTransport.open(url, &SourcePolicy::default())?;
     Ok((body.reader, body.total))
 }
