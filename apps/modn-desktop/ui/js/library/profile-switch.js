@@ -84,6 +84,9 @@ export function createSwitchReview(ctx, name, options) {
     onStateChange: (state) => {
       busy = state !== 'idle' && state !== 'blocked';
       cancel.disabled = busy;
+      if (!busy && options.whenFree()) {
+        hold();
+      }
     },
     onSettled: options.onSettled,
     onError: showError,
