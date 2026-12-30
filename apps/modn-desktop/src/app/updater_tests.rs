@@ -126,15 +126,20 @@ fn a_cancelled_update_does_not_reach_the_installer() {
     let runs = Arc::new(Runs::default());
     let run = runs.start("update").expect("run");
     assert!(runs.cancel("update"));
-    let error = tauri::async_runtime::block_on(close_for_install(
-        &gate,
-        &run,
-        &directory.join("modn-desktop.exe"),
-        Duration::from_secs(5),
-    ))
-    .err()
-    .expect("cancelled");
-    assert_eq!(error.code(), "CANCELLED");
+    let install = || {
+        tauri::async_runtime::block_on(close_for_install(
+            &gate,
+            &run,
+            &directory.join("modn-desktop.exe"),
+            Duration::from_secs(5),
+        ))
+        .err()
+        .expect("cancelled")
+    };
+    assert_eq!(install().code(), "CANCELLED");
+    let work = [gate.enter().expect("update"), gate.enter().expect("work")];
+    assert_eq!(install().code(), "CANCELLED", "a cancel ends the wait");
+    drop(work);
     assert!(gate.enter().is_ok());
     let _ = fs::remove_dir_all(&directory);
 }
