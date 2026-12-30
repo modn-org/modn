@@ -5,7 +5,7 @@ import { element, initials, onViewAbort } from './library/dom.js';
 import { collectionHref, pageHref, rememberPage } from './library/pages.js';
 import { createRecovery } from './library/recovery.js';
 import { createThumbnails } from './library/thumbnails.js';
-import { createTile, undoHooks } from './library/tile.js';
+import { createTile, createUndoLauncher, undoHooks } from './library/tile.js';
 import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 
@@ -70,9 +70,12 @@ export async function render(root, ctx, signal) {
   const operations = new Map();
   const hooks = undoHooks(ctx.gameId);
   let members = [];
+  let installState = 'idle';
+  let latest = 0;
 
   const install = createOperationButton({
     ...hooks,
+    launchUndo: createUndoLauncher({ ...hooks, host: undoHost, onSettled: refresh }),
     label: 'Install all',
     action: 'Install',
     testId: 'collection-install',
@@ -92,15 +95,18 @@ export async function render(root, ctx, signal) {
     onSettled: refresh,
     onError: showError,
     onBlocked: (_reason, code) => recovery.showWhenPending(code),
+    onStateChange: (name) => {
+      installState = name;
+    },
   });
   bar.append(state, install.element);
   onViewAbort(signal, () => {
     thumbnails.destroy();
+    image.destroy();
     install.destroy();
     for (const entry of operations.values()) {
       entry.button.destroy();
     }
-    operations.clear();
   });
 
   function showError(message) {
@@ -110,6 +116,9 @@ export async function render(root, ctx, signal) {
 
   function showMembers() {
     state.textContent = stateText(members);
+    if (installState === 'blocked') {
+      install.reset();
+    }
     install.setExternalDisabled(skippedBy(members).length === members.length);
     bar.hidden = false;
     const options = { onChanged: refresh, operations, undoHost, onPending: recovery.show, thumbnails };
@@ -136,16 +145,18 @@ export async function render(root, ctx, signal) {
 
   async function refresh() {
     if (signal?.aborted) {
-      return null;
+      return;
     }
+    const turn = ++latest;
+    const isOld = () => signal?.aborted || turn !== latest;
     try {
       const { collection, entries, packages } = await read();
-      if (signal?.aborted) {
-        return null;
+      if (isOld()) {
+        return;
       }
       if (!collection) {
         showError('The selected buckets do not have this collection.');
-        return null;
+        return;
       }
       status.classList.remove('modn-status--error');
       status.textContent = '';
@@ -155,13 +166,12 @@ export async function render(root, ctx, signal) {
       const count = members.length === 1 ? '1 mod' : `${members.length} mods`;
       facts.textContent = `${count} from the bucket ${collection.bucket}`;
       showMembers();
-      return collection;
+      void image.show(collection);
     } catch (error) {
-      if (!signal?.aborted) {
+      if (!isOld()) {
         showError(messageFor(error));
         recovery.showWhenPending(error?.code);
       }
-      return null;
     }
   }
 
@@ -169,8 +179,5 @@ export async function render(root, ctx, signal) {
     showError('Choose an installation first.');
     return;
   }
-  const collection = await refresh();
-  if (collection) {
-    void image.show(collection);
-  }
+  await refresh();
 }

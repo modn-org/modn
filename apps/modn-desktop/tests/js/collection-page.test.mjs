@@ -5,6 +5,7 @@ import { render } from '../../ui/js/collection.js';
 import { parseRoute } from '../../ui/js/route.js';
 import { collectionHref } from '../../ui/js/library/pages.js';
 import {
+  deferred,
   findAllByClass,
   findByTestId,
   fire,
@@ -36,7 +37,7 @@ function owned(id, bucket = 'friends', archive = `${id}-2`) {
   };
 }
 
-async function open({ collection = COLLECTION, answers = {}, ...lists } = {}) {
+async function open({ collection = COLLECTION, answers = {}, settled = true, ...lists } = {}) {
   const dom = installDom();
   const images = [];
   const create = dom.createElement;
@@ -64,7 +65,8 @@ async function open({ collection = COLLECTION, answers = {}, ...lists } = {}) {
   const root = document.createElement('div');
   document.body.append(root);
   const controller = new AbortController();
-  await render(root, CTX, controller.signal);
+  const rendered = render(root, CTX, controller.signal);
+  await (settled ? rendered : flush());
   await flush();
   return {
     root,
@@ -163,15 +165,231 @@ test('native code asks first, and one undo removes the whole stack', async () =>
   assert.equal(text('collection-state'), '0 of 3 installed · 1 unavailable');
 });
 
+const press = async (toast) => {
+  findAllByClass(toast, 'modn-toast__action')[0].click();
+  await flush(60);
+};
+
+test('an undo can be undone, also after the page drew itself again', async () => {
+  let count = 0;
+  const done = () => ({ operationId: `op-${(count += 1)}` });
+  const { find, of } = await open({ answers: { install_collection: done, undo: done } });
+  find('collection-install').click();
+  await flush(60);
+  await press(lastToast());
+  await press(lastToast());
+  assert.deepEqual(of('undo').map(({ args }) => args.operationId), ['op-1', 'op-2']);
+});
+
+test('the undo of an install works while a later install is refused', async () => {
+  let refused = false;
+  const { find, of } = await open({
+    answers: {
+      install_collection: () => {
+        if (refused) throw { code: 'CONFLICT' };
+        refused = true;
+        return { operationId: 'op-1' };
+      },
+      undo: { operationId: 'op-2' },
+    },
+  });
+  find('collection-install').click();
+  await flush(60);
+  const toast = lastToast();
+  find('collection-install').click();
+  await flush(60);
+  assert.equal(find('collection-install').disabled, true);
+  await press(toast);
+  assert.deepEqual(of('undo').map(({ args }) => args.operationId), ['op-1']);
+});
+
+test('a tile stops with the page', async () => {
+  globalThis.IntersectionObserver = class {
+    constructor(callback) {
+      this.callback = callback;
+    }
+    observe(target) {
+      this.callback([{ target, isIntersecting: true }]);
+    }
+    disconnect() {}
+  };
+  const install = deferred();
+  const { find, controller, of } = await open({
+    catalog: [{ ...release('alpha'), media: [{ url: 'x' }] }],
+    answers: {
+      auto_images: { enabled: true },
+      load_thumbnails: () => new Promise(() => {}),
+      install_mod: () => install.promise,
+    },
+  });
+  delete globalThis.IntersectionObserver;
+  findByTestId(find('collection-mods'), 'op-button').click();
+  await flush();
+  assert.equal(of('install_mod').length, 1);
+  assert.equal(of('load_thumbnails').length, 1);
+  controller.abort();
+  install.resolve({ operationId: 'op-1' });
+  await flush(60);
+  assert.equal(of('cancel_thumbnails').length, 1);
+  assert.equal(lastToast(), null);
+});
+
+test('the tool files that the user allows go to the install', async () => {
+  const { find, of } = await open({
+    answers: {
+      install_collection: ({ allowExecutables }) => {
+        if (allowExecutables.length === 0) {
+          throw {
+            code: 'APPROVAL_REQUIRED',
+            approval: { nativeInjector: false, executables: ['tools/a.exe'], complete: true },
+          };
+        }
+        return { operationId: 'op-1' };
+      },
+    },
+  });
+  find('collection-install').click();
+  await flush(60);
+  const [ask] = findAllByClass(document.body, 'modn-approval');
+  findAllByClass(ask, 'modn-approval__button')[0].click();
+  await flush(60);
+  const installs = of('install_collection').map(({ args }) => args.allowExecutables);
+  assert.deepEqual(installs, [[], ['tools/a.exe']]);
+});
+
+test('install all works again after the interrupted operation is recovered', async () => {
+  let pending = true;
+  const { find, of } = await open({
+    answers: {
+      install_collection: () => {
+        if (pending) throw { code: 'PENDING_TRANSACTION' };
+        return { operationId: 'op-1' };
+      },
+      recover: () => {
+        pending = false;
+        return { recovered: 1 };
+      },
+    },
+  });
+  find('collection-install').click();
+  await flush(60);
+  assert.equal(find('collection-install').disabled, true);
+  find('library-recover').click();
+  await flush(60);
+  assert.equal(of('list_packages').length, 2, 'the page reads the mods again');
+  assert.equal(find('collection-install').disabled, false);
+  find('collection-install').click();
+  await flush(60);
+  assert.equal(of('install_collection').length, 2);
+});
+
+test('an older read does not replace a newer one', async () => {
+  const slow = deferred();
+  let reads = 0;
+  const { find, text } = await open({
+    list_packages: () => {
+      reads += 1;
+      if (reads === 2) return slow.promise;
+      return reads === 1 ? [owned('alpha')] : [owned('alpha'), owned('beta')];
+    },
+    answers: { set_pin: {} },
+  });
+  const pin = findByTestId(find('collection-mods'), 'tile-pin');
+  pin.click();
+  await flush();
+  pin.disabled = false;
+  pin.click();
+  await flush();
+  assert.equal(text('collection-state'), '2 of 3 installed · 1 unavailable');
+  slow.resolve([]);
+  await flush();
+  assert.equal(text('collection-state'), '2 of 3 installed · 1 unavailable');
+});
+
+const PICTURED = { ...COLLECTION, image: { url: 'https://x.invalid/a.png' } };
+
+test('the page that closes stops its downloads and draws nothing more', async () => {
+  const on = { enabled: true };
+  const never = () => new Promise(() => {});
+  const { controller, calls, of } = await open({
+    collection: PICTURED,
+    answers: { auto_images: on, load_collection_image: never },
+  });
+  const { batchId } = of('load_collection_image')[0].args;
+  controller.abort();
+  await flush();
+  assert.deepEqual(calls.at(-1), { command: 'cancel_thumbnails', args: { batchId } });
+
+  const answer = deferred();
+  const late = await open({
+    collection: PICTURED,
+    answers: { auto_images: on, load_collection_image: () => answer.promise },
+  });
+  late.controller.abort();
+  answer.resolve([{ index: 0, src: 'http://media/pin' }]);
+  await flush();
+  assert.equal(late.images.length, 0);
+
+  const setting = deferred();
+  const early = await open({ collection: PICTURED, answers: { auto_images: () => setting.promise } });
+  early.controller.abort();
+  setting.resolve(on);
+  await flush();
+  assert.equal(early.of('load_collection_image').length, 0, 'no download starts after the page');
+
+  const slow = deferred();
+  const closed = await open({ list_packages: () => slow.promise, settled: false });
+  closed.controller.abort();
+  slow.resolve([]);
+  await flush();
+  assert.equal(closed.find('collection-mods').children.length, 0);
+});
+
+test('the picture comes when a later read of the collection works', async () => {
+  let failing = true;
+  const { find, of } = await open({
+    collection: PICTURED,
+    list_packages: () => {
+      if (failing) throw { code: 'PENDING_TRANSACTION' };
+      return [];
+    },
+    answers: {
+      auto_images: { enabled: true },
+      load_collection_image: [{ index: 0, src: 'http://media/pin' }],
+      recover: () => {
+        failing = false;
+        return { recovered: 1 };
+      },
+    },
+  });
+  assert.equal(of('load_collection_image').length, 0);
+  find('library-recover').click();
+  await flush(60);
+  assert.equal(of('load_collection_image').length, 1);
+});
+
+test('the picture loads once, however often the page reads', async () => {
+  const { find, of } = await open({
+    collection: PICTURED,
+    list_packages: [owned('alpha')],
+    answers: {
+      auto_images: { enabled: true },
+      load_collection_image: [{ index: 0, src: 'http://media/pin' }],
+    },
+  });
+  findByTestId(find('collection-mods'), 'tile-pin').click();
+  await flush();
+  assert.equal(of('list_packages').length, 2);
+  assert.equal(of('load_collection_image').length, 1);
+});
+
 test('the picture loads on its own only while automatic images are on', async () => {
   const collection = { ...COLLECTION, image: { url: 'https://x.invalid/a.png' } };
   const load = { load_collection_image: [{ index: 0, src: 'http://media/pin' }] };
   const on = await open({ collection, answers: { ...load, auto_images: { enabled: true } } });
-  assert.deepEqual(on.of('load_collection_image')[0].args, {
-    gameId: 'demo',
-    bucket: 'friends',
-    collection: 'starter',
-  });
+  const { batchId, ...wanted } = on.of('load_collection_image')[0].args;
+  assert.deepEqual(wanted, { gameId: 'demo', bucket: 'friends', collection: 'starter' });
+  assert.ok(batchId);
   assert.equal(on.find('collection-show-image').hidden, true);
   assert.equal(on.text('collection-art'), 'SK', 'the initials stay until the picture is there');
   const picture = on.images.find((image) => image.src === 'http://media/pin');
