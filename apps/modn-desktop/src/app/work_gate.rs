@@ -7,7 +7,6 @@ struct Gate {
     closed: bool,
 }
 
-/// Counts the commands that run now, and refuses new ones while an app update installs.
 #[derive(Default)]
 pub(crate) struct WorkGate {
     gate: Mutex<Gate>,
@@ -27,7 +26,6 @@ impl WorkGate {
         Ok(WorkGuard(Arc::clone(self)))
     }
 
-    /// Closes the gate when the caller holds its only guard.
     pub(crate) fn close(self: &Arc<Self>) -> Option<ClosedGate> {
         let mut gate = self.gate.lock().ok()?;
         if gate.closed || gate.holders > 1 {
@@ -49,7 +47,6 @@ impl Drop for WorkGuard {
     }
 }
 
-/// Opens the gate again on drop.
 pub(crate) struct ClosedGate(Arc<WorkGate>);
 
 impl Drop for ClosedGate {

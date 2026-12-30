@@ -20,13 +20,11 @@ const STALL: Duration = Duration::from_secs(30);
 const WORK_WAIT: Duration = Duration::from_secs(5);
 const WORK_POLL: Duration = Duration::from_millis(100);
 
-/// An app update whose signature Modn verified and that waits for its installer.
 struct DownloadedUpdate {
     update: Update,
     installer: Vec<u8>,
 }
 
-/// The update that a later attempt installs without a second download.
 #[derive(Default)]
 pub(crate) struct KeptUpdate(Mutex<Option<DownloadedUpdate>>);
 
@@ -253,8 +251,6 @@ async fn download(
         .map_err(|_| CommandError::new(FAILURE))
 }
 
-/// Stops new work and waits for the work that runs, so that the installer
-/// replaces no program that is in use.
 async fn close_for_install(
     gate: &Arc<WorkGate>,
     run: &RunGuard,
@@ -290,7 +286,7 @@ async fn close_for_install(
     .map_err(|_| CommandError::backend_failed())?
 }
 
-/// Windows refuses to open the file of a running program for writing.
+// Windows refuses to open the file of a running program for writing.
 fn sibling_program_runs(executable: &Path) -> bool {
     let Some(entries) = executable.parent().and_then(|dir| fs::read_dir(dir).ok()) else {
         return false;

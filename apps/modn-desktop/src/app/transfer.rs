@@ -14,7 +14,6 @@ pub(crate) enum Stopped {
     Failed,
 }
 
-/// Runs `job` until it ends, the user cancels it, or `received` does not grow for `stall`.
 pub(crate) async fn watched<T: Send + 'static>(
     job: impl Future<Output = T> + Send + 'static,
     cancel: CancelToken,
