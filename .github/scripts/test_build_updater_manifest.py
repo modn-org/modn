@@ -1,6 +1,6 @@
 """Tests for build_updater_manifest.py.
 
-Run with `python -m unittest .github/scripts/test_build_updater_manifest.py`.
+Run with `python .github/scripts/test_build_updater_manifest.py`.
 """
 
 from __future__ import annotations

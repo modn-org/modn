@@ -19,6 +19,7 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
+      base_version: ${{ steps.version.outputs.base_version }}
     steps:
       - uses: actions/checkout@v4
       - name: Initialize the main bucket submodule
@@ -31,10 +32,23 @@ jobs:
           $metadata = cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $baseVersion = ($metadata.packages | Where-Object name -eq 'modn-desktop').version
+          if ($baseVersion -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$') {
+            throw "Unexpected modn-desktop version: $baseVersion"
+          }
+          $major = $Matches[1]
+          $minor = $Matches[2]
+          $patch = [int]$Matches[3]
+          $prerelease = $Matches[4]
+          if ($prerelease) {
+            $nightlyBase = "$major.$minor.$patch"
+          } else {
+            $nightlyBase = "$major.$minor.$($patch + 1)"
+          }
           $date = [DateTime]::UtcNow.ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture)
-          $version = "$baseVersion-nightly.$date.$env:GITHUB_RUN_NUMBER"
+          $version = "$nightlyBase-nightly.$date.$env:GITHUB_RUN_NUMBER"
+          "base_version=$baseVersion" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Nightly version: $version"
+          Write-Host "Nightly version: $version (from $baseVersion)"
       - name: Audit desktop third-party notices
         shell: pwsh
         run: python .github/scripts/generate_desktop_notices.py --check
@@ -46,6 +60,7 @@ jobs:
         shell: pwsh
         env:
           RUSTFLAGS: -C target-feature=+crt-static
+          MODN_UPDATER_PUBKEY: ${{ vars.MODN_UPDATER_PUBKEY }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
@@ -187,6 +202,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           $version = '${{ needs.build.outputs.version }}'
+          $baseVersion = '${{ needs.build.outputs.base_version }}'
           $installer = "./dist/Modn_${version}_x64-setup.exe"
           ./smoke/desktop-release-smoke.ps1 `
             -DesktopBinary ./dist/modn-desktop.exe `
@@ -196,7 +212,7 @@ jobs:
             -PortableChecksum ./dist/modn-windows-x64.zip.sha256 `
             -Installer $installer `
             -InstallerChecksum "$installer.sha256" `
-            -ExpectedVersion $version `
+            -ExpectedVersion $baseVersion `
             -MainBucket ./smoke/main-bucket.zip `
             -RunInstallerSmoke
 
@@ -226,10 +242,28 @@ jobs:
             dist/install.ps1
           )
           if [[ -f dist/latest.json ]]; then assets+=(dist/latest.json); fi
+          other_assets=()
+          latest_assets=()
+          for asset in "${assets[@]}"; do
+            if [[ "$(basename "$asset")" == "latest.json" ]]; then
+              latest_assets+=("$asset")
+            else
+              other_assets+=("$asset")
+            fi
+          done
           notes="Modn nightly $NIGHTLY_VERSION built from $GITHUB_SHA."
           if gh release view nightly --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             mapfile -t existing < <(gh release view nightly --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+            gh release upload nightly "${other_assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            if (( ${#latest_assets[@]} )); then
+              gh release upload nightly "${latest_assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            fi
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/nightly" \
+              -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh release edit nightly --repo "$GITHUB_REPOSITORY" --prerelease \
+              --target "$GITHUB_SHA" --title "Modn Nightly" --notes "$notes"
             for name in "${existing[@]}"; do
+              [ -n "$name" ] || continue
               keep=false
               for asset in "${assets[@]}"; do
                 if [[ "$(basename "$asset")" == "$name" ]]; then keep=true; break; fi
@@ -238,8 +272,10 @@ jobs:
                 gh release delete-asset nightly "$name" --repo "$GITHUB_REPOSITORY" --yes
               fi
             done
-            gh release upload nightly "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-            gh release edit nightly --repo "$GITHUB_REPOSITORY" --prerelease --title "Modn Nightly" --notes "$notes"
           else
-            gh release create nightly "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Modn Nightly" --notes "$notes"
+            gh release create nightly "${other_assets[@]}" --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --prerelease --title "Modn Nightly" --notes "$notes"
+            if (( ${#latest_assets[@]} )); then
+              gh release upload nightly "${latest_assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            fi
           fi
