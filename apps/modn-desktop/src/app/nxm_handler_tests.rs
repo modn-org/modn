@@ -187,8 +187,12 @@ fn a_registration_of_the_other_launch_profile_is_left_in_place() {
     for (owner, visitor) in [(Standard, Dev), (Dev, Standard)] {
         let scratch = Scratch::new();
         scratch.set_command("vortex %1");
-        let exe = Path::new(r"C:\Modn --dev\modn-desktop.exe");
-        let command = command_line(exe, &backend(), owner).expect("command");
+        let folder =
+            std::env::temp_dir().join(format!("Modn --dev {}", scratch.path.replace('\\', "-")));
+        std::fs::create_dir_all(&folder).expect("folder");
+        let exe = folder.join("modn-desktop.exe");
+        std::fs::write(&exe, b"app").expect("app");
+        let command = command_line(&exe, &backend(), owner).expect("command");
         scratch
             .handler_of(owner)
             .apply(Action::Register, &command)
@@ -206,7 +210,13 @@ fn a_registration_of_the_other_launch_profile_is_left_in_place() {
 
         let handler = scratch.handler_of(owner);
         assert_eq!(handler.status(), Status::Modn);
-        handler.apply(Action::Unregister, "").expect("unregister");
+
+        std::fs::remove_dir_all(&folder).expect("delete the owner");
+        assert_eq!(
+            other.apply(Action::Unregister, "").expect("unregister"),
+            Outcome::Unregistered,
+            "a deleted Modn holds nothing"
+        );
         assert_eq!(scratch.command().as_deref(), Some("vortex %1"));
     }
 }

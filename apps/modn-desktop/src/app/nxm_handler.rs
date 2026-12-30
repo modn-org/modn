@@ -128,6 +128,8 @@ impl<'a> Handler<'a> {
         current_command(key).is_some_and(|current| {
             key.get_string(MODN_COMMAND).ok().as_deref() == Some(current.as_str())
                 && profile_of(&current) != self.launch_profile
+                && program_and_options(&current)
+                    .is_some_and(|(program, _)| Path::new(program).exists())
         })
     }
 
@@ -214,11 +216,12 @@ impl<'a> Handler<'a> {
     }
 }
 
+fn program_and_options(command: &str) -> Option<(&str, &str)> {
+    command.strip_prefix('"')?.split_once("\" ")
+}
+
 fn profile_of(command: &str) -> LaunchProfile {
-    let options = command
-        .strip_prefix('"')
-        .and_then(|rest| rest.split_once("\" "))
-        .map_or("", |(_exe, options)| options);
+    let options = program_and_options(command).map_or("", |(_, options)| options);
     if options.split(' ').next() == Some(DEV_FLAG) {
         LaunchProfile::Dev
     } else {
