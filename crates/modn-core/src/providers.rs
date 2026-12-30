@@ -124,4 +124,4 @@ pub fn invalid_answer(provider: &str, detail: &str) -> anyhow::Error {
 #[cfg(test)]
 mod contract;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

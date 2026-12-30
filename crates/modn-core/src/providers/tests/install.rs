@@ -51,21 +51,23 @@ fn resolve_with(
 
 #[test]
 fn a_shared_dependency_installs_once_with_the_highest_version() {
-    let world = site(&[
-        ("t/top", "1.0.0", &[("t/a", "1.0.0"), ("t/b", "1.0.0")]),
-        ("t/a", "1.0.0", &[("t/lib", "1.9.0")]),
-        ("t/b", "1.0.0", &[("t/lib", "1.10.0")]),
-        ("t/lib", "1.9.0", &[("t/old", "1.0.0")]),
-        ("t/lib", "1.10.0", &[]),
-        ("t/old", "1.0.0", &[]),
-    ]);
-    let order = resolve(&world, "t/top").expect("tree");
-    assert_eq!(order.last().map(String::as_str), Some("t/top 1.0.0"));
-    let place = |name: &str| order.iter().position(|it| it == name);
-    assert_eq!(order.len(), 4, "{order:?}");
-    assert!(place("t/lib 1.10.0").is_some(), "{order:?}");
-    assert!(place("t/lib 1.10.0") < place("t/a 1.0.0"), "{order:?}");
-    assert!(place("t/lib 1.10.0") < place("t/b 1.0.0"), "{order:?}");
+    for needs in [["t/a", "t/b"], ["t/b", "t/a"]] {
+        let world = site(&[
+            ("t/top", "1.0.0", &needs.map(|name| (name, "1.0.0"))),
+            ("t/a", "1.0.0", &[("t/lib", "1.9.0")]),
+            ("t/b", "1.0.0", &[("t/lib", "1.10.0")]),
+            ("t/lib", "1.9.0", &[("t/old", "1.0.0")]),
+            ("t/lib", "1.10.0", &[]),
+            ("t/old", "1.0.0", &[]),
+        ]);
+        let order = resolve(&world, "t/top").expect("tree");
+        assert_eq!(order.last().map(String::as_str), Some("t/top 1.0.0"));
+        let place = |name: &str| order.iter().position(|it| it == name);
+        assert_eq!(order.len(), 4, "{order:?}");
+        assert!(place("t/lib 1.10.0").is_some(), "{order:?}");
+        assert!(place("t/lib 1.10.0") < place("t/a 1.0.0"), "{order:?}");
+        assert!(place("t/lib 1.10.0") < place("t/b 1.0.0"), "{order:?}");
+    }
 }
 
 #[test]
