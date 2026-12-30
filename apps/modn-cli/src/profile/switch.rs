@@ -1,4 +1,4 @@
-use super::mutation::{preview_first, MutationMode, Planned, PreOpenGate};
+use super::mutation::{preview_first, print_unrestorable, MutationMode, Planned, PreOpenGate};
 use super::{print_json, SwitchArgs};
 use crate::progress::Progress;
 use anyhow::Result;
@@ -80,6 +80,7 @@ fn print_outcome(outcome: &ProfileSwitchOutcome, json: bool) -> Result<()> {
             "unchanged": outcome.unchanged,
             "entering": plan.entering,
             "leaving": plan.leaving,
+            "unrestorable": plan.unrestorable,
             "operation_id": outcome.transaction_id,
         }));
     }
@@ -100,6 +101,7 @@ fn print_header(plan: &ProfileSwitchPlan) {
     );
     println!("  entering: {}", names(&plan.entering));
     println!("  leaving: {}", names(&plan.leaving));
+    print_unrestorable(&plan.unrestorable);
 }
 
 fn print_paths(plan: &ProfileSwitchPlan) {

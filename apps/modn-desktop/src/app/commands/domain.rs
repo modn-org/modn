@@ -112,10 +112,9 @@ pub(crate) enum CliQuery {
         packages: Vec<String>,
     },
     #[serde(rename_all = "camelCase")]
-    SetEnabled {
+    EnableMod {
         installation: Installation,
         package_id: String,
-        enabled: bool,
     },
     #[serde(rename_all = "camelCase")]
     Recover {
@@ -298,6 +297,12 @@ pub(crate) enum HostOp {
     #[serde(rename_all = "camelCase")]
     DeleteProfile {
         installation: Installation,
+        name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    DisableMod {
+        installation: Installation,
+        package_id: String,
         name: String,
     },
     CopyDiagnostics {},

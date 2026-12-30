@@ -11,6 +11,7 @@ import {
   flush,
   installDom,
   installWindow,
+  lastToast,
 } from './support/fake-dom.mjs';
 import { CTX, ENTRY, PACKAGE, page } from './support/mod-page.mjs';
 
@@ -116,8 +117,33 @@ test('a mod that the profile does not use says so and can be enabled', async () 
   assert.deepEqual(buttons(root), ['Uninstall', 'Enable', 'Pin']);
   findByTestId(root, 'mod-enable').click();
   await flush();
-  const { args } = calls.find(({ command }) => command === 'set_enabled');
-  assert.deepEqual([args.packageId, args.enabled], [PACKAGE.id, true]);
+  const { args } = calls.find(({ command }) => command === 'enable_mod');
+  assert.equal(args.packageId, PACKAGE.id);
+});
+
+test('a mod that the user keeps on stays as it was, without a message', async () => {
+  const installed = { ...PACKAGE, version: ENTRY.version, archive_blake3: ENTRY.blake3 };
+  const { root, text, calls } = await page({
+    entries: [ENTRY],
+    packages: [installed],
+    answers: {
+      disable_mod: () => {
+        document.activeElement.blur();
+        return null;
+      },
+    },
+  });
+  const shown = lastToast();
+  const button = findByTestId(root, 'mod-disable');
+  button.focus();
+  button.click();
+  await flush();
+  const { command, args } = calls.at(-1);
+  assert.deepEqual([command, args.packageId, args.name], ['disable_mod', PACKAGE.id, ENTRY.name]);
+  assert.equal(lastToast(), shown);
+  assert.equal(document.activeElement, button);
+  assert.equal(text('details-state'), 'Installed 2.0.0');
+  assert.equal(findByTestId(root, 'mod-disable').disabled, false);
 });
 
 test('only the release of its own bucket updates an installed mod', () => {

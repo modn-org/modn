@@ -74,11 +74,15 @@ pub(crate) fn set_profile_order(
     Ok(command(game, &order_words(name, packages, "--yes")?))
 }
 
-pub(crate) fn set_enabled(
-    game: &Game,
-    package_id: &str,
-    enabled: bool,
-) -> Result<Vec<OsString>, CommandError> {
-    let change = if enabled { "enable" } else { "disable" };
-    Ok(command(game, &[change, checked(package_id)?, "--yes"]))
+pub(crate) fn enable_mod(game: &Game, package_id: &str) -> Result<Vec<OsString>, CommandError> {
+    Ok(command(game, &["enable", checked(package_id)?, "--yes"]))
+}
+
+pub(crate) fn plan_disable(game: &Game, package_id: &str) -> Result<Vec<OsString>, CommandError> {
+    let package = checked(package_id)?;
+    Ok(command(game, &["disable", package, "--dry-run"]))
+}
+
+pub(crate) fn disable_mod(game: &Game, package_id: &str) -> Result<Vec<OsString>, CommandError> {
+    Ok(command(game, &["disable", checked(package_id)?, "--yes"]))
 }

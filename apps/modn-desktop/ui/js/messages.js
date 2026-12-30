@@ -21,7 +21,7 @@ const MESSAGES = {
   NATIVE_INJECTOR_NOT_ALLOWED: 'This mod runs native code and needs your approval.',
   PROFILE_ACTIVE: 'This profile is active. Switch to another profile first.',
   PROFILE_ARCHIVE_MISSING:
-    'An archive that this change needs is no longer in the cache. Install that mod again first.',
+    'Modn has no copy of an archive that this change needs. Uninstall that mod and install it again first.',
   PROFILE_DRIFT: 'A mod file in the game changed since Modn wrote it. Repair or reinstall that mod first.',
   PROFILE_EXISTS: 'A profile with this name exists. Choose another name.',
   PROFILE_FAILED: 'Modn could not change the profile.',

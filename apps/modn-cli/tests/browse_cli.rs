@@ -121,6 +121,14 @@ fn browse_marks_the_mods_that_the_active_profile_does_not_use() {
     let id = package()["id"].as_str().expect("package ID").to_owned();
     assert_eq!(package()["enabled"], true);
 
+    let cache = fixture.state.join("cache");
+    std::fs::create_dir_all(&cache).expect("cache folder");
+    std::fs::copy(
+        fixture.archive().0,
+        cache.join("test-game#one#1.0#0000000.zip"),
+    )
+    .expect("cache entry");
+
     run(&["profile", "disable", &id, "--yes"]);
     assert_eq!(package()["enabled"], false);
     assert_eq!(

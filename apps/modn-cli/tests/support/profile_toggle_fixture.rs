@@ -115,7 +115,7 @@ impl ToggleFixture {
         )
     }
 
-    pub fn install(&self, name: &str) -> Value {
+    pub fn install_without_cache(&self, name: &str) -> (Value, PathBuf) {
         let archive = self.archives.join(format!("{name}.zip"));
         let file = File::create(&archive).expect("archive");
         let mut zip = zip::ZipWriter::new(file);
@@ -130,6 +130,11 @@ impl ToggleFixture {
             self.game.to_str().expect("game path"),
             "--yes",
         ]);
+        (report, archive)
+    }
+
+    pub fn install(&self, name: &str) -> Value {
+        let (report, archive) = self.install_without_cache(name);
         let cache = self.cache();
         fs::create_dir_all(&cache).expect("cache directory");
         fs::copy(

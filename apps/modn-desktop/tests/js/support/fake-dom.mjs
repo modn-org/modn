@@ -302,7 +302,7 @@ const CLI_QUERY_OPS = new Set([
   'create_profile',
   'plan_profile_order',
   'plan_profile_switch',
-  'set_enabled',
+  'enable_mod',
   'set_profile_order',
 ]);
 
@@ -351,6 +351,7 @@ const HOST_OPS = new Set([
   'cancel_thumbnails',
   'cancel_run',
   'delete_profile',
+  'disable_mod',
 ]);
 
 function resolvedCommand(command, args, op) {
