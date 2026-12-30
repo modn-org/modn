@@ -156,9 +156,10 @@ export class FakeNode {
     this.listeners.set(type, list.filter((entry) => entry !== listener));
   }
 
-  focus() {
+  focus(options = {}) {
     if (globalThis.document) {
       globalThis.document.activeElement = this;
+      globalThis.document.focusScrolled = options.preventScroll !== true;
     }
   }
 

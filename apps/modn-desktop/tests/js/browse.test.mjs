@@ -25,6 +25,10 @@ const MODS = [
   { id: 'beta', bucket: 'main', name: 'Beta', version: '1.0', tags: ['qol'] },
   { id: 'gamma', bucket: 'main', name: 'Gamma', version: '1.0' },
 ];
+const OLD_PACKAGES = [
+  { id: 'pkg-a', version: '1.0', catalog: { mod_id: 'alpha' } },
+  { id: 'pkg-b', version: '0.9', catalog: { mod_id: 'beta' } },
+];
 const MANY = Array.from({ length: 65 }, (_, index) => ({
   id: `mod-${index}`,
   bucket: 'main',
@@ -84,6 +88,7 @@ test('a tag keeps the keyboard focus after its list renders again', async () => 
   await flush();
   assert.equal(parseRoute(window.location.hash).filters.page, 1);
   assert.equal(document.activeElement, findByTestId(root, 'tag-bulk'));
+  assert.equal(document.focusScrolled, false, 'the page does not scroll to the tag');
 });
 
 test('the tag list keeps its place when other tags leave it', async () => {
@@ -280,6 +285,14 @@ test('a list that does not load shows its filters and no old rows', async () => 
   assert.equal(names(root).length, MODS.length);
   assert.equal(findAllByClass(root, 'modn-status--error').length, 0);
   assert.equal(findAllByClass(root, 'modn-status')[0].textContent, '');
+
+  window.location.hash = '#/game/demo/browse?path=C%3A%2Fgame&tag=qol';
+  await flush();
+  assert.equal(findAllByClass(root, 'modn-status--error').length, 1);
+  window.location.hash = '#/game/demo/browse?path=C%3A%2Fgame&q=beta';
+  await flush();
+  assert.deepEqual(names(root), ['Beta']);
+  assert.equal(findAllByClass(root, 'modn-status--error').length, 0);
 });
 
 test('a refresh that fails keeps the rows of the same filters', async () => {
@@ -324,6 +337,35 @@ test('the progress of Update all stays while another page loads', async () => {
   await flush();
   await flush();
   assert.equal(findAllByClass(root, 'modn-status')[0].textContent, '');
+});
+
+test('the progress of Update all is no error after a list fails to load', async () => {
+  const running = [deferred(), deferred()];
+  let updated = 0;
+  const { root } = await mountGame({
+    page: 'installed',
+    answers: {
+      browse: ({ filters }) => {
+        if (filters.tags.length > 0) {
+          throw { code: 'BACKEND_FAILED', message: 'failed' };
+        }
+        return browseAnswer(MODS, OLD_PACKAGES, filters);
+      },
+      update: () => running[updated++].promise,
+    },
+  });
+  findByTestId(root, 'library-update-all').click();
+  await flush();
+  window.location.hash = '#/game/demo/browse?path=C%3A%2Fgame&tag=ui';
+  await flush();
+  assert.equal(findAllByClass(root, 'modn-status--error').length, 1);
+  running[0].resolve({});
+  await flush();
+  const [status] = findAllByClass(root, 'modn-status');
+  assert.match(status.textContent, /^Updating 2 of 2: /);
+  assert.equal(status.classList.contains('modn-status--error'), false);
+  running[1].resolve({});
+  await flush();
 });
 
 test('a closed view drops a search that waits', async () => {
