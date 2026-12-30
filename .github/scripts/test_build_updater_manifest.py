@@ -5,6 +5,7 @@ Run with `python .github/scripts/test_build_updater_manifest.py`.
 
 from __future__ import annotations
 
+import base64
 from contextlib import redirect_stderr
 import io
 import json
@@ -21,23 +22,45 @@ import build_updater_manifest  # noqa: E402
 SCRIPT = Path(__file__).resolve().parent / "build_updater_manifest.py"
 
 
+VERSION = "0.11.0-nightly.20261230.7"
+
+
+def minisign(comment, packet, *rest):
+    lines = [f"untrusted comment: {comment}", base64.b64encode(packet).decode(), *rest]
+    return base64.b64encode("\n".join([*lines, ""]).encode()).decode()
+
+
+def public_key(key_id=b"modn-key"):
+    return minisign("minisign public key", b"Ed" + key_id + bytes(32))
+
+
+def signature(version=VERSION, key_id=b"modn-key"):
+    return minisign(
+        "signature from tauri secret key",
+        b"ED" + key_id + bytes(64),
+        f"trusted comment: timestamp:1798662011\tfile:Modn.exe\tversion:{version}",
+        base64.b64encode(bytes(64)).decode(),
+    )
+
+
 class BuildUpdaterManifestTests(unittest.TestCase):
     def setUp(self):
         holder = tempfile.TemporaryDirectory()
         self.addCleanup(holder.cleanup)
         self.root = Path(holder.name).resolve()
         self.sig_file = self.root / "Modn_0.11.0_x64-setup.exe.sig"
-        self.sig_file.write_text("  dummy-signature  \n", encoding="utf-8")
+        self.sig_file.write_text(f"  {signature()}  \n", encoding="utf-8")
         self.out = self.root / "dist" / "latest.json"
         self.out.parent.mkdir(parents=True, exist_ok=True)
 
     def run_cli(
         self,
         *,
-        version="0.11.0-nightly.20261230.7",
+        version=VERSION,
         notes="Nightly build",
         url="https://github.com/modn-org/modn/releases/download/nightly/Modn.exe",
         sig_file=None,
+        key=None,
         out=None,
         pub_date=None,
     ):
@@ -50,6 +73,8 @@ class BuildUpdaterManifestTests(unittest.TestCase):
             url,
             "--sig-file",
             str(self.sig_file if sig_file is None else sig_file),
+            "--public-key",
+            public_key() if key is None else key,
             "--out",
             str(self.out if out is None else out),
         ]
@@ -67,12 +92,12 @@ class BuildUpdaterManifestTests(unittest.TestCase):
         self.assertEqual(
             manifest,
             {
-                "version": "0.11.0-nightly.20261230.7",
+                "version": VERSION,
                 "notes": "Nightly build",
                 "pub_date": "2026-12-30T05:00:00Z",
                 "platforms": {
                     "windows-x86_64": {
-                        "signature": "dummy-signature",
+                        "signature": signature(),
                         "url": "https://github.com/modn-org/modn/releases/download/nightly/Modn.exe",
                     }
                 },
@@ -106,6 +131,34 @@ class BuildUpdaterManifestTests(unittest.TestCase):
         code, stderr = self.run_cli()
         self.assertNotEqual(code, 0)
         self.assertIn("not valid UTF-8", stderr)
+        self.assertFalse(self.out.exists())
+
+    def test_a_signature_of_another_key_is_refused_without_output(self):
+        code, stderr = self.run_cli(key=public_key(b"otherkey"))
+        self.assertNotEqual(code, 0)
+        self.assertIn("not made with the key", stderr)
+        self.assertFalse(self.out.exists())
+
+    def test_a_signature_of_another_version_is_refused_without_output(self):
+        for signed in ["0.11.0", VERSION + "0", ""]:
+            with self.subTest(signed=signed):
+                self.sig_file.write_text(signature(signed), encoding="utf-8")
+                code, stderr = self.run_cli()
+                self.assertNotEqual(code, 0)
+                self.assertIn(f"not bound to version {VERSION}", stderr)
+                self.assertFalse(self.out.exists())
+
+    def test_text_that_is_not_minisign_is_refused_without_output(self):
+        for key in ["", "not base64!", base64.b64encode(b"one line").decode()]:
+            with self.subTest(key=key):
+                code, stderr = self.run_cli(key=key)
+                self.assertNotEqual(code, 0)
+                self.assertIn("the public key", stderr)
+                self.assertFalse(self.out.exists())
+        self.sig_file.write_text("dummy-signature", encoding="utf-8")
+        code, stderr = self.run_cli()
+        self.assertNotEqual(code, 0)
+        self.assertIn("the signature", stderr)
         self.assertFalse(self.out.exists())
 
     def test_non_https_urls_are_refused_without_output(self):
@@ -156,6 +209,8 @@ class BuildUpdaterManifestTests(unittest.TestCase):
                 "http://example.com/Modn.exe",
                 "--sig-file",
                 str(self.sig_file),
+                "--public-key",
+                public_key(),
                 "--out",
                 str(self.out),
             ],

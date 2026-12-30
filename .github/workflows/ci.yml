@@ -96,6 +96,12 @@ jobs:
       - name: Test the updater manifest builder
         if: runner.os == 'Linux'
         run: python3 .github/scripts/test_build_updater_manifest.py
+      - name: Test the updater signing
+        if: runner.os == 'Linux'
+        run: bash .github/scripts/test_sign_updater.sh
+      - name: Test the nightly version
+        if: runner.os == 'Linux'
+        run: python3 .github/scripts/test_nightly_version.py
       - name: Refuse doc comments on items that are not public API
         if: runner.os == 'Linux'
         run: python3 .github/scripts/doc_comments.py

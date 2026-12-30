@@ -1,12 +1,16 @@
 """Build a Tauri v2 updater ``latest.json`` manifest.
 
-Validates the version, installer URL, timestamp and signing signature before
-writing the manifest. Invalid input exits non-zero without writing ``--out``.
+Validates the version, installer URL, timestamp and signature before writing the
+manifest. The signature must name the given version and come from the key whose
+public half is ``--public-key``. Invalid input exits non-zero without writing
+``--out``.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -47,6 +51,34 @@ def validate_url(url: str) -> str:
     return url
 
 
+def minisign_lines(encoded: str, what: str) -> list[str]:
+    try:
+        return base64.b64decode(encoded, validate=True).decode("utf-8").splitlines()
+    except (binascii.Error, UnicodeDecodeError) as error:
+        raise ManifestError(f"the {what} is not a base64 minisign file") from error
+
+
+def minisign_key_id(lines: list[str], what: str, length: int) -> bytes:
+    try:
+        packet = base64.b64decode(lines[1], validate=True)
+    except (IndexError, binascii.Error) as error:
+        raise ManifestError(f"the {what} has no minisign key line") from error
+    if len(packet) != length:
+        raise ManifestError(f"the {what} has an unexpected length")
+    return packet[2:10]
+
+
+def check_signature(signature: str, public_key: str, version: str) -> None:
+    signed = minisign_lines(signature, "signature")
+    key = minisign_lines(public_key.strip(), "public key")
+    if minisign_key_id(signed, "signature", 74) != minisign_key_id(key, "public key", 42):
+        raise ManifestError("the signature was not made with the key of --public-key")
+    comment = signed[2] if len(signed) > 2 else ""
+    fields = comment.removeprefix("trusted comment: ").split("\t")
+    if f"version:{version}" not in fields:
+        raise ManifestError(f"the signature is not bound to version {version}")
+
+
 def read_signature(sig_file: Path) -> str:
     try:
         raw = sig_file.read_bytes()
@@ -83,12 +115,15 @@ def build_manifest(
     notes: str,
     url: str,
     signature: str,
+    public_key: str,
     pub_date: str | None = None,
 ) -> dict[str, object]:
     if not signature or not signature.strip():
         raise ManifestError("signature must not be empty")
+    validate_version(version)
+    check_signature(signature.strip(), public_key, version)
     return {
-        "version": validate_version(version),
+        "version": version,
         "notes": notes,
         "pub_date": normalize_pub_date(pub_date),
         "platforms": {
@@ -106,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--notes", default="", help="release notes text")
     parser.add_argument("--url", required=True, help="HTTPS download URL for the installer")
     parser.add_argument("--sig-file", required=True, type=Path, help="Tauri signature file")
+    parser.add_argument("--public-key", required=True, help="Tauri updater public key")
     parser.add_argument("--out", required=True, type=Path, help="output latest.json path")
     parser.add_argument("--pub-date", help="optional RFC 3339 publication timestamp")
     args = parser.parse_args(argv)
@@ -117,6 +153,7 @@ def main(argv: list[str] | None = None) -> int:
             args.notes,
             args.url,
             signature,
+            args.public_key,
             args.pub_date,
         )
     except ManifestError as error:

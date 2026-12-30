@@ -58,16 +58,14 @@ $verifyMarkers = @('MODN_VERIFY_CLIPBOARD_FILE', 'MODN_VERIFY_OPEN_FILE', 'MODN_
 Assert-That (-not $verifyMarkers) `
   "no verification-feature hooks embedded ($($verifyMarkers -join ', '))"
 
-$expectedNumeric = ($ExpectedVersion -split '[-+]', 2)[0]
 $fileVersion = (Get-Item -LiteralPath $desktopSource).VersionInfo.FileVersion
 Assert-That (
   $null -ne $fileVersion -and (
     $fileVersion -eq $ExpectedVersion -or
-    $fileVersion -eq $expectedNumeric -or
-    $fileVersion -eq "$expectedNumeric.0" -or
-    $fileVersion.StartsWith("$expectedNumeric.")
+    $fileVersion -eq "$ExpectedVersion.0" -or
+    $fileVersion.StartsWith("$ExpectedVersion.")
   )
-) "modn-desktop.exe FileVersion matches $ExpectedVersion / $expectedNumeric (got $fileVersion)"
+) "modn-desktop.exe FileVersion matches $ExpectedVersion (got $fileVersion)"
 
 $previousPath = $env:Path
 $previousLocalAppData = $env:LOCALAPPDATA

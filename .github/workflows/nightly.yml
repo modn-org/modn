@@ -14,29 +14,37 @@ concurrency:
 
 jobs:
   check:
+    if: github.repository == 'modn-org/modn'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     outputs:
       should_build: ${{ steps.check.outputs.should_build }}
     steps:
-      - name: Check whether main moved since the last nightly
+      - name: Check whether a nightly can and must be built
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          MODN_UPDATER_PUBKEY: ${{ vars.MODN_UPDATER_PUBKEY }}
         run: |
           set -euo pipefail
-          if [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            echo "should_build=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          nightly_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/nightly" --jq '.sha' 2>/dev/null || true)
-          if [[ "$nightly_sha" == "$GITHUB_SHA" ]]; then
-            echo "Nightly already points to $GITHUB_SHA; skipping scheduled build."
+          skip() {
+            echo "::notice::$1"
             echo "should_build=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "should_build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::A nightly is built from main only, not from $GITHUB_REF."
+            exit 1
           fi
+          if [[ -z "$MODN_UPDATER_PUBKEY" ]]; then
+            skip "MODN_UPDATER_PUBKEY is not set, so no nightly is published."
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            notes=$(gh release view nightly --repo "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null || true)
+            if [[ "$notes" == *"built from $GITHUB_SHA."* ]]; then
+              skip "The nightly already holds $GITHUB_SHA."
+            fi
+          fi
+          echo "should_build=true" >> "$GITHUB_OUTPUT"
 
   build:
     needs: check
@@ -46,7 +54,6 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
-      base_version: ${{ steps.version.outputs.base_version }}
     steps:
       - uses: actions/checkout@v4
       - name: Initialize the main bucket submodule
@@ -59,21 +66,9 @@ jobs:
           $metadata = cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $baseVersion = ($metadata.packages | Where-Object name -eq 'modn-desktop').version
-          if ($baseVersion -notmatch '^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$') {
-            throw "Unexpected modn-desktop version: $baseVersion"
-          }
-          $major = $Matches[1]
-          $minor = $Matches[2]
-          $patch = [int]$Matches[3]
-          $prerelease = $Matches[4]
-          if ($prerelease) {
-            $nightlyBase = "$major.$minor.$patch"
-          } else {
-            $nightlyBase = "$major.$minor.$($patch + 1)"
-          }
           $date = [DateTime]::UtcNow.ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture)
-          $version = "$nightlyBase-nightly.$date.$env:GITHUB_RUN_NUMBER"
-          "base_version=$baseVersion" >> $env:GITHUB_OUTPUT
+          $version = python .github/scripts/nightly_version.py --base $baseVersion --date $date --run $env:GITHUB_RUN_NUMBER
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "version=$version" >> $env:GITHUB_OUTPUT
           Write-Host "Nightly version: $version (from $baseVersion)"
       - name: Audit desktop third-party notices
@@ -88,17 +83,11 @@ jobs:
         env:
           RUSTFLAGS: -C target-feature=+crt-static
           MODN_UPDATER_PUBKEY: ${{ vars.MODN_UPDATER_PUBKEY }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           $binariesDir = 'apps/modn-desktop/binaries'
           $tauriCliDir = Join-Path $env:RUNNER_TEMP 'tauri-cli'
           $overlayPath = Join-Path $env:RUNNER_TEMP 'tauri.nightly.conf.json'
-          $overlay = [ordered]@{ version = '${{ steps.version.outputs.version }}' }
-          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
-            $overlay['bundle'] = [ordered]@{ createUpdaterArtifacts = $true }
-          }
-          [IO.File]::WriteAllText($overlayPath, ($overlay | ConvertTo-Json -Depth 5))
+          [IO.File]::WriteAllText($overlayPath, (@{ version = '${{ steps.version.outputs.version }}' } | ConvertTo-Json))
           New-Item -ItemType Directory -Force -Path $binariesDir | Out-Null
           try {
             Copy-Item target/release/modn.exe "$binariesDir/modn-x86_64-pc-windows-msvc.exe"
@@ -116,10 +105,8 @@ jobs:
             if (Test-Path -LiteralPath $tauriCliDir) { Remove-Item -Recurse -Force -LiteralPath $tauriCliDir }
             if (Test-Path -LiteralPath $overlayPath) { Remove-Item -Force -LiteralPath $overlayPath }
           }
-      - name: Package release assets, checksums and updater manifest
+      - name: Package release assets and SHA-256 checksums
         shell: pwsh
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
         run: |
           $version = '${{ steps.version.outputs.version }}'
           $installerName = "Modn_${version}_x64-setup.exe"
@@ -131,25 +118,6 @@ jobs:
           Copy-Item target/release/modn.exe dist/modn.exe
           Copy-Item target/release/modn-desktop.exe dist/modn-desktop.exe
           Copy-Item $installerPath "dist/$installerName"
-          if ($env:TAURI_SIGNING_PRIVATE_KEY) {
-            $sigPath = "$installerPath.sig"
-            if (-not (Test-Path -LiteralPath $sigPath)) {
-              $sigPath = Get-ChildItem -LiteralPath (Split-Path -Parent $installerPath) -Filter '*.exe.sig' -File |
-                Select-Object -First 1 -ExpandProperty FullName
-            }
-            if (-not $sigPath -or -not (Test-Path -LiteralPath $sigPath)) {
-              throw "Missing NSIS updater signature beside $installerPath"
-            }
-            Copy-Item -LiteralPath $sigPath "dist/$installerName.sig"
-            $manifestUrl = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/nightly/$installerName"
-            python .github/scripts/build_updater_manifest.py `
-              --version $version `
-              --notes "Modn nightly $version ($env:GITHUB_SHA)" `
-              --url $manifestUrl `
-              --sig-file "dist/$installerName.sig" `
-              --out dist/latest.json
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
           Copy-Item install.ps1 dist/install.ps1
 
           $zipStage = Join-Path $env:RUNNER_TEMP 'portable-stage'
@@ -231,7 +199,6 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           $version = '${{ needs.build.outputs.version }}'
-          $baseVersion = '${{ needs.build.outputs.base_version }}'
           $installer = "./dist/Modn_${version}_x64-setup.exe"
           ./smoke/desktop-release-smoke.ps1 `
             -DesktopBinary ./dist/modn-desktop.exe `
@@ -241,70 +208,54 @@ jobs:
             -PortableChecksum ./dist/modn-windows-x64.zip.sha256 `
             -Installer $installer `
             -InstallerChecksum "$installer.sha256" `
-            -ExpectedVersion $baseVersion `
+            -ExpectedVersion $version `
             -MainBucket ./smoke/main-bucket.zip `
             -RunInstallerSmoke
 
   publish:
     needs: [build, smoke]
     runs-on: ubuntu-latest
+    environment: updater-signing
     permissions:
       contents: write
+    env:
+      NIGHTLY_VERSION: ${{ needs.build.outputs.version }}
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           name: modn-windows-x64
           path: dist
+      - name: Sign the installer for the updater
+        env:
+          MODN_UPDATER_PUBKEY: ${{ vars.MODN_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          installer="Modn_${NIGHTLY_VERSION}_x64-setup.exe"
+          bash .github/scripts/sign-updater.sh "dist/$installer" "$NIGHTLY_VERSION" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/nightly/$installer" \
+            "Modn nightly $NIGHTLY_VERSION ($GITHUB_SHA)" latest.json
       - name: Publish the rolling nightly pre-release
         env:
           GH_TOKEN: ${{ github.token }}
-          NIGHTLY_VERSION: ${{ needs.build.outputs.version }}
+          GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          shopt -s nullglob
-          assets=(
-            dist/modn.exe dist/modn.exe.sha256
-            dist/modn-desktop.exe dist/modn-desktop.exe.sha256
-            dist/modn-windows-x64.zip dist/modn-windows-x64.zip.sha256
-            dist/Modn_*_x64-setup.exe dist/Modn_*_x64-setup.exe.sha256
-            dist/Modn_*_x64-setup.exe.sig
-            dist/install.ps1
-          )
-          if [[ -f dist/latest.json ]]; then assets+=(dist/latest.json); fi
-          other_assets=()
-          latest_assets=()
-          for asset in "${assets[@]}"; do
-            if [[ "$(basename "$asset")" == "latest.json" ]]; then
-              latest_assets+=("$asset")
-            else
-              other_assets+=("$asset")
+          notes="Modn nightly $NIGHTLY_VERSION built from $GITHUB_SHA."
+          if ! gh release view nightly >/dev/null 2>&1; then
+            gh release create nightly dist/* latest.json \
+              --target "$GITHUB_SHA" --prerelease --title "Modn Nightly" --notes "$notes"
+            exit 0
+          fi
+          mapfile -t existing < <(gh release view nightly --json assets --jq '.assets[].name')
+          gh release upload nightly dist/* --clobber
+          gh release upload nightly latest.json --clobber
+          for name in "${existing[@]}"; do
+            if [[ "$name" != latest.json && ! -e "dist/$name" ]]; then
+              gh release delete-asset nightly "$name" --yes
             fi
           done
-          notes="Modn nightly $NIGHTLY_VERSION built from $GITHUB_SHA."
-          if gh release view nightly --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            mapfile -t existing < <(gh release view nightly --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
-            gh release upload nightly "${other_assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-            if (( ${#latest_assets[@]} )); then
-              gh release upload nightly "${latest_assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-            fi
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/nightly" \
-              -f sha="$GITHUB_SHA" -F force=true >/dev/null
-            gh release edit nightly --repo "$GITHUB_REPOSITORY" --prerelease \
-              --target "$GITHUB_SHA" --title "Modn Nightly" --notes "$notes"
-            for name in "${existing[@]}"; do
-              [ -n "$name" ] || continue
-              keep=false
-              for asset in "${assets[@]}"; do
-                if [[ "$(basename "$asset")" == "$name" ]]; then keep=true; break; fi
-              done
-              if [[ "$keep" == false ]]; then
-                gh release delete-asset nightly "$name" --repo "$GITHUB_REPOSITORY" --yes
-              fi
-            done
-          else
-            gh release create nightly "${other_assets[@]}" --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" --prerelease --title "Modn Nightly" --notes "$notes"
-            if (( ${#latest_assets[@]} )); then
-              gh release upload nightly "${latest_assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-            fi
-          fi
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" \
+            -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          gh release edit nightly --prerelease --title "Modn Nightly" --notes "$notes"
