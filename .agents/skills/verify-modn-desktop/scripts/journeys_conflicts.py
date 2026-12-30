@@ -116,7 +116,7 @@ def journey_conflicts(runner):
     _click(session, name="Change the priority order", control_type="HyperlinkControl")
     session.wait_text("2 files in the game are not from the mod that wins them.")
     _click(session, name="Repair")
-    session.wait_text("A mod file in the game changed since Modn wrote it.")
+    session.wait_text("A file in the game is not the one that Modn expects.")
     runner.check(_shared(fx, "one") == "-- edited\n", "A refused repair changed the edited file")
     runner.check(_shared(fx, "two") == "-- gamma-kit\n", "A refused repair changed a file")
     app.close()

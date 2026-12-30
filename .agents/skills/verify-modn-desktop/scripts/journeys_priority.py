@@ -89,7 +89,7 @@ def journey_priority(runner):
 
     (_content(fx) / SHARED).write_text("-- edited\n", encoding="utf-8", newline="\n")
     _click(session, name="Move Beta Kit down")
-    session.wait_text("A mod file in the game changed since Modn wrote it.")
+    session.wait_text("A file in the game is not the one that Modn expects.")
     _assert_clean_ui(runner, session, "priority-2-refused")
     runner.check(_shared(fx) == "-- edited\n", "A refused order changed the game")
     runner.check(
