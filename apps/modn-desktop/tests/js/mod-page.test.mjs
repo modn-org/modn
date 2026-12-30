@@ -19,6 +19,7 @@ const ENTRY = {
   id: 'alpha',
   name: 'Alpha Kit',
   version: '2.0.0',
+  blake3: 'new',
   sources: [{ kind: 'github-release', repository: 'ana/alpha', tag: 'v2', asset: 'a.zip' }],
 };
 const FULL = {
@@ -33,6 +34,7 @@ const FULL = {
 const PACKAGE = {
   id: 'pkg-1',
   version: '1.0.0',
+  archive_blake3: 'old',
   pinned: false,
   catalog: { bucket: 'main', game_id: 'demo', mod_id: 'alpha' },
 };
@@ -145,6 +147,21 @@ test('only the release of its own bucket updates an installed mod', () => {
   assert.equal(own.installed, archive, 'an own archive without a mod ID opens by its package ID');
   assert.equal(own.hasUpdate, false, 'no bucket updates an own archive');
   assert.equal(modelOf('alpha', [ENTRY], [archive, PACKAGE]).installed, PACKAGE);
+});
+
+test('an update is another archive or commit, and not another version label', () => {
+  const git = (commit, repository = 'ana/alpha') => ({ kind: 'git', repository, commit });
+  const fromGit = { ...PACKAGE, source: git('c1') };
+  for (const [entry, installed, expected] of [
+    [ENTRY, { ...PACKAGE, archive_blake3: 'new' }, false],
+    [{ ...ENTRY, version: '1.0.0' }, PACKAGE, true],
+    [{ ...ENTRY, sources: [git('c1')] }, fromGit, false],
+    [{ ...ENTRY, sources: [git('c2')] }, fromGit, true],
+    [{ ...ENTRY, sources: [...ENTRY.sources, git('c1')] }, fromGit, false],
+    [ENTRY, fromGit, true],
+  ]) {
+    assert.equal(modelOf('alpha', [entry], [installed]).hasUpdate, expected);
+  }
 });
 
 test('the menu holds the diagnostics commands and works with the keyboard', async () => {

@@ -41,6 +41,23 @@ export function installedOf(packages, modId) {
   );
 }
 
+function commitOf(entry, repository) {
+  const sources = list(entry.sources).filter(({ kind }) => kind === 'git');
+  const listed = sources.find((source) => source.repository === repository);
+  return (listed || (entry.sources?.[0]?.kind === 'git' ? sources[0] : undefined))?.commit;
+}
+
+/**
+ * Whether the installed package is the catalog release. As in `modn update`,
+ * the archive hash or the commit decides, not the version label.
+ */
+function isRelease(installed, entry) {
+  const { source } = installed;
+  return source?.kind === 'git'
+    ? source.commit === commitOf(entry, source.repository)
+    : installed.archive_blake3 === entry.blake3;
+}
+
 /**
  * Joins the catalog release and the installed package of one mod. Two buckets
  * can have a mod with this id, so an installed mod uses the release of its own
@@ -60,9 +77,7 @@ export function modelOf(modId, entries, packages) {
     name: text(entry?.name) || modId,
     entry,
     installed,
-    hasUpdate: Boolean(
-      origin && entry && text(installed.version) && entry.version !== installed.version,
-    ),
+    hasUpdate: Boolean(origin && entry) && !isRelease(installed, entry),
   };
 }
 
