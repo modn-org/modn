@@ -363,3 +363,40 @@ fn catalog_update_under_content_root_replaces_files_and_rolls_back_a_fault() {
     assert_content_ownership(&fixture.database(), &fixture.content_root());
     assert_eq!(owned_files(&fixture.database()), 2);
 }
+
+#[test]
+fn a_dependency_below_the_content_root_is_ready_until_its_file_changes() {
+    let mut fixture = Fixture::new();
+    fixture.register();
+    fixture.bucket();
+    let (base, base_hash) = fixture.archive("base", &[("base.lua", b"base")]);
+    let (top, top_hash) = fixture.archive("top", &[("top.lua", b"top")]);
+    fixture.package("base", &base_hash, &[]);
+    fixture.package("top", &top_hash, &["base"]);
+    let base = base.to_str().expect("base archive");
+    let top = top.to_str().expect("top archive");
+    let install_top = ["install", "top", "--file", top, "--yes"];
+
+    let stack = fixture.json(&[
+        "--json", "install", "top", "--file", top, "--file", base, "--yes",
+    ]);
+    assert_eq!(stack["stack"].as_array().map(Vec::len), Some(2), "{stack}");
+    let top_id = stack["stack"][1]["installed"]["id"]
+        .as_str()
+        .expect("top package");
+    fixture.ok(&["uninstall", top_id, "--yes"]);
+
+    fs::write(fixture.content("Pkg/base.lua"), b"edit").expect("edit the dependency");
+    let refused = fixture.run(&install_top);
+    assert!(!refused.status.success());
+    assert!(
+        error(&refused).contains("dependency not installed or intact"),
+        "{}",
+        error(&refused)
+    );
+    assert!(!fixture.content("Pkg/top.lua").exists());
+
+    fs::write(fixture.content("Pkg/base.lua"), b"base").expect("restore the dependency");
+    fixture.ok(&install_top);
+    assert!(fixture.content("Pkg/top.lua").is_file());
+}

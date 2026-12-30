@@ -4,31 +4,13 @@ import { messageFor } from '../messages.js';
 import { createOperationRuntime, isOperationActive } from '../operation-runtime.js';
 import { closePrompt, openPrompt } from '../prompt.js';
 import { element } from './dom.js';
+import { addedMods, archiveText, reasonsOf } from './plan-report.js';
 
 const BLOCKED_TEXT = 'Modn blocked this plan.';
 const EMPTY_TEXT = 'This plan writes no files.';
 
-function planOf(report) {
-  if (!report || typeof report !== 'object') {
-    return null;
-  }
-  const plan = report.plan;
-  return plan && typeof plan === 'object' ? plan : report;
-}
-
 function operationsOf(plan) {
   return plan && Array.isArray(plan.operations) ? plan.operations : [];
-}
-
-function blockersOf(report, plan) {
-  const blockers = [];
-  if (plan && Array.isArray(plan.blockers)) {
-    blockers.push(...plan.blockers);
-  }
-  if (report && typeof report === 'object' && Array.isArray(report.blockers)) {
-    blockers.push(...report.blockers);
-  }
-  return blockers.filter((blocker) => blocker && typeof blocker === 'object');
 }
 
 function approvalNeeds(report) {
@@ -78,34 +60,35 @@ function operationRow(operation) {
  * Renders one plan's operations, blockers and approval note into the given
  * review elements. Shared by the install review of the mod page and the direct Nexus review.
  * @param {Object|null} plan
- * @param {Object[]} blockers
+ * @param {{code: string, text: string}[]} reasons why Modn refuses the plan
  * @param {string[]} needs
  * @param {HTMLElement} status
  * @param {HTMLElement} list
  * @param {HTMLElement} note
+ * @param {string} [empty] the text for a plan without files
  */
-export function renderPlan(plan, blockers, needs, status, list, note) {
+export function renderPlan(plan, reasons, needs, status, list, note, empty = EMPTY_TEXT) {
   const operations = operationsOf(plan);
   list.replaceChildren();
   if (operations.length === 0) {
-    const empty = element('li', 'modn-review__muted', EMPTY_TEXT);
-    empty.dataset.testid = 'details-plan-empty';
-    list.append(empty);
+    const line = element('li', 'modn-review__muted', empty);
+    line.dataset.testid = 'details-plan-empty';
+    list.append(line);
   }
   for (const operation of operations) {
     if (operation && typeof operation === 'object') {
       list.append(operationRow(operation));
     }
   }
-  for (const blocker of blockers) {
-    const reason = element('li', 'modn-review__blocker', messageFor(blocker.code));
-    reason.dataset.code = typeof blocker.code === 'string' ? blocker.code : '';
+  for (const { code, text } of reasons) {
+    const reason = element('li', 'modn-review__blocker', text);
+    reason.dataset.code = code;
     list.append(reason);
   }
   note.textContent =
     needs.length > 0 ? `Approval needed: ${needs.join(', ')}.` : 'No approval needed.';
-  status.classList.toggle('modn-review__status--error', blockers.length > 0);
-  if (blockers.length > 0) {
+  status.classList.toggle('modn-review__status--error', reasons.length > 0);
+  if (reasons.length > 0) {
     status.textContent = BLOCKED_TEXT;
   } else {
     status.textContent = operations.length === 1 ? '1 file' : `${operations.length} files`;
@@ -174,7 +157,7 @@ export function openDirectReview({
   note.dataset.testid = 'nxm-direct-approval';
   const blockers = plan && Array.isArray(plan.blockers) ? plan.blockers : [];
   const approval = { uncovered: uncoveredOf(blockers) };
-  renderPlan(plan, blockers, approvalNeeds({ approval }), status, list, note);
+  renderPlan(plan, reasonsOf({ plan }), approvalNeeds({ approval }), status, list, note);
   if (target) {
     body.append(element('p', 'modn-review__muted', target));
   }
@@ -305,20 +288,24 @@ export function openDirectReview({
  * Reads the install plan of one mod once and shares the answer. A failed read
  * runs again at the next request.
  * @param {{gameId: string, modId: string, path: string}} ctx
- * @returns {() => Promise<{plan: Object|null, operations: Object[],
- *   blockers: Object[], needs: string[]}>}
+ * @returns {() => Promise<{plan: Object|null, operations: Object[], missing: string,
+ *   reasons: {code: string, text: string}[], needs: string[], added: number}>}
+ *   `missing` says that the files are not known yet; `added` counts the
+ *   required mods that the install also installs.
  */
 export function createPlanReader({ gameId, modId, path }) {
   let answer = null;
 
   async function readPlan() {
     const report = await planInstall({ gameId, path, modId });
-    const plan = planOf(report);
+    const plan = report?.plan ?? null;
     return {
       plan,
       operations: operationsOf(plan),
-      blockers: blockersOf(report, plan),
+      missing: archiveText(report),
+      reasons: reasonsOf(report),
       needs: approvalNeeds(report),
+      added: addedMods(report),
     };
   }
 
@@ -367,8 +354,14 @@ export function createPlanReview(read) {
     status.classList.remove('modn-review__status--error');
     status.textContent = 'Reading the file plan…';
     try {
-      const { plan, blockers, needs } = await read();
-      renderPlan(plan, blockers, needs, status, list, note);
+      const { plan, missing, reasons, needs } = await read();
+      renderPlan(plan, reasons, needs, status, list, note, missing || undefined);
+      if (missing && reasons.length === 0) {
+        status.textContent = 'The files are not known yet.';
+      }
+      if (missing && needs.length === 0) {
+        note.textContent = 'Modn asks for an approval when the archive needs one.';
+      }
     } catch (error) {
       status.textContent = messageFor(error);
       status.classList.add('modn-review__status--error');

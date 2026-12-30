@@ -474,3 +474,27 @@ fn stale_archive_inspection_cannot_make_module_preview_reviewable() {
         assert!(!game.join("archive").exists());
     });
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_plan_with_two_spellings_of_one_folder_is_blocked() {
+    main_bucket::seeded_roots(|roots| {
+        let dir = tempdir().unwrap();
+        let root = dir.path().join("game");
+        setup_game(&root, false);
+        let archive = dir.path().join("spellings.zip");
+        zip_fixture(
+            &archive,
+            &[
+                ("r6/scripts/Foo/a.reds", b"a"),
+                ("r6/scripts/foo/b.reds", b"b"),
+            ],
+        );
+        let report = plan(roots, &inspect(&archive).unwrap(), &root);
+        assert_eq!(report.status, PlanStatus::Blocked);
+        assert!(report
+            .blockers
+            .iter()
+            .any(|issue| issue.code == "CASE_COLLISION"));
+    });
+}

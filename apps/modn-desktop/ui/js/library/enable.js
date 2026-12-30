@@ -19,7 +19,7 @@ export function isDisabled(installed) {
  * @param {{id: string, enabled?: boolean}} installed
  * @param {string} name
  * @param {{gameId: string, path: string}} ctx
- * @param {{onChanged: () => void|Promise<void>, onPending?: (() => void)|null}} options
+ * @param {{onChanged: (change: {hadFocus: boolean}) => void|Promise<void>, onPending?: (() => void)|null}} options
  * @returns {HTMLButtonElement}
  */
 export function createEnableButton(installed, name, ctx, { onChanged, onPending = null }) {
@@ -30,11 +30,12 @@ export function createEnableButton(installed, name, ctx, { onChanged, onPending 
   button.dataset.testid = enabled ? 'mod-enable' : 'mod-disable';
   button.setAttribute('aria-label', `${label} ${name}`);
   button.addEventListener('click', async () => {
+    const hadFocus = document.activeElement === button;
     button.disabled = true;
     try {
       await setEnabled({ ...ctx, packageId: installed.id, enabled });
       showToast(`${name} ${enabled ? 'enabled' : 'disabled'}`);
-      await onChanged();
+      await onChanged({ hadFocus });
     } catch (error) {
       if (error?.code === 'PENDING_TRANSACTION' && onPending) {
         onPending();

@@ -31,7 +31,8 @@ function homepageNode(url) {
   open.dataset.testid = 'details-homepage';
   open.setAttribute('aria-label', `Open the homepage ${url} in your browser`);
   open.addEventListener('click', () => {
-    openLink({ url }).catch((error) => showToast(messageFor(error)));
+    const address = URL.canParse(url) ? new URL(url).href : url;
+    openLink({ url: address }).catch((error) => showToast(messageFor(error)));
   });
   return open;
 }

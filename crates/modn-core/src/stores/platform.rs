@@ -60,7 +60,36 @@ pub(super) fn libraries() -> StoreLibraries {
     StoreLibraries::new(steam_roots, epic_manifest_dirs, gog_records)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub(super) fn libraries() -> StoreLibraries {
+    let steam_roots = std::env::var_os("HOME")
+        .map(|home| linux_steam_roots(std::path::Path::new(&home)))
+        .unwrap_or_default();
+    StoreLibraries::new(steam_roots, Vec::new(), Vec::new())
+}
+
+#[cfg(any(target_os = "linux", test))]
+pub(super) fn linux_steam_roots(home: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let flatpak = home.join(".var/app/com.valvesoftware.Steam");
+    let mut roots = Vec::new();
+    for candidate in [
+        home.join(".local/share/Steam"),
+        home.join(".steam/steam"),
+        home.join(".steam/root"),
+        flatpak.join(".local/share/Steam"),
+        flatpak.join("data/Steam"),
+        flatpak.join(".steam/steam"),
+    ] {
+        if let Ok(root) = candidate.canonicalize() {
+            if root.is_dir() && !roots.contains(&root) {
+                roots.push(root);
+            }
+        }
+    }
+    roots
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub(super) fn libraries() -> StoreLibraries {
     StoreLibraries::default()
 }

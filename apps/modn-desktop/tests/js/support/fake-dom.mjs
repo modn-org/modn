@@ -243,9 +243,22 @@ export function installDom() {
     removeEventListener() {},
   };
   globalThis.document = document;
+  const resized = new Map();
   globalThis.ResizeObserver = class {
-    observe() {}
-    disconnect() {}
+    static active = resized;
+    constructor(callback) {
+      this.callback = callback;
+    }
+    observe(target) {
+      resized.set(target, this.callback);
+    }
+    disconnect() {
+      for (const [target, callback] of resized) {
+        if (callback === this.callback) {
+          resized.delete(target);
+        }
+      }
+    }
   };
   globalThis.Node = FakeNode;
   return document;

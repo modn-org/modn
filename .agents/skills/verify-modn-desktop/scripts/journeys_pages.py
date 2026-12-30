@@ -200,7 +200,10 @@ def journey_pages(runner):
     session.click(name=f"Back to the {GAME_ID} library", control_type="HyperlinkControl")
 
     _check_smallest(runner, session)
-    session.click(name="Open details for Alpha Kit", control_type="HyperlinkControl")
+    open_page(session, "Browse")
+    session.activate(
+        session.wait_control(name="Open details for Alpha Kit", control_type="HyperlinkControl")
+    )
     session.wait_control(name="Uninstall Alpha Kit", control_type="ButtonControl")
     problems = [
         found

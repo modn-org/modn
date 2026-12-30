@@ -1,4 +1,5 @@
 use super::super::journal::{lock_store, parse_root_kind, JournalFile, Roots};
+use super::super::new_paths::NewPaths;
 use super::super::ownership_key;
 use super::super::restore::{self, RestoreCandidate};
 use super::plan::{profile_priority, require_absent, require_current};
@@ -349,6 +350,7 @@ impl Store {
         let excluding = BTreeSet::from([package.to_owned()]);
         let cache = restore::cache(self);
         let mut entries = Vec::new();
+        let mut new_paths = NewPaths::of(self, &prepared.materialize.roots.game)?;
         for (root, destination, archive_entry, blake3, bytes) in claims {
             let root = parse_root_kind(&root)?;
             let path_key = ownership_key(&destination);
@@ -387,6 +389,11 @@ impl Store {
                 Some(_) => continue,
                 None => {
                     require_absent(&target)?;
+                    new_paths.require_one_spelling(
+                        &prepared.materialize.roots,
+                        root,
+                        &destination,
+                    )?;
                     None
                 }
             };

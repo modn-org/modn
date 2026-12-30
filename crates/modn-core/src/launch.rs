@@ -11,7 +11,7 @@ use crate::game_modules::{self, LaunchTargets, ModuleSelection};
 use crate::integrity::{self, FileRoots};
 use crate::manager_roots::ManagerRoots;
 use crate::scan::IntegrityStatus;
-use crate::state::{recorded_root, RootKind, Store};
+use crate::state::Store;
 use crate::stores::Storefront;
 use anyhow::Result;
 use serde::Serialize;
@@ -20,6 +20,7 @@ use std::process::{Command, Stdio};
 
 #[cfg(test)]
 mod tests;
+mod wine;
 
 /// Validated action that starts one game.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -82,11 +83,20 @@ pub fn plan_launch(
     let selection = ModuleSelection::resolve(roots, game_id)?;
     let targets = game_modules::launch_targets(&selection)?;
     let target = select_target(game_id, &targets, &installation, detected)?;
+    let mut warnings = drift_warnings(store, &installation);
+    if let (true, Some(store)) = (cfg!(target_os = "linux"), store) {
+        match wine::override_warning(store, &installation) {
+            Ok(warning) => warnings.extend(warning),
+            Err(error) => warnings.push(format!(
+                "LAUNCH_WINE_CHECK_FAILED: cannot check the DLL overrides of Proton: {error:#}"
+            )),
+        }
+    }
     Ok(LaunchPlan {
         game_id: game_id.to_owned(),
         installation: installation.clone(),
         target,
-        warnings: drift_warnings(store, &installation),
+        warnings,
     })
 }
 
@@ -228,14 +238,10 @@ fn drift_warning(store: &Store, installation: &Path) -> Result<Option<String>> {
     if packages.is_empty() {
         return Ok(None);
     }
-    let content = recorded_root(&store.connection, installation, RootKind::Content)?;
-    let content_root = content.as_deref().filter(|path| {
-        std::fs::symlink_metadata(path)
-            .is_ok_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
-    });
+    let content = integrity::usable_content_root(store, installation)?;
     let roots = FileRoots {
         game: installation,
-        content: content_root,
+        content: content.as_deref(),
         content_unavailable: IntegrityStatus::Missing,
     };
     let (files, _) = integrity::owned_file_checks(store, &roots, packages);

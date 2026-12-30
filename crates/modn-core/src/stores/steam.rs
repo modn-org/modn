@@ -5,19 +5,9 @@ pub(super) fn installations(root: &Path) -> Vec<StoreInstallation> {
     let mut installations = Vec::new();
     for library in libraries(root) {
         for manifest in directory_files(&library.join("steamapps")) {
-            let Some(app_id) = manifest_app_id(&manifest) else {
+            let Some((app_id, folder)) = installed_app(&manifest) else {
                 continue;
             };
-            let Some(text) = read_bounded(&manifest) else {
-                continue;
-            };
-            let declared = value(&text, "appid");
-            let Some(folder) = value(&text, "installdir") else {
-                continue;
-            };
-            if declared.as_deref() != Some(app_id.as_str()) || !single_folder(&folder) {
-                continue;
-            }
             installations.push(StoreInstallation {
                 store: Storefront::Steam,
                 store_id: app_id,
@@ -26,6 +16,22 @@ pub(super) fn installations(root: &Path) -> Vec<StoreInstallation> {
         }
     }
     installations
+}
+
+pub(super) fn app_ids(steamapps: &Path, folder: &str) -> Vec<String> {
+    directory_files(steamapps)
+        .iter()
+        .filter_map(|manifest| installed_app(manifest))
+        .filter(|(_, installed)| installed == folder)
+        .map(|(app_id, _)| app_id)
+        .collect()
+}
+
+fn installed_app(manifest: &Path) -> Option<(String, String)> {
+    let app_id = manifest_app_id(manifest)?;
+    let text = read_bounded(manifest)?;
+    let folder = value(&text, "installdir")?;
+    (value(&text, "appid")? == app_id && single_folder(&folder)).then_some((app_id, folder))
 }
 
 fn libraries(root: &Path) -> Vec<PathBuf> {

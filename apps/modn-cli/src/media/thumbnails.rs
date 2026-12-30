@@ -63,6 +63,24 @@ pub(super) fn run(
     Ok(())
 }
 
+pub(super) fn fetch(
+    media: &Media,
+    cache: &MediaCache,
+    control: &OperationControl,
+) -> Result<CachedMedia> {
+    fetch_all(
+        vec![Some(media.clone())],
+        cache,
+        HttpTransport,
+        BATCH_TIME,
+        control,
+        Some(interrupt_token()),
+    )?
+    .pop()
+    .flatten()
+    .expect("one wanted image gives one answer")
+}
+
 fn mod_json(
     target: &str,
     package: &Result<BucketPackage>,

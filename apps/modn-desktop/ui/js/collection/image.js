@@ -1,4 +1,5 @@
-import { autoImages, loadCollectionImage } from '../api.js';
+import { autoImages, cancelThumbnails, loadCollectionImage } from '../api.js';
+import { newRunId } from '../api/invoke.js';
 import { element, initials } from '../library/dom.js';
 import { messageFor } from '../messages.js';
 
@@ -6,7 +7,8 @@ import { messageFor } from '../messages.js';
  * The picture of a collection. It loads on its own while automatic images are
  * on, and after a click while they are off.
  * @param {{gameId: string, bucket: string, collectionId: string}} ctx
- * @returns {{element: HTMLElement, show: (collection: Object) => Promise<void>}}
+ * @returns {{element: HTMLElement, show: (collection: Object) => Promise<void>,
+ *   destroy: () => void}}
  */
 export function createCollectionImage(ctx) {
   const view = element('div', 'modn-collection__media');
@@ -22,12 +24,25 @@ export function createCollectionImage(ctx) {
   note.hidden = true;
   view.append(art, button, note);
 
+  let current = null;
+  let batchId = null;
+
+  function stopBatch() {
+    if (batchId) {
+      cancelThumbnails({ batchId }).catch(() => {});
+      batchId = null;
+    }
+  }
+
   function explain(text) {
     note.textContent = text;
     note.hidden = false;
   }
 
   async function load() {
+    const wanted = current;
+    const id = newRunId();
+    batchId = id;
     button.hidden = true;
     note.hidden = true;
     try {
@@ -35,8 +50,9 @@ export function createCollectionImage(ctx) {
         gameId: ctx.gameId,
         bucket: ctx.bucket,
         collection: ctx.collectionId,
+        batchId: id,
       });
-      if (!file) {
+      if (!file || current !== wanted) {
         return;
       }
       const image = element('img', 'modn-tile__image');
@@ -45,8 +61,14 @@ export function createCollectionImage(ctx) {
       image.addEventListener('error', () => explain('Modn could not show this image.'));
       image.src = file.src;
     } catch (error) {
-      explain(messageFor(error));
-      button.hidden = false;
+      if (current === wanted) {
+        explain(messageFor(error));
+        button.hidden = false;
+      }
+    } finally {
+      if (batchId === id) {
+        batchId = null;
+      }
     }
   }
 
@@ -55,16 +77,31 @@ export function createCollectionImage(ctx) {
   return {
     element: view,
     async show({ name, image }) {
+      const wanted = JSON.stringify([name, image]);
+      if (current === wanted) {
+        return;
+      }
+      stopBatch();
+      current = wanted;
+      button.hidden = true;
+      note.hidden = true;
       art.replaceChildren(element('span', 'modn-tile__initials', initials(name)));
       if (!image) {
         return;
       }
       const { enabled } = await autoImages().catch(() => ({ enabled: false }));
+      if (current !== wanted) {
+        return;
+      }
       if (enabled === true) {
         await load();
       } else {
         button.hidden = false;
       }
+    },
+    destroy() {
+      current = null;
+      stopBatch();
     },
   };
 }

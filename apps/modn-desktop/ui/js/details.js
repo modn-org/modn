@@ -4,6 +4,7 @@ import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { showToast } from './toast.js';
 import { actionFor } from './details/action.js';
+import { createActivity } from './details/activity.js';
 import { canAdopt, createAdoptButton } from './details/adopt.js';
 import { element } from './details/dom.js';
 import { createFacts } from './details/facts.js';
@@ -74,9 +75,18 @@ async function renderPage(root, ctx, signal, kept) {
   const related = createRelated(ctx);
   const side = element('div', 'modn-details__side');
   side.append(facts.element, ...related.elements);
+  const toggles = {};
+  const activity = createActivity({
+    reload,
+    onChange(busy) {
+      for (const toggle of Object.values(toggles)) {
+        toggle.disabled = busy;
+      }
+    },
+  });
   const requirements = createRequirements(ctx);
   const files = createFiles(ctx);
-  const historySection = createHistorySection(ctx, { reload });
+  const historySection = createHistorySection(ctx, activity);
   const tabs = createTabs({
     label: 'Mod information',
     selected: kept.tab,
@@ -168,11 +178,18 @@ async function renderPage(root, ctx, signal, kept) {
 
   async function reload() {
     if (signal?.aborted) {
-      return;
+      return null;
     }
     menu.close();
     root.replaceChildren();
-    await renderPage(root, ctx, signal, kept);
+    return renderPage(root, ctx, signal, kept);
+  }
+
+  async function onToggled(name, { hadFocus }) {
+    const page = await activity.settled();
+    if (hadFocus && document.activeElement === document.body) {
+      page?.focusToggle(name);
+    }
   }
 
   function renderAction(model) {
@@ -197,7 +214,7 @@ async function renderPage(root, ctx, signal, kept) {
           modId: ctx.modId,
         }),
       run: choice.run,
-      onSettled: reload,
+      ...activity.follow(),
       onError: showError,
     });
     if (choice.blocked) {
@@ -209,14 +226,17 @@ async function renderPage(root, ctx, signal, kept) {
       adoption = null;
     }
     if (canAdopt(model)) {
-      adoption = createAdoptButton(ctx, { onSettled: reload, onError: showError });
+      adoption = createAdoptButton(ctx, { ...activity.follow(), onError: showError });
       actions.append(adoption.element);
     }
     if (model.installed) {
-      actions.append(
-        createEnableButton(model.installed, model.name, ctx, { onChanged: reload }),
-        createPinButton(model.installed, model.name, ctx, reload),
+      toggles.enable = createEnableButton(model.installed, model.name, ctx, {
+        onChanged: (change) => onToggled('enable', change),
+      });
+      toggles.pin = createPinButton(model.installed, model.name, ctx, (change) =>
+        onToggled('pin', change),
       );
+      actions.append(toggles.enable, toggles.pin);
     }
   }
 
@@ -274,4 +294,5 @@ async function renderPage(root, ctx, signal, kept) {
   }
 
   await apply();
+  return { focusToggle: (name) => toggles[name]?.focus() };
 }

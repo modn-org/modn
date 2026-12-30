@@ -107,7 +107,7 @@ fn install_reviewed_archive(
         game_id,
         root: game,
     } = selected;
-    let appdata = content_root_appdata(roots, &game_id)?;
+    let appdata = content_root_appdata(roots, &game_id, &game)?;
     let (report, choices) = if let Some(selections) = &args.fomod {
         let preview = preview_fomod_install(
             store.as_ref(),

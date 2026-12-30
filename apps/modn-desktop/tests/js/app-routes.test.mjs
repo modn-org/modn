@@ -73,6 +73,18 @@ test('the router keeps one view for the pages of a game and leads back to the la
   );
 });
 
+test('a collection has its own screen, and its page stops when the user leaves', async () => {
+  const root = document.getElementById('modn-view');
+  const app = await import('../../ui/js/app.js');
+  window.location.hash = '#/game/demo/collections/main/starter?path=C%3A%2Fgame';
+  await flush();
+  assert.equal(findByTestId(root, 'collection-facts').textContent, '1 mod from the bucket main');
+  const signal = app.currentViewSignal();
+  window.location.hash = BROWSE;
+  await flush();
+  assert.equal(signal.aborted, true);
+});
+
 test('a page change while the game loads keeps the focus on its heading', async () => {
   const root = document.getElementById('modn-view');
   window.location.hash = BROWSE;

@@ -95,6 +95,8 @@ pub enum ErrorCode {
     LaunchTargetUnavailable,
     /// A launch target is missing, is not a file, or resolves outside the game.
     LaunchTargetUnsafe,
+    /// Proton needs a DLL override to load an installed framework.
+    LaunchWineDllOverride,
     /// A media file has the wrong size or is not a supported image.
     MediaInvalid,
     /// No catalog mod matches the target.
@@ -250,6 +252,7 @@ impl ErrorCode {
         Self::LaunchStartFailed,
         Self::LaunchTargetUnavailable,
         Self::LaunchTargetUnsafe,
+        Self::LaunchWineDllOverride,
         Self::MediaInvalid,
         Self::ModNotFound,
         Self::ModuleLaunchTargetInvalid,
@@ -353,6 +356,7 @@ impl ErrorCode {
             Self::LaunchStartFailed => "LAUNCH_START_FAILED",
             Self::LaunchTargetUnavailable => "LAUNCH_TARGET_UNAVAILABLE",
             Self::LaunchTargetUnsafe => "LAUNCH_TARGET_UNSAFE",
+            Self::LaunchWineDllOverride => "LAUNCH_WINE_DLL_OVERRIDE",
             Self::MediaInvalid => "MEDIA_INVALID",
             Self::ModNotFound => "MOD_NOT_FOUND",
             Self::ModuleLaunchTargetInvalid => "MODULE_LAUNCH_TARGET_INVALID",

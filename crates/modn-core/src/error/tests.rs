@@ -50,6 +50,7 @@ fn launch_and_detect_codes_serialize_as_their_names() {
         ErrorCode::LaunchStartFailed,
         ErrorCode::LaunchTargetUnavailable,
         ErrorCode::LaunchTargetUnsafe,
+        ErrorCode::LaunchWineDllOverride,
         ErrorCode::ModuleLaunchTargetInvalid,
         ErrorCode::PlayFailed,
     ] {

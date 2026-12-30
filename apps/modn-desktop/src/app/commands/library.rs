@@ -41,16 +41,33 @@ pub(crate) async fn load_thumbnails(
     if !state.auto_images() {
         return Ok(Value::Array(Vec::new()));
     }
+    let answer = download_images(state, args, &batch_id).await?;
+    state.media.accept_thumbnails(&answer)
+}
+
+pub(crate) async fn load_collection_image(
+    state: &AppState,
+    args: Vec<OsString>,
+    batch_id: String,
+) -> Result<Value, CommandError> {
+    let answer = download_images(state, args, &batch_id).await?;
+    state.media.accept(&answer)
+}
+
+async fn download_images(
+    state: &AppState,
+    args: Vec<OsString>,
+    batch_id: &str,
+) -> Result<Value, CommandError> {
     let backend = state.backend()?;
-    let batch = state.thumbnail_runs.start(&batch_id)?;
+    let batch = state.thumbnail_runs.start(batch_id)?;
     let cancel = batch.token();
     let answer = tauri::async_runtime::spawn_blocking(move || {
         backend.call_with_progress(&args, &cancel, &mut |_| {})
     })
     .await
     .map_err(|_| CommandError::backend_failed())??;
-    drop(batch);
-    state.media.accept_thumbnails(&answer)
+    Ok(answer)
 }
 
 pub(crate) async fn diagnostics(state: &AppState) -> Result<String, CommandError> {
@@ -165,7 +182,7 @@ async fn pick_file(
 
 #[cfg(test)]
 mod tests {
-    use super::{CatalogMod, load_thumbnails, write_clipboard};
+    use super::{CatalogMod, load_collection_image, load_thumbnails, write_clipboard};
     use crate::app::appearance::Appearance;
     use crate::app::auto_images::AutoImages;
     use crate::app::error::CommandError;
@@ -216,6 +233,9 @@ mod tests {
         let running = state.thumbnail_runs.start("batch").expect("batch");
         assert!(!state.has_active_work());
         assert_eq!(load(&state).expect_err("in use").code(), "RUN_ID_IN_USE");
+        let image = load_collection_image(&state, Vec::new(), "batch".into());
+        let refused = tauri::async_runtime::block_on(image).expect_err("in use");
+        assert_eq!(refused.code(), "RUN_ID_IN_USE");
         drop(running);
         let _operation = state.runs.start("batch").expect("operation");
         assert_ne!(load(&state).expect_err("no binary").code(), "RUN_ID_IN_USE");

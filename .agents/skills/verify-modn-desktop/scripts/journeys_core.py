@@ -13,6 +13,7 @@ from pathlib import Path
 import uia
 from fixtures import PLAY_SOURCE, Fixture, image_pids, signed_copy, snapshot, stop_pid
 from harness import BINARIES, App, cli, open_page, test_backend_state
+from journeys_themes_support import press
 from windows import watch_windows
 
 
@@ -158,7 +159,7 @@ def journey_blocked(runner):
     blocked = [c for c in session.find_all(control_type="ButtonControl") if c.Name and "blocked" in c.Name.lower()]
     runner.check(len(blocked) == 1, "Blocked reason is not shown once")
     runner.check(
-        blocked[0].Name == "Modn blocked this operation. Open details for the reason.",
+        blocked[0].Name == "Modn blocked this operation. The Files tab of the mod shows the reason.",
         f"Unexpected blocked reason: {blocked[0].Name!r}",
     )
     runner.check(not blocked[0].IsEnabled, "Blocked button is still enabled")
@@ -434,7 +435,7 @@ def journey_play(runner):
         )
         open_page(session, "Browse")
         session.activate(session.wait_control(prefix="Open details for", control_type="HyperlinkControl"))
-        session.activate(session.wait_control(name="More actions", control_type="ButtonControl"))
+        press(session.wait_control(name="More actions", control_type="ButtonControl"))
         session.wait_for(lambda s: s.find_all(name="Copy diagnostics"), "the menu of the mod page")
         fx.clipboard_file.unlink(missing_ok=True)
         toast, report = copy_diagnostics(session, fx.clipboard_file)
@@ -444,7 +445,7 @@ def journey_play(runner):
             f"Doctor report names {installation!r}, not {game}",
         )
         fx.open_file.unlink(missing_ok=True)
-        session.activate(session.find(name="More actions"))
+        press(session.find(name="More actions"))
         session.activate(session.wait_control(name="Open log folder"))
         session.wait_for(lambda s: fx.open_file.exists(), "Open log folder request")
         opened = fx.open_file.read_text(encoding="utf-8")
