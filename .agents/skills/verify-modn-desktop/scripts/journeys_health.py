@@ -50,7 +50,9 @@ def journey_health(runner):
     session.wait_text("Lovely is missing. Mods in the Mods folder do not load.")
     runner.check(MISSING not in session.text(), "The check reports a file that is in the game")
 
-    (_content(fx) / "alpha-kit" / "extra.lua").unlink()
+    extra = _content(fx) / "alpha-kit" / "extra.lua"
+    written = extra.read_bytes()
+    extra.unlink()
     before = _bytes_state(fx, game)
     _click(session, name="Check again")
     session.wait_control(name="Game check: 1 problem, 1 warning", control_type="ButtonControl")
@@ -68,9 +70,10 @@ def journey_health(runner):
         f"The copied report has the findings {codes}",
     )
 
+    extra.write_bytes(written)
     open_page(session, "Installed")
-    _click(session, name="Uninstall Alpha Kit")
-    _wait_toast(session, "Uninstall done", "the uninstall of the damaged mod")
+    _click(session, name="Uninstall Beta Kit")
+    _wait_toast(session, "Uninstall done", "the uninstall of another mod")
     session.wait_control(name=ONLY_LOVELY, control_type="ButtonControl")
     runner.check(MISSING not in session.text(), "The check after the operation is an old one")
     _assert_clean_ui(runner, session, "health-2-after-operation")
