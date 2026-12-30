@@ -66,6 +66,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
   let review = null;
   let loads = 0;
   let holds = 0;
+  let free = null;
   let destroyed = false;
   let open = false;
 
@@ -103,6 +104,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
       onClose: closeReview,
       onSwitchBack: switchBack,
       onPending,
+      whenFree: () => free?.promise ?? null,
     });
     review = { name, view };
     draw();
@@ -113,6 +115,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
   function hold() {
     const release = priority.hold();
     holds += 1;
+    free ??= Promise.withResolvers();
     if (review && !review.view.isBusy()) {
       review.view.hold();
     }
@@ -120,7 +123,10 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
       holds -= 1;
       release();
       if (holds === 0) {
+        const waiting = free;
+        free = null;
         renewReview();
+        waiting.resolve();
       }
     };
   }

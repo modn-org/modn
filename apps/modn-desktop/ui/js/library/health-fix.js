@@ -29,8 +29,11 @@ export function needsMods({ code, package: packageId }) {
  * @typedef {{element: HTMLElement, isBusy: () => boolean, destroy: () => void}} Fix
  */
 
+const REPAIR_DRIFT =
+  'Modn did not repair the mod, because the game files are not as the last check found them. Read the new results.';
+
 /** @returns {Fix} */
-function writeButton({ label, name, run, done }, { hold, onFixed, onPending }) {
+function writeButton({ label, name, run, done, drift }, { hold, onFixed, onPending }) {
   const button = element('button', 'modn-button', label);
   button.type = 'button';
   button.dataset.testid = 'health-fix';
@@ -49,6 +52,9 @@ function writeButton({ label, name, run, done }, { hold, onFixed, onPending }) {
     } catch (error) {
       if (error?.code === 'PENDING_TRANSACTION') {
         onPending();
+      } else if (drift && error?.code === 'PROFILE_DRIFT') {
+        showToast(`${name}: ${drift}`);
+        await onFixed();
       } else {
         showToast(`${name}: ${messageFor(error)}`);
       }
@@ -65,8 +71,9 @@ function writeButton({ label, name, run, done }, { hold, onFixed, onPending }) {
 }
 
 /** @returns {Fix} */
-function installButton(modId, name, ctx, { hooks, launchUndo, onFixed, onPending }) {
+function installButton(modId, name, ctx, { hooks, launchUndo, hold, onFixed, onPending }) {
   const target = { ...ctx, modId };
+  let release = null;
   const operation = createOperationButton({
     ...hooks,
     launchUndo,
@@ -83,6 +90,14 @@ function installButton(modId, name, ctx, { hooks, launchUndo, onFixed, onPending
         runId,
       }),
     onSettled: onFixed,
+    onStateChange: (state) => {
+      if (isOperationActive(state)) {
+        release ??= hold();
+      } else {
+        release?.();
+        release = null;
+      }
+    },
     onBlocked: (reason, code) => {
       if (code === 'PENDING_TRANSACTION') {
         onPending();
@@ -140,6 +155,7 @@ export function createFix({ code, package: packageId }, ctx, { mods, profile }, 
           name,
           run: () => repairMod({ ...ctx, packageId, name }),
           done: `${name} repaired`,
+          drift: REPAIR_DRIFT,
         },
         options,
       );
