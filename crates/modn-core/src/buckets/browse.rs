@@ -1,3 +1,4 @@
+use super::release_identity::same_release;
 use super::{BucketPackage, BucketSnapshot};
 use crate::transactions::{CatalogReference, ManagedPackage};
 use serde::Serialize;
@@ -101,7 +102,7 @@ pub struct BrowseItem {
     pub release: Option<BucketPackage>,
     /// The installed package.
     pub package: Option<BrowsePackage>,
-    /// True when the package has another version than the current release.
+    /// True when `modn update` would change the package.
     pub update_available: bool,
     /// Number of other mods in the bucket that depend on this mod.
     pub required_by: usize,
@@ -266,8 +267,7 @@ impl BucketSnapshot {
                 BrowseItem {
                     name: release.package.name.clone(),
                     update_available: package
-                        .and_then(|package| package.version.as_ref())
-                        .is_some_and(|version| *version != release.package.version),
+                        .is_some_and(|package| !same_release(package, &release.package)),
                     package: package.map(BrowsePackage::from),
                     required_by: required
                         .get(&(release.bucket.as_str(), release.package.id.as_str()))

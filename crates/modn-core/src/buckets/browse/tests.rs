@@ -4,6 +4,8 @@ use crate::transactions::{CatalogReference, ManagedPackage};
 use serde_json::{json, Value};
 
 const GAME: &str = "test-game";
+const CURRENT: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+const OLD: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
 
 fn release(bucket: &str, id: &str, fields: &Value) -> BucketPackage {
     let mut value = json!({
@@ -12,6 +14,7 @@ fn release(bucket: &str, id: &str, fields: &Value) -> BucketPackage {
         "game": GAME,
         "name": id,
         "version": "2.0",
+        "blake3": CURRENT,
         "sources": [{"kind": "manual", "filename": "a.zip"}],
     });
     for (key, field) in fields.as_object().expect("fields") {
@@ -28,7 +31,7 @@ fn installed(id: &str, bucket: Option<&str>, version: &str, pinned: bool) -> Man
         id: format!("package-{id}"),
         pinned,
         game_installation: "game".into(),
-        archive_blake3: "a".repeat(64),
+        archive_blake3: if version == "1.0" { OLD } else { CURRENT }.to_owned(),
         files: Vec::new(),
         directories: Vec::new(),
         catalog: bucket.map(|bucket| CatalogReference::new(bucket.into(), GAME.into(), id.into())),
@@ -154,6 +157,38 @@ fn releases_and_own_packages_are_joined_by_bucket_and_mod() {
         update_available: 1,
     };
     assert_eq!((page.total, page.game, page.states), (5, counts, counts));
+}
+
+#[test]
+fn a_package_without_a_bucket_never_matches_a_release_or_another_package() {
+    let mut second = installed("beta", None, "3.0", false);
+    second.id = "package-second".into();
+    let packages = [installed("beta", None, "2.0", false), second];
+    let page = catalog().browse(GAME, &packages, &BrowseQuery::default());
+
+    let owned: Vec<_> = page
+        .items
+        .iter()
+        .filter_map(|item| Some((item.release.is_some(), item.package.as_ref()?.id.as_str())))
+        .collect();
+    assert_eq!(owned, [(false, "package-beta"), (false, "package-second")]);
+    assert_eq!(page.game.not_installed, 4);
+}
+
+#[test]
+fn an_update_is_another_archive_and_not_another_version_label() {
+    let mut relabelled = installed("beta", Some("main"), "0.9", false);
+    relabelled.archive_blake3 = CURRENT.into();
+    let mut rebuilt = installed("gamma", Some("main"), "2.0", false);
+    rebuilt.archive_blake3 = OLD.into();
+    let page = catalog().browse(GAME, &[relabelled, rebuilt], &BrowseQuery::default());
+
+    let updates: Vec<_> = page
+        .updates
+        .iter()
+        .map(|update| update.package_id.as_str())
+        .collect();
+    assert_eq!(updates, ["package-gamma"]);
 }
 
 #[test]
