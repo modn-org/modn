@@ -365,7 +365,7 @@ fn catalog_update_under_content_root_replaces_files_and_rolls_back_a_fault() {
 }
 
 #[test]
-fn a_dependency_below_the_content_root_is_ready_until_its_file_changes() {
+fn a_dependency_below_the_content_root_is_ready_only_while_its_file_is_intact() {
     let mut fixture = Fixture::new();
     fixture.register();
     fixture.bucket();
@@ -386,17 +386,30 @@ fn a_dependency_below_the_content_root_is_ready_until_its_file_changes() {
         .expect("top package");
     fixture.ok(&["uninstall", top_id, "--yes"]);
 
-    fs::write(fixture.content("Pkg/base.lua"), b"edit").expect("edit the dependency");
-    let refused = fixture.run(&install_top);
-    assert!(!refused.status.success());
-    assert!(
-        error(&refused).contains("dependency not installed or intact"),
-        "{}",
-        error(&refused)
-    );
-    assert!(!fixture.content("Pkg/top.lua").exists());
+    let base_file = fixture.content("Pkg/base.lua");
+    let refuses = |case: &str| {
+        let refused = fixture.run(&install_top);
+        assert!(!refused.status.success(), "{case}");
+        assert!(
+            error(&refused).contains("dependency not installed or intact"),
+            "{case}: {}",
+            error(&refused)
+        );
+        assert!(!fixture.content("Pkg/top.lua").exists(), "{case}");
+    };
+    fs::write(&base_file, b"edit").expect("edit the dependency");
+    refuses("a changed file");
+    fs::remove_file(&base_file).expect("remove the dependency");
+    refuses("a missing file");
+    fs::write(&base_file, b"base").expect("restore the dependency");
+    let away = fixture.content_root().with_extension("away");
+    fs::rename(fixture.content_root(), &away).expect("move the content folder away");
+    refuses("a missing content folder");
+    if fixture.content_root().exists() {
+        fs::remove_dir_all(fixture.content_root()).expect("remove the new content folder");
+    }
+    fs::rename(&away, fixture.content_root()).expect("restore the content folder");
 
-    fs::write(fixture.content("Pkg/base.lua"), b"base").expect("restore the dependency");
     fixture.ok(&install_top);
     assert!(fixture.content("Pkg/top.lua").is_file());
 }
