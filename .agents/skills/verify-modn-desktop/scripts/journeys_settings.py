@@ -1,6 +1,8 @@
 """Settings screen journey (#415 + update channel preferences) for the desktop verifier."""
 
 import json
+import os
+import time
 
 from fixtures import Fixture
 from lifecycle import _app, _assert_clean_ui, _cli_path
@@ -15,6 +17,8 @@ def journey_settings(runner):
     unused = fx.root / "cache" / "balatro#unused-mod#1.0.0#aaaaaaa.zip"
     unused.parent.mkdir(parents=True, exist_ok=True)
     unused.write_bytes(b"unused-fixture-archive-bytes" * 64)
+    two_hours_ago = time.time() - 7200
+    os.utime(unused, (two_hours_ago, two_hours_ago))
 
     app = _app(fx, _cli_path()).launch()
     runner.cleanup.append(app.kill)

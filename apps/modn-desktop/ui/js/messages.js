@@ -71,6 +71,10 @@ const MESSAGES = {
   PIN_FAILED: 'Modn could not update the pin state for this package.',
   INVALID_ARGUMENTS: 'Modn rejected invalid parameters for this operation.',
   UPDATE_BUSY: 'Modn is busy. Wait for the current operation to finish before updating.',
+  UPDATE_PROGRAM_RUNNING:
+    'A Modn command runs outside this window, such as modn in a terminal. Close it and try again.',
+  APP_UPDATING: 'Modn is installing an app update and restarts soon.',
+  APP_BUSY: 'Modn is working on another operation. Wait for it to finish and try again.',
   UPDATE_CHECK_FAILED: 'Modn could not check for updates. Check your connection and try again.',
   APP_UPDATE_FAILED: 'Modn could not install the app update. Try again.',
   LIST_FAILED: 'Modn could not list owned packages.',

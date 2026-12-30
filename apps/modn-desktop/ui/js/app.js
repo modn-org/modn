@@ -1,9 +1,10 @@
-import { checkForUpdate, installUpdate, updateSettings } from './api.js';
+import { checkForUpdate, updateSettings } from './api.js';
 import * as collection from './collection.js';
 import * as details from './details.js';
 import * as home from './home.js';
 import * as library from './library.js';
 import * as settings from './settings.js';
+import { offerUpdate } from './settings/update-offer.js';
 import { messageFor } from './messages.js';
 import { startNxmRouting } from './nxm.js';
 import * as online from './online.js';
@@ -118,10 +119,10 @@ async function checkForUpdatesOnStartup() {
     }
     showToast(`Modn v${result.version} is available`, {
       actionLabel: 'Update & Restart',
+      lasting: true,
       onAction: () => {
-        void installUpdate().catch((error) => {
-          showToast(messageFor(error));
-        });
+        offerUpdate(result);
+        window.location.hash = '#/settings';
       },
     });
   } catch {

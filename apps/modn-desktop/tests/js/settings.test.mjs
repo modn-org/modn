@@ -226,36 +226,37 @@ test('updates section checks for updates and shows available, current, and unava
   const installButton = findByTestId(card, 'settings-install-update');
   const result = findByTestId(card, 'settings-updates-result');
   const notes = findByTestId(card, 'settings-updates-notes');
-  assert.equal(installButton.hidden, true);
+  assert.equal(installButton.parentNode.parentNode.hidden, true);
 
   checkButton.click();
   await flush();
   assert.match(result.textContent, /0\.12\.0/);
   assert.equal(notes.textContent, 'Fresh fixes and updates.');
   assert.equal(notes.hidden, false);
-  assert.equal(installButton.hidden, false);
+  assert.equal(installButton.parentNode.parentNode.hidden, false);
 
   reply = { status: 'up_to_date', version: '0.11.0', channel: 'stable' };
   checkButton.click();
   await flush();
   assert.match(result.textContent, /up to date/i);
-  assert.equal(installButton.hidden, true);
+  assert.equal(installButton.parentNode.parentNode.hidden, true);
 
   reply = { status: 'unavailable', reason: 'dev_or_portable', channel: 'stable' };
   checkButton.click();
   await flush();
   assert.match(result.textContent, /development or portable builds/);
-  assert.equal(installButton.hidden, true);
+  assert.equal(installButton.parentNode.parentNode.hidden, true);
 
   reply = { status: 'unavailable', reason: 'unsigned_build', channel: 'nightly' };
   checkButton.click();
   await flush();
   assert.match(result.textContent, /unsigned builds/);
-  assert.equal(installButton.hidden, true);
+  assert.equal(installButton.parentNode.parentNode.hidden, true);
 });
 
 test('updates section installs an available update and reports UPDATE_BUSY', async () => {
   installDom();
+  installWindow();
   let installs = 0;
   let fail = false;
   const card = createUpdatesSection({
@@ -282,7 +283,7 @@ test('updates section installs an available update and reports UPDATE_BUSY', asy
   findByTestId(card, 'settings-install-update').click();
   await flush();
   assert.equal(installs, 1);
-  assert.match(findByTestId(card, 'settings-updates-result').textContent, /Restarting/);
+  assert.match(findByTestId(card, 'settings-updates-result').textContent, /Installing Modn v0\.12\.0/);
 
   findByTestId(card, 'settings-check-update').click();
   await flush();
@@ -290,7 +291,8 @@ test('updates section installs an available update and reports UPDATE_BUSY', asy
   findByTestId(card, 'settings-install-update').click();
   await flush();
   assert.equal(installs, 2);
-  assert.match(findByTestId(card, 'settings-updates-result').textContent, /busy/i);
+  assert.match(findByTestId(card, 'settings-updates-note').textContent, /busy/i);
+  assert.match(findByTestId(card, 'settings-updates-result').textContent, /0\.12\.0 is available/);
 });
 
 test('changing the update channel clears a stale update check result', async () => {
@@ -314,14 +316,14 @@ test('changing the update channel clears a stale update check result', async () 
 
   findByTestId(card, 'settings-check-update').click();
   await flush();
-  assert.equal(findByTestId(card, 'settings-install-update').hidden, false);
+  assert.equal(findByTestId(card, 'settings-install-update').parentNode.parentNode.hidden, false);
 
   const nightly = findByTestId(card, 'settings-channel-nightly');
   nightly.checked = true;
   fire(nightly, 'change');
   await flush();
   assert.equal(findByTestId(card, 'settings-updates-result').textContent, '');
-  assert.equal(findByTestId(card, 'settings-install-update').hidden, true);
+  assert.equal(findByTestId(card, 'settings-install-update').parentNode.parentNode.hidden, true);
   assert.equal(findByTestId(card, 'settings-updates-notes').hidden, true);
 });
 

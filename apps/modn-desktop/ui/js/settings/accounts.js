@@ -48,10 +48,15 @@ export function createAccountsSection(api = {}) {
     ariaLabel: 'Sign in to Nexus Mods in your browser',
     offerUndo: false,
     run: ({ runId }) => runLogin({ runId }),
-    onSettled: async () => {
-      note.textContent = 'Signed in to Nexus Mods.';
-      await load();
+    onStateChange: (name) => {
+      if (name === 'preparing') {
+        note.textContent = '';
+      }
     },
+    onCommitted: () => {
+      note.textContent = 'Signed in to Nexus Mods.';
+    },
+    onSettled: load,
     onError: (message) => {
       note.textContent = message;
     },
@@ -106,6 +111,9 @@ export function createAccountsSection(api = {}) {
   });
 
   card.ready = load();
-  card.destroy = () => signInButton.destroy();
+  card.destroy = () => {
+    void signInButton.cancel();
+    signInButton.destroy();
+  };
   return card;
 }

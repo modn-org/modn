@@ -12,6 +12,7 @@ import { gameLabel, loadHome, supportedGameIds, supportedSentence } from './home
 import { button, element, setStatus, statusLine } from './home/dom.js';
 import { createAddMenu } from './home/menu.js';
 import { createOperationButton } from './op-button.js';
+import { catalogUpdateText } from './settings/catalog-result.js';
 
 const SCAN_MESSAGE = 'Scanning this PC for supported games…';
 
@@ -95,6 +96,7 @@ function missingMainCard(status, onUpdated) {
       'Modn needs the signed official main catalog before it can detect games and browse mods.',
     ),
   );
+  let outcome = '';
   const fetchButton = createOperationButton({
     label: 'Download main catalog',
     action: 'Catalog update',
@@ -102,15 +104,23 @@ function missingMainCard(status, onUpdated) {
     ariaLabel: 'Download the official main catalog',
     offerUndo: false,
     run: ({ runId }) => updateMainBucket({ runId }),
+    onCommitted: (result) => {
+      outcome = catalogUpdateText(result);
+    },
     onSettled: async () => {
-      await onUpdated();
+      if (outcome) {
+        await onUpdated(outcome);
+      }
     },
     onError: (message) => {
       setStatus(status, message, true);
     },
   });
   card.append(fetchButton.element);
-  card.destroy = () => fetchButton.destroy();
+  card.destroy = () => {
+    void fetchButton.cancel();
+    fetchButton.destroy();
+  };
   return card;
 }
 
@@ -202,9 +212,7 @@ export async function render(root, _ctx, signal) {
     clearMainBanner();
     const mainMissing = mainStatus && mainStatus.present === false;
     if (mainMissing) {
-      activeMainCard = missingMainCard(status, async () => {
-        await refresh(SCAN_MESSAGE, 'Downloaded the official main catalog.');
-      });
+      activeMainCard = missingMainCard(status, (outcome) => refresh(SCAN_MESSAGE, outcome));
       mainBanner.append(activeMainCard);
       mainBanner.hidden = false;
     }

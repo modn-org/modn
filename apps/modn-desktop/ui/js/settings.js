@@ -10,6 +10,7 @@ import { createUpdatesSection } from './settings/updates.js';
 /**
  * Settings screen: buckets, Nexus account, download cache storage, appearance,
  * automatic mod images, `nxm://` handler, and update channel preferences.
+ * The sections load after this returns, and `ready` of the view settles then.
  * @param {HTMLElement} root
  * @param {Object} [_ctx]
  * @param {AbortSignal} [signal]
@@ -37,7 +38,7 @@ export async function render(root, _ctx, signal) {
   view.append(header, sections);
   root.append(view);
 
-  const cleanups = [buckets.destroy, accounts.destroy, appearance.destroy].filter(Boolean);
+  const cleanups = [buckets.destroy, accounts.destroy, appearance.destroy, updates.destroy];
   if (signal) {
     signal.addEventListener(
       'abort',
@@ -50,7 +51,7 @@ export async function render(root, _ctx, signal) {
     );
   }
 
-  await Promise.allSettled([
+  view.ready = Promise.allSettled([
     buckets.ready,
     accounts.ready,
     storage.ready,

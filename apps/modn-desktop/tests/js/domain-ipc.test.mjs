@@ -93,7 +93,7 @@ const WRAPPER_CONTRACTS = [
   ['updateSettings', () => api.updateSettings(), 'host', 'update_settings'],
   ['setUpdateSettings', () => api.setUpdateSettings({ channel: 'nightly', checkOnStartup: false }), 'host', 'set_update_settings'],
   ['checkForUpdate', () => api.checkForUpdate(), 'host', 'check_for_update'],
-  ['installUpdate', () => api.installUpdate(), 'host', 'install_update'],
+  ['installUpdate', () => api.installUpdate({ version: '0.12.0', runId: 'r13' }), 'cli_write', 'install_update'],
 ];
 
 test('every webview API wrapper invokes its expected domain command and op', async () => {

@@ -332,6 +332,7 @@ const CLI_WRITE_OPS = new Set([
   'switch_profile',
   'update_main_bucket',
   'nexus_auth_login',
+  'install_update',
 ]);
 
 const THEME_OPS = {
@@ -371,7 +372,6 @@ const HOST_OPS = new Set([
   'update_settings',
   'set_update_settings',
   'check_for_update',
-  'install_update',
 ]);
 
 function resolvedCommand(command, args, op) {

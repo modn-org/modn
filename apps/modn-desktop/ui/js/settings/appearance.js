@@ -2,6 +2,7 @@ import { setAppearance } from '../api.js';
 import { appearanceMode, applyAppearance, onAppearanceChange } from '../appearance.js';
 import { element } from '../home/dom.js';
 import { messageFor } from '../messages.js';
+import { createLatestSave } from './latest-save.js';
 
 const CHOICES = [
   ['system', 'System'],
@@ -30,16 +31,23 @@ export function createAppearanceSection(api = {}) {
   note.setAttribute('role', 'status');
 
   const inputs = new Map();
-  let current = appearanceMode();
-  let pending = false;
+  let saving = false;
 
   function syncRadios(mode) {
-    current = mode;
     for (const [value, input] of inputs) {
       input.checked = value === mode;
-      input.disabled = pending;
     }
   }
+
+  const save = createLatestSave({
+    save: saveAppearance,
+    onSaved: (_answer, value) => applyAppearance(value),
+    onSettled: (error) => {
+      saving = false;
+      syncRadios(appearanceMode());
+      note.textContent = error ? messageFor(error) : '';
+    },
+  });
 
   for (const [value, labelText] of CHOICES) {
     const id = `settings-appearance-${value}`;
@@ -51,26 +59,14 @@ export function createAppearanceSection(api = {}) {
     input.name = 'modn-appearance';
     input.value = value;
     input.dataset.testid = `settings-appearance-${value}`;
-    input.checked = value === current;
-    input.addEventListener('change', async () => {
-      if (!input.checked || pending || value === current) {
+    input.checked = value === appearanceMode();
+    input.addEventListener('change', () => {
+      if (!input.checked) {
         return;
       }
-      const previous = current;
-      pending = true;
-      note.textContent = '';
+      saving = true;
       syncRadios(value);
-      try {
-        await saveAppearance(value);
-        applyAppearance(value);
-        current = value;
-      } catch (error) {
-        current = previous;
-        note.textContent = messageFor(error);
-      } finally {
-        pending = false;
-        syncRadios(current);
-      }
+      void save(value);
     });
     label.append(input, element('span', undefined, labelText));
     row.append(label);
@@ -85,7 +81,7 @@ export function createAppearanceSection(api = {}) {
   );
 
   const unsubscribe = onAppearanceChange((mode) => {
-    if (!pending) {
+    if (!saving) {
       syncRadios(mode);
     }
   });

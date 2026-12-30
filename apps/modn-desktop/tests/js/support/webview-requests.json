@@ -82,5 +82,5 @@
   {"command":"host","request":{"op":"update_settings"}},
   {"command":"host","request":{"op":"set_update_settings","channel":"nightly","checkOnStartup":false}},
   {"command":"host","request":{"op":"check_for_update"}},
-  {"command":"host","request":{"op":"install_update"}}
+  {"command":"cli_write","request":{"op":"install_update","version":"0.12.0"}}
 ]

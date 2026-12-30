@@ -63,7 +63,12 @@ export async function checkForUpdate() {
   return invoke('host', { request: { op: 'check_for_update' } });
 }
 
-/** @returns {Promise<{status?: string, version?: string, channel?: 'stable'|'nightly'}>} */
-export async function installUpdate() {
-  return invoke('host', { request: { op: 'install_update' } });
+/**
+ * Installs `version` and restarts Modn. It answers without an install when the
+ * newest version is another one.
+ * @param {{version: string, runId?: string}} args
+ * @returns {Promise<{status?: 'available'|'up_to_date'|'unavailable', version?: string, notes?: string, reason?: string, channel?: 'stable'|'nightly'}>}
+ */
+export async function installUpdate({ version, runId = newRunId() }) {
+  return invoke('cli_write', { runId, request: { op: 'install_update', version } });
 }

@@ -1,11 +1,22 @@
 import { checkForUpdate, installUpdate, setUpdateSettings, updateSettings } from '../api.js';
 import { button, element } from '../home/dom.js';
 import { messageFor } from '../messages.js';
+import { createOperationButton, isOperationActive } from '../op-button.js';
+import { createLatestSave } from './latest-save.js';
+import { receiveUpdateOffers } from './update-offer.js';
 
 const CHANNELS = [
   ['stable', 'Stable'],
   ['nightly', 'Nightly'],
 ];
+
+function settingsFrom(answer, version) {
+  return {
+    version: answer?.version || version,
+    channel: answer?.channel === 'nightly' ? 'nightly' : 'stable',
+    checkOnStartup: answer?.checkOnStartup === true,
+  };
+}
 
 function unavailableText(reason) {
   if (reason === 'unsigned_build') {
@@ -31,7 +42,7 @@ function resultText(result, currentVersion) {
     return unavailableText(result.reason);
   }
   if (result.status === 'installing') {
-    return 'Restarting to install the update…';
+    return `Installing Modn v${result.version}. Modn restarts when the installer is ready.`;
   }
   if (result.status === 'error') {
     return result.message || messageFor(null);
@@ -77,13 +88,29 @@ export function createUpdatesSection(api = {}) {
 
   const installActions = element('div', 'modn-settings__actions');
   installActions.hidden = true;
-  const installButton = button(
-    'Update & Restart',
-    'settings-install-update',
-    'Download, install, and restart Modn',
-    'modn-button',
-  );
-  installActions.append(installButton);
+  const install = createOperationButton({
+    label: 'Update & Restart',
+    action: 'App update',
+    testId: 'settings-install-update',
+    ariaLabel: 'Download, install, and restart Modn',
+    offerUndo: false,
+    run: ({ runId }) => requestInstall({ runId, version: update.version }),
+    onCommitted: (answer) => {
+      update = answer?.status ? answer : { ...update, status: 'installing' };
+    },
+    onDone: () => {},
+    onError: (message) => {
+      note.textContent = message;
+    },
+    onStateChange: (name) => {
+      installing = isOperationActive(name);
+      if (name === 'preparing') {
+        note.textContent = '';
+      }
+      render();
+    },
+  });
+  installActions.append(install.element);
 
   const fieldset = element('fieldset', 'modn-settings__fieldset');
   const legend = element('legend', 'modn-settings__legend', 'Update channel');
@@ -122,7 +149,7 @@ export function createUpdatesSection(api = {}) {
   const description = element(
     'p',
     'modn-muted',
-    'Stable receives tested releases. Nightly receives the latest builds from main. When a signed update is available, Modn notifies you before restarting.',
+    'Stable receives tested releases. Nightly receives the latest builds from main. When you change from Nightly to Stable, you keep the nightly version until a newer stable version is out. Each check asks GitHub, which sees your IP address. Modn installs an update only after you select Update & Restart.',
   );
   const note = element('p', 'modn-muted', '');
   note.dataset.testid = 'settings-updates-note';
@@ -141,12 +168,12 @@ export function createUpdatesSection(api = {}) {
 
   let state = { version: '', channel: 'stable', checkOnStartup: true };
   let update = null;
-  let busy = false;
+  let loading = false;
   let checking = false;
   let installing = false;
 
   function locked() {
-    return busy || checking || installing;
+    return loading || checking || installing;
   }
 
   function render() {
@@ -161,43 +188,35 @@ export function createUpdatesSection(api = {}) {
     startupBox.disabled = locked();
     checkButton.disabled = locked();
     checkButton.textContent = checking ? 'Checking…' : 'Check for updates';
-    installButton.disabled = locked();
-    installButton.textContent = installing ? 'Installing…' : 'Update & Restart';
+    install.setExternalDisabled(loading || checking);
     result.textContent = resultText(update, state.version);
     const available = update?.status === 'available';
     notes.textContent = available ? update.notes || '' : '';
     notes.hidden = !available || !update.notes;
-    installButton.hidden = !available;
     installActions.hidden = !available;
   }
 
-  async function commit(next) {
-    const previous = state;
-    busy = true;
-    note.textContent = '';
-    state = { ...state, ...next };
-    render();
-    try {
-      const saved = await saveSettings({
-        channel: state.channel,
-        checkOnStartup: state.checkOnStartup,
-      });
-      state = {
-        version: saved?.version || state.version,
-        channel: saved?.channel === 'nightly' ? 'nightly' : 'stable',
-        checkOnStartup: saved?.checkOnStartup !== false,
-      };
-      if (next.channel !== undefined && next.channel !== previous.channel) {
-        update = null;
-      }
-      note.textContent = 'Update preferences saved.';
-    } catch (error) {
-      state = previous;
-      note.textContent = messageFor(error);
-    } finally {
-      busy = false;
+  let saved = state;
+  const save = createLatestSave({
+    save: saveSettings,
+    onSaved: (answer) => {
+      saved = settingsFrom(answer, saved.version);
+    },
+    onSettled: (error) => {
+      state = saved;
+      note.textContent = error ? messageFor(error) : 'Update preferences saved.';
       render();
+    },
+  });
+
+  function choose(next) {
+    if (next.channel && next.channel !== state.channel) {
+      update = null;
     }
+    state = { ...state, ...next };
+    note.textContent = '';
+    render();
+    void save({ channel: state.channel, checkOnStartup: state.checkOnStartup });
   }
 
   async function runCheck() {
@@ -217,63 +236,54 @@ export function createUpdatesSection(api = {}) {
     }
   }
 
-  async function runInstall() {
-    if (locked()) {
-      return;
-    }
-    installing = true;
-    render();
-    try {
-      const response = await requestInstall();
-      update =
-        response?.status === 'unavailable' || response?.status === 'up_to_date'
-          ? response
-          : { status: 'installing' };
-    } catch (error) {
-      update = { status: 'error', message: messageFor(error) };
-    } finally {
-      installing = false;
-      render();
-    }
-  }
-
   for (const [value, input] of channelInputs) {
     input.addEventListener('change', () => {
       if (input.checked && !locked() && value !== state.channel) {
-        void commit({ channel: value });
+        choose({ channel: value });
       }
     });
   }
   startupBox.addEventListener('change', () => {
     if (!locked()) {
-      void commit({ checkOnStartup: startupBox.checked });
+      choose({ checkOnStartup: startupBox.checked });
     }
   });
   checkButton.addEventListener('click', () => {
     void runCheck();
   });
-  installButton.addEventListener('click', () => {
-    void runInstall();
-  });
 
   async function load() {
-    busy = true;
+    loading = true;
     render();
     try {
-      const loaded = await loadSettings();
-      state = {
-        version: loaded?.version || '',
-        channel: loaded?.channel === 'nightly' ? 'nightly' : 'stable',
-        checkOnStartup: loaded?.checkOnStartup !== false,
-      };
+      saved = settingsFrom(await loadSettings(), '');
+      state = saved;
     } catch (error) {
       note.textContent = messageFor(error);
     } finally {
-      busy = false;
+      loading = false;
       render();
     }
   }
 
-  card.ready = load();
+  let stopOffers = () => {};
+  let destroyed = false;
+  card.ready = load().then(() => {
+    if (!destroyed) {
+      stopOffers = receiveUpdateOffers((found) => {
+        if (!locked()) {
+          update = { status: 'available', version: found.version, notes: found.notes };
+          render();
+          void install.start();
+        }
+      });
+    }
+  });
+  card.destroy = () => {
+    destroyed = true;
+    stopOffers();
+    void install.cancel();
+    install.destroy();
+  };
   return card;
 }

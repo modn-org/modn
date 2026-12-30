@@ -42,7 +42,7 @@ export function createStorageSection(api = {}) {
   const warning = element(
     'p',
     'modn-muted',
-    'Removing unused archives keeps installed mods intact, but undo may need a new download.',
+    'Removing unused archives keeps installed mods intact. Modn keeps each archive that it cannot download again, but an undo may need a new download.',
   );
   const note = element('p', 'modn-muted', '');
   note.dataset.testid = 'settings-cache-note';

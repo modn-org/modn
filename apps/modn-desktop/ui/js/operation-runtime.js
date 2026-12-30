@@ -60,14 +60,15 @@ export function isOperationActive(name) {
  *
  * `notify` shows a cancel or failure message, and `openAsk` shows the
  * approval ask. `onCommitted` runs after each committed write and before
- * `onSettled`. Set `offerUndo` to false when the view cannot start an undo.
+ * `onSettled`; it gets the result, or nothing when the output was cut.
+ * Set `offerUndo` to false when the view cannot start an undo.
  * `onDone` replaces the toast that reports the finished write.
  *
  * @param {{label: string, action: string, run: Function,
  *   render?: (state: Object) => void, notify?: (message: string) => void,
  *   openAsk?: typeof renderAsk, prepare?: Function, plan?: Function,
  *   ask?: boolean, runUndo?: Function, launchUndo?: Function,
- *   offerUndo?: boolean, onDone?: () => void, onCommitted?: () => void, onSettled?: Function,
+ *   offerUndo?: boolean, onDone?: () => void, onCommitted?: (result?: Object) => void, onSettled?: Function,
  *   onError?: Function, onBlocked?: Function, onDeclined?: Function,
  *   onStateChange?: Function, disabled?: boolean}} options
  * @returns {{state: () => Object, start: Function, cancel: Function,
@@ -399,7 +400,7 @@ export function createOperationRuntime(options) {
       }
       const committedId = operationIdOf(result);
       if (onCommitted) {
-        onCommitted();
+        onCommitted(result);
       }
       if (!(await settle(generationAtStart))) {
         return;

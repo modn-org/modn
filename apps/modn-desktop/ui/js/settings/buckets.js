@@ -2,6 +2,7 @@ import { bucketStatus, updateMainBucket } from '../api.js';
 import { element } from '../home/dom.js';
 import { messageFor } from '../messages.js';
 import { createOperationButton } from '../op-button.js';
+import { catalogUpdateText } from './catalog-result.js';
 
 function versionLabel(status) {
   if (!status || !status.present) {
@@ -64,10 +65,15 @@ export function createBucketsSection(api = {}) {
     ariaLabel: 'Update the official main catalog',
     offerUndo: false,
     run: ({ runId }) => runUpdate({ runId }),
-    onSettled: async () => {
-      note.textContent = 'Official catalog is up to date.';
-      await load();
+    onStateChange: (name) => {
+      if (name === 'preparing') {
+        note.textContent = '';
+      }
     },
+    onCommitted: (result) => {
+      note.textContent = catalogUpdateText(result);
+    },
+    onSettled: load,
     onError: (message) => {
       note.textContent = message;
     },
@@ -94,7 +100,11 @@ export function createBucketsSection(api = {}) {
           const row = element('li', 'modn-row');
           const text = element('div', 'modn-row__text');
           text.append(element('span', undefined, `${bucket.name}: ${bucket.title || bucket.name}`));
-          if (bucket.source_kind) {
+          if (bucket.error) {
+            text.append(
+              element('span', 'modn-muted', `Modn cannot read this bucket: ${bucket.error}`),
+            );
+          } else if (bucket.source_kind) {
             text.append(element('span', 'modn-muted', bucket.source_kind));
           }
           row.append(text);
@@ -112,6 +122,9 @@ export function createBucketsSection(api = {}) {
   }
 
   card.ready = load();
-  card.destroy = () => updateButton.destroy();
+  card.destroy = () => {
+    void updateButton.cancel();
+    updateButton.destroy();
+  };
   return card;
 }
