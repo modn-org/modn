@@ -32,6 +32,7 @@ export async function render(root, ctx, signal) {
   const media = createMediaSection(ctx);
   signal?.addEventListener('abort', media.destroy, { once: true });
   const activity = createActivity(ctx);
+  signal?.addEventListener('abort', activity.leave, { once: true });
   await renderPage(root, ctx, signal, { media, activity, tab: 'description' });
 }
 

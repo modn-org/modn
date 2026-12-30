@@ -14,6 +14,7 @@ import { undoHooks } from './history.js';
  */
 export function createActivity({ gameId }) {
   const running = new Set();
+  const asks = new Map();
   const undoHost = element('div', 'modn-actions');
   const hooks = undoHooks(gameId);
   const launchUndo = createUndoLauncher({ ...hooks, host: undoHost, follow });
@@ -30,7 +31,7 @@ export function createActivity({ gameId }) {
     return missed ? undefined : reload();
   }
 
-  function follow() {
+  function follow(close = null) {
     const owner = {};
     const home = page;
     return {
@@ -41,6 +42,11 @@ export function createActivity({ gameId }) {
           running.add(owner);
         } else {
           running.delete(owner);
+        }
+        if (name === 'asking' && close) {
+          asks.set(owner, close);
+        } else {
+          asks.delete(owner);
         }
         page.onChange(running.size > 0);
         if (missed && running.size === 0) {
@@ -65,7 +71,9 @@ export function createActivity({ gameId }) {
     },
     isBusy: () => running.size > 0,
     /** Gives the hooks of one operation button. */
-    follow,
+    follow: () => follow(),
+    /** Closes the open question of a toast Undo when the user leaves. */
+    leave: () => asks.forEach((close) => close()),
     /** Reloads after a write that is not an operation, such as a pin. */
     settled: () => settled(),
   };
