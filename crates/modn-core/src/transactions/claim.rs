@@ -5,11 +5,14 @@
 //! planning layer returns a [`PlanOverride`] for each destination a plan takes
 //! from another package instead of refusing the plan.
 
+use crate::error::{coded, ErrorCode};
+use crate::planning::InstallPlan;
 use crate::state::{RootKind, Store};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
 use std::path::Path;
 
 /// One managed destination a plan takes from another package.
@@ -37,6 +40,47 @@ pub struct PlanOverride {
     pub replaced_package: String,
     /// BLAKE3 digest of the file the plan replaces.
     pub replaced_blake3: String,
+}
+
+impl PlanOverride {
+    pub(super) fn ensure_replaceable(&self, target: &Path) -> Result<u64> {
+        let refused = |problem: &str| {
+            coded(
+                ErrorCode::Conflict,
+                format!("CONFLICT: {problem}: {}", target.display()),
+            )
+        };
+        let Ok(metadata) = fs::symlink_metadata(target) else {
+            return Err(refused("owned file is missing; run 'modn doctor'"));
+        };
+        if !metadata.is_file() || metadata.file_type().is_symlink() {
+            return Err(refused("owned destination is not a regular file"));
+        }
+        if super::journal::digest(target)? != self.replaced_blake3 {
+            return Err(refused("owned file changed; run 'modn doctor'"));
+        }
+        Ok(metadata.len())
+    }
+}
+
+impl InstallPlan {
+    /// Refuse the plan when a managed file that it replaces is missing or
+    /// changed, as its installation does.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`ErrorCode::Conflict`] for the first such file.
+    pub fn ensure_replaceable(&self) -> Result<()> {
+        for entry in &self.overrides {
+            let root = match RootKind::from_label(&entry.root) {
+                Some(RootKind::Content) => self.content_root.as_deref(),
+                _ => Some(self.game_installation.as_path()),
+            };
+            let root = root.context("the plan has no content root")?;
+            entry.ensure_replaceable(&root.join(&entry.destination))?;
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy)]

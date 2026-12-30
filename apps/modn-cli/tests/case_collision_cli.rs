@@ -84,6 +84,61 @@ fn undo_dry_run_counts_a_claim_whose_file_is_gone() {
 }
 
 #[test]
+fn undo_takes_a_shared_file_back_only_from_intact_bytes() {
+    let fixture = fixture();
+    publish(&fixture, "below", "shared.plugin", &[]);
+    publish(&fixture, "above", "shared.plugin", &[]);
+    json_of(&install(&fixture, "below", &[]));
+    json_of(&install(&fixture, "above", &[]));
+    let shared = fixture.game.join("addons/shared.plugin");
+    let written = || fs::read_to_string(&shared).expect("shared file");
+    assert_eq!(written(), "above");
+    json_of(&fixture.run(&["--json", "uninstall", "above", "--yes"]));
+    assert_eq!(written(), "below");
+    let target = id_of(&history(&fixture)[0]);
+
+    for mode in ["--dry-run", "--yes"] {
+        let args = ["--json", "undo", &target, mode];
+        fs::write(&shared, "edited").expect("edit");
+        refused(&fixture, &args, "CONFLICT", "owned file changed");
+        assert_eq!(written(), "edited");
+        fs::remove_file(&shared).expect("remove by hand");
+        refused(&fixture, &args, "CONFLICT", "owned file is missing");
+        assert!(!shared.exists());
+    }
+    fs::write(&shared, "below").expect("the recorded bytes");
+    json_of(&fixture.run(&["--json", "undo", &target, "--dry-run"]));
+    assert_eq!(written(), "below");
+    json_of(&fixture.run(&["--json", "undo", &target, "--yes"]));
+    assert_eq!(written(), "above");
+    json_of(&fixture.run(&["--json", "uninstall", "above", "--yes"]));
+    assert_eq!(written(), "below");
+}
+
+#[test]
+fn undo_names_the_shared_file_that_a_removed_mod_did_not_win() {
+    let fixture = fixture();
+    publish(&fixture, "below", "shared.plugin", &[]);
+    publish(&fixture, "above", "shared.plugin", &[]);
+    json_of(&install(&fixture, "below", &[]));
+    json_of(&install(&fixture, "above", &[]));
+    json_of(&fixture.run(&["--json", "uninstall", "below", "--yes"]));
+    let target = id_of(&history(&fixture)[0]);
+
+    for mode in ["--dry-run", "--yes"] {
+        let args = ["--json", "undo", &target, mode];
+        refused(
+            &fixture,
+            &args,
+            "UNDO_FAILED",
+            "had priority for addons/shared.plugin",
+        );
+    }
+    let shared = fixture.game.join("addons/shared.plugin");
+    assert_eq!(fs::read_to_string(shared).expect("shared file"), "above");
+}
+
+#[test]
 fn a_blocked_update_names_its_blocker() {
     let fixture = fixture();
     publish(&fixture, "example", "own.plugin", &[]);

@@ -218,6 +218,19 @@ pub(super) fn restores(
             .iter()
             .map(|file| (file.root.as_str(), file.destination.as_str()))
             .collect();
+        if let Some(shared) = plan
+            .overrides
+            .iter()
+            .find(|entry| !recorded.contains(&(entry.root.as_str(), entry.destination.as_str())))
+        {
+            return Err(coded(
+                ErrorCode::UndoFailed,
+                format!(
+                    "{}: another mod had priority for {} before the removal, and undo cannot restore that order; install the release again",
+                    package.mod_id, shared.destination
+                ),
+            ));
+        }
         if planned != recorded {
             return Err(coded(
                 ErrorCode::UndoFailed,
@@ -226,6 +239,9 @@ pub(super) fn restores(
                     package.mod_id
                 ),
             ));
+        }
+        if matches!(target.kind, HistoryKind::Uninstall) {
+            plan.ensure_replaceable()?;
         }
         if matches!(check, RestoreCheck::Here) {
             store.verify_restored_bytes_with_control(
