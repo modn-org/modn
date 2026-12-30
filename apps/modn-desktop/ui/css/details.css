@@ -12,7 +12,8 @@
 }
 
 .modn-details__summary {
-  color: var(--modn-color-text-muted);
+  font-size: var(--modn-font-size-body-m);
+  line-height: var(--modn-font-line-body-m);
 }
 
 .modn-details__layout {

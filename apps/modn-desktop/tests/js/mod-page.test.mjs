@@ -40,6 +40,8 @@ function buttons(root) {
 test('a new mod shows every fact that the catalog has', async () => {
   const { root, calls, text } = await page({ entries: [FULL] });
   assert.equal(text('details-summary'), 'Adds forty jokers.');
+  const summary = findByTestId(root, 'details-summary');
+  assert.ok(summary.classList.contains('modn-muted'), 'a theme styles muted text in the banner');
   assert.equal(text('details-description'), 'A long text.');
   assert.equal(text('details-state'), 'Not installed');
   const { Released, ...others } = facts(root);

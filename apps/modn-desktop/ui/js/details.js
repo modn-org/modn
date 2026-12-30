@@ -49,7 +49,7 @@ async function renderPage(root, ctx, signal, kept) {
   const header = element('header', 'modn-view__header modn-details__header');
   const titles = element('div', 'modn-row__text modn-details__titles');
   const title = element('h1', 'modn-details__title', ctx.modId);
-  const summary = element('p', 'modn-details__summary');
+  const summary = element('p', 'modn-muted modn-details__summary');
   summary.dataset.testid = 'details-summary';
   summary.hidden = true;
   const status = element('p', 'modn-status');
