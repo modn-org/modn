@@ -306,6 +306,42 @@ test('an older read does not replace a newer one', async () => {
   assert.equal(text('collection-state'), '2 of 3 installed · 1 unavailable');
 });
 
+test('a refusal stays when a read from before it ends', async () => {
+  const slow = deferred();
+  let reads = 0;
+  const { find } = await open({
+    list_packages: () => ((reads += 1) === 2 ? slow.promise : [owned('alpha')]),
+    answers: {
+      set_pin: {},
+      install_collection: () => {
+        throw { code: 'CONFLICT' };
+      },
+    },
+  });
+  const pin = findByTestId(find('collection-mods'), 'tile-pin');
+  pin.click();
+  await flush();
+  find('collection-install').click();
+  await flush(60);
+  slow.resolve([owned('alpha')]);
+  await flush();
+  assert.equal(reads, 2);
+  assert.equal(find('collection-install').disabled, true);
+});
+
+test('install all stops with the page', async () => {
+  const install = deferred();
+  const { find, controller } = await open({
+    answers: { install_collection: () => install.promise },
+  });
+  find('collection-install').click();
+  await flush();
+  controller.abort();
+  install.resolve({ operationId: 'op-1' });
+  await flush(60);
+  assert.equal(lastToast(), null);
+});
+
 const PICTURED = { ...COLLECTION, image: { url: 'https://x.invalid/a.png' } };
 
 test('the page that closes stops its downloads and draws nothing more', async () => {
@@ -403,6 +439,18 @@ test('the picture loads on its own only while automatic images are on', async ()
   await flush();
   assert.equal(off.of('load_collection_image').length, 1);
   assert.equal(off.find('collection-show-image').hidden, true);
+
+  const unknown = await open({
+    collection,
+    answers: {
+      ...load,
+      auto_images: () => {
+        throw { code: 'STATE_ERROR' };
+      },
+    },
+  });
+  assert.equal(unknown.of('load_collection_image').length, 0);
+  assert.equal(unknown.find('collection-show-image').hidden, false);
 
   const none = await open();
   assert.equal(none.find('collection-show-image').hidden, true);

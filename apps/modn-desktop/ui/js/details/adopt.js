@@ -1,6 +1,5 @@
 import { adoptCatalog } from '../api.js';
 import { createOperationButton } from '../op-button.js';
-import { undoHooks } from './history.js';
 
 /**
  * Whether the mod is in the catalog and Modn does not manage it, so its
@@ -16,12 +15,11 @@ export function canAdopt(model) {
  * from the verified catalog release. Modn checks every file's size and
  * BLAKE3 digest first and never changes game files.
  * @param {{gameId: string, path: string, modId: string}} ctx
- * @param {{onSettled: () => void|Promise<void>, onStateChange: (name: string) => void,
- *   onError: (message: string) => void}} options
+ * @param {Object} hooks the undo and state hooks of the operation button
  */
-export function createAdoptButton(ctx, { onSettled, onStateChange, onError }) {
+export function createAdoptButton(ctx, hooks) {
   const adoption = createOperationButton({
-    ...undoHooks(ctx.gameId),
+    ...hooks,
     label: 'Adopt existing files',
     action: 'Adopt',
     testId: 'details-adopt',
@@ -29,9 +27,6 @@ export function createAdoptButton(ctx, { onSettled, onStateChange, onError }) {
     disabled: !ctx.path,
     run: ({ runId }) =>
       adoptCatalog({ gameId: ctx.gameId, path: ctx.path, modId: ctx.modId, runId }),
-    onSettled,
-    onStateChange,
-    onError,
   });
   adoption.button.classList.add('modn-button--secondary');
   return adoption;
