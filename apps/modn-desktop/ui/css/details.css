@@ -110,8 +110,11 @@
   cursor: pointer;
 }
 
-.modn-details__description {
+.modn-details__about {
   max-width: calc(var(--modn-space-4xl) * 20);
+}
+
+.modn-details__description {
   white-space: pre-line;
 }
 

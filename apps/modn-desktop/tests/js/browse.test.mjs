@@ -13,6 +13,7 @@ import {
   flush,
   installDom,
   installWindow,
+  ROW_HEIGHT,
 } from './support/fake-dom.mjs';
 import { browseAnswer } from './support/browse-answer.mjs';
 import { GAME, mountGame } from './support/game-view.mjs';
@@ -83,7 +84,31 @@ test('a tag keeps the keyboard focus after its list renders again', async () => 
   await flush();
   assert.equal(parseRoute(window.location.hash).filters.page, 1);
   assert.equal(document.activeElement, findByTestId(root, 'tag-bulk'));
-  assert.equal(document.scrolledTo, document.activeElement, 'the tag stays in view');
+});
+
+test('the tag list keeps its place when other tags leave it', async () => {
+  const mods = [
+    { id: 'first', bucket: 'main', name: 'First', version: '1.0', tags: ['a', 'b', 'c'] },
+    { id: 'second', bucket: 'main', name: 'Second', version: '1.0', tags: ['c', 'd', 'e'] },
+  ];
+  const { root } = await mountGame({ page: 'browse', mods });
+  const [list] = findAllByClass(root, 'modn-library__tag-list');
+  const place = (tag) =>
+    list.children.findIndex((item) => item.contains(findByTestId(root, tag))) * ROW_HEIGHT -
+    list.scrollTop;
+  list.scrollTop = 3 * ROW_HEIGHT;
+  findByTestId(root, 'tag-d').focus();
+  tick(root, 'd');
+  await flush();
+  assert.equal(list.children.length, 3);
+  assert.equal(place('tag-d'), 0, 'the chosen tag does not move');
+
+  document.activeElement.blur();
+  list.scrollTop = ROW_HEIGHT;
+  window.location.hash = '#/game/demo/browse?path=C%3A%2Fgame';
+  await flush();
+  assert.equal(list.children.length, 5);
+  assert.equal(list.scrollTop, ROW_HEIGHT, 'the list does not jump to its start');
 });
 
 test('an empty result says so and keeps the chosen tag', async () => {
@@ -185,6 +210,18 @@ test('a tag chosen before the pause ends keeps the typed text', async () => {
   assert.equal(asked().length, before, 'the search does not run again');
 });
 
+test('a new route ends a search that waits', async () => {
+  const { root, timers } = await mountGame({ page: 'browse', mods: MANY });
+  type(root, 'mod 6');
+  window.location.hash = '#/game/demo/browse?path=C%3A%2Fgame&page=2';
+  await flush();
+  runTimers(timers);
+  await flush();
+  assert.equal(findByTestId(root, 'library-search').value, '');
+  assert.equal(parseRoute(window.location.hash).filters.page, 2);
+  assert.equal(names(root)[0], 'Mod 31');
+});
+
 test('an answer from before a change is asked again', async () => {
   const early = deferred();
   const packages = [];
@@ -236,6 +273,36 @@ test('a list that does not load shows its filters and no old rows', async () => 
   assert.deepEqual(names(root), []);
   assert.equal(findByTestId(root, 'library-count').textContent, '');
   assert.equal(findByTestId(root, 'tag-ui').checked, true);
+  assert.equal(findAllByClass(root, 'modn-status--error').length, 1);
+
+  window.location.hash = '#/game/demo/browse?path=C%3A%2Fgame';
+  await flush();
+  assert.equal(names(root).length, MODS.length);
+  assert.equal(findAllByClass(root, 'modn-status--error').length, 0);
+  assert.equal(findAllByClass(root, 'modn-status')[0].textContent, '');
+});
+
+test('a refresh that fails keeps the rows of the same filters', async () => {
+  let fail = false;
+  const { root } = await mountGame({
+    page: 'browse',
+    answers: {
+      browse: ({ filters }) => {
+        if (fail) {
+          throw { code: 'BACKEND_FAILED', message: 'failed' };
+        }
+        return browseAnswer(MODS, [], filters);
+      },
+      install_mod: () => {
+        fail = true;
+        return {};
+      },
+    },
+  });
+  findAllByClass(findByTestId(root, 'mod-tile-alpha'), 'modn-op__button')[0].click();
+  await flush();
+  await flush();
+  assert.equal(names(root).length, MODS.length);
   assert.equal(findAllByClass(root, 'modn-status--error').length, 1);
 });
 
