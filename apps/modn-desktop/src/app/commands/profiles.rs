@@ -60,10 +60,12 @@ pub(crate) async fn repair_mod(
 ) -> Result<Option<Value>, CommandError> {
     let args = args::repair_mod(&game, package_id)?;
     let plan = call(state, args::plan_repair(&game, package_id)?).await?;
-    if let Some(question) = repair_question(&name, &plan) {
-        if !confirm(app, question).await? {
-            return Ok(None);
-        }
+    let approved = match repair_question(&name, &plan) {
+        Some(question) => confirm(app, question).await?,
+        None => true,
+    };
+    if !approved {
+        return Ok(None);
     }
     call(state, args).await.map(Some)
 }
