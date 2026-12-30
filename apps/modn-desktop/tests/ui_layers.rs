@@ -337,7 +337,9 @@ fn no_theme_or_app_rule_can_show_a_hidden_element() {
         );
     }
     for (name, text) in css_files() {
-        let words = strip_comments(&text).to_lowercase().replace(char::is_whitespace, "");
+        let words = strip_comments(&text)
+            .to_lowercase()
+            .replace(char::is_whitespace, "");
         assert!(
             !words.contains("!important"),
             "{name} must not use !important, which wins over the protected layer"
