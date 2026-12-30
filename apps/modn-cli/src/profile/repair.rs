@@ -37,7 +37,7 @@ pub(super) fn run(
             Ok(Planned::Write(()))
         },
         |store, root, ()| {
-            let repaired = store.repair_package(root, &args.package)?;
+            let repaired = store.repair_package(root, &args.package, args.expect_changed)?;
             print_report(&repaired, json, false)
         },
     )

@@ -58,32 +58,32 @@ pub(crate) async fn repair_mod(
     package_id: &str,
     name: String,
 ) -> Result<Option<Value>, CommandError> {
-    let args = args::repair_mod(&game, package_id)?;
     let plan = call(state, args::plan_repair(&game, package_id)?).await?;
-    let approved = match repair_question(&name, &plan) {
-        Some(question) => confirm(app, question).await?,
-        None => true,
-    };
-    if !approved {
+    let changed = changed_files(&plan);
+    if changed > 0 && !confirm(app, repair_question(&name, changed)).await? {
         return Ok(None);
     }
+    let args = args::repair_mod(&game, package_id, changed)?;
     call(state, args).await.map(Some)
 }
 
-fn repair_question(name: &str, plan: &Value) -> Option<String> {
-    let changed = plan["changes"]
-        .as_array()?
-        .iter()
-        .filter(|change| change["action"] == "replace")
-        .count();
+fn changed_files(plan: &Value) -> usize {
+    plan["changes"].as_array().map_or(0, |changes| {
+        changes
+            .iter()
+            .filter(|change| change["action"] == "replace")
+            .count()
+    })
+}
+
+fn repair_question(name: &str, changed: usize) -> String {
     let files = match changed {
-        0 => return None,
         1 => "1 file".to_owned(),
         count => format!("{count} files"),
     };
-    Some(format!(
+    format!(
         "Repair {name}? {files} changed after Modn wrote the mod. Modn replaces these files with the ones from the archive, and the changes are lost."
-    ))
+    )
 }
 
 pub(crate) async fn call(state: &AppState, args: Vec<OsString>) -> Result<Value, CommandError> {
@@ -124,7 +124,7 @@ async fn confirm(app: &tauri::AppHandle, question: String) -> Result<bool, Comma
 
 #[cfg(test)]
 mod tests {
-    use super::{cannot_return, repair_question};
+    use super::{cannot_return, changed_files, repair_question};
     use serde_json::json;
 
     #[test]
@@ -134,16 +134,18 @@ mod tests {
     }
 
     #[test]
-    fn only_a_repair_that_replaces_a_changed_file_asks_first() {
-        let plan = |actions: &[&str]| {
+    fn a_repair_counts_and_names_only_the_changed_files() {
+        let changed = |actions: &[&str]| {
             let changes: Vec<_> = actions.iter().map(|name| json!({"action": name})).collect();
-            repair_question("Alpha", &json!({"changes": changes}))
+            changed_files(&json!({"changes": changes}))
         };
-        assert_eq!(plan(&[]), None);
-        assert_eq!(plan(&["create", "create"]), None);
-        let one = plan(&["create", "replace"]).expect("question");
+        assert_eq!(changed(&[]), 0);
+        assert_eq!(changed(&["create", "create"]), 0);
+        assert_eq!(changed(&["create", "replace"]), 1);
+        assert_eq!(changed(&["replace", "replace"]), 2);
+        let one = repair_question("Alpha", 1);
         assert!(one.starts_with("Repair Alpha? 1 file changed"), "{one}");
-        let two = plan(&["replace", "replace"]).expect("question");
+        let two = repair_question("Alpha", 2);
         assert!(two.contains("2 files changed"), "{two}");
     }
 }

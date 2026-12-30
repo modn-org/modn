@@ -311,7 +311,13 @@ fn profile_repair_brings_the_files_of_a_package_back() {
         "APPROVAL_REQUIRED"
     );
     assert_eq!(fixture.shared_bytes(), b"edited");
-    let repaired = fixture.json(&["profile", "repair", package, "--yes"]);
+    let repair = |expected| ["profile", "repair", package, "--yes", expected];
+    assert_eq!(
+        fixture.error(&repair("--expect-changed=0")).0,
+        "PROFILE_DRIFT"
+    );
+    assert_eq!(fixture.shared_bytes(), b"edited");
+    let repaired = fixture.json(&repair("--expect-changed=1"));
     assert_eq!(
         repaired,
         json!({"package": package, "changes": changed, "dry_run": false})
