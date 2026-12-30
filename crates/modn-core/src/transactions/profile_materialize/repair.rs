@@ -45,8 +45,8 @@ impl Store {
     /// # Errors
     ///
     /// Refuses as [`Self::plan_package_repair`] does, and when a repair would
-    /// replace another number of changed files. After any failure, each file is as it was before the
-    /// call.
+    /// replace another number of changed files. After any failure, each file is
+    /// as it was before the call.
     pub fn repair_package(
         &mut self,
         game: &Path,
