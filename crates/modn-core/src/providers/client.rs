@@ -1,9 +1,10 @@
 use super::answers::{ProviderReads, Use};
+use super::entry::clean_categories;
 use super::names::valid_segment;
 use super::transport::{allowed, redirected, ProviderResponse, ProviderTransport};
 use super::{
-    invalid_answer, PackagePage, Provider, ProviderPackage, ProviderPackageVersion,
-    ProviderRelease, SearchPage, SearchQuery,
+    invalid_answer, PackagePage, Provider, ProviderCategory, ProviderPackage,
+    ProviderPackageVersion, ProviderRelease, SearchPage, SearchQuery,
 };
 use crate::acquisition::{FetchError, SourcePolicy};
 use crate::error::{code_of, coded, ErrorCode};
@@ -72,7 +73,8 @@ impl<'a> ProviderClient<'a> {
         self
     }
 
-    /// Search one community. A search stays fresh for 15 minutes.
+    /// Search one community. A search stays fresh for 15 minutes. The page has
+    /// no deprecated and no adult entry unless the query asks for them.
     ///
     /// # Errors
     ///
@@ -93,7 +95,25 @@ impl<'a> ProviderClient<'a> {
         self.listing(Use::Browse(SEARCH_FRESH), |reads| {
             let mut page = self.provider.search(reads, query)?;
             page.clean(self.provider)?;
+            page.entries.retain(|entry| {
+                (query.deprecated || !entry.deprecated) && (query.adult || !entry.adult)
+            });
             Ok(page)
+        })
+    }
+
+    /// Read the categories of one community. They stay fresh for 1 hour.
+    ///
+    /// # Errors
+    ///
+    /// As for [`search`](Self::search), and `MOD_NOT_FOUND` when the provider
+    /// has no such community.
+    pub fn categories(&self, community: &str) -> Result<Listing<Vec<ProviderCategory>>> {
+        check_community(community)?;
+        self.listing(Use::Browse(PACKAGE_FRESH), |reads| {
+            let mut categories = self.provider.categories(reads, community)?;
+            clean_categories(&mut categories);
+            Ok(categories)
         })
     }
 

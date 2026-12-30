@@ -181,6 +181,8 @@ mod nexus_provenance_cli;
 mod nxm_resolve_cli;
 #[path = "../official_catalog.rs"]
 mod official_catalog;
+#[path = "../online_cli.rs"]
+mod online_cli;
 #[allow(dead_code, reason = "shared test fixture helpers")]
 #[path = "../override_cli.rs"]
 mod override_cli;

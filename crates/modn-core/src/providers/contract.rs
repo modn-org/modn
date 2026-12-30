@@ -49,6 +49,8 @@ impl Contract<'_> {
                 );
             }
             let community = &self.query.community;
+            let categories = client.categories(community).expect("categories");
+            assert!(!categories.value.is_empty(), "no categories");
             let page = client.package(community, &self.package).expect("package");
             assert!(
                 page.value
@@ -76,6 +78,7 @@ impl Contract<'_> {
                 let community = &self.query.community;
                 for error in [
                     client.search(&self.query).err(),
+                    client.categories(community).err(),
                     client.package(community, &self.package).err(),
                     client
                         .release(community, &self.package, &self.version)

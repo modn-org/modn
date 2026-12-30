@@ -59,6 +59,11 @@ pub(super) enum Command {
         /// Match mod ID or display name (omit to list all).
         query: Option<String>,
     },
+    /// Browse the online mod site of a game. Modn did not review its mods.
+    Online {
+        #[command(subcommand)]
+        command: crate::online::OnlineCommand,
+    },
     /// Download the pinned media of a cataloged mod into the cache.
     Media(MediaArgs),
     /// List and show the curated mod collections of the buckets.

@@ -1,8 +1,8 @@
 use crate::acquisition::{FetchError, SourceBody, SourcePolicy};
 use crate::providers::{
-    invalid_answer, PackagePage, Provider, ProviderDependency, ProviderEntry, ProviderPackage,
-    ProviderPackageVersion, ProviderReads, ProviderRelease, ProviderResponse, ProviderTransport,
-    ProviderVersion, SearchPage, SearchQuery,
+    invalid_answer, PackagePage, Provider, ProviderCategory, ProviderDependency, ProviderEntry,
+    ProviderPackage, ProviderPackageVersion, ProviderReads, ProviderRelease, ProviderResponse,
+    ProviderTransport, ProviderVersion, SearchPage, SearchQuery,
 };
 use anyhow::Result;
 use serde::Deserialize;
@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::io::{self, Cursor, Read};
 
 pub(crate) const SEARCH: &str = "https://fake.example/api/valheim?q=&page=1";
+pub(crate) const CATEGORIES: &str = "https://fake.example/api/valheim/categories";
 pub(crate) const PACKAGE: &str = "https://fake.example/api/valheim/team/tool";
 pub(crate) const IMAGE: &str = "https://cdn.fake.example/icons/tool.png";
 
@@ -104,7 +105,16 @@ struct Item {
     #[serde(default)]
     download: Option<String>,
     #[serde(default)]
+    deprecated: bool,
+    #[serde(default)]
+    adult: bool,
+    #[serde(default)]
     needs: Vec<(String, String)>,
+}
+
+#[derive(Deserialize)]
+struct Categories {
+    categories: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -127,7 +137,10 @@ impl Item {
         let page = self
             .page
             .unwrap_or_else(|| format!("https://fake.example/p/{package}"));
-        let mut entry = ProviderEntry::new(package, self.name, "Team".into(), version, page);
+        let mut entry = ProviderEntry::new(package, self.name, "Team".into(), page);
+        entry.version = Some(version);
+        entry.deprecated = self.deprecated;
+        entry.adult = self.adult;
         entry.summary = self.summary;
         entry.image_url = self.icon;
         entry.updated_on = self.updated;
@@ -158,6 +171,20 @@ impl Provider for Fake {
         Ok(SearchPage::new(entries?, false, None))
     }
 
+    fn categories(
+        &self,
+        reads: &ProviderReads<'_>,
+        community: &str,
+    ) -> Result<Vec<ProviderCategory>> {
+        let url = format!("https://fake.example/api/{community}/categories");
+        let answer: Categories = parse(&reads.get(&url)?)?;
+        Ok(answer
+            .categories
+            .into_iter()
+            .map(|(id, name)| ProviderCategory::new(id, name))
+            .collect())
+    }
+
     fn package(
         &self,
         reads: &ProviderReads<'_>,
@@ -166,8 +193,13 @@ impl Provider for Fake {
     ) -> Result<PackagePage> {
         let url = format!("https://fake.example/api/{community}/{package}");
         let entry = parse::<Item>(&reads.get(&url)?)?.entry()?;
-        let version = ProviderVersion::new(entry.version.clone(), None, None);
-        Ok(PackagePage::new(entry, None, vec![version]))
+        let versions = entry
+            .version
+            .clone()
+            .map(|version| ProviderVersion::new(version, None, None))
+            .into_iter()
+            .collect();
+        Ok(PackagePage::new(entry, None, versions))
     }
 
     fn release(

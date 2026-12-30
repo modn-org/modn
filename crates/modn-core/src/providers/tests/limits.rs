@@ -4,9 +4,9 @@ use crate::acquisition::{FetchError, SourceBody, SourcePolicy};
 use crate::error::{code_of, ErrorCode};
 use crate::progress::OperationControl;
 use crate::providers::{
-    PackagePage, Provider, ProviderClient, ProviderPackage, ProviderPackageVersion, ProviderReads,
-    ProviderRelease, ProviderResponse, ProviderTransport, SearchPage, SearchQuery,
-    DEPENDENCY_LIMIT, VERSION_LIMIT,
+    PackagePage, Provider, ProviderCategory, ProviderClient, ProviderPackage,
+    ProviderPackageVersion, ProviderReads, ProviderRelease, ProviderResponse, ProviderTransport,
+    SearchPage, SearchQuery, DEPENDENCY_LIMIT, VERSION_LIMIT,
 };
 use anyhow::Result;
 use std::cell::{Cell, RefCell};
@@ -239,6 +239,14 @@ impl Provider for Careless {
         reads.get(SEARCH)?;
         ProviderPackage::new("not a package")?;
         Ok(SearchPage::default())
+    }
+
+    fn categories(
+        &self,
+        reads: &ProviderReads<'_>,
+        community: &str,
+    ) -> Result<Vec<ProviderCategory>> {
+        Fake.categories(reads, community)
     }
 
     fn package(

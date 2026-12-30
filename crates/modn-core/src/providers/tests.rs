@@ -11,7 +11,8 @@ use crate::acquisition::FetchError;
 use crate::buckets::BucketPackage;
 use crate::error::{code_of, ErrorCode};
 use crate::progress::OperationControl;
-use fake::{Answer, Fake, FakeTransport, IMAGE, PACKAGE, SEARCH};
+use fake::{Answer, Fake, FakeTransport, CATEGORIES, IMAGE, PACKAGE, SEARCH};
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -30,6 +31,11 @@ fn body(value: &serde_json::Value) -> Answer {
 
 fn results(items: &[serde_json::Value]) -> Answer {
     body(&serde_json::json!({ "items": items }))
+}
+
+fn categories(named: &[(&str, &str)]) -> Answer {
+    let named: BTreeMap<_, _> = named.iter().copied().collect();
+    body(&serde_json::json!({ "categories": named }))
 }
 
 fn package() -> ProviderPackage {
@@ -90,12 +96,75 @@ fn files(folder: &Path) -> usize {
 fn the_fake_provider_keeps_the_contract() {
     Contract {
         provider: &Fake,
-        network: &|| FakeTransport::new(&[(SEARCH, results(&[tool()])), (PACKAGE, body(&tool()))]),
+        network: &|| {
+            FakeTransport::new(&[
+                (SEARCH, results(&[tool()])),
+                (CATEGORIES, categories(&[("mods", "Mods")])),
+                (PACKAGE, body(&tool())),
+            ])
+        },
         query: SearchQuery::new("valheim"),
         package: package(),
         version: version(),
     }
     .check();
+}
+
+#[test]
+fn a_search_hides_deprecated_and_adult_entries_until_it_asks_for_them() {
+    let entry = |name: &str, deprecated: bool, adult: bool| {
+        let mut item = tool();
+        item["name"] = name.into();
+        item["deprecated"] = deprecated.into();
+        item["adult"] = adult.into();
+        item
+    };
+    let world = World::new(&[(
+        SEARCH,
+        results(&[
+            entry("plain", false, false),
+            entry("old", true, false),
+            entry("adult", false, true),
+        ]),
+    )]);
+    for (deprecated, adult, shown) in [
+        (false, false, &["plain"][..]),
+        (true, false, &["plain", "old"]),
+        (false, true, &["plain", "adult"]),
+        (true, true, &["plain", "old", "adult"]),
+    ] {
+        let mut query = SearchQuery::new("valheim");
+        (query.deprecated, query.adult) = (deprecated, adult);
+        let page = world.client().search(&query).expect("search").value;
+        let names: Vec<&str> = page.entries.iter().map(|it| it.name.as_str()).collect();
+        assert_eq!(names, shown);
+    }
+}
+
+#[test]
+fn the_categories_of_a_community_are_cleaned_and_have_a_limit() {
+    let world = World::new(&[(
+        CATEGORIES,
+        categories(&[
+            ("a", "Mods\u{202e}\n"),
+            ("b", "\u{200b}"),
+            ("../c", "Bad id"),
+        ]),
+    )]);
+    let read = || world.client().categories("valheim").expect("read").value;
+    assert_eq!(
+        read(),
+        [super::ProviderCategory::new("a".into(), "Mods".into())]
+    );
+    read();
+    assert_eq!(world.network.calls().len(), 1);
+    assert!(world.client().categories("../valheim").is_err());
+
+    let many: Vec<_> = (0..201).map(|n| format!("id{n:03}")).collect();
+    let named: Vec<_> = many.iter().map(|id| (id.as_str(), "Name")).collect();
+    let world = World::new(&[(CATEGORIES, categories(&named))]);
+    let kept = world.client().categories("valheim").expect("read").value;
+    assert_eq!(kept.len(), 200);
 }
 
 #[test]

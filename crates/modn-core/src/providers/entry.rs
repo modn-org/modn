@@ -1,3 +1,4 @@
+use super::names::valid_segment;
 use super::text::{block, line};
 use super::transport::allowed;
 use super::{invalid_answer, Provider, ProviderPackage, ProviderPackageVersion};
@@ -17,6 +18,7 @@ const SUMMARY_LIMIT: usize = 300;
 const DESCRIPTION_LIMIT: usize = 16 * 1024;
 const CATEGORY_LIMIT: usize = 40;
 const CATEGORY_COUNT_LIMIT: usize = 16;
+const CATEGORY_LIST_LIMIT: usize = 200;
 
 /// The order of search results.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -41,8 +43,12 @@ pub struct SearchQuery {
     pub community: String,
     /// Free text. Empty text lists everything.
     pub text: String,
-    /// Category ids of the provider. An entry must have all of them.
+    /// Category ids of the provider. An entry has at least one of them.
     pub categories: Vec<String>,
+    /// Also list packages that the author or provider advises against.
+    pub deprecated: bool,
+    /// Also list packages that the provider marks as adult content.
+    pub adult: bool,
     /// The order of the results.
     pub sort: SortOrder,
     /// The page number. The first page is 1.
@@ -61,6 +67,32 @@ impl SearchQuery {
     }
 }
 
+/// One category that a search of a community can use.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct ProviderCategory {
+    /// The id for [`SearchQuery::categories`].
+    pub id: String,
+    /// The name that a front end shows.
+    pub name: String,
+}
+
+impl ProviderCategory {
+    /// A category.
+    #[must_use]
+    pub fn new(id: String, name: String) -> Self {
+        Self { id, name }
+    }
+}
+
+pub(super) fn clean_categories(categories: &mut Vec<ProviderCategory>) {
+    for category in &mut *categories {
+        category.name = line(&category.name, CATEGORY_LIMIT);
+    }
+    categories.retain(|category| valid_segment(&category.id) && !category.name.is_empty());
+    categories.truncate(CATEGORY_LIST_LIMIT);
+}
+
 /// One package in a listing. Its text comes from the provider's users.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
@@ -73,8 +105,8 @@ pub struct ProviderEntry {
     pub author: String,
     /// One line about the package.
     pub summary: String,
-    /// The newest version.
-    pub version: ProviderPackageVersion,
+    /// The newest version, when the answer names it.
+    pub version: Option<ProviderPackageVersion>,
     /// The package page on the provider.
     pub page_url: String,
     /// The image, for [`ProviderClient::image`](super::ProviderClient::image).
@@ -96,19 +128,13 @@ pub struct ProviderEntry {
 impl ProviderEntry {
     /// An entry with only the fields that every provider has.
     #[must_use]
-    pub fn new(
-        package: ProviderPackage,
-        name: String,
-        author: String,
-        version: ProviderPackageVersion,
-        page_url: String,
-    ) -> Self {
+    pub fn new(package: ProviderPackage, name: String, author: String, page_url: String) -> Self {
         Self {
             package,
             name,
             author,
             summary: String::new(),
-            version,
+            version: None,
             page_url,
             image_url: None,
             categories: Vec::new(),

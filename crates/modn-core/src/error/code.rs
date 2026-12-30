@@ -148,6 +148,8 @@ pub enum ErrorCode {
     ProviderAnswerInvalid,
     /// An online provider did not answer.
     ProviderUnavailable,
+    /// The game module names no online provider that Modn knows.
+    ProviderUnsupported,
     /// Seeding an archive would exceed the seed disk quota.
     SeedQuotaExceeded,
     /// Seeding is off; `modn seed` must enable it first.
@@ -282,6 +284,7 @@ impl ErrorCode {
         Self::ProfileNotFound,
         Self::ProviderAnswerInvalid,
         Self::ProviderUnavailable,
+        Self::ProviderUnsupported,
         Self::SeedQuotaExceeded,
         Self::SeedingDisabled,
         Self::StateError,
@@ -388,6 +391,7 @@ impl ErrorCode {
             Self::ProfileNotFound => "PROFILE_NOT_FOUND",
             Self::ProviderAnswerInvalid => "PROVIDER_ANSWER_INVALID",
             Self::ProviderUnavailable => "PROVIDER_UNAVAILABLE",
+            Self::ProviderUnsupported => "PROVIDER_UNSUPPORTED",
             Self::SeedQuotaExceeded => "SEED_QUOTA_EXCEEDED",
             Self::SeedingDisabled => "SEEDING_DISABLED",
             Self::StateError => "STATE_ERROR",
