@@ -94,6 +94,17 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
     return (await view.load()) && review?.view === view;
   }
 
+  function renewReview() {
+    if (!review || review.view.isBusy()) {
+      return;
+    }
+    if (profiles.some(({ name, active }) => name === review.name && !active)) {
+      void review.view.load();
+    } else {
+      closeReview();
+    }
+  }
+
   async function switchBack(name) {
     window.location.hash = pageHref(ctx, 'profiles');
     if (!destroyed && (await openReview(name))) {
@@ -102,6 +113,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
   }
 
   async function remove(name, button) {
+    const hadFocus = document.activeElement === button;
     button.disabled = true;
     try {
       if (await deleteProfile({ ...ctx, name })) {
@@ -117,6 +129,9 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
       }
     } finally {
       button.disabled = false;
+      if (hadFocus && document.activeElement === document.body) {
+        button.focus();
+      }
     }
   }
 
@@ -186,6 +201,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
       showError('');
       form.element.hidden = false;
       draw();
+      renewReview();
       onActive(profiles.find((profile) => profile.active)?.name ?? '');
     } catch (error) {
       if (destroyed || token !== loads) {

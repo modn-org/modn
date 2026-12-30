@@ -95,11 +95,7 @@ pub(crate) async fn cli_query(
             .await
         }
         CliQuery::PlanProfileSwitch { installation, name } => {
-            call_cli(
-                &state,
-                args::profile::plan_profile_switch(&installation.into_game(), &name)?,
-            )
-            .await
+            profiles::plan_switch(&state, installation.into_game(), &name).await
         }
         CliQuery::EnableMod {
             installation,

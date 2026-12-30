@@ -6,7 +6,8 @@ import { element } from './dom.js';
 import { packageNames } from './package-names.js';
 
 const LISTED = 8;
-const LOSS = '. To use them again after the switch, uninstall them and install them from your archives.';
+const LOSS =
+  ', and the switch takes their files away. To get the files back later, uninstall these mods, switch back, and then install them again.';
 
 function countOf(count, noun) {
   return `${count} ${noun}${count === 1 ? '' : 's'}`;
@@ -43,7 +44,7 @@ function changeLine(plan) {
  *   onSwitchBack: (from: string) => void, onPending: () => void}} options
  * @returns {{element: HTMLElement, title: HTMLElement, isBusy: () => boolean,
  *   start: () => void, load: () => Promise<boolean>, destroy: () => void}}
- *   `load` answers whether the switch can run
+ *   `load` reads the plan, also again, and answers whether the switch can run
  */
 export function createSwitchReview(ctx, name, options) {
   const panel = element('section', 'modn-profiles__review');
@@ -99,12 +100,26 @@ export function createSwitchReview(ctx, name, options) {
     actions,
   );
 
-  async function load() {
+  let turn = 0;
+  let answer = null;
+
+  function load() {
+    turn += 1;
+    answer = compare(turn);
+    return answer;
+  }
+
+  async function compare(mine) {
+    operation.reset();
+    operation.setExternalDisabled(true);
     try {
       const [plan, names] = await Promise.all([
         planProfileSwitch({ ...ctx, name }),
         packageNames(ctx),
       ]);
+      if (mine !== turn) {
+        return answer;
+      }
       from = plan.from;
       facts.replaceChildren(
         ...[
@@ -117,6 +132,9 @@ export function createSwitchReview(ctx, name, options) {
       operation.setExternalDisabled(false);
       return true;
     } catch (error) {
+      if (mine !== turn) {
+        return answer;
+      }
       showError(messageFor(error));
       if (error?.code === 'PENDING_TRANSACTION') {
         options.onPending();
