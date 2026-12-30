@@ -12,7 +12,7 @@ def journey_settings(runner):
     fx = Fixture("settings")
     runner.cleanup.append(fx.remove)
 
-    unused = fx.state / "cache" / "balatro#unused-mod#1.0.0#aaaaaaa.zip"
+    unused = fx.root / "cache" / "balatro#unused-mod#1.0.0#aaaaaaa.zip"
     unused.parent.mkdir(parents=True, exist_ok=True)
     unused.write_bytes(b"unused-fixture-archive-bytes" * 64)
 
@@ -28,7 +28,13 @@ def journey_settings(runner):
     _assert_clean_ui(runner, session, "settings-1-missing-main")
 
     session.click(name="Settings", control_type="HyperlinkControl")
-    session.wait_control(name="Remove unused cached archives after confirmation", control_type="ButtonControl")
+    prune_name = "Remove unused cached archives after confirmation"
+    session.wait_for(
+        lambda s: [
+            c for c in s.find_all(name=prune_name, control_type="ButtonControl") if c.IsEnabled
+        ],
+        "enabled Remove unused cached archives button",
+    )
     text = session.text()
     for heading in ("Buckets", "Accounts", "Storage", "Appearance", "Updates"):
         runner.check(heading in text, f"Settings screen missing {heading} section")
@@ -38,7 +44,7 @@ def journey_settings(runner):
     )
     _assert_clean_ui(runner, session, "settings-2-loaded")
 
-    session.click(name="Remove unused cached archives after confirmation", control_type="ButtonControl")
+    session.click(name=prune_name, control_type="ButtonControl")
     dialog = uia.dialog_for(session)
     runner.check(
         "undo may need a new download" in uia.dialog_text(dialog).lower(),

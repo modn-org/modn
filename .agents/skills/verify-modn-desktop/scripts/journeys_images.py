@@ -17,7 +17,6 @@ from lifecycle import (
     GAME_ID,
     _app,
     _assert_clean_ui,
-    _back_home,
     _cli,
     _cli_path,
     _open_game,
@@ -118,7 +117,7 @@ def journey_images(runner):
     _setting(session).GetTogglePattern().Toggle()
     session.wait_for(lambda _: _stored(fx) == {"automatic": False}, "the stored off choice")
     os.utime(cached, (LONG_AGO, LONG_AGO))
-    _back_home(session)
+    session.click(name="Games", control_type="HyperlinkControl")
     _open_game(session, "Balatro")
     session.wait_control(name="Open details for Alpha Kit", control_type="HyperlinkControl")
     time.sleep(3)
