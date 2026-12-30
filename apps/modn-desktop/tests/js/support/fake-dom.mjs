@@ -100,6 +100,18 @@ export class FakeNode {
     return node;
   }
 
+  insertBefore(node, next) {
+    if (this.contains(globalThis.document?.activeElement) && node.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    this.appendChild(node);
+    if (next) {
+      this.children.pop();
+      this.children.splice(this.children.indexOf(next), 0, node);
+    }
+    return node;
+  }
+
   replaceChildren(...nodes) {
     if (this.contains(globalThis.document?.activeElement)) {
       globalThis.document.activeElement.blur();
@@ -288,8 +300,10 @@ const CLI_QUERY_OPS = new Set([
   'diagnostics',
   'list_profiles',
   'create_profile',
+  'plan_profile_order',
   'plan_profile_switch',
   'set_enabled',
+  'set_profile_order',
 ]);
 
 const CLI_WRITE_OPS = new Set([

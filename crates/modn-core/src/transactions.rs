@@ -51,6 +51,8 @@ mod profile_apply_tests;
 #[cfg(test)]
 mod profile_join_tests;
 mod profile_materialize;
+#[cfg(test)]
+mod profile_order_tests;
 mod profile_switch;
 #[cfg(test)]
 mod profile_toggle_crash_tests;

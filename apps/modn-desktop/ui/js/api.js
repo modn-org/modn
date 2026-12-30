@@ -168,7 +168,9 @@ export {
   createProfile,
   deleteProfile,
   listProfiles,
+  planProfileOrder,
   planProfileSwitch,
   setEnabled,
+  setProfileOrder,
   switchProfile,
 } from './api/profiles.js';

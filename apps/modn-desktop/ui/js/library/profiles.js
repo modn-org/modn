@@ -3,6 +3,7 @@ import { messageFor } from '../messages.js';
 import { showToast } from '../toast.js';
 import { element } from './dom.js';
 import { pageHref } from './pages.js';
+import { createPriority } from './priority.js';
 import { createProfileForm } from './profile-form.js';
 import { createSwitchReview } from './profile-switch.js';
 
@@ -20,12 +21,15 @@ function contents({ packages }) {
 
 /**
  * The Profiles page: every profile of the installation, a review before each
- * switch, and the form for a new profile.
+ * switch, the priority order of the active profile, and the form for a new
+ * profile.
  * @param {{gameId: string, path: string}} ctx
  * @param {{onSwitched: () => void|Promise<void>, onActive: (name: string) => void,
  *   onPending: () => void}} options `onActive` receives the active profile
  *   after each load
- * @returns {{element: HTMLElement, load: () => Promise<void>, destroy: () => void}}
+ * @returns {{element: HTMLElement, load: () => Promise<void>,
+ *   opened: () => Promise<void>, destroy: () => void}} `opened` runs at each
+ *   visit of the page
  */
 export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
   const page = element('div', 'modn-profiles');
@@ -44,14 +48,16 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
     onPending,
   });
   form.element.hidden = true;
+  const priority = createPriority(ctx, { onApplied: onSwitched, onStale: load, onPending });
   const intro = element('div');
   intro.append(element('p', 'modn-muted', INTRO), status);
-  page.append(intro, list, form.element);
+  page.append(intro, list, priority.element, form.element);
   const rows = new Map();
   let profiles = [];
   let review = null;
   let loads = 0;
   let destroyed = false;
+  let open = false;
 
   function showError(message) {
     status.textContent = message;
@@ -186,7 +192,12 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
       showError('');
       form.element.hidden = false;
       draw();
-      onActive(profiles.find((profile) => profile.active)?.name ?? '');
+      const active = profiles.find((profile) => profile.active) ?? null;
+      onActive(active?.name ?? '');
+      priority.show(active);
+      if (open) {
+        void priority.loadNames();
+      }
     } catch (error) {
       if (destroyed || token !== loads) {
         return;
@@ -201,7 +212,13 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
   function destroy() {
     destroyed = true;
     review?.view.destroy();
+    priority.destroy();
   }
 
-  return { element: page, load, destroy };
+  async function opened() {
+    open = true;
+    await priority.loadNames();
+  }
+
+  return { element: page, load, opened, destroy };
 }

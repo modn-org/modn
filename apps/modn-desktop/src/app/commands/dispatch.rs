@@ -101,11 +101,39 @@ pub(crate) async fn cli_query(
             )
             .await
         }
+        CliQuery::PlanProfileOrder {
+            installation,
+            name,
+            packages,
+        } => {
+            call_cli(
+                &state,
+                args::profile::plan_profile_order(&installation.into_game(), &name, &packages)?,
+            )
+            .await
+        }
+        CliQuery::SetProfileOrder {
+            installation,
+            name,
+            packages,
+        } => {
+            profiles::write(
+                &state,
+                args::profile::set_profile_order(&installation.into_game(), &name, &packages)?,
+            )
+            .await
+        }
         CliQuery::SetEnabled {
             installation,
             package_id,
             enabled,
-        } => profiles::set_enabled(&state, installation.into_game(), &package_id, enabled).await,
+        } => {
+            profiles::write(
+                &state,
+                args::profile::set_enabled(&installation.into_game(), &package_id, enabled)?,
+            )
+            .await
+        }
         CliQuery::Recover { game_id } => call_cli(&state, args::recover(&game_id)?).await,
         CliQuery::CollectionSuggestion { installation } => {
             call_cli(&state, args::collection_suggest(&installation.into_game())?).await

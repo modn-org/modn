@@ -3,6 +3,7 @@ mod enable;
 mod lifecycle;
 mod list;
 mod mutation;
+mod order;
 mod priority;
 mod switch;
 
@@ -24,6 +25,8 @@ pub(crate) enum ProfileCommand {
     Delete(DeleteArgs),
     /// Place a package before or after another package, or at one rank.
     Priority(PriorityArgs),
+    /// Set the complete priority order of a profile and write it to the game files.
+    Order(OrderArgs),
     /// Enable a package in a profile.
     Enable(EnableArgs),
     /// Disable a package in a profile.
@@ -104,6 +107,26 @@ pub(crate) struct PriorityArgs {
     pub(crate) path: Option<PathBuf>,
 }
 
+/// Options of `modn profile order`.
+#[derive(Args)]
+pub(crate) struct OrderArgs {
+    /// Every managed package of the profile, with the winner first.
+    #[arg(required = true, value_name = "PACKAGE")]
+    pub(crate) packages: Vec<String>,
+    /// Profile to change; defaults to the active profile.
+    #[arg(long, value_name = "NAME")]
+    pub(crate) profile: Option<String>,
+    /// Show the file changes without writing game files or manager state.
+    #[arg(long)]
+    pub(crate) dry_run: bool,
+    /// Confirm changing game files.
+    #[arg(long)]
+    pub(crate) yes: bool,
+    /// Game installation directory; defaults to the selected installation.
+    #[arg(long, value_name = "DIR")]
+    pub(crate) path: Option<PathBuf>,
+}
+
 /// Options of `modn profile enable` and `modn profile disable`.
 #[derive(Args)]
 pub(crate) struct EnableArgs {
@@ -168,6 +191,7 @@ pub(crate) fn run(
         ProfileCommand::Create(args) => lifecycle::create(args, roots, game, json),
         ProfileCommand::Delete(args) => lifecycle::delete(args, roots, game, json),
         ProfileCommand::Priority(args) => priority::run(args, roots, game, json),
+        ProfileCommand::Order(args) => order::run(args, roots, game, json),
         ProfileCommand::Enable(args) => enable::enable(args, roots, game, json),
         ProfileCommand::Disable(args) => enable::disable(args, roots, game, json),
         ProfileCommand::Switch(args) => switch::run(args, roots, game, json, progress),

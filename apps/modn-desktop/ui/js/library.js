@@ -224,6 +224,9 @@ export async function render(root, ctx, signal) {
       profiles: [profiles.element],
     }[state.page];
     page.replaceChildren(navigation.heading, ...content);
+    if (state.page === 'profiles') {
+      void profiles.opened();
+    }
   }
 
   function showError(message) {

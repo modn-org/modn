@@ -100,6 +100,18 @@ pub(crate) enum CliQuery {
         name: String,
     },
     #[serde(rename_all = "camelCase")]
+    PlanProfileOrder {
+        installation: Installation,
+        name: String,
+        packages: Vec<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    SetProfileOrder {
+        installation: Installation,
+        name: String,
+        packages: Vec<String>,
+    },
+    #[serde(rename_all = "camelCase")]
     SetEnabled {
         installation: Installation,
         package_id: String,

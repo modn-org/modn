@@ -15,6 +15,11 @@ import { installation, invoke } from './invoke.js';
  * @property {{path: string}[]} write
  * @property {{path: string}[]} remove
  * @property {number} bytes_to_write
+ *
+ * @typedef {Object} OrderReport
+ * @property {string} profile
+ * @property {{path: string, action: string, from: string|null, to: string|null}[]} changes
+ *   the files that get another winner, with package IDs
  */
 
 /**
@@ -52,6 +57,39 @@ export async function switchProfile({ gameId, path, name, runId }) {
   return invoke('cli_write', {
     runId,
     request: { op: 'switch_profile', installation: installation(gameId, path), name },
+  });
+}
+
+/**
+ * The files that a complete priority order would change, without a write.
+ * @param {{gameId: string, path: string, name: string, packages: string[]}} args
+ *   `packages` has every mod of the profile, winner first
+ * @returns {Promise<OrderReport>}
+ */
+export async function planProfileOrder({ gameId, path, name, packages }) {
+  return invoke('cli_query', {
+    request: {
+      op: 'plan_profile_order',
+      installation: installation(gameId, path),
+      name,
+      packages,
+    },
+  });
+}
+
+/**
+ * Stores a complete priority order and its files in one transaction.
+ * @param {{gameId: string, path: string, name: string, packages: string[]}} args
+ * @returns {Promise<OrderReport>}
+ */
+export async function setProfileOrder({ gameId, path, name, packages }) {
+  return invoke('cli_query', {
+    request: {
+      op: 'set_profile_order',
+      installation: installation(gameId, path),
+      name,
+      packages,
+    },
   });
 }
 

@@ -46,6 +46,7 @@ JOURNEYS = [
     (18, "browse", "journeys_browse:journey_browse"),
     (19, "collection", "journeys_collection:journey_collection"),
     (20, "profiles", "journeys_profiles:journey_profiles"),
+    (21, "priority", "journeys_priority:journey_priority"),
 ]
 
 

@@ -4,16 +4,11 @@ use crate::app::error::CommandError;
 use crate::app::state::AppState;
 use crate::backend::Game;
 use serde_json::Value;
+use std::ffi::OsString;
 use std::sync::Arc;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-pub(crate) async fn set_enabled(
-    state: &AppState,
-    game: Game,
-    package_id: &str,
-    enabled: bool,
-) -> Result<Value, CommandError> {
-    let args = args::set_enabled(&game, package_id, enabled)?;
+pub(crate) async fn write(state: &AppState, args: Vec<OsString>) -> Result<Value, CommandError> {
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
     run_blocking(&busy, move || backend.call_with_inactivity_timeout(&args)).await

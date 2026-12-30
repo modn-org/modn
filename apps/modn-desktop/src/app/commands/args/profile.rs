@@ -17,11 +17,11 @@ fn checked(value: &str) -> Result<&str, CommandError> {
     Ok(value)
 }
 
-pub(in crate::app::commands) fn profiles(game: &Game) -> Vec<OsString> {
+pub(crate) fn profiles(game: &Game) -> Vec<OsString> {
     command(game, &["list"])
 }
 
-pub(in crate::app::commands) fn create_profile(
+pub(crate) fn create_profile(
     game: &Game,
     name: &str,
     copy_of: Option<&str>,
@@ -33,28 +33,48 @@ pub(in crate::app::commands) fn create_profile(
     })
 }
 
-pub(in crate::app::commands) fn delete_profile(
-    game: &Game,
-    name: &str,
-) -> Result<Vec<OsString>, CommandError> {
+pub(crate) fn delete_profile(game: &Game, name: &str) -> Result<Vec<OsString>, CommandError> {
     Ok(command(game, &["delete", checked(name)?, "--yes"]))
 }
 
-pub(in crate::app::commands) fn plan_profile_switch(
-    game: &Game,
-    name: &str,
-) -> Result<Vec<OsString>, CommandError> {
+pub(crate) fn plan_profile_switch(game: &Game, name: &str) -> Result<Vec<OsString>, CommandError> {
     Ok(command(game, &["switch", checked(name)?, "--dry-run"]))
 }
 
-pub(in crate::app::commands) fn switch_profile(
-    game: &Game,
-    name: &str,
-) -> Result<Vec<OsString>, CommandError> {
+pub(crate) fn switch_profile(game: &Game, name: &str) -> Result<Vec<OsString>, CommandError> {
     Ok(command(game, &["switch", checked(name)?, "--yes"]))
 }
 
-pub(in crate::app::commands) fn set_enabled(
+fn order_words<'a>(
+    name: &'a str,
+    packages: &'a [String],
+    mode: &'a str,
+) -> Result<Vec<&'a str>, CommandError> {
+    let mut words = vec!["order"];
+    for package in packages {
+        words.push(checked(package)?);
+    }
+    words.extend(["--profile", checked(name)?, mode]);
+    Ok(words)
+}
+
+pub(crate) fn plan_profile_order(
+    game: &Game,
+    name: &str,
+    packages: &[String],
+) -> Result<Vec<OsString>, CommandError> {
+    Ok(command(game, &order_words(name, packages, "--dry-run")?))
+}
+
+pub(crate) fn set_profile_order(
+    game: &Game,
+    name: &str,
+    packages: &[String],
+) -> Result<Vec<OsString>, CommandError> {
+    Ok(command(game, &order_words(name, packages, "--yes")?))
+}
+
+pub(crate) fn set_enabled(
     game: &Game,
     package_id: &str,
     enabled: bool,
