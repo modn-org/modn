@@ -15,6 +15,7 @@ mod module_catalogs;
 mod pack;
 mod pack_endpoint;
 mod pack_trust;
+mod release_identity;
 mod retire;
 mod revision;
 mod rotation;
@@ -62,6 +63,7 @@ pub use pack::{
 };
 pub use pack_endpoint::{pack_github_api, pack_github_redirected, pack_peer_local};
 pub use pack_trust::{PackTrust, SignerCheck, PACK_TRUST_FILE};
+pub(crate) use release_identity::same_release;
 pub use revision::CatalogRevision;
 pub use rotation::{
     key_statement_bytes, revocation_statement, revocation_statement_with_sequence,
