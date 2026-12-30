@@ -11,9 +11,11 @@ mod state;
 mod theme_assets;
 mod theme_diagnostics;
 mod theme_protocol;
+mod transfer;
 mod update_settings;
 mod updater;
 mod window;
+mod work_gate;
 
 use crate::backend::{Backend, has_default_theme_flag, has_silent_flag};
 use state::AppState;
@@ -55,6 +57,7 @@ pub(crate) fn run() {
     .plugin(tauri_plugin_dialog::init())
     .plugin(tauri_plugin_updater::Builder::new().build())
     .manage(state)
+    .manage(updater::KeptUpdate::default())
     .invoke_handler(tauri::generate_handler![
         commands::dispatch::cli_query,
         commands::dispatch::cli_write,

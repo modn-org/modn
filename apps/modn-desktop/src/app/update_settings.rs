@@ -36,6 +36,11 @@ pub(crate) struct UpdatePreferences {
     pub(crate) check_on_startup: bool,
 }
 
+const UNREADABLE: UpdatePreferences = UpdatePreferences {
+    channel: UpdateChannel::Stable,
+    check_on_startup: false,
+};
+
 impl Default for UpdatePreferences {
     fn default() -> Self {
         Self {
@@ -63,10 +68,12 @@ impl UpdateSettings {
         let path = profile.map(|profile| profile.join(UPDATES_FILE));
         let preferences = path
             .as_deref()
-            .and_then(setting_file::read)
-            .map(|stored: Stored| UpdatePreferences {
-                channel: stored.channel,
-                check_on_startup: stored.check_on_startup,
+            .filter(|path| path.exists())
+            .map(|path| {
+                setting_file::read(path).map_or(UNREADABLE, |stored: Stored| UpdatePreferences {
+                    channel: stored.channel,
+                    check_on_startup: stored.check_on_startup,
+                })
             })
             .unwrap_or_default();
         Self { path, preferences }
@@ -146,10 +153,12 @@ mod tests {
     }
 
     #[test]
-    fn malformed_file_falls_back_to_defaults() {
+    fn a_malformed_file_turns_the_startup_check_off() {
         let profile = Profile::new("malformed");
         fs::write(profile.0.join("updates.json"), b"{\"channel\":\"beta\"}").expect("file");
-        assert_eq!(profile.load().preferences(), UpdatePreferences::default());
+        let preferences = profile.load().preferences();
+        assert_eq!(preferences.channel, UpdateChannel::Stable);
+        assert!(!preferences.check_on_startup);
     }
 
     #[test]

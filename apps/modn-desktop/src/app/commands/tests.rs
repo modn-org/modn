@@ -269,10 +269,9 @@ fn domain_enums_reject_unknown_ops_and_unknown_fields() {
     assert!(
         serde_json::from_value::<HostOp>(json!({"op": "check_for_update", "extra": true})).is_err()
     );
-    serde_json::from_value::<HostOp>(json!({"op": "install_update"})).expect("install_update");
-    assert!(
-        serde_json::from_value::<HostOp>(json!({"op": "install_update", "extra": true})).is_err()
-    );
+    serde_json::from_value::<CliWrite>(json!({"op": "install_update", "version": "0.12.0"}))
+        .expect("install_update");
+    assert!(serde_json::from_value::<CliWrite>(json!({"op": "install_update"})).is_err());
 }
 
 #[test]

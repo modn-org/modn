@@ -59,6 +59,9 @@ pub(crate) async fn prune_cache(
     if !confirm_cache_prune(app).await? {
         return Ok(json!({"confirmed": false}));
     }
+    if state.runs.has_active() {
+        return Err(CommandError::new("APP_BUSY"));
+    }
     let backend = state.backend()?;
     let busy = Arc::clone(&state.busy);
     let raw = run_blocking(&busy, move || {
@@ -167,7 +170,7 @@ async fn confirm_cache_prune(app: &tauri::AppHandle) -> Result<bool, CommandErro
     tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .message(
-                "Remove unused cached archives? Installed mods stay intact, but undo may need a new download.",
+                "Remove unused cached archives? Installed mods stay intact. Modn keeps each archive that it cannot download again, but an undo may need a new download.",
             )
             .title("Modn")
             .kind(MessageDialogKind::Warning)

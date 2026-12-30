@@ -281,6 +281,9 @@ pub(crate) enum CliWrite {
     },
     UpdateMainBucket {},
     NexusAuthLogin {},
+    InstallUpdate {
+        version: String,
+    },
 }
 
 #[derive(Debug, Deserialize)]
@@ -385,5 +388,4 @@ pub(crate) enum HostOp {
         check_on_startup: bool,
     },
     CheckForUpdate {},
-    InstallUpdate {},
 }

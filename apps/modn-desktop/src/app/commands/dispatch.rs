@@ -14,6 +14,7 @@ pub(crate) async fn cli_query(
     state: tauri::State<'_, AppState>,
     request: CliQuery,
 ) -> Result<Value, CommandError> {
+    let _work = state.gate.enter()?;
     match request {
         CliQuery::ListGames {} => games::list_games(&state).await,
         CliQuery::ListInstallations { game_id } => games::list_installations(&state, game_id).await,
@@ -197,6 +198,7 @@ pub(crate) async fn cli_write(
     run_id: String,
     request: CliWrite,
 ) -> Result<Value, CommandError> {
+    let _work = state.gate.enter()?;
     let run = state.runs.start(&run_id)?;
     match request {
         CliWrite::InstallArchive {
@@ -363,6 +365,9 @@ pub(crate) async fn cli_write(
         }
         CliWrite::UpdateMainBucket {} => settings::update_main_bucket(&app, &state, run).await,
         CliWrite::NexusAuthLogin {} => settings::nexus_auth_login(&app, &state, run).await,
+        CliWrite::InstallUpdate { version } => {
+            updater::install_update(&app, &state, run, &version).await
+        }
     }
 }
 
@@ -372,6 +377,7 @@ pub(crate) async fn theme(
     state: tauri::State<'_, AppState>,
     request: ThemeOp,
 ) -> Result<Value, CommandError> {
+    let _work = state.gate.enter()?;
     match request {
         ThemeOp::List { game } => themes::list_themes(&state, game).await,
         ThemeOp::Resolve { game } => themes::resolve_theme(&state, game).await,
@@ -390,6 +396,7 @@ pub(crate) async fn nxm(
     state: tauri::State<'_, AppState>,
     request: NxmOp,
 ) -> Result<Value, CommandError> {
+    let _work = state.gate.enter()?;
     match request {
         NxmOp::TakeLinks {} => Ok(json!(nxm::take_nxm_links(&state))),
         NxmOp::Resolve { handle } => nxm::resolve_nxm(&state, handle).await,
@@ -412,6 +419,7 @@ pub(crate) async fn host(
     state: tauri::State<'_, AppState>,
     request: HostOp,
 ) -> Result<Value, CommandError> {
+    let _work = state.gate.enter()?;
     match request {
         HostOp::PickArchive {} => Ok(json!(library::pick_archive(&app).await?)),
         HostOp::PickPack {} => Ok(json!(library::pick_pack(&app).await?)),
@@ -479,6 +487,5 @@ pub(crate) async fn host(
             &app.package_info().version.to_string(),
         ),
         HostOp::CheckForUpdate {} => updater::check_for_update(&app, &state).await,
-        HostOp::InstallUpdate {} => updater::install_update(&app, &state).await,
     }
 }

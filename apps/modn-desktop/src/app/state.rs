@@ -10,6 +10,7 @@ use super::error::CommandError;
 use super::media::MediaFiles;
 use super::nxm_links::NxmLinks;
 use super::update_settings::{UpdatePreferences, UpdateSettings};
+use super::work_gate::WorkGate;
 
 pub(crate) struct AppState {
     backend: Option<Backend>,
@@ -19,6 +20,7 @@ pub(crate) struct AppState {
     update_settings: Mutex<UpdateSettings>,
     themes: Mutex<ThemeAssets>,
     theme_ticket: AtomicU64,
+    pub(crate) gate: Arc<WorkGate>,
     pub(crate) busy: Arc<Busy>,
     pub(crate) runs: Arc<Runs>,
     pub(crate) thumbnail_runs: Arc<Runs>,
@@ -41,6 +43,7 @@ impl AppState {
             update_settings: Mutex::new(UpdateSettings::load(None)),
             themes: Mutex::new(ThemeAssets::default()),
             theme_ticket: AtomicU64::new(0),
+            gate: Arc::default(),
             busy: Arc::new(Busy::default()),
             runs: Arc::new(Runs::default()),
             thumbnail_runs: Arc::new(Runs::default()),

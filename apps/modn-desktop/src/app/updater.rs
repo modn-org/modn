@@ -1,9 +1,46 @@
+use super::commands::{emit_progress, ensure_not_cancelled};
 use super::error::CommandError;
-use super::state::AppState;
+use super::nxm_links;
+use super::state::{AppState, RunGuard};
+use super::transfer::{Stopped, watched};
 use super::update_settings::UpdateChannel;
+use super::work_gate::{ClosedGate, WorkGate};
+use crate::backend::{CancelToken, ProgressEvent};
 use serde_json::{Value, json};
+use std::fs;
 use std::path::Path;
-use tauri_plugin_updater::{Updater, UpdaterExt};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+use tauri::Manager;
+use tauri_plugin_updater::{Update, Updater, UpdaterExt};
+
+const STALL: Duration = Duration::from_secs(30);
+const WORK_WAIT: Duration = Duration::from_secs(5);
+const WORK_POLL: Duration = Duration::from_millis(100);
+
+/// An app update whose signature Modn verified and that waits for its installer.
+struct DownloadedUpdate {
+    update: Update,
+    installer: Vec<u8>,
+}
+
+/// The update that a later attempt installs without a second download.
+#[derive(Default)]
+pub(crate) struct KeptUpdate(Mutex<Option<DownloadedUpdate>>);
+
+impl KeptUpdate {
+    fn take(&self) -> Option<DownloadedUpdate> {
+        self.0.lock().ok()?.take()
+    }
+
+    fn keep(&self, update: DownloadedUpdate) {
+        if let Ok(mut kept) = self.0.lock() {
+            *kept = Some(update);
+        }
+    }
+}
 
 impl UpdateChannel {
     pub(crate) const fn endpoint(self) -> &'static str {
@@ -59,182 +96,215 @@ fn build_updater(
     pubkey: &str,
 ) -> tauri_plugin_updater::Result<Updater> {
     let url = tauri::Url::parse(channel.endpoint())?;
-    app.updater_builder()
-        .pubkey(pubkey)
-        .endpoints(vec![url])?
-        .build()
+    let builder = app.updater_builder().pubkey(pubkey).endpoints(vec![url])?;
+    if restart_keeps_arguments(&std::env::args().skip(1).collect::<Vec<_>>()) {
+        builder.build()
+    } else {
+        builder
+            .restart_after_install(false)
+            .installer_arg("/R")
+            .build()
+    }
 }
 
-fn ensure_not_busy(state: &AppState) -> Result<(), CommandError> {
-    if state.has_active_work() {
-        return Err(CommandError::new("UPDATE_BUSY"));
+fn restart_keeps_arguments(launch: &[String]) -> bool {
+    nxm_links::link_in(launch).is_none()
+}
+
+async fn newest(
+    updater: Updater,
+    cancel: CancelToken,
+    failure: &str,
+) -> Result<Option<Update>, CommandError> {
+    watched(
+        async move { updater.check().await },
+        cancel,
+        Arc::default(),
+        STALL,
+    )
+    .await
+    .map_err(|stopped| stopped_error(stopped, failure))?
+    .map_err(|_| CommandError::new(failure))
+}
+
+fn stopped_error(stopped: Stopped, failure: &str) -> CommandError {
+    match stopped {
+        Stopped::Cancelled => CommandError::cancelled(),
+        Stopped::Stalled | Stopped::Failed => CommandError::new(failure),
     }
-    Ok(())
+}
+
+fn available(update: &Update, channel: UpdateChannel) -> Value {
+    json!({
+        "status": "available",
+        "version": update.version,
+        "notes": update.body.as_deref().unwrap_or_default(),
+        "channel": channel.as_str(),
+    })
+}
+
+fn up_to_date(app: &tauri::AppHandle, channel: UpdateChannel) -> Value {
+    json!({
+        "status": "up_to_date",
+        "version": app.package_info().version.to_string(),
+        "channel": channel.as_str(),
+    })
 }
 
 pub(crate) async fn check_for_update(
     app: &tauri::AppHandle,
     state: &AppState,
 ) -> Result<Value, CommandError> {
+    const FAILURE: &str = "UPDATE_CHECK_FAILED";
     let channel = state.update_settings().channel;
     let pubkey = match preflight(channel) {
         Ok(pubkey) => pubkey,
         Err(status) => return Ok(status),
     };
-    let updater = build_updater(app, channel, pubkey)
-        .map_err(|_| CommandError::new("UPDATE_CHECK_FAILED"))?;
-    match updater.check().await {
-        Ok(Some(update)) => Ok(json!({
-            "status": "available",
-            "version": update.version,
-            "notes": update.body.unwrap_or_default(),
-            "channel": channel.as_str(),
-        })),
-        Ok(None) => Ok(json!({
-            "status": "up_to_date",
-            "version": app.package_info().version.to_string(),
-            "channel": channel.as_str(),
-        })),
-        Err(_) => Err(CommandError::new("UPDATE_CHECK_FAILED")),
-    }
+    let updater = build_updater(app, channel, pubkey).map_err(|_| CommandError::new(FAILURE))?;
+    let update = newest(updater, CancelToken::new(), FAILURE).await?;
+    Ok(update.map_or_else(
+        || up_to_date(app, channel),
+        |update| available(&update, channel),
+    ))
 }
 
 pub(crate) async fn install_update(
     app: &tauri::AppHandle,
     state: &AppState,
+    run: RunGuard,
+    version: &str,
 ) -> Result<Value, CommandError> {
-    ensure_not_busy(state)?;
-    let _busy = state.busy.begin();
+    const FAILURE: &str = "APP_UPDATE_FAILED";
     let channel = state.update_settings().channel;
     let pubkey = match preflight(channel) {
         Ok(pubkey) => pubkey,
         Err(status) => return Ok(status),
     };
-    let updater =
-        build_updater(app, channel, pubkey).map_err(|_| CommandError::new("APP_UPDATE_FAILED"))?;
-    let Some(update) = updater
-        .check()
-        .await
-        .map_err(|_| CommandError::new("APP_UPDATE_FAILED"))?
-    else {
-        return Ok(json!({
-            "status": "up_to_date",
-            "version": app.package_info().version.to_string(),
-            "channel": channel.as_str(),
-        }));
+    let updater = build_updater(app, channel, pubkey).map_err(|_| CommandError::new(FAILURE))?;
+    let Some(update) = newest(updater, run.token(), FAILURE).await? else {
+        return Ok(up_to_date(app, channel));
     };
-    update
-        .download_and_install(|_, _| {}, || {})
-        .await
-        .map_err(|_| CommandError::new("APP_UPDATE_FAILED"))?;
+    if update.version != version {
+        return Ok(available(&update, channel));
+    }
+    if update.download_url.scheme() != "https" {
+        return Err(CommandError::new(FAILURE));
+    }
+    let kept = app.state::<KeptUpdate>();
+    let downloaded = match kept.take() {
+        Some(found) if found.update.signature == update.signature => found,
+        _ => download(app, &run, update).await?,
+    };
+    ensure_not_cancelled(&run)?;
+    let directory = std::env::current_exe().map_err(|_| CommandError::new(FAILURE))?;
+    let closed = match close_for_install(&state.gate, &run, &directory, WORK_WAIT).await {
+        Ok(closed) => closed,
+        Err(error) => {
+            kept.keep(downloaded);
+            return Err(error);
+        }
+    };
+    emit_progress(app, run.run_id(), &ProgressEvent::Commit { package: None });
+    let result = downloaded.update.install(&downloaded.installer);
+    drop(closed);
+    result.map_err(|_| CommandError::new(FAILURE))?;
     app.restart()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{UpdateChannel, ensure_not_busy};
-    use super::{is_installed_build_at, normalize_pubkey, preflight, unavailable};
-    use crate::app::appearance::Appearance;
-    use crate::app::auto_images::AutoImages;
-    use crate::app::state::AppState;
-    use serde_json::json;
-    use std::fs;
-    use std::path::PathBuf;
-
-    #[test]
-    fn channel_endpoints_point_at_the_release_manifests() {
-        assert_eq!(
-            UpdateChannel::Stable.endpoint(),
-            "https://github.com/modn-org/modn/releases/latest/download/latest.json"
-        );
-        assert_eq!(
-            UpdateChannel::Nightly.endpoint(),
-            "https://github.com/modn-org/modn/releases/download/nightly/latest.json"
-        );
-    }
-
-    #[test]
-    fn pubkey_resolution_trims_and_rejects_empty_values() {
-        assert_eq!(normalize_pubkey(None), None);
-        assert_eq!(normalize_pubkey(Some("")), None);
-        assert_eq!(normalize_pubkey(Some(" \n\t ")), None);
-        assert_eq!(
-            normalize_pubkey(Some("  RWQ-test-key \n")),
-            Some("RWQ-test-key")
-        );
-    }
-
-    #[test]
-    fn installed_build_requires_a_release_build_and_a_sibling_uninstaller() {
-        let directory = temp_directory("eligibility");
-        let executable = directory.join("Modn.exe");
-        assert!(!is_installed_build_at(&executable, false));
-        assert!(!is_installed_build_at(&executable, true));
-
-        fs::write(directory.join("uninstall.exe"), b"stub").expect("write uninstaller");
-        assert!(is_installed_build_at(&executable, false));
-        assert!(!is_installed_build_at(&executable, true));
-
-        let _ = fs::remove_dir_all(&directory);
-    }
-
-    #[test]
-    fn unavailable_status_keeps_the_channel_and_reason() {
-        assert_eq!(
-            unavailable("unsigned_build", UpdateChannel::Stable),
-            json!({
-                "status": "unavailable",
-                "reason": "unsigned_build",
-                "channel": "stable",
-            })
-        );
-        assert_eq!(
-            unavailable("dev_or_portable", UpdateChannel::Nightly),
-            json!({
-                "status": "unavailable",
-                "reason": "dev_or_portable",
-                "channel": "nightly",
-            })
-        );
-    }
-
-    #[test]
-    fn preflight_reports_ineligible_builds_without_network_access() {
-        let status = preflight(UpdateChannel::Stable).expect_err("test builds cannot self-update");
-        assert_eq!(status["status"], "unavailable");
-        assert_eq!(status["channel"], "stable");
-        let reason = status["reason"].as_str().expect("reason");
-        assert!(
-            reason == "unsigned_build" || reason == "dev_or_portable",
-            "unexpected reason {reason}"
-        );
-    }
-
-    #[test]
-    fn install_update_refuses_while_work_is_active() {
-        let state = AppState::new(None, false, Appearance::load(None), AutoImages::load(None));
-        assert!(ensure_not_busy(&state).is_ok());
-
-        let run = state.runs.start("run-1").expect("start a run");
-        let error = ensure_not_busy(&state).expect_err("active run blocks update install");
-        assert_eq!(error.code(), "UPDATE_BUSY");
-        drop(run);
-        assert!(ensure_not_busy(&state).is_ok());
-
-        let busy = state.busy.begin();
-        let error = ensure_not_busy(&state).expect_err("busy guard blocks update install");
-        assert_eq!(error.code(), "UPDATE_BUSY");
-        drop(busy);
-        assert!(ensure_not_busy(&state).is_ok());
-    }
-
-    fn temp_directory(name: &str) -> PathBuf {
-        let path = std::env::temp_dir().join(format!(
-            "modn-desktop-updater-{name}-{}",
-            std::process::id()
-        ));
-        let _ = fs::remove_dir_all(&path);
-        fs::create_dir(&path).expect("create temp directory");
-        path
-    }
+async fn download(
+    app: &tauri::AppHandle,
+    run: &RunGuard,
+    update: Update,
+) -> Result<DownloadedUpdate, CommandError> {
+    const FAILURE: &str = "APP_UPDATE_FAILED";
+    let received = Arc::new(AtomicU64::new(0));
+    let counter = Arc::clone(&received);
+    let app = app.clone();
+    let run_id = run.run_id().to_owned();
+    let transfer = async move {
+        let mut shown = None;
+        let installer = update
+            .download(
+                |chunk, total| {
+                    let chunk = u64::try_from(chunk).unwrap_or(u64::MAX);
+                    let bytes = counter.fetch_add(chunk, Ordering::SeqCst) + chunk;
+                    let percent = total
+                        .filter(|total| *total > 0)
+                        .map(|total| bytes.saturating_mul(100) / total);
+                    if shown != Some(percent) {
+                        shown = Some(percent);
+                        let event = ProgressEvent::Download {
+                            package: None,
+                            bytes,
+                            total,
+                        };
+                        emit_progress(&app, &run_id, &event);
+                    }
+                },
+                || {},
+            )
+            .await;
+        installer.map(|installer| DownloadedUpdate { update, installer })
+    };
+    watched(transfer, run.token(), received, STALL)
+        .await
+        .map_err(|stopped| stopped_error(stopped, FAILURE))?
+        .map_err(|_| CommandError::new(FAILURE))
 }
+
+/// Stops new work and waits for the work that runs, so that the installer
+/// replaces no program that is in use.
+async fn close_for_install(
+    gate: &Arc<WorkGate>,
+    run: &RunGuard,
+    executable: &Path,
+    wait: Duration,
+) -> Result<ClosedGate, CommandError> {
+    let gate = Arc::clone(gate);
+    let cancel = run.token();
+    let executable = executable.to_owned();
+    tauri::async_runtime::spawn_blocking(move || {
+        let deadline = Instant::now() + wait;
+        let closed = loop {
+            if let Some(closed) = gate.close() {
+                break closed;
+            }
+            if cancel.is_cancelled() {
+                return Err(CommandError::cancelled());
+            }
+            if Instant::now() >= deadline {
+                return Err(CommandError::new("UPDATE_BUSY"));
+            }
+            thread::sleep(WORK_POLL);
+        };
+        if cancel.is_cancelled() {
+            return Err(CommandError::cancelled());
+        }
+        if sibling_program_runs(&executable) {
+            return Err(CommandError::new("UPDATE_PROGRAM_RUNNING"));
+        }
+        Ok(closed)
+    })
+    .await
+    .map_err(|_| CommandError::backend_failed())?
+}
+
+/// Windows refuses to open the file of a running program for writing.
+fn sibling_program_runs(executable: &Path) -> bool {
+    let Some(entries) = executable.parent().and_then(|dir| fs::read_dir(dir).ok()) else {
+        return false;
+    };
+    entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.extension().is_some_and(|ext| ext == "exe")
+                && path.file_name() != executable.file_name()
+        })
+        .any(|path| fs::File::options().write(true).open(path).is_err())
+}
+
+#[cfg(test)]
+#[path = "updater_tests.rs"]
+mod tests;
