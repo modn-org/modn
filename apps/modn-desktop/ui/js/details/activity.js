@@ -74,9 +74,12 @@ export function createActivity({ gameId }) {
       page = next;
     },
     isBusy: () => running.size > 0,
-    /** Gives the hooks of one operation button. */
-    follow: () => follow(),
-    /** Closes the open question of a toast Undo when the user leaves. */
+    /**
+     * Gives the hooks of one operation button. `close` ends the button and its
+     * open question when the user leaves.
+     */
+    follow,
+    /** Closes the open questions when the user leaves. */
     leave: () => asks.forEach((close) => close()),
     /** Reloads after a write that is not an operation, such as a pin. */
     settled: () => settled(),

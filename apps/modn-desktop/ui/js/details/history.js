@@ -55,7 +55,7 @@ export function createHistorySection(ctx, activity) {
       text.append(element('p', 'modn-muted', when));
     }
     const action = createOperationButton({
-      ...activity.follow(),
+      ...activity.follow(() => action.destroy()),
       label: 'Undo',
       action: 'Undo',
       testId: 'history-undo',
