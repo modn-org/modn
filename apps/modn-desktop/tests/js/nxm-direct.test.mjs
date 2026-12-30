@@ -191,6 +191,7 @@ test('an approval refusal asks in the protected layer and resends with the grant
   });
   const prompt = promptOf(document);
   assert.match(findByTestId(prompt, 'nxm-direct-approval').textContent, /Approval needed: 1 executable/);
+  assert.doesNotMatch(prompt.textContent, /does not install/, 'a question is no refusal');
   findByTestId(prompt, 'nxm-direct-install').click();
   await flush();
   await flush();
