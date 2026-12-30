@@ -37,7 +37,7 @@ function backend({ mods = MODS, packages = PACKAGES, ...answers } = {}) {
         from: state.profiles.find((profile) => profile.active).name,
         to: name,
         entering: ['p-beta'],
-        leaving: ['p-alpha', 'p-unlisted'],
+        leaving: ['p-unlisted', 'p-alpha'],
         unrestorable: [],
         write: [{ path: 'b' }],
         remove: [{ path: 'a' }, { path: 'c' }],
