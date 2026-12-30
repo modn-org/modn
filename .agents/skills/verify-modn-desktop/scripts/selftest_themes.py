@@ -99,6 +99,10 @@ def checks():
         )
 
         broken = community / "themes" / theme_fixture.THEME_GAME / "fixture-broken"
+        results["only_the_main_bucket_publishes_the_fixture_mod"] = (
+            (main / "mods" / theme_fixture.THEME_GAME / "fixture-pack.json").is_file()
+            and not (community / "mods").exists()
+        )
         results["broken_theme_uses_position_fixed"] = "position: fixed" in _css(broken)
 
         results["local_theme_manifest_matches_layout"] = _has_manifest(
