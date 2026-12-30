@@ -54,6 +54,7 @@ export function createProfiles(ctx, { onSwitched, onActive, onPending }) {
   const conflicts = createConflicts(ctx, {
     nameOf: priority.nameOf,
     onTallies: priority.showTallies,
+    hold: priority.hold,
     onRepaired: onSwitched,
     onPending,
   });
