@@ -93,6 +93,9 @@ jobs:
       - name: Test the doc comment check
         if: runner.os == 'Linux'
         run: python3 .github/scripts/test_doc_comments.py
+      - name: Test the updater manifest builder
+        if: runner.os == 'Linux'
+        run: python3 .github/scripts/test_build_updater_manifest.py
       - name: Refuse doc comments on items that are not public API
         if: runner.os == 'Linux'
         run: python3 .github/scripts/doc_comments.py
