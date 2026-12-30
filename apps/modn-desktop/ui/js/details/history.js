@@ -24,10 +24,10 @@ export function undoHooks(gameId) {
 /**
  * Operation history of one mod, newest first, each row with Undo.
  * @param {{gameId: string, modId: string, path: string}} ctx
- * @param {{reload: () => Promise<void>|void}} options
+ * @param {ReturnType<typeof import('./activity.js').createActivity>} activity
  * @returns {{element: HTMLElement, load: (model: Object) => Promise<void>}}
  */
-export function createHistorySection(ctx, { reload }) {
+export function createHistorySection(ctx, activity) {
   const section = element('section', 'modn-card modn-details__history');
   section.dataset.testid = 'details-history';
   section.append(element('h2', 'modn-details__heading', 'History'));
@@ -68,7 +68,7 @@ export function createHistorySection(ctx, { reload }) {
           allowNativeInjector: approvals.native,
           allowExecutables: approvals.executables,
         }),
-      onSettled: reload,
+      ...activity.follow(),
       onError: showError,
     });
     row.append(text, action.element);

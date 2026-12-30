@@ -109,12 +109,14 @@ pub(super) fn catalog(game_id: &str, query: Option<&str>) -> Vec<OsString> {
     args
 }
 
-pub(super) fn media(game_id: &str, mod_id: &str) -> Result<Vec<OsString>, CommandError> {
+pub(super) fn media(game_id: &str, item: &CatalogMod) -> Result<Vec<OsString>, CommandError> {
+    let game_id = checked_id(game_id)?;
+    let (bucket, mod_id) = (checked_id(&item.bucket)?, checked_id(&item.mod_id)?);
     Ok(vec![
         "--game".into(),
-        checked_id(game_id)?.into(),
+        game_id.into(),
         "media".into(),
-        checked_id(mod_id)?.into(),
+        format!("{bucket}/{game_id}/{mod_id}").into(),
     ])
 }
 
