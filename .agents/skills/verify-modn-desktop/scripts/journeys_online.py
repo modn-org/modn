@@ -1,7 +1,10 @@
-"""Online site journey: Thunderstore pages come from a local server, and nothing is installed."""
+"""Online site journey: Thunderstore pages, releases and archives come from a local server."""
 
+import io
 import json
+import shutil
 import threading
+import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -9,7 +12,17 @@ from fixtures import Fixture, snapshot, write
 from harness import App, open_page
 from journeys_images import COLOR, TILE_PIXELS, _png
 from journeys_profiles import _click
-from lifecycle import GAME_ID, _assert_clean_ui, _cli, _cli_path, _open_game, _packages
+from lifecycle import (
+    GAME_ID,
+    _assert_clean_ui,
+    _cli,
+    _cli_path,
+    _content,
+    _open_game,
+    _packages,
+    _toast_undo,
+    _wait_toast,
+)
 from window_pixels import count_color
 
 SITE = "Thunderstore"
@@ -17,6 +30,8 @@ LISTING = f"/thunderstore.io/api/cyberstorm/listing/{GAME_ID}/"
 ICON = "ccdn.thunderstore.io/live/repository/icons/Team-Boats-1.2.0.png"
 MODS = ("Boats", "Rafts")
 HEADERS = {"accept", "accept-encoding", "host", "user-agent"}
+PACKAGES = "/thunderstore.io/api/experimental/package/Team/"
+DOWNLOADS = "/thunderstore.io/package/download/Team/"
 OFFLINE = "The mod site does not answer. Check your connection and try again."
 
 
@@ -35,12 +50,21 @@ def _item(name):
     }
 
 
+def _archive(name, version):
+    packed = io.BytesIO()
+    with zipfile.ZipFile(packed, "w") as archive:
+        archive.writestr(f"{name}/manifest.json", json.dumps({"id": name}))
+        archive.writestr(f"{name}/main.lua", f"-- {version}")
+    return packed.getvalue()
+
+
 class _Site:
     """Answers for each provider host, with the host as the first part of the path."""
 
     def __init__(self):
         self.requests = []
         self.down = False
+        self.rafts = [("1.1.0", "2025-02-14T18:07:34Z"), ("1.2.0", "2026-10-28T15:59:55Z")]
         site = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -66,14 +90,26 @@ class _Site:
             text = parse_qs(url.query).get("q", [""])[0].lower()
             found = [_item(name) for name in MODS if text in name.lower()]
             return self._json({"count": len(found), "next": None, "results": found})
-        if url.path == f"{LISTING}Team/Rafts/":
-            return self._json({**_item("Rafts"), "latest_version_number": "1.2.0"})
-        if url.path == "/thunderstore.io/api/cyberstorm/package/Team/Rafts/versions/":
-            created = {"1.1.0": "2025-02-14T18:07:34Z", "1.2.0": "2026-10-28T15:59:55Z"}
-            return self._json([
-                {"version_number": version, "datetime_created": time}
-                for version, time in created.items()
-            ])
+        for name, versions in (("Rafts", self.rafts), ("Boats", self.rafts[:1])):
+            if url.path == f"{LISTING}Team/{name}/":
+                return self._json({**_item(name), "latest_version_number": versions[-1][0]})
+            if url.path == f"/thunderstore.io/api/cyberstorm/package/Team/{name}/versions/":
+                return self._json([
+                    {"version_number": version, "datetime_created": time}
+                    for version, time in versions
+                ])
+            for version, _ in versions:
+                if url.path == f"{PACKAGES}{name}/{version}/":
+                    return self._json({
+                        "namespace": "Team",
+                        "name": name,
+                        "version_number": version,
+                        "download_url": f"https:/{DOWNLOADS}{name}/{version}/",
+                        "dependencies": ["Team-Boats-1.1.0"] if name == "Rafts" else [],
+                        "is_active": True,
+                    })
+                if url.path == f"{DOWNLOADS}{name}/{version}/":
+                    return _archive(name, version)
         if url.path == f"/thunderstore.io/api/cyberstorm/community/{GAME_ID}/filters/":
             return self._json({"package_categories": [{"id": "17", "name": "Vehicles"}]})
         return None
@@ -101,8 +137,54 @@ def _tile(name):
     return {"name": f"Open details for {name}", "control_type": "HyperlinkControl"}
 
 
+def _change_from_the_page(runner, fx, session, site):
+    def raft():
+        path = _content(fx) / "Rafts" / "main.lua"
+        return path.read_text(encoding="utf-8") if path.exists() else None
+
+    _click(session, **_tile("Rafts"))
+    session.wait_text("Not installed")
+    _click(session, name="Install Rafts")
+    session.wait_text("2 mods, 4 files", timeout=60)
+    session.wait_text("A mod runs with all rights of the game.")
+    session.wait_text("Team/Boats 1.1.0")
+    _assert_clean_ui(runner, session, "online-4-review")
+    runner.check(_packages(fx, fx.game) == [], "The review installed something")
+    _click(session, name="Install")
+    _wait_toast(session, "Install done", "the install from the site")
+    session.wait_text("Version 1.2.0 is installed")
+    runner.check(len(_packages(fx, fx.game)) == 2, "The needed mod is missing")
+    runner.check(raft() == "-- 1.2.0", f"The installed file holds {raft()!r}")
+
+    site.rafts.append(("1.3.0", "2026-11-28T15:59:55Z"))
+    shutil.rmtree(fx.state / "cache" / "providers")
+    _click(session, name="← Back to the list", control_type="HyperlinkControl")
+    _click(session, **_tile("Rafts"))
+    _click(session, name="Update Rafts")
+    session.wait_text("Update from 1.2.0", timeout=60)
+    session.wait_text("1 mod, 2 files")
+    _assert_clean_ui(runner, session, "online-5-update")
+    _click(session, name="Update")
+    _wait_toast(session, "Update done", "the update from the site")
+    session.wait_text("Version 1.3.0 is installed")
+    runner.check(raft() == "-- 1.3.0", f"The updated file holds {raft()!r}")
+    _toast_undo(session)
+    _wait_toast(session, "Undo done", "the undo of the update")
+    session.wait_text("Version 1.2.0 is installed")
+    runner.check(raft() == "-- 1.2.0", f"The undone file holds {raft()!r}")
+
+    open_page(session, "Browse")
+    session.wait_text("Online mod · 1.2.0")
+    _click(session, name="Open details for Team/Rafts", control_type="HyperlinkControl")
+    _click(session, name="Uninstall Rafts")
+    session.wait_text("Not installed", timeout=60)
+    runner.check(raft() is None, "The uninstall left the mod")
+    left = [package["provider"]["package"] for package in _packages(fx, fx.game)]
+    runner.check(left == ["Team/Boats"], f"The uninstall left {left}")
+
+
 def journey_online(runner):
-    """24. The Thunderstore page lists, searches and shows mods, and survives a dead site."""
+    """24. The Thunderstore pages list, search, install, update and undo, and survive a dead site."""
     fx = Fixture()
     runner.cleanup.append(fx.remove)
     fx.main_bucket()
@@ -170,8 +252,10 @@ def journey_online(runner):
     session.wait_control(**_tile("Rafts"))
     runner.check(OFFLINE not in session.text(), "The error stays after a good answer")
 
+    runner.check(_packages(fx, fx.game) == [], "Modn installed something")
+    _change_from_the_page(runner, fx, session, site)
+
     headers = set().union(*(names for _, names in site.requests))
     runner.check(headers == HEADERS, f"A request had the headers {headers}")
-    runner.check(_packages(fx, fx.game) == [], "Modn installed something")
     runner.check(snapshot(fx.game) == before, "The game folder changed")
     app.close()

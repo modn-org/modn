@@ -236,7 +236,8 @@ test('a needed mod that is not ready leads to the page where the user can fix it
   for (const [unready, text, href] of [
     [{ ...need, reason: 'in_bucket', catalog }, /bucket main has it as loader/, `#/game/demo/mod/loader${PATH}`],
     [{ ...need, reason: 'older', installed: '5.4.0' }, /Team\/Loader 5\.5\.0, and version 5\.4\.0/, /online\/Team/],
-    [{ ...need, reason: 'damaged', id: 'x' }, /files of it changed or are missing/, /online\/Team/],
+    [{ ...need, reason: 'damaged', id: 'x' }, /needs Team\/Loader, and files of it changed/, `#/game/demo${PATH}`],
+    [{ package: 'Team/Boats', reason: 'damaged', id: 'x' }, /^Files of this mod changed/, `#/game/demo${PATH}`],
   ]) {
     const page = await open({ answers: { review_online: report([], { unready }) } });
     await page.press('online-change');

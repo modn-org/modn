@@ -325,6 +325,8 @@ pub const PROTECTED_REGION_ATTRIBUTE: &str = "data-modn-protected";
 ///
 /// `apps/modn-desktop/ui/js/details/plan.js` sets `data-operation`,
 /// `data-testid` and `data-code` inside the install review.
+/// `apps/modn-desktop/ui/js/online/review.js` sets `data-testid` and
+/// `data-code` there.
 /// `apps/modn-desktop/ui/js/library/ask.js` sets `data-testid` inside the
 /// approval ask. A selector that names one of these attributes can reach a
 /// protected element, so it is limited like a protected hook.

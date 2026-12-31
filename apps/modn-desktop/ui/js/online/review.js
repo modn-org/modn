@@ -29,7 +29,7 @@ function codeLine(label, files) {
 }
 
 function packageItem(item, uncovered) {
-  const row = element('li');
+  const row = element('li', 'modn-review__body');
   row.dataset.testid = `online-review-${item.package}`;
   const head = element('div', 'modn-review__row');
   const change = item.replaced_version ? `Update from ${item.replaced_version}` : 'Install';
@@ -45,7 +45,7 @@ function packageItem(item, uncovered) {
   }
   const operations = list(item.plan?.operations);
   if (operations.length > 0) {
-    const files = element('details');
+    const files = element('details', 'modn-review__muted');
     const names = element('ul', 'modn-review__list');
     names.append(...operations.map(operationRow));
     files.append(element('summary', 'modn-review__muted', count(operations.length, FILES)), names);
@@ -102,7 +102,7 @@ export function openOnlineReview({ report, name, site, change, target, onInstall
     element('p', 'modn-review__muted', target),
     element(
       'p',
-      undefined,
+      'modn-review__approval',
       `Modn does not review the mods of ${site}. A mod runs with all rights of the game.`,
     ),
     status,

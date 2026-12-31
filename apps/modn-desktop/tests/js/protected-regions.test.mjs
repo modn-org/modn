@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import { createPlanReader, createPlanReview } from '../../ui/js/details/plan.js';
 import { renderAsk } from '../../ui/js/library/ask.js';
+import { openOnlineReview } from '../../ui/js/online/review.js';
 import { findAllByClass, findByTestId, flush, installDom, installWindow } from './support/fake-dom.mjs';
 
 const REPORT = {
@@ -92,6 +93,33 @@ test('the install review marks its root and renders only review hooks', async ()
   assert.equal(findAllByClass(section, 'modn-review__blocker').length, 1);
   assert.equal(findAllByClass(section, 'modn-review__status--error').length, 1);
   assertOnlyProtected(section, 'modn-review');
+});
+
+test('the online review marks its root and renders only review hooks', () => {
+  installDom();
+  installWindow();
+  const { element: section, close } = openOnlineReview({
+    report: {
+      packages: [{
+        package: 'Team/Boats',
+        version: '1.2.0',
+        replaced_version: '1.1.0',
+        known_blake3: null,
+        plugins: ['a.dll'],
+        native_libraries: ['b.dll'],
+        plan: { ...REPORT.plan, blockers: REPORT.blockers, overrides: [{ destination: 'a', replaced_package: 'b' }] },
+      }],
+    },
+    name: 'Boats',
+    site: 'Thunderstore',
+    change: 'update',
+    target: 'C:/game',
+  });
+  assert.equal(section.getAttribute('data-modn-protected'), 'install-review');
+  assert.equal(findAllByClass(section, 'modn-review__row').length, 3);
+  assert.equal(findAllByClass(section, 'modn-review__blocker').length, 1);
+  assertOnlyProtected(section, 'modn-review');
+  close();
 });
 
 test('Close hides the install review', async () => {

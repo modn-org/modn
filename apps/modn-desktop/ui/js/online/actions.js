@@ -2,7 +2,7 @@ import { cancelRun, changeOnline, listPackages, reviewOnline, uninstall } from '
 import { createActivity } from '../details/activity.js';
 import { detailsHref, element, onViewAbort } from '../library/dom.js';
 import { isDisabled } from '../library/enable.js';
-import { onlineHref } from '../library/pages.js';
+import { onlineHref, pageHref } from '../library/pages.js';
 import { messageFor } from '../messages.js';
 import { createOperationButton } from '../op-button.js';
 import { displayPath } from '../path.js';
@@ -32,14 +32,16 @@ function stateOf(installed) {
   ].filter(Boolean).join(' · ');
 }
 
-function unreadyText({ package: name, version, reason, installed, catalog }) {
-  switch (reason) {
+function unreadyText({ package: name, version, reason, installed, catalog }, own) {
+  switch (name === own ? 'own' : reason) {
+    case 'own':
+      return 'Files of this mod changed or are missing. Open the health check on Home and repair it first.';
     case 'in_bucket':
       return `This mod needs ${name}. The bucket ${catalog.bucket} has it as ${catalog.mod_id}. Install that one first.`;
     case 'older':
       return `This mod needs ${name} ${version}, and version ${installed} is installed. Update it first.`;
     default:
-      return `This mod needs ${name}, and files of it changed or are missing. Repair it first.`;
+      return `This mod needs ${name}, and files of it changed or are missing. Open the health check on Home and repair it first.`;
   }
 }
 
@@ -106,16 +108,15 @@ export function createOnlineActions(ctx, signal) {
   }
 
   function showUnready(need) {
-    const carried = need.catalog?.mod_id;
-    showProblem(unreadyText(need), carried
-      ? { name: carried, href: detailsHref(ctx, carried) }
-      : { name: need.package, href: onlineHref(ctx, need.package) });
+    const links = {
+      in_bucket: () => ({ name: need.catalog.mod_id, href: detailsHref(ctx, need.catalog.mod_id) }),
+      older: () => ({ name: need.package, href: onlineHref(ctx, need.package) }),
+      damaged: () => ({ name: 'Home', href: pageHref(ctx, 'home') }),
+    };
+    showProblem(unreadyText(need, page.entry.package), links[need.reason]());
   }
 
   function showReview(report, change, start) {
-    if (signal?.aborted) {
-      return;
-    }
     if (report.unready) {
       showUnready(report.unready);
       return;
