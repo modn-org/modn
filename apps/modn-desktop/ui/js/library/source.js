@@ -3,6 +3,7 @@ import { pageOf } from './data.js';
 import { noFilters } from './filters.js';
 
 const PAGE_SIZE = 30;
+const ROW_SIZE = 12;
 
 /**
  * The mods that a game page shows, from `modn browse`. Answers stay in memory
@@ -33,17 +34,30 @@ export function createModSource(ctx) {
     return answers.get(JSON.stringify(requestFor(page, filters)));
   }
 
+  async function read(request) {
+    const asked = answers;
+    const result = pageOf(await browse(request));
+    asked.set(JSON.stringify(request), result);
+    return result;
+  }
+
   /**
    * @param {import('./pages.js').PageId} page
    * @param {import('./filters.js').Filters} filters
    * @returns {Promise<import('./data.js').LibraryPage>}
    */
-  async function load(page, filters) {
-    const request = requestFor(page, filters);
-    const current = answers;
-    const result = pageOf(await browse(request));
-    current.set(JSON.stringify(request), result);
-    return result;
+  function load(page, filters) {
+    return read(requestFor(page, filters));
+  }
+
+  /**
+   * @param {string} sort
+   * @returns {Promise<import('./data.js').LibraryModel[]>} the first mods in this order
+   */
+  async function first(sort) {
+    const request = { ...requestFor('home', noFilters()), sort, pageSize: ROW_SIZE };
+    const known = answers.get(JSON.stringify(request));
+    return (known || (await read(request))).models;
   }
 
   /** Forgets every answer, also the ones that are still on their way. */
@@ -51,7 +65,7 @@ export function createModSource(ctx) {
     answers = new Map();
   }
 
-  return { kept, load, clear };
+  return { kept, load, first, clear };
 }
 
 /**

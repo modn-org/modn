@@ -82,12 +82,12 @@ pub(crate) struct Rule {
 }
 
 pub(crate) fn rules(body: &str) -> Vec<Rule> {
-    let mut rules = Vec::new();
+    let mut found = Vec::new();
     let mut rest = body;
     loop {
         rest = rest.trim_start();
         if rest.is_empty() {
-            return rules;
+            return found;
         }
         let Some(open) = rest.find('{') else {
             panic!("a rule has no opening brace: {rest:.80}");
@@ -111,6 +111,11 @@ pub(crate) fn rules(body: &str) -> Vec<Rule> {
             }
         }
         let close = close.unwrap_or_else(|| panic!("unterminated rule {selector}"));
+        if selector.starts_with("@media") {
+            found.extend(rules(&after[..close]));
+            rest = &after[close + 1..];
+            continue;
+        }
         let declarations = after[..close]
             .split(';')
             .filter_map(|declaration| {
@@ -127,7 +132,7 @@ pub(crate) fn rules(body: &str) -> Vec<Rule> {
                 ))
             })
             .collect();
-        rules.push(Rule {
+        found.push(Rule {
             selector,
             declarations,
         });
@@ -254,6 +259,13 @@ fn the_first_loaded_stylesheet_declares_the_layer_order() {
 }
 
 #[test]
+fn the_rules_inside_a_media_block_are_checked_too() {
+    let found = rules("@media (width > 1rem) { .a { top: 0; } } .b { left: 0; }");
+    let selectors: Vec<&str> = found.iter().map(|rule| rule.selector.as_str()).collect();
+    assert_eq!(selectors, [".a", ".b"]);
+}
+
+#[test]
 fn every_app_stylesheet_is_one_app_layer() {
     let files = css_files();
     assert!(
@@ -288,6 +300,10 @@ fn the_protected_stylesheet_is_one_protected_layer() {
     assert!(
         !body.contains("@layer "),
         "protected.css must not nest layers"
+    );
+    assert!(
+        !body.contains('@'),
+        "protected.css must hold plain rules only, so no condition turns one off"
     );
     assert!(!rules(body).is_empty(), "protected.css must hold rules");
 }

@@ -9,6 +9,9 @@
  * @property {string[]} authors
  * @property {string[]} tags
  * @property {boolean} hasImage
+ * @property {boolean} featured
+ * @property {string} releasedOn
+ * @property {number} requiredBy other mods in the bucket that need this mod
  * @property {{id: string, pinned: boolean}|null} installedPackage
  */
 
@@ -44,6 +47,9 @@ function modelOf(item) {
     authors: list(release?.authors),
     tags: list(release?.tags),
     hasImage: list(release?.media).length > 0,
+    featured: Boolean(item.featured),
+    releasedOn: release?.released_on || '',
+    requiredBy: item.required_by || 0,
     installedPackage: installed,
   };
 }

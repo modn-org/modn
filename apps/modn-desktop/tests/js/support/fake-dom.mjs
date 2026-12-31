@@ -156,9 +156,10 @@ export class FakeNode {
     this.listeners.set(type, list.filter((entry) => entry !== listener));
   }
 
-  focus() {
+  focus(options = {}) {
     if (globalThis.document) {
       globalThis.document.activeElement = this;
+      globalThis.document.focusScrolled = options.preventScroll !== true;
     }
   }
 
@@ -242,6 +243,23 @@ export function installDom() {
     removeEventListener() {},
   };
   globalThis.document = document;
+  const resized = new Map();
+  globalThis.ResizeObserver = class {
+    static active = resized;
+    constructor(callback) {
+      this.callback = callback;
+    }
+    observe(target) {
+      resized.set(target, this.callback);
+    }
+    disconnect() {
+      for (const [target, callback] of resized) {
+        if (callback === this.callback) {
+          resized.delete(target);
+        }
+      }
+    }
+  };
   globalThis.Node = FakeNode;
   return document;
 }

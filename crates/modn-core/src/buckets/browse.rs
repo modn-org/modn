@@ -106,6 +106,8 @@ pub struct BrowseItem {
     pub update_available: bool,
     /// Number of other mods in the bucket that depend on this mod.
     pub required_by: usize,
+    /// True when the `featured` collection of the `main` bucket has this mod.
+    pub featured: bool,
 }
 
 /// The parts of an installed package that a list shows.
@@ -202,8 +204,11 @@ impl BucketSnapshot {
         installed: &[ManagedPackage],
         query: &BrowseQuery,
     ) -> BrowsePage {
-        let mut items = self.joined(game, installed);
         let featured = self.featured_ranks(game);
+        let mut items = self.joined(game, installed);
+        for item in &mut items {
+            item.featured = featured_rank(item, &featured).is_some();
+        }
         let sorts = available_sorts(&items, &featured);
         let game_counts = BrowseCounts::of(items.iter());
         let updates = updates(&items);
@@ -274,6 +279,7 @@ impl BucketSnapshot {
                         .copied()
                         .unwrap_or(0),
                     release: Some(release.clone()),
+                    featured: false,
                 }
             })
             .collect();
@@ -289,6 +295,7 @@ impl BucketSnapshot {
                 package: Some(package.into()),
                 update_available: false,
                 required_by: 0,
+                featured: false,
             }
         }));
         items
