@@ -7,8 +7,10 @@ use modn_core::deploy::{DeployChangeAction, DeployFileChange, DeployUndoPlan};
 use modn_core::error::{coded, ErrorCode};
 use modn_core::history::{HistoryContext, HistoryKind, HistoryOperation};
 use modn_core::manager_roots::ManagerRoots;
+use modn_core::state::Store;
 use modn_core::transactions::{ManagedPackage, ProviderMember};
 use modn_core::undo::{conflict, inverse};
+use std::path::PathBuf;
 
 mod restore;
 
@@ -90,6 +92,27 @@ fn print_deploy_plan(plan: &DeployUndoPlan, json: bool) -> Result<()> {
     Ok(())
 }
 
+fn named_installation<'a>(
+    store: &Store,
+    operations: &'a [HistoryOperation],
+    args: &UndoArgs,
+    requested: Option<&str>,
+) -> Result<Option<(PathBuf, &'a str)>> {
+    let named = operations.iter().find(|operation| {
+        args.path.is_none()
+            && args.id.as_ref() == Some(&operation.id)
+            && requested.is_none_or(|game| game == operation.game_id)
+    });
+    let Some(operation) = named else {
+        return Ok(None);
+    };
+    let registered = store
+        .list()?
+        .iter()
+        .any(|entry| entry.game_id == operation.game_id && entry.path == operation.installation);
+    Ok(registered.then(|| (operation.installation.clone(), operation.game_id.as_str())))
+}
+
 pub(super) fn run(
     args: &UndoArgs,
     roots: &ManagerRoots,
@@ -103,9 +126,12 @@ pub(super) fn run(
     let read = state
         .existing()
         .context("existing manager state is readable")?;
-    let (game_id, installation) =
-        selected_installation(roots, Some(read), args.path.clone(), requested)?;
     let operations = read.history(None)?;
+    let (path, requested) = match named_installation(read, &operations, args, requested)? {
+        Some((path, game)) => (Some(path), Some(game)),
+        None => (args.path.clone(), requested),
+    };
+    let (game_id, installation) = selected_installation(roots, Some(read), path, requested)?;
     let belongs = |operation: &HistoryOperation| {
         operation.game_id == game_id && operation.installation == installation
     };

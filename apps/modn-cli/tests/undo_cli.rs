@@ -48,6 +48,47 @@ fn undo_install_removes_the_package_and_records_the_target() {
 }
 
 #[test]
+fn undo_by_id_selects_the_game_of_the_operation() {
+    let fixture = Fixture::new();
+    let (archive, digest) = fixture.archive();
+    fixture.bucket("deps", "test-game", "example", &digest, &[]);
+    fixture.register();
+    fixture.register_native();
+    let addon = fixture.game.join("addons/example.plugin");
+    let installed = fixture.run_paths(
+        &[
+            "--json",
+            "--game",
+            "test-game",
+            "install",
+            "example",
+            "--yes",
+            "--file",
+        ],
+        &[&archive],
+    );
+    assert!(installed.status.success(), "{}", error(&installed));
+    let target = id_of(&history(&fixture)[0]);
+
+    let plain = fixture.run(&["--json", "undo", "--yes"]);
+    assert_eq!(error_code(&plain), "GAME_NOT_SELECTED");
+    let other = fixture.run(&[
+        "--json",
+        "--game",
+        "native-injector-game",
+        "undo",
+        &target,
+        "--yes",
+    ]);
+    assert_eq!(error_code(&other), "UNDO_NOT_FOUND");
+    assert!(addon.is_file());
+
+    let undone = fixture.run(&["--json", "undo", &target, "--yes"]);
+    assert!(undone.status.success(), "{}", error(&undone));
+    assert!(!addon.exists());
+}
+
+#[test]
 fn undo_update_restores_the_previous_release_from_the_cache() {
     let fixture = Fixture::new();
     let (v1, v1_hash) = archive(&fixture, "v1", &[("example.plugin", "one")]);
