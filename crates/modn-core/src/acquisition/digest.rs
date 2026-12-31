@@ -22,9 +22,12 @@ pub(super) fn copy_blake3(body: impl Read, output: &mut File, limit: u64) -> Res
 }
 
 pub(super) fn file_blake3(path: &Path) -> Result<String> {
-    let mut file = File::open(path)?;
+    reader_blake3(File::open(path)?)
+}
+
+pub(super) fn reader_blake3(mut body: impl Read) -> Result<String> {
     let mut hasher = Hasher::new();
-    io::copy(&mut file, &mut hasher)?;
+    io::copy(&mut body, &mut hasher)?;
     Ok(hasher.finalize().to_hex().to_string())
 }
 
