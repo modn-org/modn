@@ -107,6 +107,12 @@ pub(super) fn parse_entry_name(name: &str) -> Option<[&str; 3]> {
     valid_rest.then_some([game_id, mod_id, version])
 }
 
+pub(super) fn named_digest(name: &str) -> Option<&str> {
+    let (_, rest) = name.rsplit_once("-blake3-")?;
+    let digest = rest.split('.').next()?;
+    hex(digest, 64).then_some(digest)
+}
+
 pub(super) fn parse_retired_entry_name(name: &str) -> Option<[&str; 3]> {
     let [game_id, mod_id, version, rest] = entry_parts(name)?;
     let retired = rest.strip_prefix("git-").is_some_and(|git| {

@@ -238,6 +238,8 @@ mod redscript_archivexl_cli;
 mod restore_cli;
 #[path = "../seed_cli.rs"]
 mod seed_cli;
+#[path = "../settings_cli.rs"]
+mod settings_cli;
 #[path = "../sevenz_cli.rs"]
 mod sevenz_cli;
 #[path = "../source_fallback_cli.rs"]

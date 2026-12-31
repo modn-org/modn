@@ -85,6 +85,17 @@ const WRAPPER_CONTRACTS = [
   ['dismissNxm', () => api.dismissNxm({ handle: 'h-1' }), 'nxm', 'dismiss'],
   ['nxmHandlerStatus', () => api.nxmHandlerStatus(), 'nxm', 'handler_status'],
   ['setNxmHandler', () => api.setNxmHandler({ register: true }), 'nxm', 'set_handler'],
+  ['bucketStatus', () => api.bucketStatus(), 'cli_query', 'bucket_status'],
+  ['updateMainBucket', () => api.updateMainBucket({ runId: 'r11' }), 'cli_write', 'update_main_bucket'],
+  ['cacheStatus', () => api.cacheStatus(), 'cli_query', 'cache_status'],
+  ['pruneCache', () => api.pruneCache(), 'host', 'prune_cache'],
+  ['nexusAuthStatus', () => api.nexusAuthStatus(), 'cli_query', 'nexus_auth_status'],
+  ['nexusAuthLogin', () => api.nexusAuthLogin({ runId: 'r12' }), 'cli_write', 'nexus_auth_login'],
+  ['nexusAuthClear', () => api.nexusAuthClear(), 'cli_query', 'nexus_auth_clear'],
+  ['updateSettings', () => api.updateSettings(), 'host', 'update_settings'],
+  ['setUpdateSettings', () => api.setUpdateSettings({ channel: 'nightly', checkOnStartup: false }), 'host', 'set_update_settings'],
+  ['checkForUpdate', () => api.checkForUpdate(), 'host', 'check_for_update'],
+  ['installUpdate', () => api.installUpdate({ version: '0.12.0', runId: 'r13' }), 'cli_write', 'install_update'],
 ];
 
 test('every webview API wrapper invokes its expected domain command and op', async () => {

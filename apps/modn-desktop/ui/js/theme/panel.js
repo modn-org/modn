@@ -2,6 +2,7 @@ import * as api from '../api.js';
 import {
   applyAppearance,
   appearanceMode,
+  onAppearanceChange,
   watchSystemTheme,
 } from '../appearance.js';
 import { messageFor } from '../messages.js';
@@ -447,6 +448,12 @@ export function createThemePanel(host, deps = {}) {
   watchSystemTheme(() => {
     state.appearance = appearanceMode();
     render();
+  });
+  onAppearanceChange((mode) => {
+    if (state.appearance !== mode) {
+      state.appearance = mode;
+      render();
+    }
   });
   render();
   return {

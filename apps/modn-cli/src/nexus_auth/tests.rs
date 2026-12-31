@@ -118,6 +118,7 @@ fn sso_login_replaces_the_stored_key_and_never_prints_it() {
     let sign_in = crate::nexus_sso::SignIn {
         endpoint: &url,
         application: "modn",
+        heartbeat: crate::nexus_sso::HEARTBEAT,
         timeout: std::time::Duration::from_secs(10),
     };
     let mut pages = Vec::new();

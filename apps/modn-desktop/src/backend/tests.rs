@@ -62,6 +62,42 @@ fn a_failure_the_cli_cannot_report_is_logged() {
 }
 
 #[test]
+fn auth_failures_and_nexus_keys_never_reach_the_diagnostics_log() {
+    #[cfg(windows)]
+    let status = std::process::Command::new("cmd")
+        .args(["/C", "exit 1"])
+        .status()
+        .expect("exit status");
+    #[cfg(not(windows))]
+    let status = std::process::Command::new("sh")
+        .args(["-c", "exit 1"])
+        .status()
+        .expect("exit status");
+
+    let secret = "NEXUS-SECRET-KEY-987654321";
+    let error = BackendError::refused(
+        status,
+        None,
+        None,
+        Vec::new(),
+        format!("unexpected auth failure: {secret}").as_bytes(),
+    );
+    let backend = test_backend();
+    std::fs::create_dir_all(&backend.state).expect("state");
+    backend.log_error(&args(&["auth", "nexus", "login"]), &error);
+    let log = std::fs::read_to_string(super::diagnostics_log::path(&backend.state)).expect("log");
+    let _ = std::fs::remove_dir_all(&backend.state);
+    assert!(
+        !log.contains(secret),
+        "log.txt must never contain a Nexus key"
+    );
+    assert_eq!(
+        redact_env_secret(&format!("failed with {secret}"), Some(secret)),
+        "failed with [REDACTED]"
+    );
+}
+
+#[test]
 fn inactivity_timeout_is_recorded() {
     let backend = test_backend().with_inactivity_timeout(Duration::from_millis(5));
     assert_eq!(backend.inactivity_timeout, Some(Duration::from_millis(5)));
