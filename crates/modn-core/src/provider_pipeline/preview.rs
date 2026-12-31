@@ -70,13 +70,11 @@ impl ProviderInstaller<'_> {
             } else {
                 self.plan(store, replaces, &[], &archive, approved)?
             };
-            if replaces.is_none()
-                && after.installed_archive(&plan.game_installation, &plan.archive_blake3)?
-            {
+            if after.installed_archive(&plan.game_installation, &plan.archive_blake3)? {
                 block(
                     &mut plan,
                     "ALREADY_INSTALLED",
-                    "The same archive is installed already, or another mod of this install has it"
+                    "The same archive is installed already, or another mod of this change has it"
                         .to_owned(),
                 );
             }
@@ -148,7 +146,12 @@ impl ProviderInstaller<'_> {
         approved: &[String],
     ) -> Result<InstallPlan> {
         if replaces.is_some() || !gone.is_empty() {
-            let old = replaces.map_or(&[][..], |old| &old.paths);
+            let old = match (store, replaces) {
+                (Some(store), Some(old)) => {
+                    store.installed_package(self.installation, &old.id)?.paths()
+                }
+                _ => Vec::new(),
+            };
             return preview_update(
                 store,
                 self.roots,
@@ -156,7 +159,7 @@ impl ProviderInstaller<'_> {
                 self.installation,
                 archive,
                 approved,
-                &[old, gone].concat(),
+                &[&old, gone].concat(),
                 replaces.map(|old| old.id.as_str()),
             );
         }

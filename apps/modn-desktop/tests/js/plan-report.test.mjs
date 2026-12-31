@@ -11,6 +11,8 @@ const EXECUTABLE = { code: 'EXECUTABLE_PAYLOAD', executable: 'engine/tools/scc.e
 test('each reason of Modn has a text of its own', () => {
   const OCCUPIED = /already has files where this mod puts its own/;
   const known = {
+    ALREADY_INSTALLED: /same archive is installed already/,
+    NEEDED_MOD_CONFLICT: /does not fit with another mod of this change/,
     ALIASED_DESTINATION: /another name on this disk/,
     CASE_COLLISION: /other upper and lower case/,
     DESTINATION_UNREADABLE: /cannot read a folder/,
