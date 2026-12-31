@@ -1,3 +1,4 @@
+use crate::browse::BrowseArgs;
 use crate::collections::CollectionCommand;
 use crate::conflicts::ConflictsArgs;
 use crate::media::MediaArgs;
@@ -58,6 +59,13 @@ pub(super) enum Command {
     Search {
         /// Match mod ID or display name (omit to list all).
         query: Option<String>,
+    },
+    /// Show the mods of one game by page, with filters and an order.
+    Browse(BrowseArgs),
+    /// Browse the online mod site of a game. Modn did not review its mods.
+    Online {
+        #[command(subcommand)]
+        command: crate::online::OnlineCommand,
     },
     /// Download the pinned media of a cataloged mod into the cache.
     Media(MediaArgs),
@@ -242,12 +250,17 @@ pub(super) enum CacheCommand {
         #[arg(value_name = "MOD")]
         mod_id: Option<String>,
     },
-    /// Remove the cached archives of one mod, or all of them with --all.
+    /// Remove the cached archives of one mod, unused archives with --unused, or all of them with --all.
     Rm {
         #[arg(value_name = "MOD")]
         mod_id: Option<String>,
         #[arg(long)]
         all: bool,
+        #[arg(long)]
+        unused: bool,
+        /// Also remove copies of archives from a file that a mod or an undo still needs.
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -293,6 +306,8 @@ pub(super) enum BucketCommand {
     UntrustModules { bucket: String },
     /// List the local official bucket and registered community buckets.
     List,
+    /// Show the status of the official main bucket and registered buckets.
+    Status,
     /// Inspect one exact bucket/game/package reference.
     Show { package: String },
 }

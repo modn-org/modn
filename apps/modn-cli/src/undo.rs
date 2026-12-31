@@ -7,7 +7,7 @@ use modn_core::deploy::{DeployChangeAction, DeployFileChange, DeployUndoPlan};
 use modn_core::error::{coded, ErrorCode};
 use modn_core::history::{HistoryContext, HistoryKind, HistoryOperation};
 use modn_core::manager_roots::ManagerRoots;
-use modn_core::transactions::ManagedPackage;
+use modn_core::transactions::{ManagedPackage, ProviderMember};
 use modn_core::undo::{conflict, inverse};
 
 mod restore;
@@ -182,6 +182,11 @@ pub(super) fn run(
             Vec::new()
         };
         print_plan(&target, json, true)?;
+        if !json {
+            for path in plan.iter().flat_map(|restore| &restore.plan.kept_settings) {
+                println!("  keeps your {path}");
+            }
+        }
         if !json && !plan.is_empty() {
             println!("Archives verified; no game file or manager record changes.");
         }
@@ -214,11 +219,26 @@ pub(super) fn run(
             let mut restored =
                 restores(&store, roots, &target, args, progress, RestoreCheck::InCore)?;
             for (package, restore) in target.packages.iter().zip(restored.drain(..)) {
+                let current = current_package(&store, &target, package)?;
+                if let Some(install) = restore.provider {
+                    installed.push(store.update_provider_package(
+                        &target.installation,
+                        &current.id,
+                        &ProviderMember::new(
+                            restore.archive,
+                            install,
+                            restore.approved_executables,
+                        ),
+                        restore.policy,
+                        Some(&restore.expected),
+                        |_| Ok(restore.plan),
+                    )?);
+                    continue;
+                }
                 let release = restore
                     .release
                     .as_ref()
                     .context("history record has no catalog release to restore")?;
-                let current = current_package(&store, &target, package)?;
                 let source = package
                     .release_before
                     .as_ref()

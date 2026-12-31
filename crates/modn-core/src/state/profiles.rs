@@ -174,5 +174,5 @@ pub(crate) fn delete_package_records(connection: &Connection, package_id: &str) 
     ] {
         connection.execute(statement, [package_id])?;
     }
-    Ok(())
+    crate::transactions::provider::forget(connection, package_id)
 }

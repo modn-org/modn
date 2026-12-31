@@ -131,3 +131,29 @@ fn a_thumbnail_answer_keeps_the_mods_with_a_verified_file() {
     );
     assert_eq!(files.load("GET", &format!("/{}", pin(PNG))).status, 200);
 }
+
+#[test]
+fn an_online_image_is_served_by_the_digest_of_its_bytes() {
+    let temp = unique_folder();
+    let path = temp.join("name-of-the-address");
+    fs::write(&path, PNG).expect("cache file");
+    let url = "https://ccdn.thunderstore.io/boats.png";
+    let files = MediaFiles::default();
+    let answer = json!({"images": [
+        {"url": url, "id": "a", "path": path, "type": "image/png", "error": null},
+        {"url": "https://example.com/no.png", "error": {"code": "PROVIDER_UNAVAILABLE"}},
+        {"url": "https://example.com/gone.png", "path": temp.join("gone"), "error": null},
+        {"url": "https://example.com/near.png", "path": "Cargo.toml", "error": null},
+    ]});
+    let src = format!("{MEDIA_BASE}{}", pin(PNG));
+    assert_eq!(
+        files.accept_online(&answer).expect("accepted"),
+        json!([{"url": url, "src": src}])
+    );
+    let request = format!("/{}", pin(PNG));
+    assert_eq!(files.load("GET", &request).body, PNG);
+
+    fs::write(&path, b"\x89PNG\r\n\x1a\n-other").expect("a new image at the address");
+    assert_eq!(files.load("GET", &request).status, 404);
+    assert!(files.accept_online(&json!({})).is_err());
+}

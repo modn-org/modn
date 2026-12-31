@@ -1,4 +1,4 @@
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 #[path = "backend_contract/digest.rs"]
 mod digest;
@@ -75,6 +75,14 @@ fn bounded_output_failure_and_invalid_json_are_visible_errors() {
 }
 
 #[test]
+fn the_answer_of_a_large_catalog_is_read_in_full() {
+    let f = Fixture::new();
+    f.mode("large");
+    let games = f.backend.games().expect("an answer of 8 MiB");
+    assert_eq!(games.len(), 1);
+}
+
+#[test]
 fn timeout_reaps_the_backend_process() {
     let f = Fixture::new();
     f.mode("timeout");
@@ -94,7 +102,8 @@ fn timeout_reaps_the_backend_process() {
 #[test]
 fn progress_events_arrive_in_order_and_return_the_result() {
     let f = Fixture::new();
-    let args = f.progress_args("complete");
+    let mut args = f.progress_args("complete");
+    args.extend(["--".into(), "a/b".into()]);
     let cancel = CancelToken::new();
     let mut events = Vec::new();
     let result = f
@@ -123,8 +132,9 @@ fn progress_events_arrive_in_order_and_return_the_result() {
         &fs::read(f.backend.state.join("last-args.json")).expect("recorded args"),
     )
     .expect("argv JSON");
+    let options = recorded.split(|arg| arg == "--").next().expect("options");
     assert!(
-        recorded
+        options
             .windows(2)
             .any(|pair| pair == ["--progress", "json"])
     );
@@ -277,7 +287,7 @@ fn the_child_environment_is_cleared_except_for_the_allowlist() {
         &fs::read(f.backend.state.join("environment.json")).expect("environment record"),
     )
     .expect("environment JSON");
-    assert_eq!(environment["SystemRoot"], true);
+    assert_eq!(environment["SystemRoot"], cfg!(windows));
     let valid_drive = std::env::var_os("SystemDrive")
         .and_then(|v| v.into_string().ok())
         .is_some_and(|v| matches!(v.as_bytes(), [drive, b':'] if drive.is_ascii_alphabetic()));

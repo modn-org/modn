@@ -9,7 +9,9 @@ mod progress;
 
 #[cfg(test)]
 pub(crate) use config::{DEFAULT_THEME_FLAG, SILENT_FLAG};
-pub(crate) use config::{NXM_HANDLER_FLAGS, has_default_theme_flag, has_silent_flag};
+pub(crate) use config::{
+    DEV_FLAG, LaunchProfile, NXM_HANDLER_FLAGS, has_default_theme_flag, has_silent_flag,
+};
 pub(crate) use error::{BackendError, BackendErrorKind};
 pub(crate) use modn_cli_protocol::ProgressEvent;
 use modn_cli_protocol::diagnostics_log::{self, LogEntry};
@@ -31,7 +33,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicU64;
 use std::time::Duration;
 
-pub(crate) const OUTPUT_LIMIT: u64 = 1024 * 1024;
+pub(crate) const ANSWER_LIMIT: u64 = 16 * 1024 * 1024;
+pub(crate) const STDERR_LIMIT: usize = 1024 * 1024;
 const ARCHIVE_LIMIT: u64 = 4 * 1024 * 1024 * 1024;
 static SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
@@ -89,12 +92,10 @@ impl Backend {
         let exe_dir = std::env::current_exe()
             .ok()
             .and_then(|path| path.parent().map(Path::to_path_buf));
-        let local_app_data = std::env::var_os("LOCALAPPDATA")
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from);
+        let data_home = config::data_home();
         let defaults = config::LaunchDefaults {
             exe_dir: exe_dir.as_deref(),
-            local_app_data: local_app_data.as_deref(),
+            data_home: data_home.as_deref(),
         };
         config::parse_args_with(std::env::args_os().skip(1), defaults)
     }
@@ -178,7 +179,9 @@ impl Backend {
             (_, Some(code)) => code,
             (_, None) => "BACKEND_FAILED",
         };
-        let entry = LogEntry::now("desktop", code, &operation(args), error.log_details());
+        let op = operation(args);
+        let details = safe_log_details(&op, error);
+        let entry = LogEntry::now("desktop", code, &op, &details);
         let _ = diagnostics_log::append(&self.state, &entry);
     }
 
@@ -318,6 +321,22 @@ const GLOBAL_VALUE_FLAGS: [&str; 7] = [
     "--src",
     "--progress",
 ];
+
+fn safe_log_details(operation: &str, error: &BackendError) -> String {
+    let raw = if operation == "auth" {
+        error.to_string()
+    } else {
+        error.log_details().to_owned()
+    };
+    redact_env_secret(&raw, std::env::var("MODN_NEXUS_API_KEY").ok().as_deref())
+}
+
+fn redact_env_secret(text: &str, secret: Option<&str>) -> String {
+    match secret.filter(|value| !value.is_empty()) {
+        Some(secret) => text.replace(secret, "[REDACTED]"),
+        None => text.to_owned(),
+    }
+}
 
 fn operation(args: &[OsString]) -> String {
     let mut skip_value = false;

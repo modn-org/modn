@@ -329,6 +329,12 @@ def rollback(r, update, base, stable):
     r.results["rollback"] = "observed removal and restoration, not preflight rejection"
 
 
+def downloads(r):
+    """List the cached downloads, without the copies of archives from a file."""
+    return [path.name for path in (r.root / "cache").glob("*.zip")
+            if "#local-v1-" not in path.name]
+
+
 def provider(r, folder):
     """Prove an unreachable HTTPS source fails cleanly without network access."""
     with socket.socket() as listener:
@@ -338,8 +344,7 @@ def provider(r, folder):
     placeholder = r.archive("provider-pin", {"probe.txt": b"offline provider probe"})
     r.manifest(folder, "provider-probe", placeholder,
                extra={"sources": [source]})
-    r.check(not list((r.root / "cache").glob("*.zip")),
-            "provider starts with an empty archive cache")
+    r.check(not downloads(r), "provider starts without a cached download")
     before_game, before_db = snapshot(r.game), r.db()
     result = r.cli("provider-transport", ["install", "fixture/" + GAME + "/provider-probe",
                    "--dry-run", "--download", "--path", r.game], 1)
@@ -347,12 +352,11 @@ def provider(r, folder):
                                            stderr=result["stderr"]))
     r.check("download failed" in result["stderr"],
             "unreachable HTTPS source reports a download failure")
-    r.check(not list((r.root / "cache").glob("*.zip")),
-            "failed transport leaves the archive cache empty")
+    r.check(not downloads(r), "failed transport leaves no cached download")
     r.check(snapshot(r.game) == before_game and r.db() == before_db,
             "provider transport refusal preserves game and manager state")
     r.results["provider"] = (
-        "offline HTTPS transport refusal preserved game, state and empty cache; "
+        "offline HTTPS transport refusal preserved game, state and cache; "
         "live acquisition remains a manual release check")
 
 

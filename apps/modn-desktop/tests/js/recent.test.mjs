@@ -79,3 +79,19 @@ test('an entry without a pending ask does not carry one into a reload', async ()
   assert.equal(findByTestId(document.body, 'ask-allow'), null);
   assert.ok(findByTestId(menu, 'recent-undo'), 'the row still offers Undo');
 });
+
+test('a profile switch is listed without Undo, because Modn cannot undo it', async () => {
+  const document = installDom();
+  installWindow({
+    invoke: async () => [{ id: 'op-switch', kind: 'profile_switch', packages: [] }, ENTRY],
+  });
+  const menu = createRecentMenu({ gameId: 'game', onChanged() {} });
+  document.body.append(menu);
+  findByTestId(menu, 'library-recent').click();
+  await flush();
+  const rows = findAllByClass(menu, 'modn-recent__entry');
+  assert.deepEqual(
+    rows.map((row) => row.textContent),
+    ['Switched the profile', 'Installed cool-modUndo'],
+  );
+});

@@ -11,7 +11,8 @@ use modn_core::history::{HistoryKind, HistoryOperation, HistoryPackage, HistoryR
 use modn_core::manager_roots::ManagerRoots;
 use modn_core::planning::{preview, PlanRequest, PreviewMode};
 use modn_core::transactions::{
-    CatalogReference, CatalogRelease, ManagedPackage, NativeInjectorPolicy, ReleaseDeclarations,
+    CatalogReference, CatalogRelease, ManagedPackage, NativeInjectorPolicy, ProviderInstall,
+    ReleaseDeclarations,
 };
 use modn_core::undo::UndoRestore;
 use std::collections::BTreeSet;
@@ -102,8 +103,11 @@ pub(super) fn restores(
     let mut restores = Vec::new();
     for package in &target.packages {
         let (release, declarations) = release_declarations(package)?;
+        let provided = ProviderInstall::of_release(release);
         let rebuilt = match target.kind {
-            HistoryKind::Update => Some(recorded_release(package, release, declarations)?),
+            HistoryKind::Update if provided.is_none() => {
+                Some(recorded_release(package, release, declarations)?)
+            }
             HistoryKind::Uninstall if release.catalog.is_some() => {
                 Some(recorded_release(package, release, declarations)?)
             }
@@ -111,10 +115,7 @@ pub(super) fn restores(
         };
         let reference = rebuilt.as_ref().map(|rebuilt| &rebuilt.reference);
         let (approved, native_allowed) = approval(store, &target.installation, reference, args)?;
-        let policy = if rebuilt
-            .as_ref()
-            .is_some_and(|rebuilt| rebuilt.native_injector && native_allowed)
-        {
+        let policy = if native_allowed && declarations.native_injector {
             NativeInjectorPolicy::Allow
         } else {
             NativeInjectorPolicy::Refuse
@@ -122,25 +123,40 @@ pub(super) fn restores(
         if let Some(rebuilt) = &rebuilt {
             rebuilt.ensure_native_injector_allowed(policy)?;
         }
+        if let Some(provided) = &provided {
+            provided.ensure_native_injector_allowed(policy)?;
+        }
+        if target.kind == HistoryKind::Update {
+            let current = current_package(store, target, package)?;
+            let game = &target.installation;
+            if let Some(provided) = &provided {
+                store.ensure_provider_dependents_accept(game, &current, provided)?;
+            }
+            if let Some(rebuilt) = &rebuilt {
+                store.ensure_release_dependents_accept(game, &current, rebuilt)?;
+            }
+        }
         let source = release.source.as_ref().with_context(|| {
             format!(
                 "{} was installed before releases were recorded; install it again",
                 package.mod_id
             )
         })?;
-        if matches!(source, PackageSource::Manual { .. }) {
-            return Err(coded(
-                ErrorCode::UndoSourceManual,
-                format!(
-                    "{} has a manual source; put its archive in place with `modn install --file` instead",
-                    package.mod_id
-                ),
-            ));
-        }
         let archive_blake3 = release
             .archive_blake3
             .as_deref()
             .with_context(|| format!("{} has no recorded archive digest", package.mod_id))?;
+        if matches!(source, PackageSource::Manual { .. })
+            && cache.cached_by_pin(archive_blake3)?.is_none()
+        {
+            return Err(coded(
+                ErrorCode::UndoSourceManual,
+                format!(
+                    "{} has a manual source and the cache holds no copy of its archive; put the archive in place with `modn install --file` instead",
+                    package.mod_id
+                ),
+            ));
+        }
         let version = release.version.as_deref().unwrap_or("0");
         let archive = download::acquire_recorded(
             &cache,
@@ -169,12 +185,7 @@ pub(super) fn restores(
         let plan = match target.kind {
             HistoryKind::Update => {
                 let current = current_package(store, target, package)?;
-                let mut replaced: Vec<String> = current
-                    .files
-                    .iter()
-                    .map(|file| file.destination.clone())
-                    .collect();
-                replaced.extend(current.directories.iter().cloned());
+                let replaced = current.paths();
                 let appdata = content_root_appdata(roots, &target.game_id, &target.installation)?;
                 preview(
                     &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)
@@ -191,6 +202,7 @@ pub(super) fn restores(
                 let appdata = content_root_appdata(roots, &target.game_id, &target.installation)?;
                 preview(
                     &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)
+                        .with_store(Some(store))
                         .with_appdata(appdata.as_deref())
                         .with_approved(&approved),
                 )?
@@ -208,23 +220,42 @@ pub(super) fn restores(
                 ),
             ));
         }
-        let planned: BTreeSet<(&str, &str)> = plan
-            .operations
-            .iter()
-            .map(|operation| (operation.root.as_str(), operation.destination.as_str()))
-            .collect();
         let recorded: BTreeSet<(&str, &str)> = expected
             .iter()
             .map(|file| (file.root.as_str(), file.destination.as_str()))
             .collect();
-        if planned != recorded {
+        if let Some(shared) = plan
+            .overrides
+            .iter()
+            .find(|entry| !recorded.contains(&(entry.root.as_str(), entry.destination.as_str())))
+        {
             return Err(coded(
                 ErrorCode::UndoFailed,
                 format!(
-                    "{}: the current game policy maps this release to other roots or files than the record",
-                    package.mod_id
+                    "{}: another mod had priority for {} before the removal, and undo cannot restore that order; install the release again",
+                    package.mod_id, shared.destination
                 ),
             ));
+        }
+        if !plan.matches_record(&recorded) {
+            let planned: BTreeSet<(&str, &str)> = plan
+                .operations
+                .iter()
+                .map(|operation| (operation.root.as_str(), operation.destination.as_str()))
+                .collect();
+            let reason = match planned.difference(&recorded).next() {
+                Some((_, extra)) if planned.is_superset(&recorded) => format!(
+                    "the record does not hold {extra}, because another mod had priority for it or the game policy changed; install the release again"
+                ),
+                _ => "the current game policy maps this release to other roots or files than the record".to_owned(),
+            };
+            return Err(coded(
+                ErrorCode::UndoFailed,
+                format!("{}: {reason}", package.mod_id),
+            ));
+        }
+        if matches!(target.kind, HistoryKind::Uninstall) {
+            plan.ensure_replaceable()?;
         }
         if matches!(check, RestoreCheck::Here) {
             store.verify_restored_bytes_with_control(
@@ -236,7 +267,8 @@ pub(super) fn restores(
         }
         restores.push(
             UndoRestore::new(archive, plan, expected, rebuilt, approved, policy)
-                .with_nexus(release.nexus.clone()),
+                .with_nexus(release.nexus.clone())
+                .with_provider(provided),
         );
     }
     Ok(restores)

@@ -1,12 +1,11 @@
 use super::executable::validate_executable;
+use super::folders;
 use crate::error::{coded, ErrorCode};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 const MAX_ARGS: usize = 32;
 const MAX_ARG_BYTES: usize = 512;
-const MAX_OUTPUTS: usize = 16;
-const MAX_OUTPUT_BYTES: usize = 256;
 const MIN_TIMEOUT_SECONDS: u64 = 1;
 const MAX_TIMEOUT_SECONDS: u64 = 3600;
 pub(super) const DEFAULT_TIMEOUT_SECONDS: u64 = 900;
@@ -95,56 +94,7 @@ impl DeploySpec {
         if self.outputs.is_empty() {
             return Err(invalid("deploy.outputs must declare at least one output"));
         }
-        if self.outputs.len() > MAX_OUTPUTS {
-            return Err(invalid(format!(
-                "deploy.outputs has {} entries; at most {MAX_OUTPUTS} are allowed",
-                self.outputs.len()
-            )));
-        }
-        let mut keys: Vec<String> = Vec::with_capacity(self.outputs.len());
-        for (index, output) in self.outputs.iter().enumerate() {
-            if output.is_empty() {
-                return Err(invalid(format!(
-                    "deploy.outputs[{index}] must not be empty"
-                )));
-            }
-            if output == "." {
-                return Err(invalid(format!(
-                    "deploy.outputs[{index}] must name a directory below the game root"
-                )));
-            }
-            if output.len() > MAX_OUTPUT_BYTES {
-                return Err(invalid(format!(
-                    "deploy.outputs[{index}] is longer than {MAX_OUTPUT_BYTES} bytes"
-                )));
-            }
-            let normalized = crate::archive::validated_name(output).map_err(|error| {
-                invalid(format!("deploy.outputs[{index}] is unsafe: {error:#}"))
-            })?;
-            if normalized != *output {
-                return Err(invalid(format!(
-                    "deploy.outputs[{index}] must be a normalized game-relative path"
-                )));
-            }
-            let key = crate::transactions::ownership_key(output);
-            for (previous_index, previous) in keys.iter().enumerate() {
-                if key == *previous {
-                    return Err(invalid(format!(
-                        "deploy.outputs[{index}] duplicates deploy.outputs[{previous_index}]"
-                    )));
-                }
-                if key.starts_with(&format!("{previous}/"))
-                    || previous.starts_with(&format!("{key}/"))
-                {
-                    return Err(invalid(format!(
-                        "deploy.outputs[{index}] and deploy.outputs[{previous_index}] must not \
-                         be nested"
-                    )));
-                }
-            }
-            keys.push(key);
-        }
-        Ok(())
+        folders::validate("deploy.outputs", &self.outputs, invalid)
     }
 }
 

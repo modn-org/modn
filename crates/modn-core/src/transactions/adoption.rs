@@ -106,6 +106,7 @@ impl Store {
         let proposal = preview(
             &PlanRequest::new(roots, game_id, &game, archive)
                 .with_mode(PreviewMode::Adoption)
+                .with_store(Some(self))
                 .with_appdata(appdata),
         )?;
         let content = match (&proposal.content_base, &proposal.content_root) {
@@ -162,6 +163,7 @@ impl Store {
             }
         }
         control.checkpoint()?;
+        self.keep_archive(archive, reviewed_blake3, None, Some(game_id))?;
         let id = staging
             .path()
             .file_name()

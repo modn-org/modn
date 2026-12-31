@@ -9,6 +9,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
+const TOO_MUCH_OUTPUT: usize = 17 * 1024 * 1024;
+const LARGE_CATALOG: usize = 8 * 1024 * 1024;
+
 fn main() -> anyhow::Result<()> {
     if std::env::args_os()
         .nth(1)
@@ -94,9 +97,10 @@ fn main() -> anyhow::Result<()> {
     }
     match mode.as_str() {
         "overflow" => {
-            io::stdout().write_all(&vec![b'x'; 2 * 1024 * 1024])?;
+            io::stdout().write_all(&vec![b'x'; TOO_MUCH_OUTPUT])?;
             return Ok(());
         }
+        "large" => io::stdout().write_all(&vec![b' '; LARGE_CATALOG])?,
         "failure" => {
             eprintln!("fixture refusal");
             std::process::exit(41);
@@ -249,7 +253,7 @@ fn progress(args: &[OsString], state: &Path) -> anyhow::Result<()> {
     }
     record_write(args, state)?;
     if scenario == "overflow-failure-after-commit" {
-        let filler = vec![b'x'; 2 * 1024 * 1024];
+        let filler = vec![b'x'; TOO_MUCH_OUTPUT];
         io::stdout().write_all(&filler)?;
         io::stdout().flush()?;
         emit(json!({"error":"INSTALL_FAILED","message":"fixture commit failed"}));
@@ -257,7 +261,7 @@ fn progress(args: &[OsString], state: &Path) -> anyhow::Result<()> {
     }
     emit(json!({"phase":"result","outcome":"succeeded"}));
     if scenario == "oversized-after-commit" {
-        let filler = vec![b'x'; 2 * 1024 * 1024];
+        let filler = vec![b'x'; TOO_MUCH_OUTPUT];
         io::stdout().write_all(&filler)?;
         io::stdout().flush()?;
         fs::write(state.join("survived-after-output"), b"not killed")?;
@@ -402,7 +406,7 @@ fn registration_scenario(scenario: &str, state: &Path) -> anyhow::Result<()> {
 }
 
 fn overflow_stdout() -> anyhow::Result<()> {
-    let filler = vec![b'x'; 2 * 1024 * 1024];
+    let filler = vec![b'x'; TOO_MUCH_OUTPUT];
     io::stdout().write_all(&filler)?;
     io::stdout().flush()?;
     Ok(())

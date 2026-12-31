@@ -29,9 +29,13 @@ impl ReviewIdentity {
     ///
     /// Returns an error when the plan cannot be encoded as JSON.
     pub fn of(plan: &InstallPlan) -> Result<Self> {
-        let canonical = serde_json::to_vec(plan).context("cannot encode the installation plan")?;
+        Self::of_value(IDENTITY_DOMAIN, plan)
+    }
+
+    pub(crate) fn of_value(domain: &[u8], value: &impl Serialize) -> Result<Self> {
+        let canonical = serde_json::to_vec(value).context("cannot encode the installation plan")?;
         let mut hasher = blake3::Hasher::new();
-        hasher.update(IDENTITY_DOMAIN);
+        hasher.update(domain);
         hasher.update(&canonical);
         Ok(Self(hasher.finalize().to_hex().to_string()))
     }
@@ -151,15 +155,16 @@ impl PlanDocument {
 
     /// Whether a front end may offer the plan for approval.
     ///
-    /// The plan must be reviewable, metadata only, free of blockers and
-    /// propose at least one file with a non-empty source and destination.
+    /// The plan must be reviewable, metadata only and free of blockers. It
+    /// must propose at least one file, or keep a settings file of the player.
+    /// Each proposed file needs a non-empty source and destination.
     #[must_use]
     pub fn reviewable(&self) -> bool {
         let plan = &self.plan;
         plan.status == PlanStatus::Reviewable
             && plan.metadata_only
             && plan.blockers.is_empty()
-            && !plan.operations.is_empty()
+            && !(plan.operations.is_empty() && plan.kept_settings.is_empty())
             && plan.operations.iter().all(|operation| {
                 !operation.source.trim().is_empty() && !operation.destination.trim().is_empty()
             })

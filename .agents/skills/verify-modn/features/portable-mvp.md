@@ -34,8 +34,8 @@ A missing removal witness fails the run. It must not be reported as rollback pro
 Successful replacement must preserve dependency edges and point them to the successor package.
 
 The provider probe declares an unreachable loopback HTTPS source with a valid BLAKE3 pin.
-It starts acquisition with an empty cache and proves the release binary reports a transport failure.
-The archive cache must stay empty, and game files and database rows must stay unchanged.
+It starts acquisition without a cached download and proves the release binary reports a transport failure.
+The archive cache must hold no download, only the copies of the archives from a file. The game files and database rows must stay unchanged.
 The driver uses no external network.
 Live provider acquisition remains a manual release check; the offline probe does not establish transport coverage.
 

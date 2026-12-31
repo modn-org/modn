@@ -1,5 +1,6 @@
 use super::super::journal::parse_root_kind;
 use super::super::new_paths::NewPaths;
+use super::super::restore;
 use super::super::verified_members::{
     missing_switch_error, Member, MemberCheck, MemberStatus, VerifiedMembers,
 };
@@ -137,6 +138,10 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
     refuse_collisions(store, &context, &writes)?;
     let from_members = members(store, &context.from.id)?;
     let to_members = members(store, &context.to.id)?;
+    let losing = remove
+        .iter()
+        .map(|remove| remove.package_id.as_str())
+        .chain(writes.iter().filter_map(|write| write.replaces.as_deref()));
     let plan = ProfileSwitchPlan {
         game: game_id,
         path: game_path,
@@ -148,6 +153,7 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
         unchanged_paths: unchanged,
         entering: to_members.difference(&from_members).cloned().collect(),
         leaving: from_members.difference(&to_members).cloned().collect(),
+        unrestorable: restore::unrestorable(store, losing)?,
         bytes_to_write: writes.iter().map(|write| write.bytes).sum(),
     };
     for (index, remove) in remove.iter_mut().enumerate() {

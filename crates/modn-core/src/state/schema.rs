@@ -3,9 +3,25 @@ use anyhow::Result;
 use rusqlite::Connection;
 use std::path::Path;
 
+pub(super) fn version(connection: &Connection) -> Result<i64> {
+    Ok(connection.pragma_query_value(None, "user_version", |row| row.get(0))?)
+}
+
+pub(crate) fn has_table(connection: &Connection, name: &str) -> Result<bool> {
+    Ok(connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+        [name],
+        |row| row.get(0),
+    )?)
+}
+
 pub(super) fn validate_package_schema(connection: &Connection, path: &Path) -> Result<()> {
-    let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    if version != required_schema_version() {
+    validate_layout(connection, path, required_schema_version())
+}
+
+pub(super) fn validate_layout(connection: &Connection, path: &Path, expected: i64) -> Result<()> {
+    let version = version(connection)?;
+    if version != expected {
         return Err(schema_refusal(path, version, ""));
     }
     let (archive_required, manual_origin, file_digest, pending_digest, retired_digest): (
@@ -43,12 +59,7 @@ pub(super) fn validate_package_schema(connection: &Connection, path: &Path) -> R
         return Err(layout_refusal(path, version));
     }
     for table in profiles::TABLES {
-        let present: bool = connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
-            [table],
-            |row| row.get(0),
-        )?;
-        if !present {
+        if !has_table(connection, table)? {
             return Err(layout_refusal(path, version));
         }
     }
@@ -62,13 +73,11 @@ pub(super) fn validate_package_schema(connection: &Connection, path: &Path) -> R
     if profile_column != Some(1) || archive_entry_column != Some(1) {
         return Err(layout_refusal(path, version));
     }
-    for (table, columns) in REQUIRED_COLUMNS {
-        let present: bool = connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
-            [table],
-            |row| row.get(0),
-        )?;
-        if !present {
+    for (table, columns, since) in REQUIRED_COLUMNS {
+        if version < since {
+            continue;
+        }
+        if !has_table(connection, table)? {
             return Err(layout_refusal(path, version));
         }
         for &column in columns {
@@ -85,7 +94,7 @@ pub(super) fn validate_package_schema(connection: &Connection, path: &Path) -> R
     Ok(())
 }
 
-const REQUIRED_COLUMNS: [(&str, &[&str]); 3] = [
+const REQUIRED_COLUMNS: [(&str, &[&str], i64); 4] = [
     (
         "nexus_provenance",
         &[
@@ -97,6 +106,7 @@ const REQUIRED_COLUMNS: [(&str, &[&str]); 3] = [
             "upstream_name",
             "upstream_version",
         ],
+        10,
     ),
     (
         "generated_files",
@@ -109,10 +119,17 @@ const REQUIRED_COLUMNS: [(&str, &[&str]); 3] = [
             "blake3",
             "bytes",
         ],
+        10,
     ),
     (
         "pending_deploys",
         &["transaction_id", "snapshot", "tool", "args", "outputs"],
+        10,
+    ),
+    (
+        "provider_provenance",
+        &["package_id", "provider", "package", "version"],
+        11,
     ),
 ];
 

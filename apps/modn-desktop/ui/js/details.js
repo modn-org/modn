@@ -1,100 +1,28 @@
-import { catalog, copyDiagnostics, installMod, openLogFolder, listPackages, planInstall, uninstall, update } from './api.js';
+import { catalog, copyDiagnostics, listPackages, openLogFolder, planInstall } from './api.js';
+import { createMenu } from './menu.js';
 import { messageFor } from './messages.js';
 import { createOperationButton } from './op-button.js';
 import { showToast } from './toast.js';
+import { actionFor } from './details/action.js';
+import { createActivity } from './details/activity.js';
 import { canAdopt, createAdoptButton } from './details/adopt.js';
 import { element } from './details/dom.js';
-import { createHistorySection, undoHooks } from './details/history.js';
-import {
-  bucketOf,
-  describeMod,
-  modelOf,
-  stateLabel,
-  versionOf,
-} from './details/model.js';
-import { createMediaSection, creditsOf } from './details/media.js';
-import { createPlanSection } from './details/plan.js';
-
-function libraryHref(ctx) {
-  const path = ctx.path ? `?path=${encodeURIComponent(ctx.path)}` : '';
-  return `#/game/${encodeURIComponent(ctx.gameId)}${path}`;
-}
-
-function noRun() {
-  return Promise.resolve();
-}
-
-function actionFor(model, ctx) {
-  const name = model.entry && typeof model.entry.name === 'string' ? model.entry.name : ctx.modId;
-  if (!ctx.path) {
-    return {
-      label: 'Install',
-      action: 'Install',
-      ariaLabel: `Install ${name}`,
-      run: noRun,
-      blocked: 'Choose an installation first.',
-    };
-  }
-  if (!model.installed) {
-    if (!model.entry) {
-      return {
-        label: 'Install',
-        action: 'Install',
-        ariaLabel: `Install ${name}`,
-        run: noRun,
-        blocked: messageFor('MOD_NOT_FOUND'),
-      };
-    }
-    return {
-      label: 'Install',
-      action: 'Install',
-      ariaLabel: `Install ${name}`,
-      run: ({ runId, approvals }) =>
-        installMod({
-          gameId: ctx.gameId,
-          path: ctx.path,
-          modId: ctx.modId,
-          allowNativeInjector: approvals.native,
-          allowExecutables: approvals.executables,
-          nxm: ctx.nxm || null,
-          runId,
-        }),
-    };
-  }
-  const installed = model.installed;
-  if (model.hasUpdate) {
-    return {
-      label: 'Update',
-      action: 'Update',
-      ariaLabel: `Update ${name}`,
-      run: ({ runId, approvals }) =>
-        update({
-          gameId: ctx.gameId,
-          path: ctx.path,
-          packageId: installed.id,
-          allowNativeInjector: approvals.native,
-          allowExecutables: approvals.executables,
-          runId,
-        }),
-    };
-  }
-  return {
-    label: 'Uninstall',
-    action: 'Uninstall',
-    ariaLabel: `Uninstall ${name}`,
-    run: ({ runId }) =>
-      uninstall({
-        gameId: ctx.gameId,
-        path: ctx.path,
-        packageId: installed.id,
-        runId,
-      }),
-  };
-}
+import { createFacts } from './details/facts.js';
+import { createFiles } from './details/files.js';
+import { createHistorySection } from './details/history.js';
+import { createMediaSection } from './details/media.js';
+import { describeMod, modelOf, stateLabel } from './details/model.js';
+import { createRelated } from './details/related.js';
+import { createRequirements } from './details/requirements.js';
+import { createTabs } from './details/tabs.js';
+import { createEnableButton } from './library/enable.js';
+import { lastPageHref } from './library/pages.js';
+import { createPinButton } from './library/pin.js';
 
 /**
- * Mod details view: one mod, its one-click operation, a collapsed file plan,
- * its operation history with Undo, Copy diagnostics and Open log folder.
+ * The page of one mod: its pictures, an install bar with the one main action,
+ * a facts sidebar, and tabs for the description, the required mods, the files
+ * and the operation history with Undo.
  * @param {HTMLElement} root
  * @param {{gameId: string, modId: string, path: string}} ctx
  * @param {AbortSignal} [signal]
@@ -103,70 +31,114 @@ export async function render(root, ctx, signal) {
   if (signal?.aborted) {
     return;
   }
+  const media = createMediaSection(ctx);
+  signal?.addEventListener('abort', media.destroy, { once: true });
+  const activity = createActivity(ctx);
+  signal?.addEventListener('abort', activity.leave, { once: true });
+  await renderPage(root, ctx, signal, { media, activity, tab: 'description' });
+}
+
+async function renderPage(root, ctx, signal, kept) {
+  const { media, activity } = kept;
   const view = element('div', 'modn-view modn-details');
   view.dataset.testid = 'mod-details';
   view.dataset.gameId = ctx.gameId;
   view.dataset.modId = ctx.modId;
 
   const back = element('a', 'modn-link modn-details__back', '← Library');
-  back.href = libraryHref(ctx);
+  back.href = lastPageHref(ctx);
   back.dataset.testid = 'details-back';
   back.setAttribute('aria-label', `Back to the ${ctx.gameId} library`);
 
   const header = element('header', 'modn-view__header modn-details__header');
   const titles = element('div', 'modn-row__text modn-details__titles');
   const title = element('h1', 'modn-details__title', ctx.modId);
-  const meta = element('p', 'modn-muted modn-details__meta');
-  meta.dataset.testid = 'details-meta';
-  const description = element('p', 'modn-details__description', 'Loading mod…');
-  description.dataset.testid = 'details-description';
-  const state = element('p', 'modn-details__state');
-  state.dataset.testid = 'details-state';
-  const credits = element('p', 'modn-muted modn-details__credits');
-  credits.dataset.testid = 'details-credits';
-  titles.append(title, meta, description, credits, state);
-  const actions = element('div', 'modn-actions modn-details__actions');
-  header.append(titles, actions);
-
+  const summary = element('p', 'modn-muted modn-details__summary');
+  summary.dataset.testid = 'details-summary';
+  summary.hidden = true;
   const status = element('p', 'modn-status');
   status.dataset.testid = 'details-status';
   status.setAttribute('role', 'status');
+  titles.append(title, summary, status);
+  header.append(titles);
 
-  const media = createMediaSection(ctx);
-  const plan = createPlanSection(ctx);
-  const historySection = createHistorySection(ctx, { reload });
-  const footer = element('footer', 'modn-details__footer');
-  const copy = element('button', 'modn-button modn-button--secondary', 'Copy diagnostics');
-  copy.type = 'button';
-  copy.dataset.testid = 'copy-diagnostics';
-  copy.setAttribute('aria-label', 'Copy diagnostics');
-  copy.addEventListener('click', () => {
-    void copyReport(copy);
-  });
-  const openLog = element('button', 'modn-button modn-button--secondary', 'Open log folder');
-  openLog.type = 'button';
-  openLog.dataset.testid = 'open-log-folder';
-  openLog.setAttribute('aria-label', 'Open log folder');
-  openLog.addEventListener('click', () => {
-    void openLogFolder().catch((error) => showToast(messageFor(error)));
-  });
-  footer.append(copy, openLog);
+  const bar = element('section', 'modn-card modn-details__bar');
+  bar.setAttribute('aria-label', 'Manage this mod');
+  const state = element('p', 'modn-details__state');
+  state.dataset.testid = 'details-state';
+  const actions = element('div', 'modn-actions modn-details__actions');
 
-  view.append(
-    back,
-    header,
-    status,
-    media.element,
-    plan,
-    historySection.element,
-    footer,
-  );
+  const about = element('div', 'modn-details__panel modn-details__about');
+  const description = element('p', 'modn-details__description', 'Loading mod…');
+  description.dataset.testid = 'details-description';
+  about.append(description);
+
+  const facts = createFacts(ctx);
+  const related = createRelated(ctx);
+  const side = element('div', 'modn-details__side');
+  side.append(facts.element, ...related.elements);
+  const toggles = {};
+  activity.show({
+    reload,
+    onChange(busy, isOwn) {
+      for (const toggle of Object.values(toggles)) {
+        toggle.disabled = busy;
+      }
+      if (!busy && isOwn) {
+        files.forget();
+        showTab();
+      }
+    },
+  });
+  const requirements = createRequirements(ctx);
+  const files = createFiles(ctx);
+  const historySection = createHistorySection(ctx, activity);
+  const tabs = createTabs({
+    label: 'Mod information',
+    selected: kept.tab,
+    tabs: [
+      { id: 'description', label: 'Description', panel: about },
+      { id: 'requirements', label: 'Requirements', panel: requirements.element },
+      { id: 'files', label: 'Files', panel: files.element },
+      { id: 'history', label: 'History', panel: historySection.element },
+    ],
+    onSelect(id) {
+      kept.tab = id;
+      showTab();
+    },
+  });
+  const footer = element('div', 'modn-details__footer');
+  const more = element('button', 'modn-button modn-button--quiet', '⋯');
+  more.type = 'button';
+  more.dataset.testid = 'details-more';
+  more.setAttribute('aria-label', 'More actions');
+  footer.append(more);
+  const menu = createMenu({
+    anchor: more,
+    container: footer,
+    id: 'modn-details-menu',
+    label: 'More actions',
+    testId: 'details-menu',
+    listItems: () => [
+      { label: 'Copy diagnostics', testId: 'copy-diagnostics', onPick: copyReport },
+      { label: 'Open log folder', testId: 'open-log-folder', onPick: openLog },
+    ],
+  });
+  bar.append(state, actions, activity.element, footer);
+
+  const layout = element('div', 'modn-details__layout');
+  const main = element('div', 'modn-details__main');
+  main.append(media.element, bar, tabs.element);
+  layout.append(main, side);
+  view.append(back, header, layout);
   root.append(view);
 
+  let shown = null;
   let operation = null;
   let adoption = null;
 
   function releaseView() {
+    menu.close();
     if (operation) {
       operation.destroy();
       operation = null;
@@ -184,15 +156,27 @@ export async function render(root, ctx, signal) {
     }
   }
 
-  async function copyReport(button) {
-    button.disabled = true;
+  async function copyReport() {
     try {
-      await copyDiagnostics();
+      await copyDiagnostics(ctx);
       showToast('Diagnostics copied.');
     } catch (error) {
       showToast(messageFor(error));
-    } finally {
-      button.disabled = false;
+    }
+  }
+
+  function openLog() {
+    openLogFolder().catch((error) => showToast(messageFor(error)));
+  }
+
+  function showTab() {
+    if (signal?.aborted) {
+      return;
+    }
+    if (shown && kept.tab === 'files') {
+      void files.show(shown);
+    } else if (shown && kept.tab === 'history') {
+      void historySection.load(shown);
     }
   }
 
@@ -203,10 +187,18 @@ export async function render(root, ctx, signal) {
 
   async function reload() {
     if (signal?.aborted) {
-      return;
+      return null;
     }
+    menu.close();
     root.replaceChildren();
-    await render(root, ctx, signal);
+    return renderPage(root, ctx, signal, kept);
+  }
+
+  async function onToggled(name, { hadFocus }) {
+    const page = await activity.settled();
+    if (hadFocus && document.activeElement === document.body) {
+      page?.focusToggle(name);
+    }
   }
 
   function renderAction(model) {
@@ -219,7 +211,7 @@ export async function render(root, ctx, signal) {
     }
     const choice = actionFor(model, ctx);
     operation = createOperationButton({
-      ...undoHooks(ctx.gameId),
+      ...activity.follow(),
       ask: true,
       label: choice.label,
       action: choice.action,
@@ -231,7 +223,6 @@ export async function render(root, ctx, signal) {
           modId: ctx.modId,
         }),
       run: choice.run,
-      onSettled: reload,
       onError: showError,
     });
     if (choice.blocked) {
@@ -243,8 +234,27 @@ export async function render(root, ctx, signal) {
       adoption = null;
     }
     if (canAdopt(model)) {
-      adoption = createAdoptButton(ctx, { onSettled: reload, onError: showError });
+      adoption = createAdoptButton(ctx, { ...activity.follow(), onError: showError });
       actions.append(adoption.element);
+    }
+    if (model.installed) {
+      const { isBusy } = activity;
+      toggles.enable = createEnableButton(model.installed, model.name, ctx, {
+        onChanged: (change) => onToggled('enable', change),
+        isBusy,
+      });
+      toggles.pin = createPinButton(
+        model.installed,
+        model.name,
+        ctx,
+        (change) => onToggled('pin', change),
+        null,
+        isBusy,
+      );
+      for (const toggle of Object.values(toggles)) {
+        toggle.disabled = isBusy();
+        actions.append(toggle);
+      }
     }
   }
 
@@ -254,9 +264,9 @@ export async function render(root, ctx, signal) {
     }
     status.classList.remove('modn-status--error');
     status.textContent = 'Loading mod…';
-    let model = { entry: null, installed: null, hasUpdate: false };
+    let model = modelOf(ctx.modId, [], []);
+    requirements.show(model, [], []);
     if (!ctx.path) {
-      meta.textContent = ctx.gameId;
       description.textContent = 'Choose an installation first.';
       state.textContent = 'No installation selected';
       renderAction(model);
@@ -264,19 +274,22 @@ export async function render(root, ctx, signal) {
     } else {
       try {
         const [entries, packages] = await Promise.all([
-          catalog({ gameId: ctx.gameId, path: ctx.path, query: ctx.modId }),
+          catalog({ gameId: ctx.gameId, path: ctx.path }),
           listPackages({ gameId: ctx.gameId, path: ctx.path }),
         ]);
         if (signal?.aborted) {
           return;
         }
         model = modelOf(ctx.modId, entries, packages);
-        title.textContent =
-          model.entry && typeof model.entry.name === 'string' ? model.entry.name : ctx.modId;
-        meta.textContent = [versionOf(model), bucketOf(model)].filter(Boolean).join(' · ');
+        title.textContent = model.name;
+        summary.textContent = model.entry?.summary || '';
+        summary.hidden = summary.textContent === '';
         description.textContent = describeMod(model.entry);
-        credits.textContent = creditsOf(model.entry);
-        media.show(model.entry);
+        facts.show(model);
+        void related.show(model, entries, packages);
+        const needed = requirements.show(model, entries, packages);
+        tabs.rename('requirements', needed > 0 ? `Requirements (${needed})` : 'Requirements');
+        void media.show(model.entry, model.name);
         state.textContent = stateLabel(model);
         renderAction(model);
         status.textContent = '';
@@ -294,11 +307,10 @@ export async function render(root, ctx, signal) {
         }
       }
     }
-    if (signal?.aborted) {
-      return;
-    }
-    await historySection.load(model);
+    shown = model;
+    showTab();
   }
 
   await apply();
+  return { focusToggle: (name) => toggles[name]?.focus() };
 }

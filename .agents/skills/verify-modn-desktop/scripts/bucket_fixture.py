@@ -52,7 +52,7 @@ def write_bucket(root, name, title, modules=None, packages=None):
         if not source.is_dir():
             raise AssertionError(f"Missing module fixture {source}")
         shutil.copytree(source, root / "games" / game, dirs_exist_ok=True)
-    for game, file_name, record in (packages or PACKAGES):
+    for game, file_name, record in PACKAGES if packages is None else packages:
         folder = root / "mods" / game
         folder.mkdir(parents=True, exist_ok=True)
         (folder / file_name).write_text(json.dumps(record), encoding="utf-8")

@@ -317,7 +317,10 @@ pub(super) fn run(
         return preview.print(json);
     }
     if !blockers.is_empty() {
-        bail!("{label}: update blocked:\n  {}", blockers.join("\n  "));
+        return Err(coded(
+            ErrorCode::PlanBlocked,
+            format!("{label}: update blocked:\n  {}", blockers.join("\n  ")),
+        ));
     }
     if review.preview.is_none() {
         bail!(

@@ -71,15 +71,16 @@ class Binaries:
         return [path for path in self.paths() if not path.is_file()]
 
 
-TEST_OVERRIDES = (b"MODN_APPDATA", b"MODN_STORE_LIBRARIES")
+TEST_OVERRIDES = (b"MODN_APPDATA", b"MODN_STORE_LIBRARIES", b"MODN_TEST_PROVIDER_SERVER")
 
 
 def lacks_test_overrides(cli):
     """Returns the fixture override names that the CLI binary does not contain.
 
     The CLI compiles these overrides out unless `modn-core/test-instruction-budget`
-    is on. Without them it reads the real Steam library and installs into the
-    real game folders. The names appear in the binary only when the feature is on.
+    and `modn-core/test-provider-server` are on. Without them it reads the real
+    Steam library, installs into the real game folders and asks the real online
+    mod site. The names appear in the binary only when the features are on.
     """
     data = Path(cli).read_bytes()
     return [name.decode() for name in TEST_OVERRIDES if name not in data]
@@ -228,16 +229,22 @@ class Runner:
         self.assertions = 0
         self.results = []
         self.cleanup = []
+        self.measures = {}
 
     def check(self, condition, message):
         uia.require(condition, message)
         self.assertions += 1
+
+    def measure(self, name, seconds):
+        self.measures[name] = seconds
+        print(f"    {name}: {seconds} s")
 
     def journey(self, name, function):
         started = time.monotonic()
         mark = len(self.cleanup)
         evidence_mark = len(fixtures.CREATED)
         error_message = None
+        self.measures = {}
         try:
             function()
         except Exception as error:  # noqa: BLE001 - every failure is recorded
@@ -259,6 +266,7 @@ class Runner:
             "status": status,
             "seconds": round(time.monotonic() - started, 1),
             "evidence": evidence,
+            **({"measures": self.measures} if self.measures else {}),
         })
         print(f"  {name}: {status}")
         for path in evidence:
@@ -394,6 +402,14 @@ def dismiss(dialog, session, name="OK"):
 
 uia.answer_dialog = answer_dialog
 uia.dismiss = dismiss
+
+
+def open_page(session, name):
+    """Opens one page of the current game: Home, Browse, Installed or Collections."""
+    session.activate(session.wait_control(name=name, control_type="HyperlinkControl"))
+    session.wait_for(
+        lambda s: s.find_all(name=name, control_type="TextControl"), f"the {name} page"
+    )
 
 
 def install_via_dialog(session, archive):

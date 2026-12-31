@@ -2,7 +2,7 @@
 mod profile_toggle_fixture;
 
 use profile_toggle_fixture::{ToggleFixture, SHARED};
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::fs;
 use std::path::Path;
 
@@ -232,4 +232,129 @@ fn profile_recover_yes_rolls_back_an_interrupted_toggle() {
     assert!(enabled_in(&fixture.profile_list(), "default", &second));
     assert!(!Path::new(&temp).exists());
     assert!(!Path::new(&restore).exists());
+}
+
+#[test]
+fn a_mod_without_an_archive_is_named_before_it_is_turned_off() {
+    let fixture = ToggleFixture::new();
+    let kept = package_id(&fixture.install("kept"));
+    let (report, archive) = fixture.install_without_cache("local");
+    let local = package_id(&report);
+
+    let plan = fixture.json(&["profile", "disable", &local, "--dry-run"]);
+    assert_eq!(plan["unrestorable"], json!([local]));
+    let cached = fixture.json(&["profile", "disable", &kept, "--dry-run"]);
+    assert_eq!(cached["unrestorable"], json!([]));
+    fixture.json(&["profile", "create", "spare"]);
+    let switch = fixture.json(&["profile", "switch", "spare", "--dry-run"]);
+    assert_eq!(switch["unrestorable"], json!([local]));
+    let text = fixture.run(&["profile", "switch", "spare", "--dry-run"]);
+    assert!(String::from_utf8_lossy(&text.stdout)
+        .contains(&format!("cannot put the files of these back: {local}")));
+
+    fixture.json(&["profile", "disable", &local, "--yes"]);
+    let refused = fixture.error(&["profile", "enable", &local, "--yes"]);
+    assert_eq!(refused.0, "PROFILE_ARCHIVE_MISSING");
+    let plan = fixture.json(&[
+        "profile",
+        "enable",
+        &local,
+        "--profile",
+        "spare",
+        "--dry-run",
+    ]);
+    assert_eq!(plan["unrestorable"], json!([]));
+
+    fixture.json(&["uninstall", &local, "--yes"]);
+    let again = [
+        "install",
+        archive.to_str().expect("archive path"),
+        "--path",
+        fixture.game().to_str().expect("game path"),
+        "--yes",
+    ];
+    fixture.json(&again);
+    assert_eq!(fixture.shared_bytes(), b"local");
+}
+
+fn finding_codes(doctor: &Value) -> Vec<&str> {
+    doctor["findings"]
+        .as_array()
+        .expect("findings")
+        .iter()
+        .filter(|finding| !finding["package"].is_null())
+        .map(|finding| finding["code"].as_str().expect("code"))
+        .collect()
+}
+
+#[test]
+fn profile_repair_brings_the_files_of_a_package_back() {
+    let fixture = ToggleFixture::new();
+    let report = fixture.install("mod");
+    let package = report["id"].as_str().expect("package id");
+    let shared = fixture.game().join(SHARED);
+    let history = fixture.json(&["history"]);
+    let changed = json!([{"path": SHARED, "action": "replace", "from": package, "to": package}]);
+
+    fs::write(&shared, b"edited").expect("edit");
+    assert_eq!(
+        finding_codes(&fixture.json(&["doctor"])),
+        ["OWNED_FILE_MODIFIED"]
+    );
+    let plan = fixture.json(&["profile", "repair", package, "--dry-run"]);
+    assert_eq!(
+        plan,
+        json!({"package": package, "changes": changed, "dry_run": true})
+    );
+    assert_eq!(
+        fixture.error(&["profile", "repair", package]).0,
+        "APPROVAL_REQUIRED"
+    );
+    assert_eq!(fixture.shared_bytes(), b"edited");
+    let repair = |expected| ["profile", "repair", package, "--yes", expected];
+    assert_eq!(
+        fixture.error(&repair("--expect-changed=0")).0,
+        "PROFILE_DRIFT"
+    );
+    assert_eq!(fixture.shared_bytes(), b"edited");
+    let repaired = fixture.json(&repair("--expect-changed=1"));
+    assert_eq!(
+        repaired,
+        json!({"package": package, "changes": changed, "dry_run": false})
+    );
+    assert_eq!(fixture.shared_bytes(), b"mod");
+
+    fs::remove_file(&shared).expect("remove");
+    let output = fixture.run(&["profile", "repair", package, "--yes"]);
+    let text = String::from_utf8(output.stdout).expect("text");
+    assert!(output.status.success());
+    assert!(
+        text.starts_with(&format!("Wrote 1 file(s) of {package}:\n  create {SHARED}")),
+        "{text}"
+    );
+    assert_eq!(fixture.shared_bytes(), b"mod");
+    assert!(finding_codes(&fixture.json(&["doctor"])).is_empty());
+    let output = fixture.run(&["profile", "repair", package]);
+    assert!(
+        output.status.success(),
+        "a repair without work needs no approval"
+    );
+    assert_eq!(fixture.json(&["history"]), history);
+}
+
+#[test]
+fn profile_repair_without_an_archive_changes_nothing() {
+    let fixture = ToggleFixture::new();
+    let (report, _) = fixture.install_without_cache("local");
+    let package = report["id"].as_str().expect("package id");
+    fs::write(fixture.game().join(SHARED), b"edited").expect("edit");
+    let before = fixture.tree();
+
+    let refused = fixture.error(&["profile", "repair", package, "--yes"]);
+
+    assert_eq!(refused.0, "PROFILE_ARCHIVE_MISSING");
+    assert!(refused.1.contains(package), "{}", refused.1);
+    assert_eq!(fixture.tree(), before);
+    let unknown = fixture.error(&["profile", "repair", "txn-unknown", "--yes"]);
+    assert_eq!(unknown.0, "PACKAGE_NOT_FOUND");
 }

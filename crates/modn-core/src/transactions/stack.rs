@@ -89,24 +89,43 @@ impl Store {
         game: &Path,
         members: &[StackMember],
         policy: NativeInjectorPolicy,
-        plan: impl FnMut(&Store, &StackMember) -> Result<InstallPlan>,
-    ) -> Result<Vec<ManagedPackage>> {
-        let context = super::withdrawal::TransactionContext::begin(self);
-        context
-            .store
-            .install_catalog_stack_scoped(game, members, policy, plan)
-    }
-
-    fn install_catalog_stack_scoped(
-        &mut self,
-        game: &Path,
-        members: &[StackMember],
-        policy: NativeInjectorPolicy,
         mut plan: impl FnMut(&Store, &StackMember) -> Result<InstallPlan>,
     ) -> Result<Vec<ManagedPackage>> {
         for member in members {
             member.release.ensure_native_injector_allowed(policy)?;
         }
+        let context = super::withdrawal::TransactionContext::begin(self);
+        context.store.install_members(
+            game,
+            members,
+            |member| member.release.reference.to_string(),
+            |store, game, stack_id, member| {
+                let proposal = plan(&*store, member)?;
+                store.install_locked(
+                    game,
+                    &member.archive,
+                    &proposal,
+                    None,
+                    &member.approved_executables,
+                    Some(CatalogInstall {
+                        release: &member.release,
+                        replacing: None,
+                    }),
+                    None,
+                    policy,
+                    Some(stack_id),
+                )
+            },
+        )
+    }
+
+    pub(super) fn install_members<M>(
+        &mut self,
+        game: &Path,
+        members: &[M],
+        name: impl Fn(&M) -> String,
+        mut install: impl FnMut(&mut Self, &Path, &str, &M) -> Result<ManagedPackage>,
+    ) -> Result<Vec<ManagedPackage>> {
         let _guard = lock_store(self)?;
         self.ensure_idle()?;
         let game = self.transaction_root(game)?;
@@ -124,34 +143,14 @@ impl Store {
                         .control
                         .checkpoint()
                         .map_err(anyhow::Error::from)
-                        .and_then(|()| plan(&*store, member))
-                        .and_then(|proposal| {
-                            store.install_locked(
-                                &game,
-                                &member.archive,
-                                &proposal,
-                                None,
-                                &member.approved_executables,
-                                Some(CatalogInstall {
-                                    release: &member.release,
-                                    replacing: None,
-                                }),
-                                None,
-                                policy,
-                                Some(stack_id),
-                            )
-                        })
-                        .with_context(|| {
-                            format!("{}: installation stack failed", member.release.reference)
-                        })?;
+                        .and_then(|()| install(store, &game, stack_id, member))
+                        .with_context(|| format!("{}: installation stack failed", name(member)))?;
                     installed.push(package);
                 }
                 store
                     .control
                     .advance(ProgressEvent::Commit {
-                        package: members
-                            .last()
-                            .map(|member| member.release.reference.to_string()),
+                        package: members.last().map(&name),
                     })
                     .context("installation stack cancelled before commit")?;
                 Ok(installed)

@@ -154,6 +154,19 @@ def verify_undo_history(driver, game, test_zip):
             reinstalled["id"],
             "U5: newest record is not the uninstall of the reinstalled package")
     game_manual = snapshot(game)
+    driver.json("undo-u5-kept-copy", ["undo", "--yes", "--path", game])
+    require(owned.read_bytes() == b"fixture-plugin",
+            "U5: undo did not restore the file from the kept copy")
+    restored = _history(driver, "undo-u5-history-restored")[0]["packages"][0]
+    driver.json("undo-u5-uninstall-again",
+                ["uninstall", restored["package_id_after"], "--yes", "--path", game])
+    code = _refusal(driver, "undo-u5-needed-copy", ["cache", "rm", "--all"])
+    require(code == "APPROVAL_REQUIRED",
+            f"U5: removal of a needed copy returned {code}")
+    driver.json("undo-u5-empty-cache", ["cache", "rm", "--all", "--yes"])
+    history_manual = _history(driver, "undo-u5-history-empty-cache")
+    require(snapshot(game) == game_manual,
+            "U5: the second uninstall left the game directory changed")
     code = _refusal(driver, "undo-u5-manual-source",
                     ["undo", "--yes", "--path", game])
     require(code == "UNDO_SOURCE_MANUAL",

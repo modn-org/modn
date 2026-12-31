@@ -1,0 +1,267 @@
+name: Nightly
+
+on:
+  schedule:
+    - cron: '0 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'modn-org/modn'
+    runs-on: ubuntu-latest
+    outputs:
+      should_build: ${{ steps.check.outputs.should_build }}
+    steps:
+      - name: Check whether a nightly can and must be built
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODN_UPDATER_PUBKEY: ${{ vars.MODN_UPDATER_PUBKEY }}
+        run: |
+          set -euo pipefail
+          skip() {
+            echo "::notice::$1"
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::A nightly is built from main only, not from $GITHUB_REF."
+            exit 1
+          fi
+          if [[ -z "$MODN_UPDATER_PUBKEY" ]]; then
+            skip "MODN_UPDATER_PUBKEY is not set, so no nightly is published."
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            notes=$(gh release view nightly --repo "$GITHUB_REPOSITORY" --json body --jq .body 2>/dev/null || true)
+            if [[ "$notes" == *"built from $GITHUB_SHA."* ]]; then
+              skip "The nightly already holds $GITHUB_SHA."
+            fi
+          fi
+          echo "should_build=true" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    if: needs.check.outputs.should_build == 'true'
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize the main bucket submodule
+        run: git submodule update --init buckets/main
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Compute the nightly version
+        id: version
+        shell: pwsh
+        run: |
+          $metadata = cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $baseVersion = ($metadata.packages | Where-Object name -eq 'modn-desktop').version
+          $date = [DateTime]::UtcNow.ToString('yyyyMMdd', [Globalization.CultureInfo]::InvariantCulture)
+          $version = python .github/scripts/nightly_version.py --base $baseVersion --date $date --run $env:GITHUB_RUN_NUMBER
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          Write-Host "Nightly version: $version (from $baseVersion)"
+      - name: Audit desktop third-party notices
+        shell: pwsh
+        run: python .github/scripts/generate_desktop_notices.py --check
+      - name: Build modn.exe with a static C runtime
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: cargo build --release --locked -p modn-cli
+      - name: Stage modn.exe sidecar and build modn-desktop NSIS installer
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+          MODN_UPDATER_PUBKEY: ${{ vars.MODN_UPDATER_PUBKEY }}
+        run: |
+          $binariesDir = 'apps/modn-desktop/binaries'
+          $tauriCliDir = Join-Path $env:RUNNER_TEMP 'tauri-cli'
+          $overlayPath = Join-Path $env:RUNNER_TEMP 'tauri.nightly.conf.json'
+          [IO.File]::WriteAllText($overlayPath, (@{ version = '${{ steps.version.outputs.version }}' } | ConvertTo-Json))
+          New-Item -ItemType Directory -Force -Path $binariesDir | Out-Null
+          try {
+            Copy-Item target/release/modn.exe "$binariesDir/modn-x86_64-pc-windows-msvc.exe"
+            npm install --prefix $tauriCliDir --no-save '@tauri-apps/cli@2.13.0'
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Push-Location apps/modn-desktop
+            try {
+              & "$tauriCliDir/node_modules/.bin/tauri.cmd" build --ci --config tauri.bundle.conf.json --config $overlayPath --bundles nsis --no-binary-patching -- --locked
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            } finally {
+              Pop-Location
+            }
+          } finally {
+            if (Test-Path -LiteralPath $binariesDir) { Remove-Item -Recurse -Force -LiteralPath $binariesDir }
+            if (Test-Path -LiteralPath $tauriCliDir) { Remove-Item -Recurse -Force -LiteralPath $tauriCliDir }
+            if (Test-Path -LiteralPath $overlayPath) { Remove-Item -Force -LiteralPath $overlayPath }
+          }
+      - name: Package release assets and SHA-256 checksums
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $installerName = "Modn_${version}_x64-setup.exe"
+          $installerPath = "target/release/bundle/nsis/$installerName"
+          if (-not (Test-Path -LiteralPath $installerPath)) {
+            throw "Missing NSIS installer at $installerPath"
+          }
+          New-Item -ItemType Directory -Path dist | Out-Null
+          Copy-Item target/release/modn.exe dist/modn.exe
+          Copy-Item target/release/modn-desktop.exe dist/modn-desktop.exe
+          Copy-Item $installerPath "dist/$installerName"
+          Copy-Item install.ps1 dist/install.ps1
+
+          $zipStage = Join-Path $env:RUNNER_TEMP 'portable-stage'
+          if (Test-Path -LiteralPath $zipStage) { Remove-Item -Recurse -Force -LiteralPath $zipStage }
+          New-Item -ItemType Directory -Path $zipStage | Out-Null
+          Copy-Item target/release/modn.exe "$zipStage/modn.exe"
+          Copy-Item target/release/modn-desktop.exe "$zipStage/modn-desktop.exe"
+          Copy-Item LICENSE "$zipStage/LICENSE"
+          Copy-Item apps/modn-desktop/THIRD_PARTY_NOTICES.md "$zipStage/THIRD_PARTY_NOTICES.md"
+          Compress-Archive -Path "$zipStage/*" -DestinationPath dist/modn-windows-x64.zip -Force
+          Remove-Item -Recurse -Force -LiteralPath $zipStage
+
+          foreach ($name in @('modn.exe', 'modn-desktop.exe', 'modn-windows-x64.zip', $installerName)) {
+            $hash = (Get-FileHash "dist/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            [IO.File]::WriteAllText("$PWD/dist/$name.sha256", "$hash *$name`n")
+            Get-Content "dist/$name.sha256"
+          }
+      - name: Package the smoke test with a signed ephemeral main bucket
+        shell: pwsh
+        env:
+          RUSTFLAGS: -C target-feature=+crt-static
+        run: |
+          python buckets/main/.github/scripts/pack.py buckets/main smoke/main-bucket.zip
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bucket = Join-Path $env:RUNNER_TEMP 'smoke-bucket'
+          Expand-Archive -LiteralPath smoke/main-bucket.zip -DestinationPath $bucket
+          cargo run --quiet --locked -p modn-core --example sign_catalog -- $bucket smoke/main-bucket.zip.minisig smoke/main-bucket.pub
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo build --release --locked -p modn-cli --features modn-core/test-main-key --target-dir target/smoke
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item target/smoke/release/modn.exe smoke/modn-test.exe
+          Copy-Item .github/scripts/release-smoke.ps1 smoke/release-smoke.ps1
+          Copy-Item .github/scripts/desktop-release-smoke.ps1 smoke/desktop-release-smoke.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modn-windows-x64
+          path: dist/
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-smoke
+          path: smoke/
+          retention-days: 1
+          if-no-files-found: error
+
+  smoke:
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize the main bucket submodule
+        run: git submodule update --init buckets/main
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v4
+        with:
+          name: modn-windows-x64
+          path: ${{ runner.temp }}/dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-smoke
+          path: ${{ runner.temp }}/smoke
+      - name: Smoke-test the installer script
+        run: pwsh -NoProfile -File .github/scripts/install-smoke.ps1 -DesktopBinary "${{ runner.temp }}/dist/modn-desktop.exe"
+      - name: Smoke-test modn.exe without a repository or Rust toolchain
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        run: >-
+          ./smoke/release-smoke.ps1
+          -Binary ./dist/modn.exe
+          -Checksum ./dist/modn.exe.sha256
+          -MainBucket ./smoke/main-bucket.zip
+          -BucketBinary ./smoke/modn-test.exe
+          -PublicKey ./smoke/main-bucket.pub
+      - name: Smoke-test modn-desktop.exe, portable ZIP and NSIS installer
+        shell: pwsh
+        working-directory: ${{ runner.temp }}
+        run: |
+          $version = '${{ needs.build.outputs.version }}'
+          $installer = "./dist/Modn_${version}_x64-setup.exe"
+          ./smoke/desktop-release-smoke.ps1 `
+            -DesktopBinary ./dist/modn-desktop.exe `
+            -DesktopChecksum ./dist/modn-desktop.exe.sha256 `
+            -CliBinary ./dist/modn.exe `
+            -PortableZip ./dist/modn-windows-x64.zip `
+            -PortableChecksum ./dist/modn-windows-x64.zip.sha256 `
+            -Installer $installer `
+            -InstallerChecksum "$installer.sha256" `
+            -ExpectedVersion $version `
+            -MainBucket ./smoke/main-bucket.zip `
+            -RunInstallerSmoke
+
+  publish:
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    environment: updater-signing
+    permissions:
+      contents: write
+    env:
+      NIGHTLY_VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: modn-windows-x64
+          path: dist
+      - name: Sign the installer for the updater
+        env:
+          MODN_UPDATER_PUBKEY: ${{ vars.MODN_UPDATER_PUBKEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          installer="Modn_${NIGHTLY_VERSION}_x64-setup.exe"
+          bash .github/scripts/sign-updater.sh "dist/$installer" "$NIGHTLY_VERSION" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/nightly/$installer" \
+            "Modn nightly $NIGHTLY_VERSION ($GITHUB_SHA)" latest.json
+      - name: Publish the rolling nightly pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          notes="Modn nightly $NIGHTLY_VERSION built from $GITHUB_SHA."
+          draft=$(gh release view nightly --json isDraft --jq .isDraft 2>/dev/null || echo missing)
+          if [[ "$draft" == true ]]; then
+            gh release delete nightly --yes
+            draft=missing
+          fi
+          if [[ "$draft" == missing ]]; then
+            gh release create nightly dist/* latest.json \
+              --target "$GITHUB_SHA" --prerelease --title "Modn Nightly" --notes "$notes"
+            exit 0
+          fi
+          mapfile -t existing < <(gh release view nightly --json assets --jq '.assets[].name')
+          gh release edit nightly --notes "Modn replaces the files of this pre-release now."
+          gh release upload nightly dist/* --clobber
+          gh release upload nightly latest.json --clobber
+          for name in "${existing[@]}"; do
+            if [[ "$name" != latest.json && ! -e "dist/$name" ]]; then
+              gh release delete-asset nightly "$name" --yes
+            fi
+          done
+          gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" \
+            -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          gh release edit nightly --prerelease --title "Modn Nightly" --notes "$notes"

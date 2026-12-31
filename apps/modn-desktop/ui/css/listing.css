@@ -1,0 +1,203 @@
+@layer app {
+.modn-library__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--modn-space-l);
+}
+
+.modn-library__listing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--modn-space-4xl) * 7);
+  align-items: start;
+  gap: var(--modn-space-xl);
+}
+
+.modn-library__sidebar {
+  display: flex;
+  grid-row: 1;
+  grid-column: 2;
+  flex-direction: column;
+  gap: var(--modn-space-l);
+  padding: var(--modn-space-l);
+  border: 1px solid var(--modn-color-border);
+  border-radius: var(--modn-radius-m);
+  background: var(--modn-color-surface-raised);
+}
+
+.modn-library__sidebar .modn-tabs {
+  display: grid;
+  background: var(--modn-color-surface);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.modn-library__results {
+  display: flex;
+  grid-row: 1;
+  grid-column: 1;
+  flex-direction: column;
+  gap: var(--modn-space-m);
+  min-width: 0;
+}
+
+.modn-library__count {
+  color: var(--modn-color-text-muted);
+  font-size: var(--modn-font-size-body-s);
+  line-height: var(--modn-font-line-body-s);
+}
+
+.modn-library__pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--modn-space-l);
+}
+
+.modn-library__pager-step {
+  font-size: var(--modn-font-size-label-m);
+  line-height: var(--modn-font-line-label-m);
+}
+
+.modn-library__tags {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.modn-library__tag-list {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(var(--modn-space-4xl) * 14);
+  margin: var(--modn-space-xs) 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.modn-library__tag {
+  display: flex;
+  align-items: center;
+  gap: var(--modn-space-s);
+  padding: var(--modn-space-xs) 0;
+  color: var(--modn-color-text);
+  font-size: var(--modn-font-size-body-m);
+  line-height: var(--modn-font-line-body-m);
+  cursor: pointer;
+}
+
+.modn-library__tag-count {
+  margin-left: auto;
+  padding-right: var(--modn-space-s);
+  color: var(--modn-color-text-muted);
+  font-size: var(--modn-font-size-body-s);
+}
+
+.modn-library__picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-2xs);
+}
+
+.modn-library__toolbar .modn-library__picker {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--modn-space-s);
+  white-space: nowrap;
+}
+
+.modn-library__search {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-2xs);
+  width: 100%;
+}
+
+.modn-library__rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-2xl);
+}
+
+.modn-library__row {
+  min-width: 0;
+}
+
+.modn-library__row-head {
+  display: flex;
+  align-items: center;
+  gap: var(--modn-space-s);
+  margin-bottom: var(--modn-space-m);
+}
+
+.modn-library__row-title {
+  margin-right: auto;
+}
+
+.modn-library__row-arrow {
+  min-width: var(--modn-space-3xl);
+  justify-content: center;
+}
+
+.modn-library__row-track {
+  display: flex;
+  gap: var(--modn-space-m);
+  margin: 0;
+  padding: var(--modn-space-2xs);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: var(--modn-space-2xs);
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.modn-row-card {
+  flex: 0 0 calc(var(--modn-space-4xl) * 5);
+  min-width: 0;
+  scroll-snap-align: start;
+}
+
+.modn-row-card__link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-xs);
+  color: var(--modn-color-text);
+  text-decoration: none;
+}
+
+.modn-row-card__link:hover .modn-row-card__name {
+  text-decoration: underline;
+}
+
+.modn-row-card__link:focus-visible {
+  outline: var(--modn-space-2xs) solid var(--modn-color-primary);
+}
+
+.modn-row-card__art {
+  border: 1px solid var(--modn-color-border);
+  background: var(--modn-color-surface-raised);
+}
+
+.modn-row-card__name {
+  overflow: hidden;
+  font-weight: 600;
+  font-size: var(--modn-font-size-body-m);
+  line-height: var(--modn-font-line-body-m);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modn-row-card__note {
+  color: var(--modn-color-text-muted);
+  font-size: var(--modn-font-size-label-s);
+  line-height: var(--modn-font-line-label-s);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .modn-library__row-track {
+    scroll-behavior: smooth;
+  }
+}
+}

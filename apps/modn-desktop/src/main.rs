@@ -1,17 +1,17 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod app;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod backend;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn main() {
     app::run();
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn main() {
-    eprintln!("Modn Desktop requires Windows. Use the modn CLI on this platform.");
+    eprintln!("Modn Desktop requires Windows or Linux. Use the modn CLI on this platform.");
     std::process::exit(1);
 }

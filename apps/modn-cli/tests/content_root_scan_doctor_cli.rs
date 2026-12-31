@@ -113,6 +113,37 @@ fn scan_labels_both_roots_and_preserves_game_root_json() {
 }
 
 #[test]
+fn doctor_knows_the_mod_folders_that_modn_installed() {
+    let fixture = Fixture::new();
+    let game = fixture.game.to_str().expect("game");
+    fs::write(fixture.game.join("Balatro.exe"), b"marker").expect("marker");
+    fixture.ok(&["game", "add", "balatro", "--path", game]);
+    let (archive, _) = fixture.archive(
+        "kit",
+        &[("Kit/Kit.json", b"{}"), ("Kit/src/main.lua", b"return {}")],
+    );
+    let archive = archive.to_str().expect("archive");
+    fixture.ok(&[
+        "--game", "balatro", "install", archive, "--yes", "--path", game,
+    ]);
+
+    let doctor = || fixture.json(&["--json", "--game", "balatro", "doctor", "--path", game]);
+    let clean = doctor();
+    assert_eq!(clean["scan"]["mods"][0]["relative_path"], "Kit", "{clean}");
+    assert_eq!(clean["scan"]["mods"][0]["managed"], true);
+    assert_eq!(clean["scan"]["mods"][0]["integrity"], "intact");
+    assert!(
+        !diagnostics(&clean).contains(&"UNMANAGED_CONTENT"),
+        "{clean}"
+    );
+
+    let manual = fixture.appdata.join("Balatro/Mods/Manual/Manual.json");
+    fs::create_dir_all(manual.parent().expect("manual")).expect("manual folder");
+    fs::write(&manual, b"{}").expect("manual mod");
+    assert!(diagnostics(&doctor()).contains(&"UNMANAGED_CONTENT"));
+}
+
+#[test]
 fn doctor_reports_a_missing_content_root_and_writes_nothing() {
     let fixture = Fixture::new();
     fixture.register();
@@ -137,6 +168,30 @@ fn doctor_reports_a_missing_content_root_and_writes_nothing() {
     assert!(text.contains("CONTENT_ROOT_MISSING"), "{text}");
     assert_eq!(tree::snapshot(&fixture.game), game_before);
     assert_eq!(tree::snapshot(&fixture.appdata), appdata_before);
+}
+
+#[test]
+fn doctor_reports_an_unknown_appdata_base() {
+    let fixture = Fixture::new();
+    fixture.register();
+    let game = fixture.game.to_str().expect("game");
+    let output = fixture
+        .command(&["--json", "doctor", "--path", game])
+        .env_remove("MODN_APPDATA")
+        .env_remove("APPDATA")
+        .output()
+        .expect("run modn");
+
+    assert!(output.status.success(), "{}", support::error(&output));
+    let report: Value = serde_json::from_slice(&output.stdout).expect("JSON output");
+    let found = report["diagnostics"]
+        .as_array()
+        .expect("diagnostics")
+        .iter()
+        .find(|item| item["code"] == "CONTENT_ROOT_UNAVAILABLE")
+        .expect("the content root is unavailable");
+    let message = found["message"].as_str().expect("message");
+    assert!(message.contains("APPDATA is not set"), "{message}");
 }
 
 #[test]
