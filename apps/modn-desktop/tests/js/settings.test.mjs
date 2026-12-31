@@ -82,7 +82,7 @@ test('accounts section shows Nexus status, signs in via SSO, signs out, and expo
   await flush();
   await flush();
   assert.equal(logins, 1);
-  assert.match(findByTestId(card, 'settings-nexus-status').textContent, /Windows credential store/);
+  assert.match(findByTestId(card, 'settings-nexus-status').textContent, /credential store of your system/);
   assert.equal(findByTestId(card, 'settings-nexus-logout').hidden, false);
 
   findByTestId(card, 'settings-nexus-logout').click();

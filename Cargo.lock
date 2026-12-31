@@ -3854,6 +3854,7 @@ dependencies = [
  "anyhow",
  "blake3",
  "clipboard-win",
+ "gtk",
  "modn-cli-protocol",
  "serde",
  "serde_json",

@@ -162,6 +162,22 @@ fn directive<'a>(directives: &'a [(String, Vec<String>)], name: &str) -> Vec<&'a
 }
 
 #[test]
+fn the_linux_policy_differs_only_in_the_two_asset_origins() {
+    let config: Value = serde_json::from_str(&read("tauri.linux.conf.json")).expect("valid config");
+    let expected = CSP
+        .replace(THEME_ORIGIN, "modn-theme:")
+        .replace(MEDIA_ORIGIN, "modn-media:");
+    assert_eq!(
+        config["app"],
+        serde_json::json!({ "security": { "csp": expected } })
+    );
+    assert_eq!(
+        config["bundle"],
+        serde_json::json!({ "icon": ["icons/icon.png"] })
+    );
+}
+
+#[test]
 fn csp_allows_the_theme_origin_for_images_and_fonts_only() {
     let config: Value = serde_json::from_str(&read("tauri.conf.json")).expect("valid config");
     let csp = config["app"]["security"]["csp"]
