@@ -18,6 +18,7 @@ use modn_core::acquisition::{
     source_cache_url, ArchiveCache, FetchError, RecordedArchive, SourceAttempt, SourcePolicy,
 };
 use modn_core::buckets::{BucketPackage, PackageSource};
+use modn_core::error::{coded, ErrorCode};
 use modn_core::manager_roots::ManagerRoots;
 #[cfg(test)]
 use std::collections::BTreeMap;
@@ -238,6 +239,29 @@ fn active_digests(roots: &ManagerRoots) -> Result<std::collections::BTreeSet<Str
     modn_core::state::Store::open_readonly(&db)?.active_archive_digests()
 }
 
+fn refuse_needed_local_copies(
+    cache: &ArchiveCache,
+    mod_id: Option<&str>,
+    roots: &ManagerRoots,
+) -> Result<()> {
+    let needed = cache.needed_local_entries(mod_id, &active_digests(roots)?)?;
+    if needed.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<String> = needed
+        .iter()
+        .map(|entry| format!("  {} {}", entry.mod_id, entry.version))
+        .collect();
+    Err(coded(
+        ErrorCode::ApprovalRequired,
+        format!(
+            "an installed mod or an undo still needs these copies of archives from a file, and \
+             Modn cannot download them again:\n{}\nPass --yes to remove them too.",
+            names.join("\n")
+        ),
+    ))
+}
+
 pub(super) fn run(command: CacheCommand, roots: &ManagerRoots, json: bool) -> Result<()> {
     let cache = roots.archive_cache();
     let (entries, removed, unused_summary) = match command {
@@ -257,22 +281,36 @@ pub(super) fn run(command: CacheCommand, roots: &ManagerRoots, json: bool) -> Re
             mod_id,
             all,
             unused,
+            yes,
         } => match (mod_id, all, unused) {
             (Some(_), true, _) | (Some(_), _, true) | (_, true, true) => {
                 bail!("choose a mod ID, --unused, or --all, not more than one")
             }
             (None, false, false) => bail!("name a mod ID to remove, or pass --unused or --all"),
             (None, false, true) => (cache.remove_unused(|| active_digests(roots))?, true, None),
-            (mod_id, _, false) => (cache.remove(mod_id.as_deref())?, true, None),
+            (mod_id, _, false) => {
+                if !yes {
+                    refuse_needed_local_copies(&cache, mod_id.as_deref(), roots)?;
+                }
+                (cache.remove(mod_id.as_deref())?, true, None)
+            }
         },
     };
     let bytes: u64 = entries.iter().map(|entry| entry.bytes).sum();
+    let local: Vec<u64> = entries
+        .iter()
+        .filter(|entry| entry.local)
+        .map(|entry| entry.bytes)
+        .collect();
+    let local_bytes: u64 = local.iter().sum();
     if json {
         let mut payload = serde_json::json!({
             "cache": cache.root(),
             "removed": removed,
             "entries": entries,
             "bytes": bytes,
+            "local_count": local.len(),
+            "local_bytes": local_bytes,
         });
         if let (Some((unused_count, unused_bytes)), Some(object)) =
             (unused_summary, payload.as_object_mut())
@@ -285,13 +323,20 @@ pub(super) fn run(command: CacheCommand, roots: &ManagerRoots, json: bool) -> Re
     }
     for entry in &entries {
         let retired = if entry.retired { ", retired" } else { "" };
+        let local = if entry.local { ", from a file" } else { "" };
         println!(
-            "{} {} {} ({} bytes{retired})",
+            "{} {} {} ({} bytes{retired}{local})",
             entry.game_id, entry.mod_id, entry.version, entry.bytes
         );
     }
     let verb = if removed { "Removed" } else { "Total" };
     println!("{verb}: {} file(s), {bytes} bytes", entries.len());
+    if !local.is_empty() {
+        println!(
+            "Copies of archives from a file: {} file(s), {local_bytes} bytes",
+            local.len()
+        );
+    }
     Ok(())
 }
 

@@ -39,6 +39,8 @@ export function createStorageSection(api = {}) {
   sizeLine.dataset.testid = 'settings-cache-size';
   const unusedLine = element('p', 'modn-muted', '');
   unusedLine.dataset.testid = 'settings-cache-unused';
+  const localLine = element('p', 'modn-muted', '');
+  localLine.dataset.testid = 'settings-cache-local';
   const warning = element(
     'p',
     'modn-muted',
@@ -58,13 +60,17 @@ export function createStorageSection(api = {}) {
   pruneButton.disabled = true;
   actions.append(pruneButton);
 
-  card.append(sizeLine, unusedLine, warning, actions, note);
+  card.append(sizeLine, localLine, unusedLine, warning, actions, note);
 
-  let latest = { bytes: 0, count: 0, unusedBytes: 0, unusedCount: 0 };
+  let latest = { unusedCount: 0 };
 
   function renderCache(summary) {
     latest = summary;
     sizeLine.textContent = `Download cache: ${formatBytes(summary.bytes)} (${archiveLabel(summary.count)})`;
+    localLine.textContent =
+      summary.localCount > 0
+        ? `Copies of archives that you installed from a file: ${formatBytes(summary.localBytes)} (${archiveLabel(summary.localCount)}). Modn needs them to turn these mods on again.`
+        : '';
     unusedLine.textContent =
       summary.unusedCount > 0
         ? `Unused: ${formatBytes(summary.unusedBytes)} (${archiveLabel(summary.unusedCount)})`
@@ -81,10 +87,13 @@ export function createStorageSection(api = {}) {
         count: Number(summary?.count) || 0,
         unusedBytes: Number(summary?.unusedBytes) || 0,
         unusedCount: Number(summary?.unusedCount) || 0,
+        localBytes: Number(summary?.localBytes) || 0,
+        localCount: Number(summary?.localCount) || 0,
       });
     } catch (error) {
       sizeLine.textContent = 'Download cache status unavailable.';
       unusedLine.textContent = '';
+      localLine.textContent = '';
       note.textContent = messageFor(error);
     }
   }

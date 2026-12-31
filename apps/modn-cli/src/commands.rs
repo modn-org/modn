@@ -258,6 +258,9 @@ pub(super) enum CacheCommand {
         all: bool,
         #[arg(long)]
         unused: bool,
+        /// Also remove copies of archives from a file that a mod or an undo still needs.
+        #[arg(long)]
+        yes: bool,
     },
 }
 

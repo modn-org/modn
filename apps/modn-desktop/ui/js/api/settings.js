@@ -13,7 +13,7 @@ export async function updateMainBucket({ runId = newRunId() } = {}) {
   });
 }
 
-/** @returns {Promise<{bytes: number, count: number, unusedBytes: number, unusedCount: number}>} */
+/** @returns {Promise<{bytes: number, count: number, unusedBytes: number, unusedCount: number, localBytes: number, localCount: number}>} */
 export async function cacheStatus() {
   return invoke('cli_query', { request: { op: 'cache_status' } });
 }

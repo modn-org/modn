@@ -1,3 +1,7 @@
+#![allow(
+    dead_code,
+    reason = "each integration test module uses a different subset of this fixture"
+)]
 #[path = "main_bucket.rs"]
 mod main_bucket;
 
@@ -116,6 +120,17 @@ impl ToggleFixture {
     }
 
     pub fn install_without_cache(&self, name: &str) -> (Value, PathBuf) {
+        let installed = self.install_file(name);
+        for entry in fs::read_dir(self.cache()).expect("cache directory") {
+            let path = entry.expect("entry").path();
+            if path.to_string_lossy().contains(&format!("#{name}#")) {
+                fs::remove_file(path).expect("kept archive");
+            }
+        }
+        installed
+    }
+
+    pub fn install_file(&self, name: &str) -> (Value, PathBuf) {
         let archive = self.archives.join(format!("{name}.zip"));
         let file = File::create(&archive).expect("archive");
         let mut zip = zip::ZipWriter::new(file);
@@ -134,15 +149,7 @@ impl ToggleFixture {
     }
 
     pub fn install(&self, name: &str) -> Value {
-        let (report, archive) = self.install_without_cache(name);
-        let cache = self.cache();
-        fs::create_dir_all(&cache).expect("cache directory");
-        fs::copy(
-            &archive,
-            cache.join(format!("cyberpunk-2077#{name}#1.0#0000000.zip")),
-        )
-        .expect("cache entry");
-        report
+        self.install_file(name).0
     }
 
     pub fn shared_bytes(&self) -> Vec<u8> {

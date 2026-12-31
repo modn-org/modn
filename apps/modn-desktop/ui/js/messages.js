@@ -84,7 +84,8 @@ const MESSAGES = {
   HISTORY_FAILED: 'Modn could not read the operation history.',
   UNDO_NOT_FOUND: 'That operation is no longer available.',
   UNDO_CONFLICT: 'A newer operation blocks this undo.',
-  UNDO_SOURCE_MANUAL: 'Modn cannot undo a manual source.',
+  UNDO_SOURCE_MANUAL:
+    'Modn has no copy of the archive of this mod, so it cannot undo this. Install the mod from its file again.',
   UNDO_FAILED: 'The undo did not finish.',
   DOCTOR_FAILED: 'Modn could not read diagnostics.',
   CLIPBOARD_FAILED: 'Modn could not copy diagnostics to the clipboard.',

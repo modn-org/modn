@@ -21,28 +21,22 @@ fn install(fixture: &ProfileFixture, name: &str, files: &[(&str, &[u8])]) -> Val
         zip.write_all(bytes).expect("archive payload");
     }
     zip.finish().expect("archive finish");
-    let report = fixture.json(&[
+    fixture.json(&[
         "install",
         archive.to_str().expect("archive path"),
         "--path",
         fixture.game().to_str().expect("game path"),
         "--yes",
-    ]);
-    let cache = fixture.state().join("cache");
-    fs::create_dir_all(&cache).expect("cache");
-    fs::copy(
-        &archive,
-        cache.join(format!("cyberpunk-2077#{name}#1.0#0000000.zip")),
-    )
-    .expect("cache entry");
-    report
+    ])
 }
 
 fn cached_archive(fixture: &ProfileFixture, name: &str) -> PathBuf {
-    fixture
-        .state()
-        .join("cache")
-        .join(format!("cyberpunk-2077#{name}#1.0#0000000.zip"))
+    let prefix = format!("cyberpunk-2077#{name}#unknown#local-v1-");
+    fs::read_dir(fixture.state().join("cache"))
+        .expect("cache")
+        .map(|entry| entry.expect("entry").path())
+        .find(|path| path.to_string_lossy().contains(&prefix))
+        .expect("kept archive")
 }
 
 fn package_id(report: &Value) -> String {

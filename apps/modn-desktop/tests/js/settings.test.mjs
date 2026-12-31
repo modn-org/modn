@@ -99,7 +99,14 @@ test('storage section formats sizes, warns about undo, and prunes unused archive
   assert.equal(formatBytes(2048), '2.0 KiB');
   assert.equal(formatBytes(5 * 1024 * 1024), '5.0 MiB');
 
-  let state = { bytes: 3 * 1024 * 1024, count: 3, unusedBytes: 2 * 1024 * 1024, unusedCount: 2 };
+  let state = {
+    bytes: 3 * 1024 * 1024,
+    count: 3,
+    unusedBytes: 2 * 1024 * 1024,
+    unusedCount: 2,
+    localBytes: 1536 * 1024,
+    localCount: 1,
+  };
   let confirm = false;
   const card = createStorageSection({
     status: async () => state,
@@ -116,6 +123,10 @@ test('storage section formats sizes, warns about undo, and prunes unused archive
   assert.match(card.textContent, /undo may need a new download/i);
   assert.match(findByTestId(card, 'settings-cache-size').textContent, /3\.0 MiB/);
   assert.match(findByTestId(card, 'settings-cache-unused').textContent, /2\.0 MiB/);
+  assert.match(
+    findByTestId(card, 'settings-cache-local').textContent,
+    /installed from a file: 1\.5 MiB \(1 archive\)/,
+  );
   const pruneBtn = findByTestId(card, 'settings-cache-prune');
   assert.equal(pruneBtn.disabled, false);
 
@@ -128,6 +139,7 @@ test('storage section formats sizes, warns about undo, and prunes unused archive
   await flush();
   await flush();
   assert.match(findByTestId(card, 'settings-cache-note').textContent, /Removed 2 archives/);
+  assert.equal(findByTestId(card, 'settings-cache-local').textContent, '');
   assert.equal(pruneBtn.disabled, true);
 });
 

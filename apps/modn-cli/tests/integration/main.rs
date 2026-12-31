@@ -133,6 +133,8 @@ mod history_cli;
 mod install_catalog_cli;
 #[path = "../installation_only_cli.rs"]
 mod installation_only_cli;
+#[path = "../kept_archive_cli.rs"]
+mod kept_archive_cli;
 #[path = "../known_buckets_cli.rs"]
 mod known_buckets_cli;
 #[path = "../lifecycle_cli.rs"]

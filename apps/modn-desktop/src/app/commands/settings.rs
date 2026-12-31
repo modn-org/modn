@@ -127,11 +127,15 @@ fn format_cache_status(raw: &Value) -> Value {
         .map_or(0, Vec::len);
     let unused_bytes = raw.get("unused_bytes").and_then(Value::as_u64).unwrap_or(0);
     let unused_count = raw.get("unused_count").and_then(Value::as_u64).unwrap_or(0);
+    let local_bytes = raw.get("local_bytes").and_then(Value::as_u64).unwrap_or(0);
+    let local_count = raw.get("local_count").and_then(Value::as_u64).unwrap_or(0);
     json!({
         "bytes": bytes,
         "count": count,
         "unusedBytes": unused_bytes,
         "unusedCount": unused_count,
+        "localBytes": local_bytes,
+        "localCount": local_count,
     })
 }
 
@@ -237,12 +241,17 @@ mod tests {
             "bytes": 4096,
             "entries": [{"mod_id": "a"}, {"mod_id": "b"}],
             "unused_bytes": 1024,
-            "unused_count": 1
+            "unused_count": 1,
+            "local_bytes": 512,
+            "local_count": 1
         });
         let summary = format_cache_status(&raw);
         assert_eq!(
             summary,
-            json!({"bytes": 4096, "count": 2, "unusedBytes": 1024, "unusedCount": 1})
+            json!({
+                "bytes": 4096, "count": 2, "unusedBytes": 1024, "unusedCount": 1,
+                "localBytes": 512, "localCount": 1
+            })
         );
         assert!(!summary.to_string().contains("secret"));
 
