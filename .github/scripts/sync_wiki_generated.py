@@ -348,17 +348,17 @@ def main(arguments=None, root=ROOT):
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--out", type=Path, metavar="DIR", help="write only the generated pages into DIR")
     mode.add_argument("--check", action="store_true", help="validate every source and write nothing")
-    mode.add_argument("--lint-wiki", type=Path, metavar="DIR", help="check every page of a wiki")
+    mode.add_argument("--lint-wiki", type=Path, metavar="DIR", help="check every page of a wiki, with the generated pages of this checkout")
     options = parser.parse_args(arguments)
     try:
         repository = Repository(root)
+        pages = repository.pages()
         if options.lint_wiki:
-            problems = wiki_lint.lint(options.lint_wiki, repository.scan)
+            problems = wiki_lint.lint(options.lint_wiki, pages, repository.scan)
             if problems:
                 raise SyncError("\n".join(problems))
             print(f"Wiki is clean: {options.lint_wiki}")
             return 0
-        pages = repository.pages()
         if options.check and pages != repository.pages(repository.files[::-1]):
             raise SyncError("the pages depend on the order of the memory files")
         if options.out:

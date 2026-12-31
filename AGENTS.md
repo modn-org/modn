@@ -21,6 +21,8 @@ Read these documents before substantive changes:
 
 Keep [README.md](README.md) short: what Modn does, installation, a quick start and a link to the wiki. Put shipped-behavior detail in the matching wiki page. A push to the wiki is public immediately and needs the user's authorization. Commit the new `wiki` submodule pointer in the same pull request as the code.
 
+Do not push the generated wiki pages by hand; `.github/wiki/manifest.json` names them. The `Wiki sync` workflow publishes them when a merge to `main` changes one of their sources, and it replaces a page that differs from `main`. An authorization to merge such a change includes this publication.
+
 Planned work lives in GitHub milestones and issues (`gh issue list`,
 `gh api repos/modn-org/modn/milestones`); each milestone description holds its
 exit gate, and the `deferred` label marks out-of-scope work. Close an issue

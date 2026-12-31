@@ -1,6 +1,14 @@
 name: Wiki sync
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/scripts/sync_wiki_generated.py
+      - .github/wiki/manifest.json
+      - crates/modn-core/src/error/code.rs
+      - crates/modn-core/src/themes/hooks.rs
+      - memory/events/**
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:

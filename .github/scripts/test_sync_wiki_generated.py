@@ -74,6 +74,8 @@ pub fn is_stable_class(name: &str) -> bool {
 OLD, NEW = "PM-20260101-00000001", "PM-20260102-00000002"
 RELEASE, MILESTONE = "PM-20260103-00000003", "PM-20260104-00000004"
 DECISIONS = [f"PM-20260201-0000001{n}" for n in range(6)]
+GENERATED_LINKS = " ".join(f"[[{name[:-3]}]]" for name in sync.PAGES)
+WORKFLOW = sync.ROOT / ".github/workflows/wiki-sync.yml"
 
 
 def record(record_id, title="Title", body="Body.", kind="decision", supersedes=None):
@@ -325,6 +327,8 @@ class LintTests(SyncCase):
         wiki.mkdir(exist_ok=True)
         files = {"Home": "[[Getting Started]]", "_Sidebar": "[[Home]]", "Getting_Started": "# Setup"}
         files.update(pages)
+        entry = "Home" if files["_Sidebar"] is None else "_Sidebar"
+        files[entry] += f"\n\n{GENERATED_LINKS}"
         for old in wiki.rglob("*.md"):
             old.unlink()
         for name, text in files.items():
@@ -384,10 +388,33 @@ class LintTests(SyncCase):
 
     def test_the_generated_pages_lint(self):
         self.pages()
-        links = " ".join(f"[[{name[:-3]}]]" for name in sync.PAGES)
-        (self.out / "Home.md").write_text(links, encoding="utf-8")
+        (self.out / "Home.md").write_text(GENERATED_LINKS, encoding="utf-8")
         (self.out / "_Sidebar.md").write_text("[[Home]]", encoding="utf-8")
         self.assertEqual(self.run_main("--lint-wiki", self.out), (0, ""))
+
+    def test_a_stale_generated_page_does_not_fail_a_wiki(self):
+        stale = {"Architecture-Decisions": f"### Old\n\n`{OLD}` [[Nowhere]]"}
+        link = "[a](Architecture-Decisions#game-modules)"
+        self.assertEqual(self.lint(Getting_Started=link, **stale), (0, ""))
+        self.assertIn(OLD, (self.out / "Architecture-Decisions.md").read_text(encoding="utf-8"))
+        code, stderr = self.lint(Getting_Started="[a](Architecture-Decisions#old)", **stale)
+        self.assertEqual(code, 1)
+        self.assertIn("missing anchor: Architecture-Decisions#old", stderr)
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_a_merge_that_changes_an_input_starts_the_sync(self):
+        push = re.search(r"^  push:\n((?:    .*\n)+)", sync.read_text(WORKFLOW), re.M)
+        self.assertIsNotNone(push)
+        self.assertIn("    branches: [main]\n", push[1])
+        scripts = Path(".github/scripts")
+        self.assertEqual(sorted(re.findall(r"^      - (\S+)$", push[1], re.M)), sorted([
+            sync.MANIFEST.as_posix(),
+            (scripts / Path(sync.__file__).name).as_posix(),
+            sync.ERROR_CODES.as_posix(),
+            sync.THEME_HOOKS.as_posix(),
+            f"{sync.EVENTS.as_posix()}/**",
+        ]))
 
 
 if __name__ == "__main__":
