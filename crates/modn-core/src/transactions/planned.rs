@@ -4,12 +4,32 @@ use super::{ownership_key, Standing};
 use crate::planning::{insert_destination, InstallPlan};
 use crate::profile_priority::active_path_claims;
 use crate::state::profiles::{append_package, ensure_profile, transfer_memberships};
-use crate::state::Store;
+use crate::state::{RootKind, Store};
 use anyhow::{bail, Result};
 use rusqlite::{params, Transaction};
 use std::collections::BTreeSet;
 
-const NOT_WRITTEN: &str = "";
+pub(super) const NOT_WRITTEN: &str = "";
+
+const REMOVED_TABLE: &str = "planned_removals";
+
+pub(super) fn removed(store: &Store) -> Result<BTreeSet<String>> {
+    let planned: bool = store.connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM temp.sqlite_master WHERE name=?1)",
+        [REMOVED_TABLE],
+        |row| row.get(0),
+    )?;
+    if !planned {
+        return Ok(BTreeSet::new());
+    }
+    let mut query = store
+        .connection
+        .prepare(&format!("SELECT path_key FROM temp.{REMOVED_TABLE}"))?;
+    let keys = query
+        .query_map([], |row| row.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(keys)
+}
 
 struct File<'a> {
     root: &'a str,
@@ -50,16 +70,24 @@ fn leave(tx: &Transaction<'_>, game: &str, package: &str) -> Result<()> {
             journal_id: package,
         },
     )?;
+    tx.execute_batch(&format!(
+        "CREATE TEMP TABLE IF NOT EXISTS {REMOVED_TABLE}(path_key TEXT PRIMARY KEY)"
+    ))?;
     for (root, key) in won {
         if let Some(next) = active_path_claims(tx, game, &root, &key)?.first() {
             let file = File {
                 root: &next.root,
                 destination: &next.relative_path,
                 entry: &next.archive_entry,
-                blake3: &next.blake3,
+                blake3: NOT_WRITTEN,
                 bytes: next.bytes.try_into()?,
             };
             own(tx, game, &next.package_id, &file)?;
+        } else if root == RootKind::Game.label() {
+            tx.execute(
+                &format!("INSERT OR IGNORE INTO temp.{REMOVED_TABLE} VALUES (?1)"),
+                [key],
+            )?;
         }
     }
     Ok(())
@@ -99,7 +127,12 @@ impl Store {
             Some(reference) => Some(reference.to_string()),
             None => self
                 .provider_provenance(package_id)?
-                .map(|origin| origin.package),
+                .map(|origin| origin.package)
+                .or(
+                    crate::history::package_metadata(&self.connection, package_id)?
+                        .map(|recorded| recorded.mod_id)
+                        .filter(|name| name != package_id),
+                ),
         })
     }
 
@@ -144,7 +177,7 @@ impl Store {
                 own(&tx, &game, package, &file)?;
             }
             tx.execute(
-                "INSERT INTO file_claims
+                "INSERT OR IGNORE INTO file_claims
                  (package_id,game_path,root,path_key,relative_path,archive_entry,blake3,bytes)
                  VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
                 params![
@@ -166,7 +199,7 @@ impl Store {
             .collect();
         for (root, folder) in folders {
             tx.execute(
-                "INSERT INTO managed_directories
+                "INSERT OR IGNORE INTO managed_directories
                  (game_path,root,path_key,relative_path,package_id,identity)
                  VALUES (?1,?2,?3,?4,?5,?6)",
                 params![

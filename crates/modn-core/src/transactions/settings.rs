@@ -99,12 +99,14 @@ impl Store {
         game: &Path,
         folders: &[String],
     ) -> Result<BTreeSet<String>> {
-        Ok(self
-            .managed_settings(&game.to_string_lossy(), folders)?
-            .into_iter()
-            .filter(|file| !file.changed)
-            .map(|file| file.key)
-            .collect())
+        let mut unchanged = super::planned::removed(self)?;
+        unchanged.extend(
+            self.managed_settings(&game.to_string_lossy(), folders)?
+                .into_iter()
+                .filter(|file| !file.changed)
+                .map(|file| file.key),
+        );
+        Ok(unchanged)
     }
 
     pub(crate) fn changed_settings(&self) -> Result<Vec<(String, String)>> {
@@ -154,12 +156,11 @@ impl Store {
         rows.into_iter()
             .filter(|(_, destination, ..)| in_folders(folders, destination))
             .map(|(key, destination, blake3, bytes)| {
-                let status =
-                    verify_generated(Path::new(game), &destination, bytes.try_into()?, &blake3);
-                Ok(ManagedSettings {
-                    key,
-                    changed: status == IntegrityStatus::Modified,
-                })
+                let bytes = bytes.try_into()?;
+                let changed = blake3 != super::planned::NOT_WRITTEN
+                    && verify_generated(Path::new(game), &destination, bytes, &blake3)
+                        == IntegrityStatus::Modified;
+                Ok(ManagedSettings { key, changed })
             })
             .collect()
     }

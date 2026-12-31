@@ -27,6 +27,27 @@ fn publish(world: &World, name: &str, version: &str, needs: &[&str], libraries: 
     world.serve(name, version, needs, &archive(&files));
 }
 
+fn change_policy(world: &World, old: &str, new: &str) {
+    let main = world.fixture.modules.join("test-game/main.lua");
+    let policy = fs::read_to_string(&main).expect("policy");
+    assert!(policy.contains(old));
+    fs::write(&main, policy.replace(old, new)).expect("policy");
+}
+
+fn folder_for(world: &World, sources: &str) {
+    let kind = "kind = \"test-plugin\",";
+    let folder = format!("{kind} owned_directory = {sources} and \"addons\" or nil,");
+    change_policy(world, kind, &folder);
+}
+
+fn make_settings(world: &World) {
+    let manifest = world.fixture.modules.join("test-game/module.json");
+    let mut value: Value =
+        serde_json::from_slice(&fs::read(&manifest).expect("module")).expect("JSON");
+    value["settings"] = json!(["addons"]);
+    fs::write(&manifest, value.to_string()).expect("module");
+}
+
 fn world_that_shares(loader: &[&str], boats: &[&str]) -> World {
     let world = World::new();
     publish(&world, "Loader", "5.4.0", &[], loader);
@@ -116,14 +137,7 @@ fn a_folder_that_one_new_mod_owns_blocks_the_other_mod() {
         ("Boats", "exclusive directory overlaps"),
     ] {
         let world = World::new();
-        let main = world.fixture.modules.join("test-game/main.lua");
-        let policy = fs::read_to_string(&main).expect("policy");
-        let kind = "kind = \"test-plugin\",";
-        assert!(policy.contains(kind));
-        let folder = format!(
-            "{kind} owned_directory = string.find(source, \"{owner}\") and \"addons\" or nil,"
-        );
-        fs::write(&main, policy.replace(kind, &folder)).expect("policy");
+        folder_for(&world, &format!("string.find(source, \"{owner}\")"));
         let review = review(&world, "install");
         let blockers = &review["packages"][1]["plan"]["blockers"];
         let message = blockers[0]["message"].as_str().expect("message");
@@ -133,8 +147,76 @@ fn a_folder_that_one_new_mod_owns_blocks_the_other_mod() {
 }
 
 #[test]
+fn a_third_mod_is_reviewed_after_a_conflict_of_two_others() {
+    let world = World::new();
+    publish(&world, "Middle", "1.0.0", &[], &["Middle"]);
+    let needs = ["Team-Loader-5.4.0", "Team-Middle-1.0.0"];
+    publish(&world, "Boats", "1.2.0", &needs, &["Boats"]);
+    folder_for(
+        &world,
+        "(string.find(source, \"Loader\") or string.find(source, \"Middle\"))",
+    );
+    let review = review(&world, "install");
+    assert_eq!(review["packages"].as_array().map(Vec::len), Some(3));
+    let blockers = &review["packages"][1]["plan"]["blockers"];
+    assert_eq!(blockers[0]["code"], "NEEDED_MOD_CONFLICT", "{review}");
+}
+
+#[test]
+fn two_new_mods_with_the_same_archive_are_blocked_in_the_review() {
+    let world = World::new();
+    let same = archive(&[("package/plugins/Same.dll", dotnet_library())]);
+    world.serve("Loader", "5.4.0", &[], &same);
+    world.serve("Boats", "1.2.0", &["Team-Loader-5.4.0"], &same);
+    let review = review(&world, "install");
+    let blockers = &review["packages"][1]["plan"]["blockers"];
+    assert_eq!(blockers[0]["code"], "ALREADY_INSTALLED", "{review}");
+    assert_eq!(review["packages"][0]["plan"]["blockers"], json!([]));
+    assert_eq!(world.installed(), 0);
+}
+
+#[test]
+fn a_new_mod_takes_a_settings_file_from_a_new_mod_that_took_it() {
+    let world = world_that_shares(&["Loader", "Shared"], &["Boats", "Shared"]);
+    make_settings(&world);
+    publish(&world, "Rafts", "1.0.0", &[], &["Rafts", "Shared"]);
+    answer_of(&world.install(&["Team/Rafts", "--yes"]));
+    let review = review(&world, "install");
+    assert_eq!(review["packages"][1]["plan"]["kept_settings"], json!(null));
+    assert_eq!(
+        replaced(&review, 1),
+        [["addons/Shared.dll", "Team/Loader"].map(str::to_owned)]
+    );
+    write(&world, "install", &review);
+    assert_eq!(owner_text(&world, "Shared"), "Boats 1.2.0");
+}
+
+#[test]
+fn a_review_names_a_mod_that_came_from_a_file() {
+    let world = world_that_shares(&["Loader", "Shared"], &["Boats"]);
+    let file = world.fixture.temp.path().join("Handmade.zip");
+    let shared = "package/plugins/Shared.dll";
+    fs::write(&file, archive(&[(shared, dotnet_library())])).expect("archive");
+    let path = file.to_str().expect("path");
+    answer_of(&world.run(&["install", path, "--yes", "--allow-executable", shared]));
+    let review = ["online", "install", "Team/Boats", "--dry-run", "--download"];
+    let text = world.text(&review);
+    let line = "  replaces addons/Shared.dll of Handmade";
+    assert!(text.lines().any(|shown| shown == line), "{text}");
+}
+
+#[test]
 fn an_update_names_a_file_that_moves_between_its_mods() {
+    for settings in [false, true] {
+        a_file_that_moves_is_named(settings);
+    }
+}
+
+fn a_file_that_moves_is_named(settings: bool) {
     let world = world_that_shares(&["Loader"], &["Boats"]);
+    if settings {
+        make_settings(&world);
+    }
     answer_of(&world.install(&["Team/Boats", "--yes"]));
     publish_news(&world, &["Loader", "Shared"], &["Boats", "Shared"]);
     let review = review(&world, "update");
@@ -161,7 +243,16 @@ fn an_update_does_not_name_a_file_that_its_mod_had_before() {
 
 #[test]
 fn an_update_lets_a_file_move_to_another_mod() {
+    for settings in [false, true] {
+        a_dropped_file_moves(settings);
+    }
+}
+
+fn a_dropped_file_moves(settings: bool) {
     let world = world_that_shares(&["Loader", "Extra"], &["Boats"]);
+    if settings {
+        make_settings(&world);
+    }
     answer_of(&world.install(&["Team/Boats", "--yes"]));
     publish_news(&world, &["Loader"], &["Boats", "Extra"]);
     let review = review(&world, "update");
@@ -172,13 +263,10 @@ fn an_update_lets_a_file_move_to_another_mod() {
 }
 
 #[test]
-fn a_module_sees_the_new_files_of_an_updated_mod() {
+fn a_module_does_not_see_a_file_that_an_update_removes() {
     let world = world_that_shares(&["Loader", "Extra"], &["Boats"]);
     answer_of(&world.install(&["Team/Boats", "--yes"]));
-    let main = world.fixture.modules.join("test-game/main.lua");
-    let policy = fs::read_to_string(&main).expect("policy");
     let start = "local blockers = {}";
-    assert!(policy.contains(start));
     let check = format!(
         "{start}
         for _, file in ipairs(files) do
@@ -189,7 +277,7 @@ fn a_module_sees_the_new_files_of_an_updated_mod() {
             end
         end"
     );
-    fs::write(&main, policy.replace(start, &check)).expect("policy");
+    change_policy(&world, start, &check);
     publish_news(&world, &["Loader"], &["Boats"]);
     let review = review(&world, "update");
     assert_eq!(review["reviewable"], true, "{review}");
@@ -199,7 +287,16 @@ fn a_module_sees_the_new_files_of_an_updated_mod() {
 
 #[test]
 fn an_update_names_the_mod_that_gets_a_file_back_before_it_is_replaced() {
+    for settings in [false, true] {
+        a_returned_file_is_named(settings);
+    }
+}
+
+fn a_returned_file_is_named(settings: bool) {
     let world = world_that_shares(&["Loader", "Extra"], &["Boats"]);
+    if settings {
+        make_settings(&world);
+    }
     publish(&world, "Rafts", "1.0.0", &[], &["Rafts", "Extra"]);
     answer_of(&world.install(&["Team/Rafts", "--yes"]));
     answer_of(&world.install(&["Team/Boats", "--yes"]));
