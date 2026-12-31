@@ -182,6 +182,11 @@ pub(super) fn run(
             Vec::new()
         };
         print_plan(&target, json, true)?;
+        if !json {
+            for path in plan.iter().flat_map(|restore| &restore.plan.kept_settings) {
+                println!("  keeps your {path}");
+            }
+        }
         if !json && !plan.is_empty() {
             println!("Archives verified; no game file or manager record changes.");
         }

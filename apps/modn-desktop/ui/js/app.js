@@ -1,7 +1,11 @@
+import { checkForUpdate, updateSettings } from './api.js';
 import * as collection from './collection.js';
 import * as details from './details.js';
 import * as home from './home.js';
 import * as library from './library.js';
+import * as settings from './settings.js';
+import { offerUpdate } from './settings/update-offer.js';
+import { messageFor } from './messages.js';
 import { startNxmRouting } from './nxm.js';
 import * as online from './online.js';
 import { parseRoute } from './route.js';
@@ -9,7 +13,7 @@ import { showToast } from './toast.js';
 import { clearTheme, loadThemeForGame } from './theme/controller.js';
 import { createThemePanel } from './theme/panel.js';
 
-const SCREENS = { home, library, details, collection, online };
+const SCREENS = { home, library, details, collection, online, settings };
 const mount = document.getElementById('modn-view');
 const themePanel = createThemePanel(document.getElementById('modn-theme-host'));
 let navigation = 0;
@@ -46,6 +50,7 @@ function applyThemeFor(gameId) {
 async function renderRoute() {
   const ctx = parseRoute(window.location.hash);
   const module = SCREENS[ctx.view];
+  updateRailCurrent(ctx.view);
   if (module === library && library.showPage(ctx)) {
     return;
   }
@@ -85,10 +90,51 @@ async function renderRoute() {
   }
 }
 
+function updateRailCurrent(view) {
+  const rail = document.body?.querySelector?.('.modn-rail');
+  if (!rail) {
+    return;
+  }
+  for (const link of rail.querySelectorAll('.modn-rail__link')) {
+    const active =
+      (link.dataset.testid === 'nav-home' && view === 'home') ||
+      (link.dataset.testid === 'nav-settings' && view === 'settings');
+    if (active) {
+      link.setAttribute('aria-current', 'page');
+    } else {
+      link.removeAttribute('aria-current');
+    }
+  }
+}
+
+async function checkForUpdatesOnStartup() {
+  try {
+    const preferences = await updateSettings();
+    if (preferences?.checkOnStartup !== true) {
+      return;
+    }
+    const result = await checkForUpdate();
+    if (result?.status !== 'available') {
+      return;
+    }
+    showToast(`Modn v${result.version} is available`, {
+      actionLabel: 'Update & Restart',
+      lasting: true,
+      onAction: () => {
+        offerUpdate(result);
+        window.location.hash = '#/settings';
+      },
+    });
+  } catch {
+    // Startup update checks are best effort and never block the app.
+  }
+}
+
 window.addEventListener('hashchange', () => {
   void renderRoute();
 });
 
 applyThemeFor(null);
 void renderRoute();
+void checkForUpdatesOnStartup();
 void startNxmRouting();

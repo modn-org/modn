@@ -237,6 +237,8 @@ impl Store {
         policy: NativeInjectorPolicy,
         fault: Option<Fault>,
     ) -> Result<ManagedPackage> {
+        self.record_settings_folders(game, &proposal.settings_folders)?;
+        self.release_changed_settings()?;
         let old = self.installed_package(game, package_id)?;
         old.ensure_unpinned()?;
         if let Successor::Catalog(release) = successor {

@@ -187,6 +187,15 @@ impl BucketStore {
         Ok(registered)
     }
 
+    pub(super) fn load_info(
+        &self,
+        name: &str,
+        path: &Path,
+        trust: ModuleTrustState,
+    ) -> Result<BucketInfo> {
+        Ok(self.load(name, path, trust)?.0)
+    }
+
     fn load(
         &self,
         name: &str,
@@ -308,35 +317,7 @@ impl BucketStore {
     /// List the local main bucket and registered local buckets.
     pub fn list(&self) -> Result<Vec<BucketInfo>> {
         let mut all = vec![self.official()?.0];
-        for (id, registration) in self.registrations()? {
-            let revision = registration.revision(&id)?;
-            let trust = ModuleSourceRegistrationFacts::from_registration(&registration)
-                .bucket_trust_state();
-            let signer_key_id = revision.map(|revision| revision.signer().key_id.clone());
-            let signer = registration.catalog_signer();
-            let revocation_key_id = signer.and_then(|signer| signer.revocation_key_id.clone());
-            let previous_signers = signer
-                .map(|signer| signer.previous_signers.clone())
-                .unwrap_or_default();
-            let revoked_signers = signer
-                .map(|signer| signer.revoked_signers.clone())
-                .unwrap_or_default();
-            let primary = super::mirrors::registration_primary(&registration);
-            let source_kind = primary.as_ref().map(|host| host.kind_name().to_owned());
-            let mut info = self.load(&id, &registration.path, trust)?.0;
-            info.signer_key_id = signer_key_id;
-            info.revocation_key_id = revocation_key_id;
-            info.previous_signers = previous_signers;
-            info.revoked_signers = revoked_signers;
-            info.source_kind = source_kind;
-            info.primary = primary;
-            info.mirrors = super::mirrors::registration_mirrors(&registration);
-            if let Some(followed) = self.followed_catalog(&id)? {
-                info.followed_key = Some(followed.key.key_id().to_string());
-                info.origin_source = Some(followed.origin_source);
-            }
-            all.push(info);
-        }
+        all.extend(self.list_registered()?);
         Ok(all)
     }
 

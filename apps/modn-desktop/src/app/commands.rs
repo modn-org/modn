@@ -4,11 +4,13 @@ pub(crate) mod dispatch;
 pub(crate) mod domain;
 pub(crate) mod fomod;
 pub(crate) mod games;
+pub(crate) mod host;
 pub(crate) mod library;
 pub(crate) mod nxm;
 pub(crate) mod online;
 pub(crate) mod operations;
 pub(crate) mod profiles;
+pub(crate) mod settings;
 pub(crate) mod themes;
 
 mod args;
@@ -32,7 +34,7 @@ pub(crate) const COMMANDS: &[&str] = &["cli_query", "cli_write", "theme", "nxm",
 
 const PROGRESS_EVENT: &str = "modn://progress";
 
-pub(super) fn ensure_not_cancelled(run: &RunGuard) -> Result<(), CommandError> {
+pub(crate) fn ensure_not_cancelled(run: &RunGuard) -> Result<(), CommandError> {
     if run.token().is_cancelled() {
         return Err(CommandError::cancelled());
     }
@@ -103,7 +105,7 @@ fn with_operation_id(value: Value) -> Value {
     Value::Object(object)
 }
 
-fn emit_progress(app: &tauri::AppHandle, run_id: &str, event: &ProgressEvent) {
+pub(crate) fn emit_progress(app: &tauri::AppHandle, run_id: &str, event: &ProgressEvent) {
     if let Err(error) = app.emit(PROGRESS_EVENT, progress_payload(run_id, event)) {
         eprintln!("Modn could not deliver a progress event: {error}");
     }

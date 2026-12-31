@@ -1,3 +1,4 @@
+use crate::buckets::PackageSource;
 use crate::manager_roots::ManagerRoots;
 use crate::progress::OperationControl;
 use anyhow::{bail, Context, Result};
@@ -179,7 +180,7 @@ impl Store {
         let mut store = Self::with(connection, state_root);
         if !store.changed_settings()?.is_empty() {
             store.connection = migrate::copy_to_memory(&store.connection)?;
-            store.release_changed_settings()?;
+            store.forget_settings(&store.changed_settings()?)?;
             store.connection.pragma_update(None, "query_only", true)?;
         }
         Ok(store)
@@ -252,10 +253,12 @@ impl Store {
         if managed || pending {
             bail!("cannot unregister game with managed packages or pending transactions; uninstall or recover first");
         }
-        tx.execute(
-            "DELETE FROM created_directories WHERE game_path=?1",
-            [path_text],
-        )?;
+        for table in ["created_directories", "settings_folders"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE game_path=?1"),
+                [path_text],
+            )?;
+        }
         if tx.execute(
             "DELETE FROM game_installations WHERE game_id=?1 AND path=?2",
             params![entry.game_id, path_text],
@@ -287,6 +290,40 @@ impl Store {
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(installations)
+    }
+
+    /// Lowercase BLAKE3 digests of the archives that Modn still needs, across
+    /// every registered game.
+    ///
+    /// They belong to installed packages, to pending transactions, and to
+    /// releases that an undo restores and that Modn cannot download again.
+    pub fn active_archive_digests(&self) -> Result<std::collections::BTreeSet<String>> {
+        let mut statement = self.connection.prepare(
+            "SELECT archive_blake3 FROM managed_packages WHERE archive_blake3 IS NOT NULL
+             UNION
+             SELECT archive_blake3 FROM pending_transactions WHERE archive_blake3 IS NOT NULL",
+        )?;
+        let mut digests = statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let restorable = self
+            .history(None)?
+            .into_iter()
+            .flat_map(|operation| operation.packages)
+            .filter_map(|package| package.release_before)
+            .filter(|release| {
+                !matches!(
+                    release.source,
+                    Some(PackageSource::Https { .. } | PackageSource::GithubRelease { .. })
+                )
+            });
+        digests.extend(restorable.filter_map(|release| release.archive_blake3));
+        Ok(digests
+            .iter()
+            .map(|digest| digest.strip_prefix("blake3:").unwrap_or(digest))
+            .filter(|digest| !digest.is_empty())
+            .map(str::to_ascii_lowercase)
+            .collect())
     }
 }
 

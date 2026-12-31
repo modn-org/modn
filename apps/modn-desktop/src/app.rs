@@ -11,7 +11,11 @@ mod state;
 mod theme_assets;
 mod theme_diagnostics;
 mod theme_protocol;
+mod transfer;
+mod update_settings;
+mod updater;
 mod window;
+mod work_gate;
 
 use crate::backend::{Backend, has_default_theme_flag, has_silent_flag};
 use state::AppState;
@@ -40,7 +44,9 @@ pub(crate) fn run() {
     let profile = backend.as_ref().map(|backend| backend.state.as_path());
     let appearance = appearance::Appearance::load(profile);
     let auto_images = auto_images::AutoImages::load(profile);
-    let state = AppState::new(backend, default_theme, appearance, auto_images);
+    let update_settings = update_settings::UpdateSettings::load(profile);
+    let state = AppState::new(backend, default_theme, appearance, auto_images)
+        .with_update_settings(update_settings);
     let launch: Vec<String> = std::env::args().skip(1).collect();
     if let Some(link) = nxm_links::link_in(&launch) {
         state.nxm.receive(link);
@@ -49,13 +55,15 @@ pub(crate) fn run() {
         tauri::Builder::default().plugin(tauri_plugin_single_instance::init(forward_launch)),
     ))
     .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_updater::Builder::new().build())
     .manage(state)
+    .manage(updater::KeptUpdate::default())
     .invoke_handler(tauri::generate_handler![
         commands::dispatch::cli_query,
         commands::dispatch::cli_write,
         commands::dispatch::theme,
         commands::dispatch::nxm,
-        commands::dispatch::host,
+        commands::host::host,
     ])
     .setup(move |app| {
         let appearance = app.state::<AppState>().appearance();

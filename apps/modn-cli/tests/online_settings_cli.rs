@@ -196,9 +196,85 @@ fn a_mod_that_has_only_an_edited_settings_file_stays_usable() {
     edit(&world);
     done(&world, &["online", "install", "Team/Boats"]);
     done(&world, &["uninstall", "Team/Boats"]);
+
+    let files = [("package/config/Loader.cfg", b"new".to_vec())];
+    world.serve("Loader", "5.5.0", &[], &archive(&files));
+    world.forget_answers();
+    let change = done(&world, &["online", "update", "Team/Loader"]);
+    undo(&world, &change);
+    done(&world, &["uninstall", "Team/Loader"]);
+    undo_last(&world);
+    assert_eq!(world.installed(), 1);
     done(&world, &["uninstall", "Team/Loader"]);
     assert_eq!(settings(&world), EDIT);
     assert_eq!(world.installed(), 0);
+}
+
+fn install_rafts_over_the_loader(world: &World) -> Vec<u8> {
+    done(world, &["online", "install", "Team/Loader"]);
+    let files = [
+        ("package/plugins/Rafts.dll", dotnet_library()),
+        ("package/config/Loader.cfg", b"rafts".to_vec()),
+    ];
+    let rafts = archive(&files);
+    world.serve("Rafts", "1.0.0", &[], &rafts);
+    done(world, &["online", "install", "Team/Rafts"]);
+    assert_eq!(settings(world), b"rafts");
+    rafts
+}
+
+#[test]
+fn an_edit_of_a_shared_settings_file_outlives_both_mods() {
+    let world = world();
+    install_rafts_over_the_loader(&world);
+    edit(&world);
+    for package in ["Team/Rafts", "Team/Loader"] {
+        done(&world, &["uninstall", package]);
+        assert_eq!(settings(&world), EDIT, "{package}");
+    }
+    assert_eq!(world.installed(), 0);
+}
+
+#[test]
+fn a_settings_file_of_another_mod_is_not_the_file_of_the_player() {
+    let world = world();
+    let rafts = install_rafts_over_the_loader(&world);
+    done(&world, &["uninstall", "Team/Rafts"]);
+    assert_eq!(settings(&world), b"old");
+    let history = answer_of(&world.run(&["history"]));
+    let newest = history[0]["id"].as_str().expect("operation");
+    world.refused(&["undo", newest, "--yes"], "EXISTING_FILE", "Loader.cfg");
+
+    let file = world.fixture.game.join("../Rafts.zip");
+    fs::write(&file, &rafts).expect("archive");
+    fs::write(
+        world.fixture.game.join("addons/Rafts.dll"),
+        dotnet_library(),
+    )
+    .expect("a manual mod");
+    let file = file.to_str().expect("path");
+    world.refused(
+        &["adopt", file, "--acknowledge", "--yes"],
+        "",
+        "owned by another managed package",
+    );
+}
+
+#[test]
+fn a_mod_cannot_own_a_folder_with_settings() {
+    let world = world();
+    let main = world.fixture.modules.join("test-game/main.lua");
+    let policy = fs::read_to_string(&main).expect("policy");
+    let kind = "kind = \"test-config\",";
+    for folder in ["config", "config/Loader"] {
+        let owned = format!("{kind} owned_directory = \"{folder}\",");
+        fs::write(&main, policy.replace(kind, &owned)).expect("policy");
+        world.refused(
+            &["online", "install", "Team/Loader", "--yes"],
+            "SETTINGS_IN_OWNED_FOLDER",
+            "config/Loader.cfg",
+        );
+    }
 }
 
 fn package_id(world: &World) -> String {

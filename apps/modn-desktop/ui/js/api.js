@@ -75,6 +75,7 @@
  * @property {PlanOperation[]} operations
  * @property {PlanBlocker[]} blockers
  * @property {string[]} skipped_generated_files
+ * @property {string[]} [kept_settings] settings files that stay as the player left them
  * @property {string} review_identity
  * @property {Approval} [approval]
  *
@@ -190,3 +191,17 @@ export {
   setProfileOrder,
   switchProfile,
 } from './api/profiles.js';
+
+export {
+  bucketStatus,
+  cacheStatus,
+  checkForUpdate,
+  installUpdate,
+  nexusAuthClear,
+  nexusAuthLogin,
+  nexusAuthStatus,
+  pruneCache,
+  setUpdateSettings,
+  updateMainBucket,
+  updateSettings,
+} from './api/settings.js';

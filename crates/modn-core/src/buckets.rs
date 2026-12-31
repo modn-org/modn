@@ -22,6 +22,7 @@ mod rotation;
 mod sequence;
 mod signature;
 mod snapshot;
+mod status;
 mod store;
 mod suggestion;
 mod sync;
@@ -78,6 +79,7 @@ pub use signature::{
     CatalogPublicKey, CatalogStatement, VerifiedCatalog,
 };
 pub use snapshot::BucketSnapshot;
+pub use status::MainBucketStatus;
 pub use store::{validate_bucket_metadata, BucketInfo, BucketPackage, BucketStore};
 pub use suggestion::{
     AnsweredSuggestion, SuggestionAnswer, SuggestionAnswers, SUGGESTION_ANSWERS_FILE,

@@ -36,6 +36,8 @@ mod journal_state_tests;
 #[cfg(test)]
 mod lifecycle_tests;
 mod native_injector;
+#[cfg(test)]
+mod needed_archive_tests;
 mod new_paths;
 pub(crate) mod nexus;
 #[cfg(test)]
@@ -87,7 +89,7 @@ mod settings;
 mod stack;
 mod staging;
 mod standing;
-pub(crate) use settings::in_folders;
+pub(crate) use settings::{in_folders, meets_folders};
 pub(crate) use standing::{path_key, Standing};
 #[cfg(test)]
 mod settings_tests;
@@ -124,7 +126,7 @@ pub use catalog::{
 pub use cleanup::CleanupApproval;
 pub(crate) use direct_origin::DirectOrigin;
 use direct_origin::OriginRecord;
-pub(crate) use journal::lock_store;
+pub(crate) use journal::{lock_store, lock_transactions};
 pub use journal::{ManagedPackage, OwnedFile};
 pub use native_injector::{
     NativeInjectorNotAllowed, NativeInjectorPolicy, NATIVE_INJECTOR_FLAG,

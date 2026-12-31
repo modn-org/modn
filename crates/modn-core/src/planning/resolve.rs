@@ -106,6 +106,14 @@ fn executable_issue(
 ///
 /// Returns the error of the game module or a filesystem failure.
 pub fn resolve(request: &super::ResolveRequest<'_>) -> anyhow::Result<InstallPlan> {
+    let unchanged = |folders: &[String]| match request.settings_store.or(request.store) {
+        Some(store) => store.unchanged_settings(&request.game.canonicalize()?, folders),
+        None => Ok(request
+            .replaced
+            .iter()
+            .map(|path| crate::transactions::ownership_key(path))
+            .collect()),
+    };
     if let Some(store) = request.store {
         if !fs::symlink_metadata(request.game)?.file_type().is_dir() {
             anyhow::bail!("installation root must be a real directory, not a link");
@@ -123,19 +131,11 @@ pub fn resolve(request: &super::ResolveRequest<'_>) -> anyhow::Result<InstallPla
                     .as_ref()
                     .is_some_and(|standing| !standing.writes(root, destination))
         };
-        let unchanged = |folders: &[String]| store.unchanged_settings(&game, folders);
         let mut plan = resolve_inner(request, &may_exist, &unchanged, claimed)?;
         plan.overrides = store.claim_overrides(&game, &plan, request.replaced_package)?;
         return Ok(plan);
     }
-    let replaced = |_: &[String]| {
-        Ok(request
-            .replaced
-            .iter()
-            .map(|path| crate::transactions::ownership_key(path))
-            .collect())
-    };
-    resolve_inner(request, &|_, _| false, &replaced, Spellings::default())
+    resolve_inner(request, &|_, _| false, &unchanged, Spellings::default())
 }
 
 fn is_regular_file(path: &Path) -> bool {
@@ -387,6 +387,20 @@ fn resolve_inner(
                 }
             },
         };
+        if request.owned_directory.as_ref().is_some_and(|folder| {
+            request.root == crate::state::RootKind::Game
+                && crate::transactions::meets_folders(&settings_folders, folder)
+        }) {
+            issue(
+                &mut blockers,
+                "SETTINGS_IN_OWNED_FOLDER",
+                format!(
+                    "The game module claims a folder with settings files: {}",
+                    request.destination
+                ),
+            );
+            continue;
+        }
         if request.root == crate::state::RootKind::Game
             && crate::transactions::in_folders(&settings_folders, &request.destination)
             && is_regular_file(&game.join(&request.destination))
@@ -423,13 +437,8 @@ fn resolve_inner(
             root: request.root.label().to_owned(),
         });
     }
-    if operations.is_empty() {
-        let message = if kept_settings.is_empty() {
-            "No files selected"
-        } else {
-            "The game folder already has your own copy of every file of this package"
-        };
-        issue(&mut blockers, "NO_INSTALLABLE_FILES", message);
+    if operations.is_empty() && kept_settings.is_empty() {
+        issue(&mut blockers, "NO_INSTALLABLE_FILES", "No files selected");
     }
     if crate::archive::inspect(&inspection.archive)
         .map_or(true, |current| current.blake3 != inspection.blake3)

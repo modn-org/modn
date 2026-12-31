@@ -231,6 +231,47 @@ fn domain_enums_reject_unknown_ops_and_unknown_fields() {
     assert!(
         serde_json::from_value::<HostOp>(json!({"op": "copy_diagnostics", "extra": 1})).is_err()
     );
+    serde_json::from_value::<CliQuery>(json!({"op": "bucket_status"})).expect("bucket_status");
+    assert!(
+        serde_json::from_value::<CliQuery>(json!({"op": "bucket_status", "extra": 1})).is_err()
+    );
+    serde_json::from_value::<CliQuery>(json!({"op": "cache_status"})).expect("cache_status");
+    serde_json::from_value::<CliQuery>(json!({"op": "nexus_auth_status"}))
+        .expect("nexus_auth_status");
+    serde_json::from_value::<CliQuery>(json!({"op": "nexus_auth_clear"}))
+        .expect("nexus_auth_clear");
+    serde_json::from_value::<CliWrite>(json!({"op": "update_main_bucket"}))
+        .expect("update_main_bucket");
+    serde_json::from_value::<CliWrite>(json!({"op": "nexus_auth_login"}))
+        .expect("nexus_auth_login");
+    assert!(
+        serde_json::from_value::<CliWrite>(json!({"op": "nexus_auth_login", "apiKey": "x"}))
+            .is_err()
+    );
+    serde_json::from_value::<HostOp>(json!({"op": "prune_cache"})).expect("prune_cache");
+    serde_json::from_value::<HostOp>(json!({"op": "update_settings"})).expect("update_settings");
+    serde_json::from_value::<HostOp>(json!({
+        "op": "set_update_settings",
+        "channel": "nightly",
+        "checkOnStartup": false
+    }))
+    .expect("set_update_settings");
+    assert!(
+        serde_json::from_value::<HostOp>(json!({
+            "op": "set_update_settings",
+            "channel": "nightly",
+            "checkOnStartup": false,
+            "extra": true
+        }))
+        .is_err()
+    );
+    serde_json::from_value::<HostOp>(json!({"op": "check_for_update"})).expect("check_for_update");
+    assert!(
+        serde_json::from_value::<HostOp>(json!({"op": "check_for_update", "extra": true})).is_err()
+    );
+    serde_json::from_value::<CliWrite>(json!({"op": "install_update", "version": "0.12.0"}))
+        .expect("install_update");
+    assert!(serde_json::from_value::<CliWrite>(json!({"op": "install_update"})).is_err());
 }
 
 #[test]

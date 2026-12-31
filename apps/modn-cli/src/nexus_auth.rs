@@ -1,6 +1,8 @@
+use crate::progress::Progress;
 use anyhow::{bail, Context, Result};
 use clap::Subcommand;
 use modn_core::acquisition::NexusApiKey;
+use modn_core::progress::OperationControl;
 use std::env;
 use std::io::{self, BufRead};
 #[cfg(test)]
@@ -137,7 +139,7 @@ impl SecretStore for MemoryStore {
     }
 }
 
-pub(super) fn run(command: &AuthCommand, json: bool) -> Result<()> {
+pub(super) fn run(command: &AuthCommand, json: bool, progress: &Progress) -> Result<()> {
     match command {
         AuthCommand::Nexus { command } => match command {
             NexusAuthCommand::Set => set(json),
@@ -151,6 +153,7 @@ pub(super) fn run(command: &AuthCommand, json: bool) -> Result<()> {
                 let sign_in = crate::nexus_sso::SignIn {
                     endpoint: crate::nexus_sso::SSO_ENDPOINT,
                     application,
+                    heartbeat: crate::nexus_sso::HEARTBEAT,
                     timeout: std::time::Duration::from_secs(*timeout),
                 };
                 let mut open = |url: &str| {
@@ -159,7 +162,12 @@ pub(super) fn run(command: &AuthCommand, json: bool) -> Result<()> {
                         crate::nexus_sso::open_in_browser(url);
                     }
                 };
-                login(&KeyringStore::modn(), &sign_in, &mut open)?;
+                login_with_control(
+                    &KeyringStore::modn(),
+                    &sign_in,
+                    &mut open,
+                    progress.control(),
+                )?;
                 print_login(json);
                 Ok(())
             }
@@ -185,12 +193,22 @@ fn save_key(store: &dyn SecretStore, reader: impl BufRead) -> Result<()> {
     store.set(key.expose_secret())
 }
 
+#[cfg(test)]
 fn login(
     store: &dyn SecretStore,
     sign_in: &crate::nexus_sso::SignIn<'_>,
     open: &mut dyn FnMut(&str),
 ) -> Result<()> {
-    let key = sign_in.run(open)?;
+    login_with_control(store, sign_in, open, &OperationControl::default())
+}
+
+fn login_with_control(
+    store: &dyn SecretStore,
+    sign_in: &crate::nexus_sso::SignIn<'_>,
+    open: &mut dyn FnMut(&str),
+    control: &OperationControl,
+) -> Result<()> {
+    let key = sign_in.run_with_control(open, control)?;
     store.set(key.expose_secret())
 }
 

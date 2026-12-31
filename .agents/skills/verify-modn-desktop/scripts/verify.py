@@ -50,6 +50,7 @@ JOURNEYS = [
     (22, "conflicts", "journeys_conflicts:journey_conflicts"),
     (23, "health", "journeys_health:journey_health"),
     (24, "online", "journeys_online:journey_online"),
+    (25, "settings", "journeys_settings:journey_settings"),
 ]
 
 
