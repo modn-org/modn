@@ -230,8 +230,13 @@ fn a_start_of_the_game_needs_no_write() {
 #[test]
 fn a_settings_folder_covers_only_the_files_below_it() {
     let folders = ["BepInEx/config".to_owned()];
-    assert!(in_folders(&folders, "bepinex/Config/sub/a.cfg"));
-    assert!(meets_folders(&folders, "bepinex"));
+    assert!(in_folders(&folders, "BepInEx/config/sub/a.cfg"));
+    assert!(meets_folders(&folders, "BepInEx"));
+    assert_eq!(
+        in_folders(&folders, "bepinex/Config/sub/a.cfg"),
+        cfg!(windows)
+    );
+    assert_eq!(meets_folders(&folders, "bepinex"), cfg!(windows));
     assert!(meets_folders(&folders, "BepInEx/config/sub"));
     assert!(!meets_folders(&folders, "BepInEx/configs"));
     for other in [
