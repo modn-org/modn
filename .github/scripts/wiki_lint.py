@@ -107,10 +107,10 @@ def links(text):
 class Wiki:
     """The pages of one wiki folder and the problems found in them."""
 
-    def __init__(self, root):
+    def __init__(self, root, generated):
         self.root = Path(root)
         self.problems = []
-        self.raw, self.text, self.names = {}, {}, {}
+        self.raw, self.names = {}, {}
         for path in sorted(self.root.rglob("*.md")):
             relative = path.relative_to(self.root)
             if ".git" in relative.parts:
@@ -121,7 +121,10 @@ class Wiki:
                 continue
             self.names[path.stem] = name
             self.raw[name] = path.read_text(encoding="utf-8")
-            self.text[name] = strip_fences(self.raw[name])
+        for name, text in generated.items():
+            self.names[Path(name).stem] = name
+            self.raw[name] = text
+        self.text = {name: strip_fences(text) for name, text in self.raw.items()}
         self.anchors = {name: anchors(text) for name, text in self.text.items()}
 
     def resolve(self, name, target, is_wiki_link):
@@ -168,11 +171,15 @@ class Wiki:
                 self.problems.append(f"{name}: not reachable from Home.md or _Sidebar.md")
 
 
-def lint(root, scan):
-    """Return the problems of a wiki. ``scan(name, text)`` lists forbidden text."""
+def lint(root, generated, scan):
+    """Return the problems of a wiki after the next sync.
+
+    ``generated`` holds the text of each generated page, which replaces the page
+    in ``root``. ``scan(name, text)`` lists forbidden text.
+    """
     if not Path(root).is_dir():
         return [f"{root}: not a folder"]
-    wiki = Wiki(root)
+    wiki = Wiki(root, generated)
     for page in ENTRY_PAGES:
         if page not in wiki.text:
             wiki.problems.append(f"{page}: missing")

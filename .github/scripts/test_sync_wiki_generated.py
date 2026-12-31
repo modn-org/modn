@@ -4,6 +4,7 @@ Run with `python3 .github/scripts/test_sync_wiki_generated.py`.
 """
 
 from contextlib import redirect_stderr, redirect_stdout
+from fnmatch import fnmatchcase
 from pathlib import Path
 import io
 import json
@@ -74,6 +75,8 @@ pub fn is_stable_class(name: &str) -> bool {
 OLD, NEW = "PM-20260101-00000001", "PM-20260102-00000002"
 RELEASE, MILESTONE = "PM-20260103-00000003", "PM-20260104-00000004"
 DECISIONS = [f"PM-20260201-0000001{n}" for n in range(6)]
+GENERATED_LINKS = " ".join(f"[[{name[:-3]}]]" for name in sync.PAGES)
+WORKFLOW = sync.ROOT / ".github/workflows/wiki-sync.yml"
 
 
 def record(record_id, title="Title", body="Body.", kind="decision", supersedes=None):
@@ -325,6 +328,8 @@ class LintTests(SyncCase):
         wiki.mkdir(exist_ok=True)
         files = {"Home": "[[Getting Started]]", "_Sidebar": "[[Home]]", "Getting_Started": "# Setup"}
         files.update(pages)
+        entry = "Home" if files["_Sidebar"] is None else "_Sidebar"
+        files[entry] += f"\n\n{GENERATED_LINKS}"
         for old in wiki.rglob("*.md"):
             old.unlink()
         for name, text in files.items():
@@ -384,10 +389,46 @@ class LintTests(SyncCase):
 
     def test_the_generated_pages_lint(self):
         self.pages()
-        links = " ".join(f"[[{name[:-3]}]]" for name in sync.PAGES)
-        (self.out / "Home.md").write_text(links, encoding="utf-8")
+        (self.out / "Home.md").write_text(GENERATED_LINKS, encoding="utf-8")
         (self.out / "_Sidebar.md").write_text("[[Home]]", encoding="utf-8")
         self.assertEqual(self.run_main("--lint-wiki", self.out), (0, ""))
+
+    def test_a_stale_generated_page_does_not_fail_a_wiki(self):
+        stale = {"Architecture-Decisions": f"### Old\n\n`{OLD}` [[Nowhere]]"}
+        link = "[a](Architecture-Decisions#game-modules)"
+        self.assertEqual(self.lint(Getting_Started=link, **stale), (0, ""))
+        self.assertIn(OLD, (self.out / "Architecture-Decisions.md").read_text(encoding="utf-8"))
+        code, stderr = self.lint(Getting_Started="[a](Architecture-Decisions#old)", **stale)
+        self.assertEqual(code, 1)
+        self.assertIn("missing anchor: Architecture-Decisions#old", stderr)
+
+
+class WorkflowTests(unittest.TestCase):
+    def test_a_merge_that_changes_an_input_starts_the_sync(self):
+        push = re.search(r"^  push:\n((?:    .*\n)+)", sync.read_text(WORKFLOW), re.M)
+        self.assertIsNotNone(push)
+        self.assertIn("    branches: [main]\n", push[1])
+        filters = re.findall(r"^      - (\S+)$", push[1], re.M)
+        with mock.patch.object(sync, "read_text", wraps=sync.read_text) as read:
+            sync.Repository(sync.ROOT).pages()
+        sources = {call.args[0].relative_to(sync.ROOT).as_posix() for call in read.call_args_list}
+        self.assertGreater(len(sources), 3)
+        run = re.findall(r"python3 (\.github/scripts/(?!test_)\S+\.py)", sync.read_text(WORKFLOW))
+        needed = sources | set(run) | {
+            WORKFLOW.relative_to(sync.ROOT).as_posix(),
+            Path(sync.wiki_lint.__file__).relative_to(sync.ROOT).as_posix(),
+        }
+        for path in needed:
+            self.assertTrue(any(fnmatchcase(path, name) for name in filters), path)
+        for name in filters:
+            self.assertTrue(any(fnmatchcase(path, name) for path in needed), name)
+
+    def test_a_sync_uses_the_tip_and_a_dry_run_cancels_no_sync(self):
+        workflow = sync.read_text(WORKFLOW)
+        self.assertIn("          ref: ${{ github.ref }}\n", workflow)
+        dry = "inputs.dry_run || github.ref != 'refs/heads/main'"
+        self.assertIn(f"  group: wiki-sync${{{{ ({dry}) && '-dry-run' || '' }}}}\n", workflow)
+        self.assertIn(f"DRY_RUN: ${{{{ {dry} }}}}\n", workflow)
 
 
 if __name__ == "__main__":
