@@ -85,6 +85,33 @@ fn the_undo_of_an_install_removes_its_directories_and_keeps_user_content() {
     );
 }
 
+#[cfg(windows)]
+#[test]
+fn a_directory_in_use_stays_recorded_and_does_not_fail_the_undo() {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_SHARE_READ: u32 = 1;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    let mut fixture = Fixture::new();
+    let archive = fixture.archive("deep");
+    let context = HistoryContext::new("test-game", fixture.game.clone());
+    fixture.store.set_history_context(context);
+    fixture.install_into(&archive, "mods/nested/deep").unwrap();
+    let in_use = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+        .open(fixture.game.join("mods/nested"))
+        .unwrap();
+    let game = fixture.game.clone();
+    let target = fixture.store.history(None).unwrap().remove(0);
+    fixture.store.uninstall_for_undo(&game, &target).unwrap();
+    assert!(fixture.game.join("mods/nested").is_dir());
+    assert!(fixture.count("created_directories") > 0);
+    drop(in_use);
+    fixture.store.recover().unwrap();
+    assert!(!fixture.game.join("mods").exists());
+}
+
 #[test]
 fn a_directory_that_existed_before_modn_is_never_removed() {
     let mut fixture = Fixture::new();

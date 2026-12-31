@@ -202,8 +202,7 @@ impl Store {
         }
         self.recover_locked()
             .context("undo committed; cleanup incomplete, run 'modn recover'")?;
-        self.prune_created(&roots)
-            .context("undo committed; folder cleanup incomplete, run 'modn recover'")?;
+        let _stays_recorded = self.prune_created(&roots);
         Ok(members)
     }
 
