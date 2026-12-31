@@ -17,10 +17,14 @@ pub(super) struct LaunchDefaults<'a> {
 }
 
 pub(super) fn data_home() -> Option<PathBuf> {
+    data_home_in(|name| std::env::var_os(name))
+}
+
+pub(super) fn data_home_in(read: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     let folder = |name: &str| {
-        std::env::var_os(name)
-            .filter(|value| !value.is_empty())
+        read(name)
             .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
     };
     let local = folder("LOCALAPPDATA");
     if cfg!(windows) {
