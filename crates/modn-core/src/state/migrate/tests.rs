@@ -236,6 +236,7 @@ fn a_failed_commit_keeps_the_backup() {
     let message = format!("{error:#}");
     assert!(message.contains(&backup.display().to_string()), "{message}");
     assert!(!message.contains("unchanged"), "{message}");
+    assert!(message.contains("run the command again"), "{message}");
     assert_eq!(rows(&read(&backup)), before);
     drop((reader, connection));
     let store = Store::open(&db).expect("the next open succeeds");
@@ -277,6 +278,17 @@ fn a_schema_ten_database_with_another_layout_is_refused_unchanged() {
     }
     assert_eq!(fs::read(&db).expect("bytes"), bytes);
     assert_eq!(files(temp.path()), names);
+}
+
+#[test]
+fn recovery_checks_the_layout_before_it_looks_for_unfinished_work() {
+    let (_temp, db) = schema_ten();
+    Connection::open(&db)
+        .expect("database")
+        .execute_batch("DROP TABLE nexus_provenance; DROP TABLE pending_transactions")
+        .expect("another layout");
+    let error = Store::open_for_recovery(&db).err().expect("recovery open");
+    assert_eq!(code_of(&error), Some(ErrorCode::StateSchemaMismatch));
 }
 
 #[test]
