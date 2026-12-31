@@ -1,8 +1,10 @@
 use super::catalog_tests::{plan, reference, Fixture};
 use super::install::Fault;
+use super::settings::{in_folders, recorded_folders};
 use super::withdrawal::{RemovalCommit, WithdrawalKind};
 use super::{CatalogRelease, ManagedPackage, NativeInjectorPolicy};
 use crate::planning::InstallPlan;
+use crate::state::Store;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -164,4 +166,40 @@ fn only_a_changed_settings_file_leaves_the_records() {
     world.fixture.uninstall(&id).expect_err("a changed plug-in");
     assert_eq!(world.fixture.count("managed_files"), 2);
     assert_eq!(world.read(SETTINGS), EDIT);
+}
+
+#[test]
+fn a_settings_folder_covers_only_the_files_below_it() {
+    let folders = ["BepInEx/config".to_owned()];
+    assert!(in_folders(&folders, "bepinex/Config/sub/a.cfg"));
+    for other in [
+        "BepInEx/config.cfg",
+        "BepInEx/configs/a.cfg",
+        "config/a.cfg",
+    ] {
+        assert!(!in_folders(&folders, other), "{other}");
+    }
+}
+
+#[test]
+fn the_last_install_names_the_settings_folders_of_a_game() {
+    let world = World::new();
+    let Fixture { store, game, .. } = &world.fixture;
+    let new = ["addons/settings".to_owned(), "saves".to_owned()];
+    store.record_settings_folders(game, &new).expect("record");
+    let recorded = recorded_folders(&store.connection, &game.to_string_lossy());
+    assert_eq!(recorded.expect("folders"), new);
+}
+
+#[test]
+fn a_store_that_reads_a_released_file_refuses_a_write() {
+    let world = World::new();
+    world.edit();
+    let state = world.fixture.store.state_root.join("state.sqlite");
+    let store = Store::open_readonly(&state).expect("read-only");
+    let packages = store.installed(&world.fixture.game).expect("packages");
+    assert_eq!(packages[0].files.len(), 2);
+    store
+        .record_settings_folders(&world.fixture.game, &[])
+        .expect_err("a write");
 }
