@@ -102,7 +102,7 @@ export async function render(root, ctx, signal) {
   if (health) {
     header.actions.append(health.button);
   }
-  header.actions.append(createRecentMenu({ gameId: ctx.gameId, onChanged: refresh, undoHost }));
+  header.actions.append(createRecentMenu({ gameId: ctx.gameId, path: ctx.path, onChanged: refresh, undoHost }));
   const installedActions = element('div', 'modn-actions');
   installedActions.append(installButton.element, packButton.element, updateAll.element);
 

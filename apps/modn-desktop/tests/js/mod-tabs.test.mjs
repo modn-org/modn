@@ -170,7 +170,9 @@ test('the history loads once and keeps its tab after an undo', async () => {
     entries: [ENTRY],
     packages: [PACKAGE],
     answers: {
-      history: [{ id: 'op-1', kind: 'install', packages: [{ mod_id: 'alpha' }] }],
+      history: [
+        { id: 'op-1', kind: 'install', installation: 'C:/game', packages: [{ mod_id: 'alpha' }] },
+      ],
       undo: () => undo.promise,
     },
   });
@@ -190,7 +192,12 @@ test('the history loads once and keeps its tab after an undo', async () => {
 });
 
 test('a profile switch in the history says what it is and offers no undo', async () => {
-  const entry = (id, kind) => ({ id, kind, packages: [{ mod_id: 'alpha' }] });
+  const entry = (id, kind) => ({
+    id,
+    kind,
+    installation: 'C:/game',
+    packages: [{ mod_id: 'alpha' }],
+  });
   const { root } = await openTab('history', {
     entries: [ENTRY],
     packages: [PACKAGE],

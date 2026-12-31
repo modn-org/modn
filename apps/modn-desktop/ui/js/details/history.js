@@ -100,7 +100,7 @@ export function createHistorySection(ctx, activity) {
     status.classList.remove('modn-status--error');
     status.textContent = 'Loading history…';
     try {
-      const entries = await history({ gameId: ctx.gameId });
+      const entries = await history({ gameId: ctx.gameId, path: ctx.path });
       const packageId =
         model && model.installed && typeof model.installed.id === 'string'
           ? model.installed.id

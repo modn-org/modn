@@ -23,11 +23,11 @@ function entryLabel(entry) {
 
 /**
  * Recent menu in the Library header: newest operations first, each with Undo.
- * @param {{gameId: string, onChanged: () => void|Promise<void>,
+ * @param {{gameId: string, path: string, onChanged: () => void|Promise<void>,
  *   undoHost?: HTMLElement|null}} options
  * @returns {HTMLElement}
  */
-export function createRecentMenu({ gameId, onChanged, undoHost = null }) {
+export function createRecentMenu({ gameId, path, onChanged, undoHost = null }) {
   const hooks = undoHooks(gameId);
   const launchUndo = undoHost
     ? createUndoLauncher({
@@ -56,7 +56,7 @@ export function createRecentMenu({ gameId, onChanged, undoHost = null }) {
     menu.append(element('p', 'modn-muted', 'Loading operations…'));
     let entries;
     try {
-      entries = await history({ gameId });
+      entries = await history({ gameId, path });
     } catch (error) {
       menu.replaceChildren(element('p', 'modn-status modn-status--error', messageFor(error)));
       return;

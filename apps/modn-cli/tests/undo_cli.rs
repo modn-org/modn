@@ -10,6 +10,7 @@ mod undo;
 use serde_json::json;
 use std::fs;
 use std::io::Write;
+use std::path::Path;
 use std::process::Stdio;
 use support::{error, Fixture};
 use undo::{
@@ -86,6 +87,34 @@ fn undo_by_id_selects_the_game_of_the_operation() {
     let undone = fixture.run(&["--json", "undo", &target, "--yes"]);
     assert!(undone.status.success(), "{}", error(&undone));
     assert!(!addon.exists());
+}
+
+#[test]
+fn undo_by_id_changes_only_the_installation_of_the_operation() {
+    let mut fixture = Fixture::new();
+    let (archive, digest) = fixture.archive();
+    fixture.bucket("deps", "test-game", "example", &digest, &[]);
+    let first = fixture.game.clone();
+    let second = first.with_file_name("second-game");
+    fs::create_dir_all(second.join("bin")).expect("second game");
+    fs::write(second.join("bin/TestGame.exe"), b"game-exe").expect("marker");
+    let mut targets = Vec::new();
+    for game in [&first, &second] {
+        fixture.game.clone_from(game);
+        fixture.register();
+        let installed = fixture.run_paths(
+            &["install", "example", "--yes", "--file"],
+            &[&archive, Path::new("--path"), game],
+        );
+        assert!(installed.status.success(), "{}", error(&installed));
+        targets.push(id_of(&history(&fixture)[0]));
+    }
+
+    let undone = fixture.run(&["--json", "undo", &targets[0], "--yes"]);
+
+    assert!(undone.status.success(), "{}", error(&undone));
+    assert!(!first.join("addons/example.plugin").exists());
+    assert!(second.join("addons/example.plugin").is_file());
 }
 
 #[test]

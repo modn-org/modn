@@ -103,7 +103,14 @@ test('the question of an Undo in the history closes when the user leaves the pag
     entries: [ENTRY],
     packages: [PACKAGE],
     answers: {
-      history: [{ id: 'op-1', kind: 'install', packages: [{ mod_id: 'alpha', after: 'pkg-1' }] }],
+      history: [
+        {
+          id: 'op-1',
+          kind: 'install',
+          installation: 'C:/game',
+          packages: [{ mod_id: 'alpha', after: 'pkg-1' }],
+        },
+      ],
       undo: () => {
         throw {
           code: 'APPROVAL_REQUIRED',
@@ -215,7 +222,9 @@ test('an adoption keeps its button while an undo ends', async () => {
     entries: [ENTRY],
     answers: {
       adopt_catalog: () => new Promise(() => {}),
-      history: [{ id: 'op-1', kind: 'install', packages: [{ mod_id: 'alpha' }] }],
+      history: [
+        { id: 'op-1', kind: 'install', installation: 'C:/game', packages: [{ mod_id: 'alpha' }] },
+      ],
       undo: () => undone.promise,
     },
   });

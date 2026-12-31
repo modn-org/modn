@@ -1,3 +1,4 @@
+import { displayPath } from '../path.js';
 import { approvals, installation, invoke } from './invoke.js';
 
 /**
@@ -240,8 +241,16 @@ export async function update({
   });
 }
 
-export async function history({ gameId }) {
-  return invoke('cli_query', { request: { op: 'history', gameId } });
+/**
+ * The operations of one installation, newest first.
+ * @param {{gameId: string, path: string}} args
+ * @returns {Promise<Object[]>}
+ */
+export async function history({ gameId, path }) {
+  const entries = await invoke('cli_query', { request: { op: 'history', gameId } });
+  return Array.isArray(entries)
+    ? entries.filter((entry) => displayPath(entry?.installation) === displayPath(path))
+    : [];
 }
 
 /**
