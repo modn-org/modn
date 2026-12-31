@@ -21,6 +21,7 @@ impl Handler {
                 .map(PathBuf::from)
                 .filter(|path| path.is_absolute())
                 .or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(fallback)))
+                .filter(|path| path.is_absolute())
                 .unwrap_or_default()
         };
         Self::at(
@@ -45,6 +46,9 @@ impl Handler {
     }
 
     pub(crate) fn apply(&self, action: Action, command: &str) -> Result<Outcome> {
+        if self.entry.is_relative() || self.defaults.is_relative() {
+            bail!("HOME is not set to an absolute folder");
+        }
         match action {
             Action::Register => self.register(command),
             Action::Unregister => self.unregister(),
@@ -62,7 +66,13 @@ impl Handler {
         replace(&self.entry, stored.as_deref(), &entry)?;
         if owner != Status::Modn {
             let text = with_modn(defaults.as_deref().unwrap_or_default());
-            replace(&self.defaults, defaults.as_deref(), &text)?;
+            if let Err(error) = replace(&self.defaults, defaults.as_deref(), &text) {
+                match &stored {
+                    Some(before) => replace(&self.entry, Some(&entry), before)?,
+                    None => fs::remove_file(&self.entry)?,
+                }
+                return Err(error);
+            }
         }
         Ok(Outcome::Registered)
     }
@@ -123,10 +133,18 @@ fn default_lines(text: &str) -> impl Iterator<Item = (bool, &str)> {
     })
 }
 
-fn programs_in(line: &str) -> Option<&str> {
+fn value_in(line: &str) -> Option<&str> {
     let (name, programs) = line.split_once('=')?;
-    let programs = programs.trim();
-    (name.trim() == SCHEME && !programs.is_empty()).then_some(programs)
+    (name.trim() == SCHEME).then_some(programs.trim())
+}
+
+fn programs_in(line: &str) -> Option<&str> {
+    value_in(line).filter(|programs| !programs.is_empty())
+}
+
+fn with_programs(line: &str, before: &str, after: &str) -> String {
+    let value = line.find('=').map_or(0, |equals| equals + 1);
+    line[..value].to_owned() + &line[value..].replacen(before, after, 1)
 }
 
 fn with_modn(text: &str) -> String {
@@ -137,7 +155,10 @@ fn with_modn(text: &str) -> String {
     let mut result = String::new();
     for (inside, line) in default_lines(&text) {
         if inside && let Some(programs) = programs_in(line) {
-            result += &line.replacen(programs, &format!("{ENTRY};{programs}"), 1);
+            result += &with_programs(line, programs, &format!("{ENTRY};{programs}"));
+            continue;
+        }
+        if inside && value_in(line) == Some("") {
             continue;
         }
         result += line;
@@ -171,7 +192,7 @@ fn without_modn(text: &str) -> String {
             .filter(|program| program.trim() != ENTRY)
             .collect();
         if others.iter().any(|program| !program.trim().is_empty()) {
-            result += &line.replacen(programs, &others.join(";"), 1);
+            result += &with_programs(line, programs, &others.join(";"));
         }
     }
     result
@@ -194,22 +215,22 @@ fn replace(path: &Path, before: Option<&str>, text: &str) -> Result<()> {
         Err(_) => path.to_owned(),
     };
     let new = target.with_extension("modn-new");
-    let prepare = || {
+    let write = || -> Result<()> {
         if let Some(folder) = target.parent() {
             fs::create_dir_all(folder)?;
         }
         fs::write(&new, text)?;
-        match fs::metadata(&target) {
-            Ok(old) => fs::set_permissions(&new, old.permissions()),
-            Err(_) => Ok(()),
+        if let Ok(old) = fs::metadata(&target) {
+            fs::set_permissions(&new, old.permissions())?;
         }
+        if text_of(&target)?.as_deref() != before {
+            bail!("another program changed it");
+        }
+        Ok(fs::rename(&new, &target)?)
     };
-    prepare().with_context(|| format!("cannot write {}", new.display()))?;
-    if text_of(&target)?.as_deref() != before {
-        fs::remove_file(&new)?;
-        bail!("another program changed {}", target.display());
-    }
-    fs::rename(&new, &target).with_context(|| format!("cannot write {}", target.display()))
+    write()
+        .inspect_err(|_| drop(fs::remove_file(&new)))
+        .with_context(|| format!("cannot write {}", target.display()))
 }
 
 #[cfg(test)]

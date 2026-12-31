@@ -7,7 +7,7 @@ use std::process::{Child, Command, Stdio};
 // xdg-open selects the program of the desktop with these, and on KDE it reports
 // success without a KDE_SESSION_VERSION although it opens nothing.
 #[cfg(any(target_os = "linux", test))]
-const SESSION: [&str; 20] = [
+const SESSION: [&str; 26] = [
     "HOME",
     "LANG",
     "LC_ALL",
@@ -28,6 +28,12 @@ const SESSION: [&str; 20] = [
     "XDG_RUNTIME_DIR",
     "XDG_SESSION_TYPE",
     "XDG_STATE_HOME",
+    "XMODIFIERS",
+    "GTK_IM_MODULE",
+    "QT_IM_MODULE",
+    "USER",
+    "LOGNAME",
+    "SHELL",
 ];
 
 #[cfg(any(target_os = "linux", test))]

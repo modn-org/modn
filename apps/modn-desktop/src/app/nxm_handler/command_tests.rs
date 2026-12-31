@@ -53,6 +53,7 @@ fn the_exec_line_quotes_only_a_path_that_needs_it() {
         command_line(app, &backend).expect("command"),
         "/opt/modn/modn-desktop --backend /opt/modn/modn --state-dir \"/home/a b/state\" %u"
     );
+    assert!(command_line(Path::new("/opt/a=b/modn-desktop"), &backend).is_err());
     for refused in ['"', '%', '\\', '$', '`', '\n'] {
         backend.state = PathBuf::from(format!("/home/{refused}/state"));
         assert!(command_line(app, &backend).is_err(), "{refused:?}");
