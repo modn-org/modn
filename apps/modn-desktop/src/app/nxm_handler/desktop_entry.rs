@@ -86,11 +86,17 @@ impl Handler {
         if owner != Status::Modn {
             let text = with_modn(defaults.as_deref().unwrap_or_default());
             if let Err(error) = replace(&self.defaults, defaults.as_deref(), &text) {
-                match &stored {
-                    Some(before) => replace(&self.entry, Some(&entry), before)?,
-                    None => fs::remove_file(&self.entry)?,
-                }
-                return Err(error);
+                let restored = match &stored {
+                    Some(before) => replace(&self.entry, Some(&entry), before),
+                    None => fs::remove_file(&self.entry).map_err(Into::into),
+                };
+                return Err(match restored {
+                    Ok(()) => error,
+                    Err(second) => error.context(format!(
+                        "cannot restore {}: {second:#}",
+                        self.entry.display()
+                    )),
+                });
             }
         }
         Ok(Outcome::Registered)
