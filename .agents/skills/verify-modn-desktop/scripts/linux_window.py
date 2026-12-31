@@ -4,7 +4,7 @@ One run installs a catalog mod, undoes it, starts the game, checks the content
 security policy and changes the handler of `nxm://` links. It uses only a fresh
 fixture folder: `HOME` and the XDG folders point into it.
 
-    xvfb-run -a dbus-run-session -- python3 linux_window.py --app A --cli C
+    xvfb-run -a python3 linux_window.py --app A --cli C
 """
 
 import argparse
@@ -12,6 +12,7 @@ import base64
 import json
 import os
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -29,19 +30,30 @@ MOD = "linux-kit"
 MOD_NAME = "Linux Kit"
 ELEMENT = "element-6066-11e4-a52e-4f735466cecf"
 TIMEOUT = 60
+PRIVATE_BUS = "MODN_VERIFY_PRIVATE_BUS"
 HANDLER = "org.modn.desktop.nxm.desktop"
 POLICY = """
 const done = arguments[arguments.length - 1];
 const blocked = [];
-document.addEventListener('securitypolicyviolation', (event) => blocked.push(event.blockedURI));
+document.addEventListener('securitypolicyviolation', (event) =>
+  blocked.push(`${event.effectiveDirective.replace('-elem', '')} ${event.blockedURI}`));
 const load = (url) => new Promise((resolve) => {
   const image = new Image();
   image.onload = image.onerror = resolve;
   image.src = url;
 });
 const urls = ['modn-media://localhost/none', 'modn-theme://localhost/none', 'https://fixture.invalid/a.png'];
-Promise.all(urls.map(load)).then(() => setTimeout(() => done(blocked), 200));
+const script = document.createElement('script');
+script.textContent = 'window.modnInlineRan = true';
+document.body.append(script);
+Promise.all([...urls.map(load), fetch('https://fixture.invalid/b').catch(() => {})]).then(() =>
+  setTimeout(() => done([blocked.sort(), window.modnInlineRan === true]), 200));
 """
+BLOCKED = [
+    "connect-src https://fixture.invalid/b",
+    "img-src https://fixture.invalid/a.png",
+    "script-src inline",
+]
 
 
 class DriverError(Exception):
@@ -68,6 +80,7 @@ class Window:
             env=env,
             stdout=self.log,
             stderr=self.log,
+            start_new_session=True,
         )
         try:
             self._wait_driver()
@@ -159,7 +172,15 @@ class Window:
             print(f"The session did not close cleanly: {error}", file=sys.stderr)
         finally:
             self.driver.terminate()
-            self.driver.wait(timeout=20)
+            try:
+                self.driver.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                print("WebKitWebDriver did not stop by itself", file=sys.stderr)
+            try:
+                os.killpg(self.driver.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            self.driver.wait()
             self.log.close()
 
 
@@ -172,6 +193,10 @@ def wait_file(path):
 
 def environment(fixture):
     env = fixture.environment()
+    # GTK would open the window on the desktop of the user, not in Xvfb.
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("MODN_NEXUS_API_KEY", None)
+    env["GDK_BACKEND"] = "x11"
     home = fixture.root / "home"
     home.mkdir()
     env["HOME"] = str(home)
@@ -210,6 +235,7 @@ def check_lifecycle(window, fixture, game, results):
     window.activate('[data-testid="toast-undo"]')
     window.wait_text("Undo done")
     require(snapshot(game) == before, "The undo left a change in the game folder")
+    require(not (game / "kit").exists(), "The undo left an empty folder")
     results.append("undo")
 
     window.activate('[data-testid="library-play"]')
@@ -218,11 +244,9 @@ def check_lifecycle(window, fixture, game, results):
 
 
 def check_policy(window, results):
-    blocked = window.request("POST", "/execute/async", {"script": POLICY, "args": []})
-    require(
-        len(blocked) == 1 and blocked[0].startswith("https://fixture.invalid"),
-        f"The content security policy blocked {blocked}",
-    )
+    blocked, inline_ran = window.request("POST", "/execute/async", {"script": POLICY, "args": []})
+    require(blocked == BLOCKED, f"The content security policy blocked {blocked}")
+    require(not inline_ran, "The window ran an inline script")
     results.append("content-security-policy")
 
 
@@ -241,13 +265,16 @@ def check_link_handler(app, arguments, env, results):
     changed = run([app, *arguments, "--register-nxm-handler", "--silent"], env=env)
     require(changed.returncode == 0, f"The registration failed: {changed.stderr}")
     require(handler() == HANDLER, f"The handler is {handler()!r}")
+    entry = (entries / HANDLER).read_text(encoding="utf-8")
+    require(f"Exec={app} " in entry, f"The desktop entry starts another program: {entry}")
     checked = run(["desktop-file-validate", entries / HANDLER], env=env)
     require(checked.returncode == 0, f"The desktop entry is not valid: {checked.stdout}")
 
     changed = run([app, *arguments, "--unregister-nxm-handler", "--silent"], env=env)
     require(changed.returncode == 0, f"The removal failed: {changed.stderr}")
     require(handler() == "other.desktop", f"The restored handler is {handler()!r}")
-    require("text/html=web.desktop" in defaults.read_text(encoding="utf-8"), "A line is lost")
+    require(defaults.read_text(encoding="utf-8") == first, "The list of defaults changed")
+    require(not (entries / HANDLER).exists(), "The desktop entry of Modn is still there")
     results.append("nxm-handler")
 
 
@@ -280,9 +307,15 @@ def main():
     parser.add_argument("--app", type=Path, required=True)
     parser.add_argument("--cli", type=Path, required=True)
     options = parser.parse_args()
-    for tool in ("WebKitWebDriver", "xdg-mime", "desktop-file-validate"):
+    for tool in ("WebKitWebDriver", "dbus-run-session", "xdg-mime", "desktop-file-validate"):
         require(shutil.which(tool), f"{tool} is not on PATH")
-    require(os.environ.get("DBUS_SESSION_BUS_ADDRESS"), "Start this under dbus-run-session")
+    if PRIVATE_BUS not in os.environ:
+        # A running Modn on the bus of the user would take over the test app.
+        os.execvpe(
+            "dbus-run-session",
+            ["dbus-run-session", "--", sys.executable, *sys.argv],
+            {**os.environ, PRIVATE_BUS: "1"},
+        )
 
     fixture = Fixture()
     try:
