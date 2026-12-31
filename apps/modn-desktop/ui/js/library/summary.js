@@ -1,4 +1,3 @@
-import { updatable } from './data.js';
 import { element } from './dom.js';
 import { pageHref } from './pages.js';
 
@@ -7,7 +6,7 @@ import { pageHref } from './pages.js';
  * shows its mods. They stay hidden until the first `show`.
  * @param {{gameId: string, path: string}} ctx
  * @returns {{element: HTMLElement,
- *   show: (models: import('./data.js').LibraryModel[]) => void}}
+ *   show: (result: import('./data.js').LibraryPage) => void}}
  */
 export function createSummary(ctx) {
   const list = element('ul', 'modn-library__summary');
@@ -35,11 +34,10 @@ export function createSummary(ctx) {
   const showUpdates = entry('installed', 'summary-updates');
   const showAvailable = entry('browse', 'summary-available');
 
-  function show(models) {
-    const installed = models.filter((model) => model.installedPackage).length;
-    showInstalled(installed, 'installed mod', 'installed mods');
-    showUpdates(updatable(models).length, 'update', 'updates');
-    showAvailable(models.length - installed, 'mod to install', 'mods to install');
+  function show({ game, updates }) {
+    showInstalled(game.installed, 'installed mod', 'installed mods');
+    showUpdates(updates.length, 'update', 'updates');
+    showAvailable(game.available, 'mod to install', 'mods to install');
     list.hidden = false;
   }
 

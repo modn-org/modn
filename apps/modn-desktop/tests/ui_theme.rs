@@ -77,6 +77,7 @@ fn index_links_the_theme_stylesheet_last() {
         "css/base.css",
         "css/home.css",
         "css/library.css",
+        "css/listing.css",
         "css/details.css",
     ] {
         let other = html

@@ -1,4 +1,5 @@
 import { element } from './dom.js';
+import { writeFilters } from './filters.js';
 
 /** @typedef {'home'|'browse'|'installed'|'collections'} PageId */
 
@@ -9,7 +10,7 @@ const PAGES = [
   { id: 'collections', label: 'Collections' },
 ];
 
-let lastPage = 'browse';
+let last = { gameId: null, page: 'browse', filters: null };
 
 /**
  * @param {string|undefined} segment the route part after the game ID
@@ -24,13 +25,32 @@ export function pageFor(segment) {
 
 /**
  * @param {{gameId: string, path: string}} ctx
- * @param {PageId} [page] the page that the user saw last when omitted
+ * @param {PageId} page
+ * @param {import('./filters.js').Filters|null} [filters]
  * @returns {string}
  */
-export function pageHref(ctx, page = lastPage) {
+export function pageHref(ctx, page, filters = null) {
   const segment = page === 'home' ? '' : `/${page}`;
-  const path = ctx.path ? `?path=${encodeURIComponent(ctx.path)}` : '';
-  return `#/game/${encodeURIComponent(ctx.gameId)}${segment}${path}`;
+  const params = new URLSearchParams();
+  if (ctx.path) {
+    params.set('path', ctx.path);
+  }
+  if (filters) {
+    writeFilters(filters, params);
+  }
+  const query = params.size > 0 ? `?${params}` : '';
+  return `#/game/${encodeURIComponent(ctx.gameId)}${segment}${query}`;
+}
+
+/**
+ * The game page that the user saw last, with its filters.
+ * @param {{gameId: string, path: string}} ctx
+ * @returns {string}
+ */
+export function lastPageHref(ctx) {
+  return last.gameId === ctx.gameId
+    ? pageHref(ctx, last.page, last.filters)
+    : pageHref(ctx, 'browse');
 }
 
 /**
@@ -38,7 +58,8 @@ export function pageHref(ctx, page = lastPage) {
  * current page.
  * @param {{gameId: string, path: string}} ctx
  * @param {string} gameName
- * @returns {{element: HTMLElement, heading: HTMLElement, select: (page: PageId) => void}}
+ * @returns {{element: HTMLElement, heading: HTMLElement,
+ *   select: (page: PageId, filters: import('./filters.js').Filters) => void}}
  */
 export function createPageNavigation(ctx, gameName) {
   const nav = element('nav', 'modn-library__nav');
@@ -59,8 +80,8 @@ export function createPageNavigation(ctx, gameName) {
   heading.dataset.testid = 'page-title';
   heading.tabIndex = -1;
 
-  function select(current) {
-    lastPage = current;
+  function select(current, filters) {
+    last = { gameId: ctx.gameId, page: current, filters };
     for (const [id, link] of links) {
       link.classList.toggle('modn-library__nav-link--current', id === current);
       if (id === current) {

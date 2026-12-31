@@ -1,19 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { render, showPage } from '../../ui/js/library.js';
+import { showPage } from '../../ui/js/library.js';
 import { pageFor, pageHref } from '../../ui/js/library/pages.js';
-import {
-  deferred,
-  find,
-  findAllByClass,
-  findByTestId,
-  flush,
-  installDom,
-  installWindow,
-} from './support/fake-dom.mjs';
+import { deferred, find, findAllByClass, findByTestId, fire, flush } from './support/fake-dom.mjs';
+import { browseAnswer } from './support/browse-answer.mjs';
+import { GAME, mountGame } from './support/game-view.mjs';
 
-const GAME = { gameId: 'demo', path: 'C:/game' };
 const PAGES = ['home', 'browse', 'installed', 'collections'];
 const MODS = [
   { id: 'alpha', bucket: 'main', name: 'Alpha', version: '2.0' },
@@ -24,28 +17,8 @@ const PACKAGES = [
   { id: 'p-alpha', mod_id: 'alpha', version: '1.0', catalog: { bucket: 'main', mod_id: 'alpha' } },
 ];
 
-async function mount({ page = 'home', nxm = null, answers = {} } = {}) {
-  installDom();
-  const calls = [];
-  const replies = {
-    list_installations: [{ game_id: 'demo', path: 'C:/game' }],
-    catalog: MODS,
-    list_packages: PACKAGES,
-    list_collections: [{ bucket: 'main', id: 'extras', name: 'Extras', mods: ['beta'] }],
-    ...answers,
-  };
-  installWindow({
-    invoke: async (command, args) => {
-      calls.push({ command, args });
-      const reply = replies[command] ?? {};
-      return typeof reply === 'function' ? reply(args) : reply;
-    },
-  });
-  const root = document.createElement('div');
-  document.body.append(root);
-  const controller = new AbortController();
-  await render(root, { ...GAME, page, nxm }, controller.signal);
-  return { root, calls, controller };
+function mount(options = {}) {
+  return mountGame({ mods: MODS, packages: PACKAGES, ...options });
 }
 
 function tiles(root) {
@@ -109,26 +82,30 @@ test('Browse lists every mod and Installed only the installed ones, whatever the
   const { root } = await mount({ page: 'browse' });
   assert.deepEqual(tiles(root), ['Alpha', 'Beta', 'Gamma']);
   findByTestId(root, 'filter-available').click();
+  await flush();
+  const available = window.location.hash;
   assert.deepEqual(tiles(root), ['Beta', 'Gamma']);
   showPage({ ...GAME, page: 'installed' });
+  await flush();
   assert.deepEqual(tiles(root), ['Alpha']);
-  assert.equal(findByTestId(root, 'filter-available'), null);
-  showPage({ ...GAME, page: 'browse' });
-  assert.deepEqual(tiles(root), ['Beta', 'Gamma'], 'Browse keeps its filter');
+  assert.equal(findAllByClass(root, 'modn-tabs')[0].hidden, true);
+  window.location.hash = available;
+  await flush();
+  assert.deepEqual(tiles(root), ['Beta', 'Gamma'], 'the route of Browse holds its filter');
 });
 
 test('a search changes neither the counts nor Update all', async () => {
-  const { root, calls } = await mount({ page: 'installed' });
+  const { root, timers } = await mount({ page: 'installed' });
   const search = findByTestId(root, 'library-search');
   search.value = 'beta';
-  for (const listener of search.listeners.get('input')) {
-    listener();
-  }
+  fire(search, 'input');
+  [...timers.values()].at(-1)();
+  await flush();
   assert.deepEqual(tiles(root), []);
   assert.equal(findByTestId(root, 'library-update-all').disabled, false);
   showPage({ ...GAME, page: 'home' });
+  await flush();
   assert.equal(findByTestId(root, 'summary-updates').textContent, '1 update');
-  assert.equal(calls.filter((call) => call.command === 'catalog').length, 1);
 });
 
 test('a running install survives a page change and keeps its toast', async () => {
@@ -182,7 +159,7 @@ test('a refusal on the page that shows the mod stays on its button', async () =>
 test('Home shows no counts before the mods load or when they do not', async () => {
   const { root } = await mount({
     answers: {
-      list_packages: () => {
+      browse: () => {
         throw { code: 'BACKEND_FAILED', message: 'no' };
       },
     },
@@ -194,14 +171,19 @@ test('Home counts no pinned update, and new counts keep the focused link', async
   let packages = [{ ...PACKAGES[0], pinned: true }];
   const { root } = await mount({
     page: 'browse',
-    answers: { list_packages: () => packages, install_mod: { operationId: 'op-1' } },
+    answers: {
+      browse: ({ filters }) => browseAnswer(MODS, packages, filters),
+      install_mod: { operationId: 'op-1' },
+    },
   });
   showPage({ ...GAME, page: 'home' });
+  await flush();
   const updates = findByTestId(root, 'summary-updates');
   assert.equal(updates.textContent, '0 updates');
   assert.equal(updates.href, pageHref(GAME, 'installed'));
   packages = PACKAGES;
   showPage({ ...GAME, page: 'browse' });
+  await flush();
   find(root, (node) => node.getAttribute('aria-label') === 'Install Beta').click();
   showPage({ ...GAME, page: 'home' });
   updates.focus();
@@ -228,8 +210,8 @@ test('a collection install that meets an interrupted operation offers Recover', 
 test('Recover, the suggestion and the installer wizard show on every page', async () => {
   const { root } = await mount({
     page: 'installed',
+    packages: [],
     answers: {
-      list_packages: [],
       pick_archive: 'C:/mods/wizard.zip',
       fomod_installer: { moduleName: 'Wizard', steps: [] },
       collection_suggestion: {
@@ -248,6 +230,7 @@ test('Recover, the suggestion and the installer wizard show on every page', asyn
   findByTestId(root, 'library-install-archive').click();
   await flush();
   showPage({ ...GAME, page: 'browse' });
+  await flush();
   find(root, (node) => node.getAttribute('aria-label') === 'Install Beta').click();
   await flush();
   for (const page of PAGES) {

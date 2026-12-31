@@ -1,4 +1,5 @@
 use super::args::CatalogMod;
+use super::args::browse::BrowseFilters;
 use super::fomod;
 use crate::backend::Game;
 use serde::Deserialize;
@@ -47,6 +48,11 @@ pub(crate) enum CliQuery {
     Catalog {
         installation: Installation,
         query: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Browse {
+        installation: Installation,
+        filters: BrowseFilters,
     },
     #[serde(rename_all = "camelCase")]
     PlanInstall {

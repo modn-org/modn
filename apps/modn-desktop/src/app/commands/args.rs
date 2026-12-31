@@ -406,10 +406,15 @@ pub(super) fn theme_register(directory: &Path) -> Vec<OsString> {
     ]
 }
 
+#[path = "args/browse.rs"]
+pub(super) mod browse;
 #[path = "args/install.rs"]
 mod install;
 pub(super) use install::*;
 
+#[cfg(test)]
+#[path = "args/browse_tests.rs"]
+mod browse_tests;
 #[cfg(test)]
 #[path = "args/collection_tests.rs"]
 mod collection_tests;

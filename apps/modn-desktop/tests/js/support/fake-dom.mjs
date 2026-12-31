@@ -1,3 +1,5 @@
+export const ROW_HEIGHT = 20;
+
 export class FakeNode {
   constructor(tag) {
     this.tagName = String(tag).toUpperCase();
@@ -99,11 +101,15 @@ export class FakeNode {
   }
 
   replaceChildren(...nodes) {
+    if (this.contains(globalThis.document?.activeElement)) {
+      globalThis.document.activeElement.blur();
+    }
     for (const child of this.children) {
       child.parentNode = null;
     }
     this.children = [];
     this._text = '';
+    this.scrollTop = 0;
     this.append(...nodes);
   }
 
@@ -154,6 +160,10 @@ export class FakeNode {
     if (globalThis.document) {
       globalThis.document.activeElement = this;
     }
+  }
+
+  get offsetTop() {
+    return this.parentNode ? this.parentNode.children.indexOf(this) * ROW_HEIGHT : 0;
   }
 
   blur() {
@@ -241,6 +251,7 @@ const CLI_QUERY_OPS = new Set([
   'list_installations',
   'list_packages',
   'catalog',
+  'browse',
   'plan_install',
   'load_media',
   'load_thumbnails',
@@ -363,6 +374,12 @@ export function installWindow({ invoke = async () => ({}), listen = async () => 
     },
     clearTimeout(id) {
       timers.delete(id);
+    },
+    location: { hash: '' },
+    history: {
+      replaceState(_state, _title, url) {
+        window.location.hash = url;
+      },
     },
   };
   globalThis.window = window;

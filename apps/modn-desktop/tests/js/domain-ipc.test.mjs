@@ -39,6 +39,7 @@ const WRAPPER_CONTRACTS = [
   ['listCollections', () => api.listCollections({ gameId: 'balatro' }), 'cli_query', 'list_collections'],
   ['declineCollection', () => api.declineCollection({ gameId: 'balatro', bucket: 'main', collection: 'starter' }), 'cli_query', 'decline_collection'],
   ['installCollection', () => api.installCollection({ ...INSTALL, bucket: 'main', collection: 'starter', skip: [], allowNativeInjector: false, runId: 'r9' }), 'cli_write', 'install_collection'],
+  ['browse', () => api.browse({ ...INSTALL, text: 'ui', tags: ['qol'], state: 'installed', sort: 'name', page: 1, pageSize: 30 }), 'cli_query', 'browse'],
   ['pickArchive', () => api.pickArchive(), 'host', 'pick_archive'],
   ['pickPack', () => api.pickPack(), 'host', 'pick_pack'],
   ['diagnostics', () => api.diagnostics(), 'cli_query', 'diagnostics'],

@@ -14,7 +14,7 @@ import {
 } from './details/model.js';
 import { createMediaSection, creditsOf } from './details/media.js';
 import { createPlanSection } from './details/plan.js';
-import { pageHref } from './library/pages.js';
+import { lastPageHref } from './library/pages.js';
 
 function noRun() {
   return Promise.resolve();
@@ -105,7 +105,7 @@ export async function render(root, ctx, signal) {
   view.dataset.modId = ctx.modId;
 
   const back = element('a', 'modn-link modn-details__back', '← Library');
-  back.href = pageHref(ctx);
+  back.href = lastPageHref(ctx);
   back.dataset.testid = 'details-back';
   back.setAttribute('aria-label', `Back to the ${ctx.gameId} library`);
 

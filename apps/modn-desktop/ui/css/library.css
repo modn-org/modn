@@ -168,28 +168,6 @@
   gap: var(--modn-space-xs);
 }
 
-.modn-library__toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--modn-space-l);
-}
-
-.modn-library__picker {
-  display: flex;
-  flex-direction: column;
-  gap: var(--modn-space-2xs);
-}
-
-.modn-library__search {
-  display: flex;
-  flex-direction: column;
-  gap: var(--modn-space-2xs);
-  width: calc(var(--modn-space-4xl) * 9);
-  max-width: 100%;
-}
-
 .modn-input,
 .modn-select {
   width: 100%;
@@ -242,7 +220,7 @@
 
 .modn-library__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(var(--modn-space-4xl) * 7), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--modn-space-4xl) * 11)), 1fr));
   align-items: stretch;
   gap: var(--modn-space-m);
 }
@@ -252,13 +230,15 @@
 }
 
 .modn-tile {
-  height: 100%;
+  flex-direction: row;
+  align-items: flex-start;
   gap: var(--modn-space-m);
   padding: var(--modn-space-m);
 }
 
 .modn-tile__art {
   display: grid;
+  flex: 0 0 calc(var(--modn-space-4xl) * 4);
   place-items: center;
   aspect-ratio: 4 / 3;
   overflow: hidden;
@@ -285,6 +265,7 @@
   flex: 1;
   flex-direction: column;
   gap: var(--modn-space-s);
+  min-width: 0;
 }
 
 .modn-tile__name {

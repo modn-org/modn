@@ -110,11 +110,8 @@ export function createTile(
   for (const tag of (model.tags || []).slice(0, 3)) {
     tags.append(element('span', 'modn-tag', tag));
   }
-  if (installed) {
-    tags.append(element('span', 'modn-tag', model.hasUpdate ? 'Update available' : 'Installed'));
-    if (installed.pinned === true) {
-      tags.append(element('span', 'modn-tag', 'Pinned'));
-    }
+  if (installed?.pinned === true) {
+    tags.append(element('span', 'modn-tag', 'Pinned'));
   }
   if (tags.childElementCount > 0) {
     body.append(tags);
