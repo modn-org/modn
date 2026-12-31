@@ -235,15 +235,20 @@ pub(super) fn digest(path: &Path) -> Result<String> {
     Ok(hasher.finalize().to_hex().to_string())
 }
 
-pub(crate) fn lock_store(store: &Store) -> Result<File> {
-    let lock = OpenOptions::new()
+pub(super) fn lock_file(store: &Store) -> Result<File> {
+    Ok(OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(store.state_root.join(".transactions.lock"))?;
+        .open(store.state_root.join(".transactions.lock"))?)
+}
+
+pub(crate) fn lock_store(store: &Store) -> Result<File> {
+    let lock = lock_file(store)?;
     lock.lock_exclusive()
         .context("cannot acquire exclusive transaction lock")?;
+    store.release_changed_settings()?;
     Ok(lock)
 }
 pub(crate) fn target_path(game: &Path, relative: &str) -> Result<PathBuf> {

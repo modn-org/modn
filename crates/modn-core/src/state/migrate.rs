@@ -37,8 +37,7 @@ pub(super) fn database(connection: &mut Connection, path: &Path) -> Result<()> {
 
 pub(super) fn in_memory(source: &Connection, path: &Path) -> Result<Connection> {
     schema::validate_layout(source, path, FROM)?;
-    let mut copy = Connection::open_in_memory()?;
-    copy_pages(source, &mut copy)?;
+    let mut copy = copy_to_memory(source)?;
     let tx = copy.transaction()?;
     change(&tx)?;
     tx.commit()?;
@@ -89,6 +88,7 @@ fn run(
 
 fn change(connection: &Connection) -> Result<()> {
     connection.execute_batch(ddl::PROVIDER_PROVENANCE)?;
+    connection.execute_batch(ddl::SETTINGS_FOLDERS)?;
     connection.pragma_update(None, "user_version", TO)?;
     Ok(())
 }
@@ -129,6 +129,12 @@ fn backup_path(path: &Path, number: u32) -> Result<PathBuf> {
     }
     name.push(".backup");
     Ok(path.with_file_name(name))
+}
+
+pub(super) fn copy_to_memory(source: &Connection) -> Result<Connection> {
+    let mut copy = Connection::open_in_memory()?;
+    copy_pages(source, &mut copy)?;
+    Ok(copy)
 }
 
 fn copy_pages(source: &Connection, target: &mut Connection) -> Result<()> {

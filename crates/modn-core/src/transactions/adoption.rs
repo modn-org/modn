@@ -135,6 +135,7 @@ impl Store {
         if !conflicts.is_empty() {
             bail!("adoption conflicts with installed {}", conflicts.join(", "));
         }
+        self.record_settings_folders(&game, &proposal.settings_folders)?;
         let staging = Builder::new()
             .prefix("adopt-")
             .tempdir_in(&self.state_root)?;

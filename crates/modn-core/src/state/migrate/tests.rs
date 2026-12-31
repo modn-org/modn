@@ -117,7 +117,9 @@ fn a_full_schema_ten_database_keeps_every_row() {
     assert_eq!(version(&read(&backup)), 10);
     assert_eq!(rows(&read(&backup)), before);
     assert_eq!(version(&store.connection), 11);
-    assert_eq!(before.insert("provider_provenance".into(), vec![]), None);
+    for table in ["provider_provenance", "settings_folders"] {
+        assert_eq!(before.insert(table.into(), vec![]), None);
+    }
     assert_eq!(rows(&store.connection), before);
     let fresh = Store::open_empty_in_memory(temp.path()).expect("fresh state");
     assert_eq!(layout(&store.connection), layout(&fresh.connection));

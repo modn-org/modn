@@ -3,6 +3,7 @@ use super::deploy_data::{invalid as deploy_invalid, DeploySpec};
 use super::launch_data::LaunchTargets;
 use super::provider_data::ProviderCommunities;
 use super::runtime;
+use super::settings_data;
 use super::store_data::StoreIdentities;
 use crate::acquisition::NexusGameDomain;
 use crate::error::{coded, ErrorCode};
@@ -97,6 +98,8 @@ pub(super) struct ModuleManifest {
     pub(super) nexus_domain: Option<String>,
     #[serde(default)]
     pub(super) providers: ProviderCommunities,
+    #[serde(default)]
+    pub(super) settings: Vec<String>,
 }
 
 pub(super) fn bounded_file(path: &Path, root: &Path, limit: u64) -> Result<Vec<u8>> {
@@ -199,6 +202,7 @@ pub(super) fn validate_manifest(manifest: &ModuleManifest) -> Result<()> {
         })?;
     }
     manifest.providers.validate()?;
+    settings_data::validate(&manifest.settings)?;
     if let Some(launch) = &manifest.launch {
         launch.validate(
             manifest
@@ -281,6 +285,7 @@ pub fn check_module_with_roots(
         deploy: None,
         nexus_domain: None,
         providers: ProviderCommunities::default(),
+        settings: Vec::new(),
     };
     execute_module(script.as_bytes(), &manifest, roots)
         .with_context(|| format!("module {} failed validation", manifest.game_id))?;
@@ -300,6 +305,7 @@ pub struct VerifiedModule {
     pub(super) deploy: Option<DeploySpec>,
     pub(super) nexus_domain: Option<NexusGameDomain>,
     pub(super) providers: ProviderCommunities,
+    pub(super) settings: Vec<String>,
     pub(super) digest: String,
 }
 
@@ -366,6 +372,14 @@ impl VerifiedModule {
     pub fn providers(&self) -> &ProviderCommunities {
         &self.providers
     }
+
+    /// The game folders whose files the player or the game may change.
+    ///
+    /// Modn keeps a changed file in these folders and stops managing it.
+    #[must_use]
+    pub fn settings(&self) -> &[String] {
+        &self.settings
+    }
 }
 
 impl From<VerifiedModule> for GameModuleInfo {
@@ -424,6 +438,7 @@ fn verified(
             deploy: manifest.deploy,
             nexus_domain,
             providers: manifest.providers,
+            settings: manifest.settings,
             digest: module_digest(manifest_bytes, script),
         },
         source.to_owned(),

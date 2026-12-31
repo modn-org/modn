@@ -217,16 +217,11 @@ pub(super) fn restores(
                 ),
             ));
         }
-        let planned: BTreeSet<(&str, &str)> = plan
-            .operations
-            .iter()
-            .map(|operation| (operation.root.as_str(), operation.destination.as_str()))
-            .collect();
         let recorded: BTreeSet<(&str, &str)> = expected
             .iter()
             .map(|file| (file.root.as_str(), file.destination.as_str()))
             .collect();
-        if planned != recorded {
+        if !plan.matches_record(&recorded) {
             return Err(coded(
                 ErrorCode::UndoFailed,
                 format!(

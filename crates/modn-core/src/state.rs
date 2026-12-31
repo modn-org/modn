@@ -115,7 +115,9 @@ impl Store {
         ensure_history_undoes(&tx)?;
         crate::history::ensure_release_schema(&tx)?;
         tx.commit()?;
-        Ok(Self::with(connection, state_root))
+        let store = Self::with(connection, state_root);
+        store.release_settings_on_open()?;
+        Ok(store)
     }
 
     fn with(connection: Connection, state_root: PathBuf) -> Self {
@@ -149,7 +151,8 @@ impl Store {
     ///
     /// A schema 10 database is read through a copy in memory that has the
     /// current schema. The file does not change, except that SQLite rolls back
-    /// a commit that a stopped process left half written.
+    /// a commit that a stopped process left half written. A copy also leaves
+    /// out each settings file that the player changed, as the next write does.
     pub fn open_readonly(path: &Path) -> Result<Self> {
         let lock = File::open(path.with_file_name(".schema.lock")).with_context(|| {
             format!(
@@ -168,7 +171,13 @@ impl Store {
             .parent()
             .context("missing state parent")?
             .canonicalize()?;
-        Ok(Self::with(connection, state_root))
+        let mut store = Self::with(connection, state_root);
+        if !store.changed_settings()?.is_empty() {
+            store.connection = migrate::copy_to_memory(&store.connection)?;
+            store.release_changed_settings()?;
+            store.connection.pragma_update(None, "query_only", true)?;
+        }
+        Ok(store)
     }
 
     /// Register a game installation using its runtime Lua validation policy.

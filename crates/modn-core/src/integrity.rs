@@ -221,19 +221,21 @@ pub(crate) fn package_intact(
     content: Option<&Path>,
     package: &ManagedPackage,
 ) -> bool {
+    if package.files.is_empty() {
+        return store.owns_nothing(&package.id).unwrap_or(false);
+    }
     let game_roots = directory_root_checks(store, game, package);
-    !package.files.is_empty()
-        && package.files.iter().all(|file| {
-            let root = match ScanRoot::from_label(&file.root) {
-                Some(ScanRoot::Content) => content,
-                Some(ScanRoot::Game) => covering_root(&game_roots, &file.destination)
-                    .is_none_or(|check| check.status == IntegrityStatus::Present)
-                    .then_some(game),
-                None => None,
-            };
-            root.is_some_and(|root| {
-                verify_owned(root, &file.destination, file.bytes, &file.blake3)
-                    == IntegrityStatus::Intact
-            })
+    package.files.iter().all(|file| {
+        let root = match ScanRoot::from_label(&file.root) {
+            Some(ScanRoot::Content) => content,
+            Some(ScanRoot::Game) => covering_root(&game_roots, &file.destination)
+                .is_none_or(|check| check.status == IntegrityStatus::Present)
+                .then_some(game),
+            None => None,
+        };
+        root.is_some_and(|root| {
+            verify_owned(root, &file.destination, file.bytes, &file.blake3)
+                == IntegrityStatus::Intact
         })
+    })
 }

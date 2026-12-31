@@ -298,6 +298,9 @@ fn print_package(site: &str, package: &Value) {
             text(&file["destination"])
         );
     }
+    for path in list(&plan["kept_settings"]) {
+        println!("  keeps your {}", text(&path));
+    }
     for entry in list(&plan["overrides"]) {
         println!(
             "  replaces {} at {}",

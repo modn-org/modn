@@ -77,6 +77,12 @@ pub struct InstallPlan {
     /// Validated content root, when the module declares one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_root: Option<PathBuf>,
+    /// Settings files that stay as they are on the disk, because they belong to the player.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept_settings: Vec<String>,
+    /// Game folders whose files the player or the game may change.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings_folders: Vec<String>,
     /// Managed destinations this plan replaces, one per shared file.
     pub overrides: Vec<crate::transactions::claim::PlanOverride>,
 }

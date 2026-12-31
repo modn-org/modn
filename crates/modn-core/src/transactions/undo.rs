@@ -275,7 +275,11 @@ impl Store {
         }
         for ((restore, package), recorded) in restores.iter().zip(&installed).zip(&target.packages)
         {
-            if expected_digests(&restore.expected) != restored_digests(package) {
+            if !super::undo_digests::restores(
+                &restore.plan,
+                &expected_digests(&restore.expected),
+                &restored_digests(package),
+            ) {
                 return Err(coded(
                     ErrorCode::UndoFailed,
                     format!(
@@ -329,7 +333,7 @@ impl Store {
         }
         let actual =
             super::undo_digests::selected_digests(archive, plan, &self.state_root, control)?;
-        if actual != expected {
+        if !super::undo_digests::restores(plan, &expected, &actual) {
             return Err(coded(
                 ErrorCode::UndoFailed,
                 "the archive would restore different file bytes than the operation record; no change made",

@@ -5,12 +5,30 @@ use anyhow::Result;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+type Digests = BTreeMap<(String, String), String>;
+
+/// Whether the files `actual` of `plan` restore the recorded files `expected`.
+pub(super) fn restores(plan: &InstallPlan, expected: &Digests, actual: &Digests) -> bool {
+    let recorded = expected
+        .keys()
+        .map(|(root, destination)| (root.as_str(), destination.as_str()))
+        .collect();
+    plan.matches_record(&recorded)
+        && expected.iter().all(|(file, digest)| {
+            actual
+                .get(file)
+                .map_or(plan.kept_settings.contains(&file.1), |found| {
+                    found == digest
+                })
+        })
+}
+
 pub(super) fn selected_digests(
     archive: &Path,
     plan: &InstallPlan,
     _staging_root: &Path,
     control: &OperationControl,
-) -> Result<BTreeMap<(String, String), String>> {
+) -> Result<Digests> {
     let requests: Vec<(&str, u64)> = plan
         .operations
         .iter()

@@ -108,6 +108,7 @@ impl Store {
             )
             .collect();
         validate_execution_plan(&inspection, &roots, proposal, approved, &managed)?;
+        self.record_settings_folders(&game, &proposal.settings_folders)?;
         let directories = exclusive_roots(&game, proposal)?;
         validate_directory_reservations(self, &game, &directories, replaced_package)?;
         let release = catalog.map(|catalog| catalog.release);

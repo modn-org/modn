@@ -1,6 +1,7 @@
 mod capabilities;
 mod deploy_data;
 mod executable;
+mod folders;
 mod import;
 mod launch_data;
 mod loader;
@@ -11,6 +12,7 @@ mod registry;
 mod resolver;
 mod runtime;
 mod selection;
+mod settings_data;
 mod store_data;
 mod visibility;
 

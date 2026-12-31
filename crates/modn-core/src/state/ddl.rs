@@ -6,6 +6,7 @@ pub(super) fn create(connection: &Connection) -> Result<()> {
     connection.execute_batch(DDL)?;
     connection.execute_batch(profiles::DDL)?;
     connection.execute_batch(PROVIDER_PROVENANCE)?;
+    connection.execute_batch(SETTINGS_FOLDERS)?;
     Ok(())
 }
 
@@ -15,6 +16,14 @@ CREATE TABLE IF NOT EXISTS provider_provenance (
     provider TEXT NOT NULL,
     package TEXT NOT NULL,
     version TEXT NOT NULL
+);
+";
+
+pub(super) const SETTINGS_FOLDERS: &str = "\
+CREATE TABLE IF NOT EXISTS settings_folders (
+    game_path TEXT NOT NULL,
+    relative_path TEXT NOT NULL,
+    PRIMARY KEY(game_path, relative_path)
 );
 ";
 

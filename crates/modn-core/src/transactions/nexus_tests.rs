@@ -466,6 +466,8 @@ fn tool_plan(game: &std::path::Path, archive: &std::path::Path) -> InstallPlan {
         }],
         blockers: Vec::new(),
         skipped_generated_files: Vec::new(),
+        kept_settings: Vec::new(),
+        settings_folders: Vec::new(),
         content_base: None,
         content_root: None,
         overrides: Vec::new(),

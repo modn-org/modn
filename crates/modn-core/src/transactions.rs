@@ -82,10 +82,14 @@ mod restore_sevenz_tests;
 mod restore_tests;
 #[cfg(test)]
 mod roots_tests;
+mod settings;
 mod stack;
 mod staging;
 mod standing;
+pub(crate) use settings::in_folders;
 pub(crate) use standing::{path_key, Standing};
+#[cfg(test)]
+mod settings_tests;
 #[cfg(test)]
 mod tests;
 mod undo_digests;

@@ -5,7 +5,7 @@ use super::types::{InstallPlan, PlanIssue, PlanStatus, PlannedFile};
 use crate::transactions::{path_key, Standing};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 pub(crate) fn prohibited_payload(path: &str) -> bool {
     let lower = path.to_ascii_lowercase();
@@ -123,16 +123,29 @@ pub fn resolve(request: &super::ResolveRequest<'_>) -> anyhow::Result<InstallPla
                     .as_ref()
                     .is_some_and(|standing| !standing.writes(root, destination))
         };
-        let mut plan = resolve_inner(request, &may_exist, claimed)?;
+        let unchanged = |folders: &[String]| store.unchanged_settings(&game, folders);
+        let mut plan = resolve_inner(request, &may_exist, &unchanged, claimed)?;
         plan.overrides = store.claim_overrides(&game, &plan, request.replaced_package)?;
         return Ok(plan);
     }
-    resolve_inner(request, &|_, _| false, Spellings::default())
+    let replaced = |_: &[String]| {
+        Ok(request
+            .replaced
+            .iter()
+            .map(|path| crate::transactions::ownership_key(path))
+            .collect())
+    };
+    resolve_inner(request, &|_, _| false, &replaced, Spellings::default())
+}
+
+fn is_regular_file(path: &Path) -> bool {
+    fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file())
 }
 
 fn resolve_inner(
     request: &super::ResolveRequest<'_>,
     may_exist: &dyn Fn(&str, &str) -> bool,
+    unchanged_settings: &dyn Fn(&[String]) -> anyhow::Result<BTreeSet<String>>,
     mut spellings: Spellings,
 ) -> anyhow::Result<InstallPlan> {
     let roots = request.roots;
@@ -150,6 +163,9 @@ fn resolve_inner(
     let selection = crate::game_modules::ModuleSelection::resolve(roots, game_id)?;
     let proposed =
         crate::game_modules::policy::plan(&selection, &game, inspection, replaced, appdata)?;
+    let settings_folders = selection.module().settings().to_vec();
+    let unchanged_settings = unchanged_settings(&settings_folders)?;
+    let mut kept_settings = Vec::new();
     let (content_base, content_root) = proposed
         .content_root
         .as_ref()
@@ -371,6 +387,15 @@ fn resolve_inner(
                 }
             },
         };
+        if request.root == crate::state::RootKind::Game
+            && crate::transactions::in_folders(&settings_folders, &request.destination)
+            && is_regular_file(&game.join(&request.destination))
+            && !unchanged_settings
+                .contains(&crate::transactions::ownership_key(&request.destination))
+        {
+            kept_settings.push(request.destination);
+            continue;
+        }
         let managed_file = may_exist(root_label, &request.destination);
         if let Some(code) =
             existing_destination_issue(root_path, &request.destination, managed_file).filter(
@@ -399,7 +424,12 @@ fn resolve_inner(
         });
     }
     if operations.is_empty() {
-        issue(&mut blockers, "NO_INSTALLABLE_FILES", "No files selected");
+        let message = if kept_settings.is_empty() {
+            "No files selected"
+        } else {
+            "The game folder already has your own copy of every file of this package"
+        };
+        issue(&mut blockers, "NO_INSTALLABLE_FILES", message);
     }
     if crate::archive::inspect(&inspection.archive)
         .map_or(true, |current| current.blake3 != inspection.blake3)
@@ -424,6 +454,8 @@ fn resolve_inner(
         skipped_generated_files,
         content_base,
         content_root,
+        kept_settings,
+        settings_folders,
         overrides: Vec::new(),
     })
 }

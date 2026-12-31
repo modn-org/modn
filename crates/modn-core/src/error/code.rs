@@ -107,6 +107,8 @@ pub enum ErrorCode {
     ModuleNexusDomainInvalid,
     /// A module names an online provider or community that is not valid.
     ModuleProviderInvalid,
+    /// A module names a settings folder that is not valid.
+    ModuleSettingsInvalid,
     /// A module declares a store identity that is not valid.
     ModuleStoreIdInvalid,
     /// A native-injector package needs `--allow-native-injector`.
@@ -266,6 +268,7 @@ impl ErrorCode {
         Self::ModuleLaunchTargetInvalid,
         Self::ModuleNexusDomainInvalid,
         Self::ModuleProviderInvalid,
+        Self::ModuleSettingsInvalid,
         Self::ModuleStoreIdInvalid,
         Self::NativeInjectorNotAllowed,
         Self::NexusSsoRejected,
@@ -374,6 +377,7 @@ impl ErrorCode {
             Self::ModuleLaunchTargetInvalid => "MODULE_LAUNCH_TARGET_INVALID",
             Self::ModuleNexusDomainInvalid => "MODULE_NEXUS_DOMAIN_INVALID",
             Self::ModuleProviderInvalid => "MODULE_PROVIDER_INVALID",
+            Self::ModuleSettingsInvalid => "MODULE_SETTINGS_INVALID",
             Self::ModuleStoreIdInvalid => "MODULE_STORE_ID_INVALID",
             Self::NativeInjectorNotAllowed => "NATIVE_INJECTOR_NOT_ALLOWED",
             Self::NexusSsoRejected => "NEXUS_SSO_REJECTED",

@@ -180,6 +180,8 @@ fn profile_toggle_crash_enable_create_prunes_new_directories() {
         }],
         blockers: Vec::new(),
         skipped_generated_files: Vec::new(),
+        kept_settings: Vec::new(),
+        settings_folders: Vec::new(),
         content_base: None,
         content_root: None,
         overrides: Vec::new(),

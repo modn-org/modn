@@ -1,0 +1,167 @@
+use super::catalog_tests::{plan, reference, Fixture};
+use super::install::Fault;
+use super::withdrawal::{RemovalCommit, WithdrawalKind};
+use super::{CatalogRelease, ManagedPackage, NativeInjectorPolicy};
+use crate::planning::InstallPlan;
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use zip::write::SimpleFileOptions;
+
+const SETTINGS: &str = "addons/config/base.cfg";
+const EDIT: &str = "the edit of the player";
+
+struct World {
+    fixture: Fixture,
+    base: ManagedPackage,
+}
+
+fn release_archive(folder: &Path, version: &str) -> PathBuf {
+    let path = folder.join(format!("{version}.zip"));
+    let mut zip = zip::ZipWriter::new(File::create(&path).expect("archive"));
+    for name in ["base.cfg", "base.plugin", "more.plugin"] {
+        zip.start_file(format!("pack/{name}"), SimpleFileOptions::default())
+            .expect("entry");
+        zip.write_all(version.as_bytes()).expect("bytes");
+    }
+    zip.finish().expect("archive");
+    path
+}
+
+fn settings_plan(game: &Path, archive: &Path, kept: bool) -> InstallPlan {
+    let mut plan = plan(game, archive);
+    plan.settings_folders = vec!["addons/config".into()];
+    plan.operations[0].destination = SETTINGS.into();
+    if kept {
+        plan.operations.remove(0);
+        plan.kept_settings = vec![SETTINGS.into()];
+    }
+    plan
+}
+
+fn release(name: &str) -> CatalogRelease {
+    CatalogRelease::new(reference(name), Vec::new())
+}
+
+impl World {
+    fn new() -> Self {
+        let mut fixture = Fixture::new();
+        let game = fixture.game.clone();
+        let archive = release_archive(&game, "old");
+        let plan = settings_plan(&game, &archive, false);
+        let allow = NativeInjectorPolicy::Refuse;
+        let base = fixture
+            .store
+            .install_catalog_release(&game, &archive, &plan, &release("base"), allow)
+            .expect("install");
+        Self { fixture, base }
+    }
+
+    fn update(&mut self, kept: bool, fault: Option<Fault>) -> anyhow::Result<ManagedPackage> {
+        let game = self.fixture.game.clone();
+        let archive = release_archive(&game, "new");
+        let plan = settings_plan(&game, &archive, kept);
+        self.fixture.store.update_inner(
+            &game,
+            &self.base.id,
+            &archive,
+            &plan,
+            &release("base"),
+            &[],
+            NativeInjectorPolicy::Refuse,
+            fault,
+        )
+    }
+
+    fn crash_uninstall(&mut self) {
+        let game = self.fixture.game.clone();
+        let store = &mut self.fixture.store;
+        let _guard = super::journal::lock_store(store).expect("lock");
+        store
+            .uninstall_kind_locked(
+                &game,
+                &self.base.id,
+                WithdrawalKind::StandaloneUninstall,
+                Some(Fault::CrashAfter(1)),
+                &mut RemovalCommit::default(),
+            )
+            .expect_err("a crash");
+    }
+
+    fn read(&self, path: &str) -> String {
+        fs::read_to_string(self.fixture.game.join(path)).expect("file")
+    }
+
+    fn edit(&self) {
+        fs::write(self.fixture.game.join(SETTINGS), EDIT).expect("edit");
+    }
+
+    fn recover(&mut self, version: &str) {
+        assert!(self.fixture.store.recover().expect("recover") > 0);
+        assert!(self.fixture.store.pending().expect("pending").is_empty());
+        for file in ["addons/base.plugin", "addons/more.plugin"] {
+            assert_eq!(self.read(file), version);
+        }
+        let packages = self.fixture.store.installed(&self.fixture.game);
+        let mut packages = packages.expect("packages");
+        assert_eq!(packages.len(), 1);
+        self.base = packages.remove(0);
+    }
+}
+
+#[test]
+fn a_stop_in_an_update_or_an_uninstall_leaves_the_settings_as_they_were() {
+    for edited in [true, false] {
+        let placed = if edited { 2 } else { 3 };
+        for files in 1..=placed + 1 {
+            let version = if files > placed { "new" } else { "old" };
+            let settings = if edited { EDIT } else { version };
+            let mut world = World::new();
+            if edited {
+                world.edit();
+            }
+            world
+                .update(edited, Some(Fault::CrashAfter(files)))
+                .expect_err("a crash");
+            world.recover(version);
+            assert_eq!(world.read(SETTINGS), settings, "update, {files} files");
+            let id = world.base.id.clone();
+            world.fixture.uninstall(&id).expect("uninstall");
+            assert_eq!(world.fixture.game.join(SETTINGS).exists(), edited);
+        }
+        let mut world = World::new();
+        if edited {
+            world.edit();
+        }
+        world.crash_uninstall();
+        world.recover("old");
+        assert_eq!(world.read(SETTINGS), if edited { EDIT } else { "old" });
+    }
+}
+
+#[test]
+fn an_unfinished_change_keeps_its_records_until_its_recovery() {
+    let mut world = World::new();
+    world
+        .update(false, Some(Fault::CrashAfter(3)))
+        .expect_err("a crash");
+    let records = world.fixture.count("managed_files");
+    world.edit();
+    let error = world.update(false, None).expect_err("unfinished");
+    assert!(error.to_string().contains("unfinished"), "{error:#}");
+    assert_eq!(world.fixture.count("managed_files"), records);
+}
+
+#[test]
+fn only_a_changed_settings_file_leaves_the_records() {
+    let mut world = World::new();
+    fs::write(world.fixture.game.join("addons/more.plugin"), EDIT).expect("edit");
+    let id = world.base.id.clone();
+    world.fixture.uninstall(&id).expect_err("a changed plug-in");
+    assert_eq!(world.fixture.count("managed_files"), 3);
+
+    world.edit();
+    world.fixture.uninstall(&id).expect_err("a changed plug-in");
+    assert_eq!(world.fixture.count("managed_files"), 2);
+    assert_eq!(world.read(SETTINGS), EDIT);
+}
