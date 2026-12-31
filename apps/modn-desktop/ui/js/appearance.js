@@ -11,7 +11,7 @@ function systemTheme() {
 
 export function appearanceMode() {
   const mode = host()?.__MODN_APPEARANCE__;
-  return MODES.includes(mode) ? mode : 'system';
+  return MODES.includes(mode) ? mode : 'dark';
 }
 
 export function resolvedTheme(mode) {
@@ -22,7 +22,7 @@ export function resolvedTheme(mode) {
 }
 
 export function applyAppearance(mode) {
-  const next = MODES.includes(mode) ? mode : 'system';
+  const next = MODES.includes(mode) ? mode : 'dark';
   const theme = resolvedTheme(next);
   const win = host();
   if (win) {

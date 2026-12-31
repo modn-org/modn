@@ -1,6 +1,7 @@
 use crate::scan::{IntegrityStatus, OwnedFileCheck, ScanRoot};
-use crate::state::Store;
+use crate::state::{recorded_root, RootKind, Store};
 use crate::transactions::ManagedPackage;
+use anyhow::Result;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -205,13 +206,34 @@ pub(crate) fn owned_file_checks(
     (owned_files, directory_roots)
 }
 
-pub(crate) fn package_intact(store: &Store, game: &Path, package: &ManagedPackage) -> bool {
-    let roots = directory_root_checks(store, game, package);
+pub(crate) fn usable_content_root(store: &Store, game: &Path) -> Result<Option<PathBuf>> {
+    Ok(
+        recorded_root(&store.connection, game, RootKind::Content)?.filter(|path| {
+            fs::symlink_metadata(path)
+                .is_ok_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
+        }),
+    )
+}
+
+pub(crate) fn package_intact(
+    store: &Store,
+    game: &Path,
+    content: Option<&Path>,
+    package: &ManagedPackage,
+) -> bool {
+    let game_roots = directory_root_checks(store, game, package);
     !package.files.is_empty()
         && package.files.iter().all(|file| {
-            covering_root(&roots, &file.destination)
-                .is_none_or(|check| check.status == IntegrityStatus::Present)
-                && verify_owned(game, &file.destination, file.bytes, &file.blake3)
+            let root = match ScanRoot::from_label(&file.root) {
+                Some(ScanRoot::Content) => content,
+                Some(ScanRoot::Game) => covering_root(&game_roots, &file.destination)
+                    .is_none_or(|check| check.status == IntegrityStatus::Present)
+                    .then_some(game),
+                None => None,
+            };
+            root.is_some_and(|root| {
+                verify_owned(root, &file.destination, file.bytes, &file.blake3)
                     == IntegrityStatus::Intact
+            })
         })
 }

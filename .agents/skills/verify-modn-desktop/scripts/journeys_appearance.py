@@ -1,8 +1,9 @@
 """The `appearance` desktop journey for the Modn verifier.
 
-The journey selects Dark and Light in the Theme panel, checks the stored
-`appearance.json`, the native title-bar theme and a restart. It finishes on
-System and compares the title bar with the Windows app theme.
+The journey checks that a fresh profile is dark, then selects Light and Dark in
+the Theme panel. It checks the stored `appearance.json`, the native title-bar
+theme and a restart. It finishes on System and compares the title bar with the
+Windows app theme.
 """
 
 import ctypes
@@ -110,27 +111,26 @@ def journey_appearance(runner):
 
     _open_panel(runner, 1, session)
     runner.check(_mode(fx) is None, "step 1: a fresh profile already stores an appearance")
-    os_dark = _system_dark()
     runner.check(
-        _dark_frame(session) is os_dark,
-        f"step 1: the default title bar does not follow the OS (OS dark: {os_dark})",
+        _dark_frame(session) is True,
+        "step 1: a fresh profile does not have a dark title bar",
     )
 
-    _choose(runner, 2, session, "Dark")
-    _wait_mode(runner, 2, fx, "dark")
-    _wait_frame(runner, 2, session, True)
+    _choose(runner, 2, session, "Light")
+    _wait_mode(runner, 2, fx, "light")
+    _wait_frame(runner, 2, session, False)
     runner.check(app.close() in (0, None), "step 2: the app did not exit cleanly")
 
     app.launch()
     session = app.session
     runner.check(
-        _dark_frame(session) is True,
-        "step 3: a restart lost the dark title bar",
+        _dark_frame(session) is False,
+        "step 3: a restart lost the light title bar",
     )
     _open_panel(runner, 3, session)
-    _choose(runner, 4, session, "Light")
-    _wait_mode(runner, 4, fx, "light")
-    _wait_frame(runner, 4, session, False)
+    _choose(runner, 4, session, "Dark")
+    _wait_mode(runner, 4, fx, "dark")
+    _wait_frame(runner, 4, session, True)
 
     _choose(runner, 5, session, "System")
     _wait_mode(runner, 5, fx, "system")
