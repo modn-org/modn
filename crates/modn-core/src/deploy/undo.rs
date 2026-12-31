@@ -33,7 +33,8 @@ pub struct DeployUndoPlan {
 ///
 /// Returns [`ErrorCode::DeploySnapshotMissing`] when the snapshot is gone,
 /// corrupt or has no committed change record, [`ErrorCode::UndoConflict`] when
-/// the target is not a deploy or an output changed after the deploy,
+/// the target is not a deploy, an output changed after the deploy, or a file
+/// would come back beside another spelling of its name,
 /// [`ErrorCode::DeployOutputUnsafe`] when a recorded path no longer resolves
 /// inside the installation, and [`ErrorCode::PendingTransaction`] when another
 /// write is unfinished.

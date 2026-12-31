@@ -1,7 +1,12 @@
 use super::appearance::AppearanceMode;
+use crate::backend::LaunchProfile;
 use tauri::{App, WebviewWindowBuilder};
 
-pub(super) fn create(app: &App, appearance: AppearanceMode) -> tauri::Result<()> {
+pub(super) fn create(
+    app: &App,
+    appearance: AppearanceMode,
+    launch_profile: LaunchProfile,
+) -> tauri::Result<()> {
     let config = app
         .config()
         .app
@@ -11,6 +16,7 @@ pub(super) fn create(app: &App, appearance: AppearanceMode) -> tauri::Result<()>
         .cloned()
         .ok_or(tauri::Error::WindowNotFound)?;
     let builder = WebviewWindowBuilder::from_config(app.handle(), &config)?
+        .title(launch_profile.window_title())
         .theme(appearance.theme())
         .background_color(appearance.surface())
         .initialization_script(boot_script(appearance));

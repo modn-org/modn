@@ -1,4 +1,4 @@
-use crate::backend::{Backend, CancelToken};
+use crate::backend::{Backend, CancelToken, LaunchProfile};
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -14,6 +14,7 @@ use super::work_gate::WorkGate;
 
 pub(crate) struct AppState {
     backend: Option<Backend>,
+    launch_profile: LaunchProfile,
     default_theme: bool,
     appearance: Mutex<Appearance>,
     auto_images: Mutex<AutoImages>,
@@ -37,6 +38,7 @@ impl AppState {
     ) -> Self {
         Self {
             backend,
+            launch_profile: LaunchProfile::Standard,
             default_theme,
             appearance: Mutex::new(appearance),
             auto_images: Mutex::new(auto_images),
@@ -60,6 +62,15 @@ impl AppState {
 
     pub(crate) fn has_active_work(&self) -> bool {
         self.runs.has_active() || self.busy.is_busy()
+    }
+
+    pub(crate) fn with_launch_profile(mut self, launch_profile: LaunchProfile) -> Self {
+        self.launch_profile = launch_profile;
+        self
+    }
+
+    pub(crate) fn launch_profile(&self) -> LaunchProfile {
+        self.launch_profile
     }
 
     pub(crate) fn default_theme(&self) -> bool {
@@ -270,7 +281,10 @@ impl Drop for RunGuard {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppState, Appearance, AppearanceMode, AutoImages, Busy, RECENT_THEME_ROOTS, Runs};
+    use super::{
+        AppState, Appearance, AppearanceMode, AutoImages, Busy, LaunchProfile, RECENT_THEME_ROOTS,
+        Runs,
+    };
     use std::sync::Arc;
 
     fn new_state() -> AppState {
@@ -417,6 +431,17 @@ mod tests {
                 .default_theme()
         );
         assert!(!new_state().default_theme());
+    }
+
+    #[test]
+    fn the_launch_profile_defaults_to_standard_and_can_be_set_to_dev() {
+        assert_eq!(new_state().launch_profile(), LaunchProfile::Standard);
+        assert_eq!(
+            new_state()
+                .with_launch_profile(LaunchProfile::Dev)
+                .launch_profile(),
+            LaunchProfile::Dev
+        );
     }
 
     #[test]

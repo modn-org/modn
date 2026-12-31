@@ -440,7 +440,7 @@ pub(crate) async fn nxm(
             nxm::dismiss_nxm(&state, handle);
             Ok(Value::Null)
         }
-        NxmOp::HandlerStatus {} => nxm::nxm_handler_status(),
+        NxmOp::HandlerStatus {} => nxm::nxm_handler_status(&state),
         NxmOp::SetHandler { register } => nxm::set_nxm_handler(&state, register),
     }
 }

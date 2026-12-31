@@ -37,7 +37,7 @@ pub fn preview(request: &PlanRequest<'_>) -> anyhow::Result<InstallPlan> {
             .with_approved(approved)
             .with_replaced(replaced, replaced_package);
     let resolve_request = ResolveRequest {
-        settings_store: request.settings_store.or(request.store),
+        settings_store: request.store,
         ..resolve_request
     };
     let mut proposal = resolve(&resolve_request)?;

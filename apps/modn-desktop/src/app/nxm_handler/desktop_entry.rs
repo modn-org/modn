@@ -1,4 +1,5 @@
-use super::{Action, Outcome, Status};
+use super::{Action, Outcome, Status, held_by_other_modn};
+use crate::backend::LaunchProfile;
 use anyhow::{Context, Result, bail};
 use std::fs;
 use std::io::ErrorKind;
@@ -11,11 +12,12 @@ const SCHEME: &str = "x-scheme-handler/nxm";
 pub(crate) struct Handler {
     entry: PathBuf,
     defaults: PathBuf,
+    launch_profile: LaunchProfile,
 }
 
 impl Handler {
     #[cfg(target_os = "linux")]
-    pub(crate) fn current_user() -> Self {
+    pub(crate) fn current_user(launch_profile: LaunchProfile) -> Self {
         let folder = |name: &str, fallback: &str| {
             std::env::var_os(name)
                 .map(PathBuf::from)
@@ -27,14 +29,24 @@ impl Handler {
         Self::at(
             &folder("XDG_DATA_HOME", ".local/share"),
             &folder("XDG_CONFIG_HOME", ".config"),
+            launch_profile,
         )
     }
 
-    pub(crate) fn at(data: &Path, config: &Path) -> Self {
+    pub(crate) fn at(data: &Path, config: &Path, launch_profile: LaunchProfile) -> Self {
         Self {
             entry: data.join("applications").join(ENTRY),
             defaults: config.join("mimeapps.list"),
+            launch_profile,
         }
+    }
+
+    fn held_by_other_modn(&self) -> bool {
+        let entry = text_of(&self.entry).ok().flatten().unwrap_or_default();
+        entry
+            .lines()
+            .find_map(|line| line.strip_prefix("Exec="))
+            .is_some_and(|command| held_by_other_modn(command, self.launch_profile))
     }
 
     pub(crate) fn status(&self) -> Status {
@@ -42,12 +54,19 @@ impl Handler {
         if !self.entry.is_file() && handlers_in(&text).any(is_ours) {
             return Status::OtherProgram;
         }
-        owner_in(&text)
+        match owner_in(&text) {
+            Status::Modn if self.held_by_other_modn() => Status::OtherProgram,
+            owner => owner,
+        }
     }
 
     pub(crate) fn apply(&self, action: Action, command: &str) -> Result<Outcome> {
         if self.entry.is_relative() || self.defaults.is_relative() {
             bail!("HOME is not set to an absolute folder");
+        }
+        let defaults = text_of(&self.defaults)?.unwrap_or_default();
+        if owner_in(&defaults) == Status::Modn && self.held_by_other_modn() {
+            return Ok(Outcome::HeldByOtherModn);
         }
         match action {
             Action::Register => self.register(command),
@@ -67,11 +86,17 @@ impl Handler {
         if owner != Status::Modn {
             let text = with_modn(defaults.as_deref().unwrap_or_default());
             if let Err(error) = replace(&self.defaults, defaults.as_deref(), &text) {
-                match &stored {
-                    Some(before) => replace(&self.entry, Some(&entry), before)?,
-                    None => fs::remove_file(&self.entry)?,
-                }
-                return Err(error);
+                let restored = match &stored {
+                    Some(before) => replace(&self.entry, Some(&entry), before),
+                    None => fs::remove_file(&self.entry).map_err(Into::into),
+                };
+                return Err(match restored {
+                    Ok(()) => error,
+                    Err(second) => error.context(format!(
+                        "cannot restore {}: {second:#}",
+                        self.entry.display()
+                    )),
+                });
             }
         }
         Ok(Outcome::Registered)
