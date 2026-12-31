@@ -179,7 +179,9 @@ impl Backend {
             (_, Some(code)) => code,
             (_, None) => "BACKEND_FAILED",
         };
-        let entry = LogEntry::now("desktop", code, &operation(args), error.log_details());
+        let op = operation(args);
+        let details = safe_log_details(&op, error);
+        let entry = LogEntry::now("desktop", code, &op, &details);
         let _ = diagnostics_log::append(&self.state, &entry);
     }
 
@@ -319,6 +321,22 @@ const GLOBAL_VALUE_FLAGS: [&str; 7] = [
     "--src",
     "--progress",
 ];
+
+fn safe_log_details(operation: &str, error: &BackendError) -> String {
+    let raw = if operation == "auth" {
+        error.to_string()
+    } else {
+        error.log_details().to_owned()
+    };
+    redact_env_secret(&raw, std::env::var("MODN_NEXUS_API_KEY").ok().as_deref())
+}
+
+fn redact_env_secret(text: &str, secret: Option<&str>) -> String {
+    match secret.filter(|value| !value.is_empty()) {
+        Some(secret) => text.replace(secret, "[REDACTED]"),
+        None => text.to_owned(),
+    }
+}
 
 fn operation(args: &[OsString]) -> String {
     let mut skip_value = false;

@@ -14,7 +14,7 @@ export { isOperationActive };
  *   ariaLabel?: string, disabled?: boolean}} options
  * @returns {{element: HTMLElement, button: HTMLButtonElement, start: Function,
  *   setBlocked: Function, setExternalDisabled: Function, reset: Function,
- *   destroy: Function}}
+ *   cancel: Function, destroy: Function}}
  */
 export function createOperationButton(options) {
   const { label, testId = 'op-button', ariaLabel = label } = options;
@@ -68,6 +68,7 @@ export function createOperationButton(options) {
     setBlocked: runtime.setBlocked,
     setExternalDisabled: runtime.setExternalDisabled,
     reset: runtime.reset,
+    cancel: runtime.cancel,
     destroy() {
       runtime.destroy();
       wrapper.remove();
