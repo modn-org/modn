@@ -3,7 +3,6 @@ use anyhow::Result;
 const MAX_FOLDERS: usize = 16;
 const MAX_FOLDER_BYTES: usize = 256;
 
-/// Check the game folders that a module lists in `field`.
 pub(super) fn validate(
     field: &str,
     folders: &[String],

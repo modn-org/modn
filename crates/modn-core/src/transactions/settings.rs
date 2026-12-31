@@ -8,7 +8,6 @@ use rusqlite::{params, Connection};
 use std::collections::BTreeSet;
 use std::path::Path;
 
-/// Whether the game file `destination` is in one of `folders`.
 pub(crate) fn in_folders(folders: &[String], destination: &str) -> bool {
     let key = super::ownership_key(destination);
     folders
@@ -84,7 +83,6 @@ impl Store {
         Ok(())
     }
 
-    /// Keys of the managed files in `folders` that nobody changed.
     pub(crate) fn unchanged_settings(
         &self,
         game: &Path,
@@ -98,8 +96,6 @@ impl Store {
             .collect())
     }
 
-    /// The game and the key of each managed settings file that is not as
-    /// installed. Empty while a transaction is unfinished.
     pub(crate) fn changed_settings(&self) -> Result<Vec<(String, String)>> {
         if !has_folder_table(&self.connection)? || self.has_unfinished()? {
             return Ok(Vec::new());
@@ -153,12 +149,6 @@ impl Store {
             .collect()
     }
 
-    /// Give every changed settings file to the player.
-    ///
-    /// Modn forgets the file and leaves it on the disk, so no later operation
-    /// replaces or removes it. An unfinished transaction still needs its
-    /// records, so nothing changes before its recovery. The caller holds the
-    /// transaction lock or has a private copy of the database.
     pub(crate) fn release_changed_settings(&self) -> Result<()> {
         let changed = self.changed_settings()?;
         if changed.is_empty() {
@@ -177,7 +167,6 @@ impl Store {
         Ok(())
     }
 
-    /// Release the changed settings files, unless another process writes now.
     pub(crate) fn release_settings_on_open(&self) -> Result<()> {
         if self.changed_settings()?.is_empty() {
             return Ok(());
@@ -189,7 +178,6 @@ impl Store {
         Ok(())
     }
 
-    /// Whether the package has no file any more, because the player owns them all.
     pub(crate) fn owns_nothing(&self, package_id: &str) -> Result<bool> {
         Ok(self.connection.query_row(
             "SELECT NOT EXISTS(SELECT 1 FROM managed_files WHERE package_id=?1)

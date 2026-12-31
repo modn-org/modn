@@ -172,13 +172,16 @@ test('a review names old versions, code, replaced files and known downloads', as
   const update = change(
     'Boats',
     { replaced_version: '1.9.0', known_blake3: 'aa', plugins: ['a.dll'], native_libraries: ['b.dll'] },
-    { overrides: [{ destination: 'c.cfg', replaced_package: 'Team/Rafts' }] },
+    {
+      overrides: [{ destination: 'c.cfg', replaced_package: 'Team/Rafts' }],
+      kept_settings: ['config/d.cfg'],
+    },
   );
   const page = await open({ answers: { review_online: report([update]) } });
   await page.press('online-change');
   const row = page.text('online-review-Team/Boats');
   assert.match(row, /Update from 1\.9\.0/);
-  assert.match(row, /Plug-in codea\.dllNative codeb\.dllReplaces c\.cfg of Team\/Rafts/);
+  assert.match(row, /Plug-in codea\.dllNative codeb\.dllReplaces c\.cfg of Team\/RaftsKeeps your config\/d\.cfg/);
   assert.match(page.text('prompt'), /1 mod, 1 file/);
   assert.doesNotMatch(page.text('prompt'), /first download/);
   assert.equal(page.text('online-review-approval'), 'Approval needed: native code.');

@@ -7,7 +7,6 @@ use std::path::Path;
 
 type Digests = BTreeMap<(String, String), String>;
 
-/// Whether the files `actual` of `plan` restore the recorded files `expected`.
 pub(super) fn restores(plan: &InstallPlan, expected: &Digests, actual: &Digests) -> bool {
     let recorded = expected
         .keys()

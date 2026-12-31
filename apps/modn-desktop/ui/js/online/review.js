@@ -45,6 +45,9 @@ function packageItem(item, programs) {
     const text = `Replaces ${visibleName(destination)} of ${other}`;
     row.append(element('p', 'modn-review__muted', text));
   }
+  for (const path of list(item.plan?.kept_settings)) {
+    row.append(element('p', 'modn-review__muted', `Keeps your ${visibleName(path)}`));
+  }
   if (operations.length > 0) {
     const files = element('details', 'modn-review__muted');
     const names = element('ul', 'modn-review__list');
