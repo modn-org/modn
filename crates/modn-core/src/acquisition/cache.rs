@@ -4,6 +4,7 @@ use super::entry_name::{
     component, extension, is_local, named_digest, parse_entry_name, parse_retired_entry_name,
 };
 use super::index::ArchiveIndex;
+use super::local::local_mod_id;
 use super::{Acquired, ArchiveCache, CacheEntry, CacheKey, CacheUse, Origin, MAX_DOWNLOAD_BYTES};
 use crate::error::{coded, with_code, ErrorCode, ResultExt};
 use crate::progress::{DownloadReader, OperationControl};
@@ -73,7 +74,11 @@ impl ArchiveCache {
             if !metadata.is_file() {
                 continue;
             }
-            if mod_id.is_some_and(|wanted| component(wanted) != *entry_mod) {
+            let local = is_local(&name);
+            let names_mod = |wanted: &str| {
+                component(wanted) == entry_mod || (local && local_mod_id(wanted) == entry_mod)
+            };
+            if mod_id.is_some_and(|wanted| !names_mod(wanted)) {
                 continue;
             }
             entries.push(CacheEntry {
@@ -83,7 +88,7 @@ impl ArchiveCache {
                 bytes: metadata.len(),
                 path: item.path(),
                 retired,
-                local: is_local(&name),
+                local,
             });
         }
         entries.sort_by(|a, b| a.path.cmp(&b.path));
@@ -201,10 +206,7 @@ impl ArchiveCache {
     /// Remove the entries [`ArchiveCache::entries`] lists for the same filter.
     pub fn remove(&self, mod_id: Option<&str>) -> Result<Vec<CacheEntry>> {
         let entries = self.entries(mod_id)?;
-        for entry in &entries {
-            fs::remove_file(&entry.path)
-                .with_context(|| format!("cannot remove {}", entry.path.display()))?;
-        }
+        self.remove_entries(&entries)?;
         Ok(entries)
     }
 

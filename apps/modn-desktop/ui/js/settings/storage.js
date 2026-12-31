@@ -69,7 +69,7 @@ export function createStorageSection(api = {}) {
     sizeLine.textContent = `Download cache: ${formatBytes(summary.bytes)} (${archiveLabel(summary.count)})`;
     localLine.textContent =
       summary.localCount > 0
-        ? `Copies of archives that you installed from a file: ${formatBytes(summary.localBytes)} (${archiveLabel(summary.localCount)}). Modn needs them to turn these mods on again.`
+        ? `Copies of archives that you installed from a file: ${formatBytes(summary.localBytes)} (${archiveLabel(summary.localCount)}). Modn keeps them so that it can turn these mods on again or undo a change.`
         : '';
     unusedLine.textContent =
       summary.unusedCount > 0

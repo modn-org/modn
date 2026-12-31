@@ -163,7 +163,7 @@ impl Store {
             }
         }
         control.checkpoint()?;
-        self.keep_archive(archive, reviewed_blake3, None)?;
+        self.keep_archive(archive, reviewed_blake3, None, Some(game_id))?;
         let id = staging
             .path()
             .file_name()

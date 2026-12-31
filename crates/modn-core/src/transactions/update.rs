@@ -268,6 +268,9 @@ impl Store {
         };
         self.ensure_no_cycle(&successor.name(), package_id, needs)?;
         self.control.checkpoint()?;
+        if let Successor::Catalog(release) = successor {
+            self.keep_archive(archive, &proposal.archive_blake3, Some(release), None)?;
+        }
         let mut commit = RemovalCommit::default();
         let rewritten = Standing::of(self, game, package_id)?.written_paths(proposal);
         let journal_id =

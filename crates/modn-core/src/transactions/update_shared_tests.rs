@@ -128,6 +128,25 @@ fn dropped_path_without_the_claimants_archive_changes_nothing() {
 }
 
 #[test]
+fn an_update_that_cannot_keep_its_archive_moves_no_file() {
+    let mut world = World::new();
+    let top = world.install("top", &[("own", "v1")]);
+    let archive = world.archive("next", &[("own", "v2")]);
+    let cache = world.fixture.store.state_root.join("cache");
+    fs::remove_dir_all(&cache).expect("remove cache");
+    fs::write(&cache, b"a file blocks the folder").expect("block");
+    let before = world.snapshot();
+
+    let error = world
+        .update_from(&top, "top", &archive, None)
+        .expect_err("no copy");
+
+    let message = format!("{error:#}");
+    assert!(message.starts_with("cannot keep a copy of"), "{message}");
+    assert_eq!(world.snapshot(), before);
+}
+
+#[test]
 fn package_of_an_inactive_profile_updates_without_a_change_on_disk() {
     let mut world = World::new();
     let game = world.fixture.game.clone();
