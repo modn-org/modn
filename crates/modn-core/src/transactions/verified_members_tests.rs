@@ -1,7 +1,7 @@
 use super::ownership_key;
 use super::verified_members::{
-    member_digests, missing_archive_error, missing_switch_error, Member, MemberCheck,
-    MemberProblem, MemberStatus, VerifiedMembers,
+    member_digests, missing_archive_error, missing_switch_error, take_archive_reads, Member,
+    MemberCheck, MemberProblem, MemberStatus, VerifiedMembers,
 };
 use crate::archive::ArchiveFormat;
 use crate::error::{code_of, ErrorCode};
@@ -221,10 +221,10 @@ fn check_reports_missing_and_unverified_archives() {
     }
     let staging = tempdir().expect("staging");
     let error = members
-        .stage_member(
-            member("missing", ENTRY, 4, &expected),
+        .stage_all(
+            &[member("missing", ENTRY, 4, &expected)],
+            &[0],
             staging.path(),
-            0,
             &control,
         )
         .expect_err("missing archive");
@@ -257,29 +257,22 @@ fn check_and_stage_refuse_non_installable_archive() {
     }
     let staging = tempdir().expect("staging");
     let method_error = members
-        .stage_member(
-            member("jar", ENTRY, 4, &expected),
+        .stage_all(
+            &[member("jar", ENTRY, 4, &expected)],
+            &[0],
             staging.path(),
-            0,
             &control,
         )
         .expect_err("method refusal");
-    let direct_error = super::verified_members::stage_member(
-        &path,
-        member("jar", ENTRY, 4, &expected),
-        staging.path(),
-        1,
-        &control,
-    )
-    .expect_err("direct refusal");
-    for error in [method_error, direct_error] {
-        assert_eq!(code_of(&error), Some(ErrorCode::ProfileArchiveMissing));
-        let message = format!("{error:#}");
-        assert!(
-            message.contains("archive format cannot be installed"),
-            "{message}"
-        );
-    }
+    assert_eq!(
+        code_of(&method_error),
+        Some(ErrorCode::ProfileArchiveMissing)
+    );
+    let message = format!("{method_error:#}");
+    assert!(
+        message.contains("archive format cannot be installed"),
+        "{message}"
+    );
     let error = member_digests(&path, &[(ENTRY, 4)], &control).expect_err("digest refusal");
     assert!(format!("{error:#}").contains("archive format cannot be installed"));
     assert_eq!(code_of(&error), None);
@@ -365,7 +358,12 @@ fn metadata_ignores_digest_but_digest_check_rejects_mismatch_for_zip_and_sevenz(
     }
     let staging = tempdir().expect("staging");
     let error = members
-        .stage_member(member("zip", ENTRY, 4, &wrong), staging.path(), 0, &control)
+        .stage_all(
+            &[member("zip", ENTRY, 4, &wrong)],
+            &[0],
+            staging.path(),
+            &control,
+        )
         .expect_err("staged digest mismatch");
     assert!(format!("{error:#}").contains("archive entry changed"));
 }
@@ -433,7 +431,7 @@ fn member_digests_and_digest_checks_preserve_cancellation() {
     }
     let staging = tempdir().expect("staging");
     let error = members
-        .stage_member(pack, staging.path(), 0, &cancelled)
+        .stage_all(&[pack], &[0], staging.path(), &cancelled)
         .expect_err("cancelled stage");
     assert_cancelled(&error);
 }
@@ -496,4 +494,81 @@ fn profile_switch_plan_refuses_non_installable_and_7z_digest_mismatch() {
         .expect_err("digest mismatch refused");
     assert_eq!(code_of(&error), Some(ErrorCode::ProfileArchiveMissing));
     assert!(format!("{error:#}").contains("pack"));
+}
+
+#[test]
+fn members_of_one_archive_are_read_together() {
+    let fixture = Fixture::new();
+    let files: [(&str, &[u8]); 3] = [
+        ("pack/a.plugin", b"alpha"),
+        ("pack/b.plugin", b"beta"),
+        ("pack/c.plugin", b"gamma"),
+    ];
+    fixture.package_7z("solid", &files);
+    fixture.package_zip("single", "zip", b"good");
+    let control = control();
+    let digests = files.map(|(_, bytes)| digest(bytes));
+    let good = digest(b"good");
+    let mut requested = vec![member("single", ENTRY, 4, &good)];
+    for ((entry, bytes), digest) in files.iter().zip(&digests).rev() {
+        requested.push(member("solid", entry, bytes.len() as u64, digest));
+    }
+    let mut members = VerifiedMembers::new(&fixture.store);
+    take_archive_reads();
+    let statuses = members
+        .check_all(&requested, MemberCheck::Digest, &control)
+        .expect("check");
+    assert_eq!(take_archive_reads(), 2);
+    for (status, member) in statuses.iter().zip(&requested) {
+        let digest = Some(member.blake3.to_owned());
+        assert_eq!(*status, MemberStatus::Verified { digest });
+    }
+    let staging = tempdir().expect("staging");
+    let staged = members
+        .stage_all(&requested, &[7, 5, 3, 1], staging.path(), &control)
+        .expect("stage");
+    assert_eq!(take_archive_reads(), 2);
+    for ((path, ordinal), member) in staged.iter().zip([7, 5, 3, 1]).zip(&requested) {
+        assert_eq!(*path, staging.path().join(format!("{ordinal}.bin")));
+        assert_eq!(file_digest(path), member.blake3);
+    }
+}
+
+#[test]
+fn one_bad_member_does_not_hide_the_status_of_the_others() {
+    let fixture = Fixture::new();
+    fixture.package_7z("solid", &[("pack/a.plugin", b"alpha"), (ENTRY, b"good")]);
+    let (alpha, good, wrong) = (digest(b"alpha"), digest(b"good"), digest(b"evil"));
+    let requested = [
+        member("solid", "pack/a.plugin", 5, &wrong),
+        member("solid", "pack/absent.plugin", 5, &alpha),
+        member("solid", ENTRY, 4, &good),
+    ];
+    let statuses = VerifiedMembers::new(&fixture.store)
+        .check_all(&requested, MemberCheck::Digest, &control())
+        .expect("check");
+    assert_eq!(
+        statuses,
+        [
+            MemberStatus::Unavailable(MemberProblem::DigestMismatch),
+            MemberStatus::Unavailable(MemberProblem::MissingEntry),
+            MemberStatus::Verified { digest: Some(good) },
+        ]
+    );
+}
+
+#[test]
+fn an_entry_that_two_paths_use_is_staged_for_both() {
+    let fixture = Fixture::new();
+    fixture.package_7z("solid", &[(ENTRY, b"good")]);
+    let good = digest(b"good");
+    let twice = [member("solid", ENTRY, 4, &good); 2];
+    let staging = tempdir().expect("staging");
+    let staged = VerifiedMembers::new(&fixture.store)
+        .stage_all(&twice, &[0, 1], staging.path(), &control())
+        .expect("stage");
+    assert_eq!(staged.len(), 2);
+    for path in staged {
+        assert_eq!(fs::read(path).expect("staged bytes"), b"good");
+    }
 }

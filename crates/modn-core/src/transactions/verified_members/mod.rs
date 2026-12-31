@@ -68,7 +68,35 @@ pub(crate) struct VerifiedMembers<'a> {
     store: &'a Store,
     cache: ArchiveCache,
     packages: HashMap<String, Option<PathBuf>>,
-    inspections: HashMap<PathBuf, Result<Inspection, String>>,
+    inspections: HashMap<PathBuf, Result<Inspected, String>>,
+}
+
+struct Inspected {
+    inspection: Inspection,
+    sizes: HashMap<String, u64>,
+}
+
+impl Inspected {
+    fn open(archive: &Path) -> Result<Self> {
+        let inspection = crate::archive::inspect(archive)?;
+        let sizes = inspection
+            .files
+            .iter()
+            .map(|entry| (entry.entry.clone(), entry.bytes))
+            .collect();
+        Ok(Self { inspection, sizes })
+    }
+
+    fn problem(&self, archive_entry: &str, bytes: u64) -> Option<MemberProblem> {
+        if !self.inspection.format.is_installable() {
+            return Some(MemberProblem::NotInstallable(self.inspection.format));
+        }
+        match self.sizes.get(archive_entry) {
+            None => Some(MemberProblem::MissingEntry),
+            Some(&found) if found != bytes => Some(MemberProblem::SizeMismatch),
+            Some(_) => None,
+        }
+    }
 }
 
 impl<'a> VerifiedMembers<'a> {
@@ -83,6 +111,18 @@ impl<'a> VerifiedMembers<'a> {
             packages: HashMap::new(),
             inspections: HashMap::new(),
         }
+    }
+
+    pub(crate) fn with_archives(
+        store: &'a Store,
+        archives: impl IntoIterator<Item = (String, PathBuf)>,
+    ) -> Self {
+        let mut members = Self::new(store);
+        members.packages = archives
+            .into_iter()
+            .map(|(package, archive)| (package, Some(archive)))
+            .collect();
+        members
     }
 
     pub(crate) fn archive(&mut self, package_id: &str) -> Result<Option<PathBuf>> {
@@ -100,140 +140,195 @@ impl<'a> VerifiedMembers<'a> {
         check: MemberCheck,
         control: &OperationControl,
     ) -> Result<MemberStatus> {
-        let Some(archive) = self.archive(member.package_id)? else {
-            return Ok(MemberStatus::Unavailable(MemberProblem::MissingArchive));
-        };
-        let inspection = match self.inspection(&archive) {
-            Ok(inspection) => inspection,
-            Err(error) => {
-                return Ok(MemberStatus::Unavailable(MemberProblem::Unreadable(
-                    error.clone(),
-                )))
-            }
-        };
-        if !inspection.format.is_installable() {
-            return Ok(MemberStatus::Unavailable(MemberProblem::NotInstallable(
-                inspection.format,
-            )));
-        }
-        if let Some(problem) = entry_problem(inspection, member.archive_entry, member.bytes) {
-            return Ok(MemberStatus::Unavailable(problem));
-        }
-        if check == MemberCheck::Metadata {
-            return Ok(MemberStatus::Verified { digest: None });
-        }
-        let digests = match hash::hash_members(
-            &archive,
-            inspection,
-            &[(member.archive_entry, member.bytes)],
-            control,
-        ) {
-            Ok(digests) => digests,
-            Err(error) if code_of(&error) == Some(ErrorCode::Cancelled) => return Err(error),
-            Err(error) => {
-                return Ok(MemberStatus::Unavailable(MemberProblem::Unreadable(
-                    format!("{error:#}"),
-                )))
-            }
-        };
-        let digest = digests
-            .into_iter()
-            .next()
-            .expect("one request produces one digest");
-        if digest != member.blake3 {
-            return Ok(MemberStatus::Unavailable(MemberProblem::DigestMismatch));
-        }
-        Ok(MemberStatus::Verified {
-            digest: Some(digest),
-        })
+        let mut statuses = self.check_all(&[member], check, control)?;
+        Ok(statuses.remove(0))
     }
 
-    pub(crate) fn stage_member(
+    pub(crate) fn check_all(
         &mut self,
-        member: Member<'_>,
-        staging: &Path,
-        ordinal: usize,
+        members: &[Member<'_>],
+        check: MemberCheck,
         control: &OperationControl,
-    ) -> Result<PathBuf> {
-        let Some(archive) = self.archive(member.package_id)? else {
-            return Err(missing_archive_error(member.package_id, member.destination));
-        };
-        let inspection = match self.inspection(&archive) {
-            Ok(inspection) => inspection,
-            Err(error) => {
-                return Err(missing_member_error(
-                    &member,
-                    MemberProblem::Unreadable(error.clone()),
-                ))
+    ) -> Result<Vec<MemberStatus>> {
+        let mut statuses = vec![MemberStatus::Verified { digest: None }; members.len()];
+        for batch in batches(members) {
+            let problem = match self.archive(members[batch[0]].package_id)? {
+                None => MemberProblem::MissingArchive,
+                Some(archive) => match self.inspected(&archive) {
+                    Err(error) => MemberProblem::Unreadable(error.clone()),
+                    Ok(inspected) => {
+                        check_batch(
+                            &archive,
+                            inspected,
+                            members,
+                            &batch,
+                            check,
+                            control,
+                            &mut statuses,
+                        )?;
+                        continue;
+                    }
+                },
+            };
+            for index in batch {
+                statuses[index] = MemberStatus::Unavailable(problem.clone());
             }
-        };
-        stage_with_inspection(&archive, inspection, &member, staging, ordinal, control)
+        }
+        Ok(statuses)
     }
 
-    fn inspection(&mut self, archive: &Path) -> &Result<Inspection, String> {
-        if !self.inspections.contains_key(archive) {
-            let inspected = crate::archive::inspect(archive).map_err(|error| format!("{error:#}"));
-            self.inspections.insert(archive.to_path_buf(), inspected);
+    pub(crate) fn stage_all(
+        &mut self,
+        members: &[Member<'_>],
+        ordinals: &[usize],
+        staging: &Path,
+        control: &OperationControl,
+    ) -> Result<Vec<PathBuf>> {
+        let mut paths = vec![PathBuf::new(); members.len()];
+        for batch in batches(members) {
+            let first = &members[batch[0]];
+            let Some(archive) = self.archive(first.package_id)? else {
+                return Err(missing_archive_error(first.package_id, first.destination));
+            };
+            let inspected = match self.inspected(&archive) {
+                Ok(inspected) => inspected,
+                Err(error) => {
+                    return Err(missing_member_error(
+                        first,
+                        MemberProblem::Unreadable(error.clone()),
+                    ))
+                }
+            };
+            for &index in &batch {
+                let member = &members[index];
+                if let Some(problem) = inspected.problem(member.archive_entry, member.bytes) {
+                    return Err(missing_member_error(member, problem));
+                }
+            }
+            let requests: Vec<MemberRequest<'_>> = batch
+                .iter()
+                .map(|&index| MemberRequest {
+                    ordinal: ordinals[index],
+                    source: members[index].archive_entry,
+                    bytes: members[index].bytes,
+                })
+                .collect();
+            #[cfg(test)]
+            count_archive_read();
+            let staged =
+                stage_members(&archive, &inspected.inspection, &requests, staging, control)
+                    .map_err(|error| {
+                        if code_of(&error) == Some(ErrorCode::Cancelled) {
+                            error
+                        } else {
+                            missing_member_error(
+                                first,
+                                MemberProblem::Unreadable(format!("{error:#}")),
+                            )
+                        }
+                    })?;
+            for (&index, staged) in batch.iter().zip(staged) {
+                let member = &members[index];
+                if staged.bytes != member.bytes || staged.blake3 != member.blake3 {
+                    return Err(missing_member_error(member, MemberProblem::DigestMismatch));
+                }
+                paths[index] = staged.path;
+            }
         }
-        self.inspections
-            .get(archive)
-            .expect("the archive was just inspected")
+        Ok(paths)
     }
+
+    fn inspected(&mut self, archive: &Path) -> &Result<Inspected, String> {
+        self.inspections
+            .entry(archive.to_path_buf())
+            .or_insert_with(|| Inspected::open(archive).map_err(|error| format!("{error:#}")))
+    }
+}
+
+// A 7z decoder yields each entry once, so a second member with the same entry
+// goes into another batch.
+fn batches(members: &[Member<'_>]) -> Vec<Vec<usize>> {
+    let mut seen: HashMap<(&str, &str), usize> = HashMap::new();
+    let mut batches: BTreeMap<(&str, usize), Vec<usize>> = BTreeMap::new();
+    for (index, member) in members.iter().enumerate() {
+        let round = seen
+            .entry((member.package_id, member.archive_entry))
+            .or_default();
+        batches
+            .entry((member.package_id, *round))
+            .or_default()
+            .push(index);
+        *round += 1;
+    }
+    batches.into_values().collect()
+}
+
+fn check_batch(
+    archive: &Path,
+    inspected: &Inspected,
+    members: &[Member<'_>],
+    batch: &[usize],
+    check: MemberCheck,
+    control: &OperationControl,
+    statuses: &mut [MemberStatus],
+) -> Result<()> {
+    let mut readable = Vec::with_capacity(batch.len());
+    for &index in batch {
+        let member = &members[index];
+        match inspected.problem(member.archive_entry, member.bytes) {
+            Some(problem) => statuses[index] = MemberStatus::Unavailable(problem),
+            None => readable.push(index),
+        }
+    }
+    if check == MemberCheck::Metadata || readable.is_empty() {
+        return Ok(());
+    }
+    let requests: Vec<(&str, u64)> = readable
+        .iter()
+        .map(|&index| (members[index].archive_entry, members[index].bytes))
+        .collect();
+    #[cfg(test)]
+    count_archive_read();
+    match hash::hash_members(archive, &inspected.inspection, &requests, control) {
+        Ok(digests) => {
+            for (index, digest) in readable.into_iter().zip(digests) {
+                statuses[index] = if digest == members[index].blake3 {
+                    MemberStatus::Verified {
+                        digest: Some(digest),
+                    }
+                } else {
+                    MemberStatus::Unavailable(MemberProblem::DigestMismatch)
+                };
+            }
+        }
+        Err(error) if code_of(&error) == Some(ErrorCode::Cancelled) => return Err(error),
+        Err(error) => {
+            let problem = MemberProblem::Unreadable(format!("{error:#}"));
+            for index in readable {
+                statuses[index] = MemberStatus::Unavailable(problem.clone());
+            }
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+thread_local! {
+    static ARCHIVE_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(test)]
+fn count_archive_read() {
+    ARCHIVE_READS.with(|reads| reads.set(reads.get() + 1));
+}
+
+#[cfg(test)]
+pub(crate) fn take_archive_reads() -> usize {
+    ARCHIVE_READS.with(|reads| reads.replace(0))
 }
 
 pub(crate) fn cache(store: &Store) -> ArchiveCache {
     archive_cache_for_state_root(&store.state_root)
-}
-
-pub(crate) fn stage_member(
-    archive: &Path,
-    member: Member<'_>,
-    staging: &Path,
-    ordinal: usize,
-    control: &OperationControl,
-) -> Result<PathBuf> {
-    let inspection = crate::archive::inspect(archive)?;
-    stage_with_inspection(archive, &inspection, &member, staging, ordinal, control)
-}
-
-fn stage_with_inspection(
-    archive: &Path,
-    inspection: &Inspection,
-    member: &Member<'_>,
-    staging: &Path,
-    ordinal: usize,
-    control: &OperationControl,
-) -> Result<PathBuf> {
-    if !inspection.format.is_installable() {
-        return Err(missing_member_error(
-            member,
-            MemberProblem::NotInstallable(inspection.format),
-        ));
-    }
-    if let Some(problem) = entry_problem(inspection, member.archive_entry, member.bytes) {
-        return Err(missing_member_error(member, problem));
-    }
-    let request = MemberRequest {
-        ordinal,
-        source: member.archive_entry,
-        bytes: member.bytes,
-    };
-    let staged =
-        stage_members(archive, inspection, &[request], staging, control).map_err(|error| {
-            if code_of(&error) == Some(ErrorCode::Cancelled) {
-                error
-            } else {
-                missing_member_error(member, MemberProblem::Unreadable(format!("{error:#}")))
-            }
-        })?;
-    let staged = staged
-        .into_iter()
-        .next()
-        .ok_or_else(|| missing_member_error(member, MemberProblem::MissingEntry))?;
-    if staged.bytes != member.bytes || staged.blake3 != member.blake3 {
-        return Err(missing_member_error(member, MemberProblem::DigestMismatch));
-    }
-    Ok(staged.path)
 }
 
 pub(crate) fn member_digests(
@@ -242,16 +337,13 @@ pub(crate) fn member_digests(
     control: &OperationControl,
 ) -> Result<Vec<String>> {
     control.checkpoint()?;
-    let inspection = crate::archive::inspect(archive)?;
-    if !inspection.format.is_installable() {
-        bail!("archive format cannot be installed");
-    }
+    let inspected = Inspected::open(archive)?;
     for &(entry, bytes) in requests {
-        if let Some(problem) = entry_problem(&inspection, entry, bytes) {
+        if let Some(problem) = inspected.problem(entry, bytes) {
             bail!("{}", problem.reason());
         }
     }
-    hash::hash_members(archive, &inspection, requests, control)
+    hash::hash_members(archive, &inspected.inspection, requests, control)
 }
 
 pub(crate) fn missing_archive_error(package_id: &str, destination: &str) -> anyhow::Error {
@@ -291,22 +383,4 @@ pub(crate) fn missing_switch_error(missing: &BTreeMap<String, Vec<String>>) -> a
         })
         .collect();
     coded(ErrorCode::ProfileArchiveMissing, lines.join("\n"))
-}
-
-fn entry_problem(
-    inspection: &Inspection,
-    archive_entry: &str,
-    bytes: u64,
-) -> Option<MemberProblem> {
-    let Some(entry) = inspection
-        .files
-        .iter()
-        .find(|entry| entry.entry == archive_entry)
-    else {
-        return Some(MemberProblem::MissingEntry);
-    };
-    if entry.bytes != bytes {
-        return Some(MemberProblem::SizeMismatch);
-    }
-    None
 }

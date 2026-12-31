@@ -1,7 +1,7 @@
 use super::super::journal::{
     self, JournalAction, JournalFile, JournalStatus, NewJournal, ReplacedFile,
 };
-use super::super::verified_members::{Member, VerifiedMembers};
+use super::super::verified_members::{Member, MemberCheck, VerifiedMembers};
 use super::super::witness::PlaceFailure;
 use super::plan::{prepare, PreparedSwitch, Remove, Write};
 use super::ProfileSwitchPlan;
@@ -101,7 +101,7 @@ fn switch_locked(
     options: ProfileSwitchOptions,
     fault: Option<SwitchFault>,
 ) -> Result<ProfileSwitchOutcome> {
-    let prepared = prepare(store, game, target)?;
+    let prepared = prepare(store, game, target, MemberCheck::Metadata)?;
     let control = options.control;
     store.set_control(control.clone());
     control.advance(ProgressEvent::Extract { package: None })?;
@@ -172,19 +172,10 @@ fn stage_writes(
     staging: &Path,
     control: &OperationControl,
 ) -> Result<()> {
-    let mut members = VerifiedMembers::new(store);
-    for write in &prepared.writes {
-        control.checkpoint()?;
-        let member = Member {
-            package_id: &write.package_id,
-            destination: &write.relative_path,
-            archive_entry: &write.archive_entry,
-            bytes: write.bytes,
-            blake3: &write.blake3,
-        };
-        members.stage_member(member, staging, write.ordinal, control)?;
-        control.checkpoint()?;
-    }
+    let ordinals: Vec<usize> = prepared.writes.iter().map(|write| write.ordinal).collect();
+    let members: Vec<Member<'_>> = prepared.writes.iter().map(Write::member).collect();
+    VerifiedMembers::new(store).stage_all(&members, &ordinals, staging, control)?;
+    control.checkpoint()?;
     Ok(())
 }
 
