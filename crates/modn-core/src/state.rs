@@ -439,6 +439,7 @@ pub(crate) use roots::tests::{link_directory, unlink_directory};
 pub(crate) use roots::{
     check_root, is_recorded, record_root, recorded_root, resolve_root, RootKind,
 };
+pub(crate) use schema::has_table;
 
 #[cfg(test)]
 mod tests;

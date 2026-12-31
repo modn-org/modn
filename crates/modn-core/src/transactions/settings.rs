@@ -1,7 +1,7 @@
 use crate::integrity::verify_generated;
 use crate::planning::InstallPlan;
 use crate::scan::IntegrityStatus;
-use crate::state::{RootKind, Store};
+use crate::state::{has_table, RootKind, Store};
 use anyhow::Result;
 use fs2::FileExt;
 use rusqlite::{params, Connection};
@@ -10,6 +10,7 @@ use std::path::Path;
 use std::time::Duration;
 
 const SETTLE: Duration = Duration::from_millis(250);
+const TABLE: &str = "settings_folders";
 
 pub(crate) fn meets_folders(folders: &[String], directory: &str) -> bool {
     let directory = format!("{}/", super::ownership_key(directory));
@@ -26,17 +27,8 @@ pub(crate) fn in_folders(folders: &[String], destination: &str) -> bool {
         .any(|folder| key.starts_with(&format!("{}/", super::ownership_key(folder))))
 }
 
-fn has_folder_table(connection: &Connection) -> rusqlite::Result<bool> {
-    connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master
-         WHERE type='table' AND name='settings_folders')",
-        [],
-        |row| row.get(0),
-    )
-}
-
 pub(super) fn recorded_folders(connection: &Connection, game: &str) -> Result<Vec<String>> {
-    if !has_folder_table(connection)? {
+    if !has_table(connection, TABLE)? {
         return Ok(Vec::new());
     }
     let mut query = connection
@@ -117,7 +109,7 @@ impl Store {
     }
 
     fn changed_files(&self) -> Result<Vec<(String, String)>> {
-        if !has_folder_table(&self.connection)? {
+        if !has_table(&self.connection, TABLE)? {
             return Ok(Vec::new());
         }
         let mut query = self
@@ -177,12 +169,14 @@ impl Store {
     }
 
     fn release(&self, mut changed: Vec<(String, String)>) -> Result<()> {
+        let mut seen = BTreeSet::new();
         while !changed.is_empty() {
+            seen.extend(changed);
             std::thread::sleep(SETTLE);
             let (settled, new): (Vec<_>, Vec<_>) = self
                 .changed_files()?
                 .into_iter()
-                .partition(|file| changed.contains(file));
+                .partition(|file| seen.contains(file));
             self.forget_settings(&settled)?;
             changed = new;
         }
