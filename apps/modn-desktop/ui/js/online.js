@@ -98,8 +98,10 @@ export async function render(root, ctx, signal) {
     open.addEventListener('click', () => {
       openLink({ url: entry.page_url }).catch((error) => showToast(messageFor(error)));
     });
-    links.append(open);
-    bar.replaceChildren(actions.element, note, links);
+    links.append(actions.buttons, open);
+    const text = element('div', 'modn-row__text modn-details__state');
+    text.append(actions.state, note, actions.status);
+    bar.replaceChildren(text, links);
     bar.hidden = false;
   }
 

@@ -67,6 +67,7 @@ export function openReview({
   install.type = 'button';
   install.dataset.testid = `${testId}-install`;
   install.disabled = blocked;
+  install.autofocus = true;
   const cancel = element('button', 'modn-review__close', 'Cancel');
   cancel.type = 'button';
   cancel.dataset.testid = `${testId}-close`;

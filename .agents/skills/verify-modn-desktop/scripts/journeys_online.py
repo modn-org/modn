@@ -22,6 +22,7 @@ from lifecycle import (
     _packages,
     _toast_undo,
     _wait_toast,
+    wait_for_install_toast_to_expire,
 )
 from window_pixels import count_color
 
@@ -156,8 +157,9 @@ def _change_from_the_page(runner, fx, session, site):
     runner.check(len(_packages(fx, fx.game)) == 2, "The needed mod is missing")
     runner.check(raft() == "-- 1.2.0", f"The installed file holds {raft()!r}")
 
+    wait_for_install_toast_to_expire(session, "the update from the site")
     site.rafts.append(("1.3.0", "2026-11-28T15:59:55Z"))
-    shutil.rmtree(fx.state / "cache" / "providers")
+    shutil.rmtree(fx.root / "cache" / "providers")
     _click(session, name="← Back to the list", control_type="HyperlinkControl")
     _click(session, **_tile("Rafts"))
     _click(session, name="Update Rafts")
@@ -173,7 +175,8 @@ def _change_from_the_page(runner, fx, session, site):
     session.wait_text("Version 1.2.0 is installed")
     runner.check(raft() == "-- 1.2.0", f"The undone file holds {raft()!r}")
 
-    open_page(session, "Browse")
+    _click(session, name="← Back to the list", control_type="HyperlinkControl")
+    open_page(session, "Installed")
     session.wait_text("Online mod · 1.2.0")
     _click(session, name="Open details for Team/Rafts", control_type="HyperlinkControl")
     _click(session, name="Uninstall Rafts")

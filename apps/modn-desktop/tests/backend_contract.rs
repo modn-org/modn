@@ -102,7 +102,8 @@ fn timeout_reaps_the_backend_process() {
 #[test]
 fn progress_events_arrive_in_order_and_return_the_result() {
     let f = Fixture::new();
-    let args = f.progress_args("complete");
+    let mut args = f.progress_args("complete");
+    args.extend(["--".into(), "a/b".into()]);
     let cancel = CancelToken::new();
     let mut events = Vec::new();
     let result = f
@@ -131,8 +132,9 @@ fn progress_events_arrive_in_order_and_return_the_result() {
         &fs::read(f.backend.state.join("last-args.json")).expect("recorded args"),
     )
     .expect("argv JSON");
+    let options = recorded.split(|arg| arg == "--").next().expect("options");
     assert!(
-        recorded
+        options
             .windows(2)
             .any(|pair| pair == ["--progress", "json"])
     );

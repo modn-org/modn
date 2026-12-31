@@ -79,13 +79,14 @@ pub(super) fn exec(
     args: &[OsString],
     mut policy: ExecPolicy<'_>,
 ) -> Result<Value, BackendError> {
-    let mut argv = args.to_vec();
+    let mut argv = Vec::with_capacity(args.len() + 2);
     let stdin_mode = if policy.progress.is_some() {
         argv.extend([OsString::from("--progress"), OsString::from("json")]);
         Stdio::piped()
     } else {
         Stdio::null()
     };
+    argv.extend_from_slice(args);
     let mut child = spawn(backend, &argv, stdin_mode).map_err(BackendError::spawn)?;
     let mut stdin = if policy.progress.is_some() {
         child.stdin.take()

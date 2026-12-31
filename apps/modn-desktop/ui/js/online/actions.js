@@ -54,18 +54,17 @@ function unreadyText({ package: name, version, reason, installed, catalog }, own
  */
 export function createOnlineActions(ctx, signal) {
   const activity = createActivity(ctx);
-  const root = element('div');
-  root.hidden = true;
+  const status = element('div');
   const state = element('p', 'modn-details__state');
   state.dataset.testid = 'online-mod-state';
-  const row = element('div', 'modn-actions modn-details__actions');
+  const row = element('div', 'modn-actions');
   const problem = element('p', 'modn-status');
   problem.dataset.testid = 'online-mod-problem';
   problem.setAttribute('role', 'status');
   const fix = element('a', 'modn-link');
   fix.dataset.testid = 'online-mod-fix';
   fix.hidden = true;
-  root.append(state, row, problem, fix, activity.element);
+  status.append(problem, fix, activity.element);
   let page = null;
   let buttons = [];
   let review = null;
@@ -200,7 +199,6 @@ export function createOnlineActions(ctx, signal) {
     }
     if (!ctx.path) {
       state.textContent = 'Choose an installation first.';
-      root.hidden = false;
       return;
     }
     const current = ++turn;
@@ -208,7 +206,6 @@ export function createOnlineActions(ctx, signal) {
     try {
       packages = await listPackages({ gameId: ctx.gameId, path: ctx.path });
     } catch (error) {
-      root.hidden = false;
       showProblem(messageFor(error));
       return;
     }
@@ -229,11 +226,15 @@ export function createOnlineActions(ctx, signal) {
     }
     state.textContent = stateOf(installed);
     row.replaceChildren(...buttons.map(({ element: node }) => node));
-    root.hidden = false;
   }
 
   return {
-    element: root,
+    /** Says whether the game has the mod. */
+    state,
+    /** Holds the last problem with its link, and the Undo of a toast. */
+    status,
+    /** Holds Install or Update, and Uninstall. */
+    buttons: row,
     /** @param {Awaited<ReturnType<typeof import('../api.js').onlineMod>>} answer */
     show(answer) {
       page = answer;
