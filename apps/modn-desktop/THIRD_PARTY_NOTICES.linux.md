@@ -709,7 +709,7 @@ These lines come from the license files of the crates.
 - `alloc-no-stdlib 3.0.0`
   - Copyright (c) 2016 Dropbox, Inc.
 - `alloc-stdlib 0.3.0`
-  - no copyright line in the package; authors: Daniel Reiter Horn <danielrh@dropbox.com>
+  - no copyright line found; authors: Daniel Reiter Horn <danielrh@dropbox.com>
 - `anstream 1.0.0`
   - Copyright (c) Individual contributors
 - `anstyle 1.0.14`
@@ -719,7 +719,7 @@ These lines come from the license files of the crates.
 - `anstyle-query 1.1.5`
   - Copyright (c) Individual contributors
 - `anyhow 1.0.104`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `arc-swap 1.9.5`
   - Copyright (c) 2017 arc-swap developers
 - `arrayvec 0.7.8`
@@ -729,34 +729,34 @@ These lines come from the license files of the crates.
 - `asn1-rs-derive 0.6.0`
   - Copyright (c) 2017 Pierre Chifflier
 - `asn1-rs-impl 0.2.0`
-  - no copyright line in the package; authors: Pierre Chifflier <chifflier@wzdftpd.net>
+  - no copyright line found; authors: Pierre Chifflier <chifflier@wzdftpd.net>
 - `async-broadcast 0.7.2`
   - Copyright 2020 Yoshua Wuyts
   - Copyright (c) 2020 Yoshua Wuyts
 - `async-channel 2.5.0`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>
 - `async-compat 0.2.7`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>
 - `async-executor 1.14.1`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>
 - `async-io 2.6.0`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>
 - `async-lock 3.5.0`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>
 - `async-process 2.5.0`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>
 - `async-recursion 1.2.0`
-  - no copyright line in the package; authors: Robert Usher <266585+dcchut@users.noreply.github.com>
+  - no copyright line found; authors: Robert Usher <266585+dcchut@users.noreply.github.com>
 - `async-signal 0.2.14`
-  - no copyright line in the package; authors: John Nunley <dev@notgull.net>
+  - no copyright line found; authors: John Nunley <dev@notgull.net>
 - `async-task 4.7.1`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>
 - `async-trait 0.1.92`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `atk 0.18.2`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `atk-sys 0.18.2`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `atomic-waker 1.1.2`
   - Copyright (c) 2016 Alex Crichton
   - Copyright (c) 2017 The Tokio Authors
@@ -780,7 +780,7 @@ These lines come from the license files of the crates.
   - Copyright (c) 2014 Steve "Sc00bz" Thomas (steve at tobtu dot com)
   - Copyright (c) 2021-2025 The RustCrypto Project Developers
 - `binary-merge 0.1.2`
-  - no copyright line in the package; authors: Rüdiger Klaehn <rklaehn@protonmail.com>
+  - no copyright line found; authors: Rüdiger Klaehn <rklaehn@protonmail.com>
 - `bit-set 0.8.0`
   - Copyright (c) 2023 The Rust Project Developers
 - `bit-vec 0.8.0`
@@ -800,7 +800,7 @@ These lines come from the license files of the crates.
 - `block-padding 0.4.2`
   - Copyright (c) 2018-2025 The RustCrypto Project Developers
 - `blocking 1.7.0`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `brotli 9.1.1`
   - Copyright (c) 2016 Dropbox, Inc.
   - Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.
@@ -817,15 +817,15 @@ These lines come from the license files of the crates.
 - `bytes 1.12.1`
   - Copyright (c) 2018 Carl Lerche
 - `cairo-rs 0.18.5`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `cairo-sys-rs 0.18.2`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `camino 1.2.6`
-  - no copyright line in the package; authors: Without Boats <saoirse@without.boats>, Ashley Williams <ashley666ashley@gmail.com>, Steve Klabnik <steve@steveklabnik.com>, Rain <rain@sunshowers.io>
+  - no copyright line found; authors: Without Boats <saoirse@without.boats>, Ashley Williams <ashley666ashley@gmail.com>, Steve Klabnik <steve@steveklabnik.com>, Rain <rain@sunshowers.io>
 - `cargo-platform 0.1.9`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `cargo_metadata 0.19.2`
-  - no copyright line in the package; authors: Oliver Schneider <git-spam-no-reply9815368754983@oli-obk.de>
+  - no copyright line found; authors: Oliver Schneider <git-spam-no-reply9815368754983@oli-obk.de>
 - `cargo_toml 1.0.1`
   - © Kornel Lesiński
 - `cbc 0.2.1`
@@ -844,18 +844,23 @@ These lines come from the license files of the crates.
 - `chacha20 0.10.2`
   - Copyright (c) 2019-2026 The RustCrypto Project Developers
 - `chrono 0.4.45`
+  - Apache 2.0 License [2]. Copyright (c) 2014--2026, Kang Seonghoon and
   - Copyright (c) 2014, Kang Seonghoon.
 - `cipher 0.4.4`
   - Copyright (c) 2016-2020 RustCrypto Developers
 - `cipher 0.5.2`
   - Copyright (c) 2016-2025 RustCrypto Developers
 - `clap 4.6.7`
+  - Copyright Individual contributors
   - Copyright (c) Individual contributors
 - `clap_builder 4.6.7`
+  - Copyright Individual contributors
   - Copyright (c) Individual contributors
 - `clap_derive 4.6.7`
+  - Copyright Individual contributors
   - Copyright (c) Individual contributors
 - `clap_lex 1.1.1`
+  - Copyright Individual contributors
   - Copyright (c) Individual contributors
 - `cmov 0.5.4`
   - Copyright (c) 2022-2026 The RustCrypto Project Developers
@@ -864,13 +869,13 @@ These lines come from the license files of the crates.
 - `colorchoice 1.0.5`
   - Copyright (c) Individual contributors
 - `concurrent-queue 2.5.0`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>, Taiki Endo <te316e89@gmail.com>, John Nunley <dev@notgull.net>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>, Taiki Endo <te316e89@gmail.com>, John Nunley <dev@notgull.net>
 - `const-oid 0.10.2`
   - Copyright (c) 2020-2026 The RustCrypto Project Developers
 - `const-str 1.1.0`
   - Copyright (c) 2020-2026 Nugine
 - `constant_time_eq 0.4.2`
-  - no copyright line in the package; authors: Cesar Eduardo Barros <cesarb@cesarb.eti.br>
+  - no copyright line found; authors: Cesar Eduardo Barros <cesarb@cesarb.eti.br>
 - `convert_case 0.10.0`
   - Copyright (c) 2025 rutrum
 - `convert_case 0.6.0`
@@ -891,7 +896,7 @@ These lines come from the license files of the crates.
 - `crc 3.4.0`
   - Copyright (c) 2017 crc-rs Developers
 - `crc-catalog 2.5.0`
-  - no copyright line in the package; authors: Akhil Velagapudi <akhilvelagapudi@gmail.com>
+  - no copyright line found; authors: Akhil Velagapudi <akhilvelagapudi@gmail.com>
 - `crc32fast 1.5.3`
   - Copyright (c) 2018 Sam Rijs, Alex Crichton and contributors
 - `crossbeam-channel 0.5.17`
@@ -904,15 +909,15 @@ These lines come from the license files of the crates.
 - `crypto-common 0.2.2`
   - Copyright (c) 2021-2026 RustCrypto Developers
 - `cssparser 0.37.0`
-  - no copyright line in the package; authors: Simon Sapin <simon.sapin@exyr.org>
+  - no copyright line found; authors: Simon Sapin <simon.sapin@exyr.org>
 - `cssparser-color 0.5.0`
-  - no copyright line in the package; authors: Emilio Cobos Álvarez <emilio@crisal.io>
+  - no copyright line found; authors: Emilio Cobos Álvarez <emilio@crisal.io>
 - `cssparser-macros 0.7.1`
-  - no copyright line in the package; authors: Simon Sapin <simon.sapin@exyr.org>
+  - no copyright line found; authors: Simon Sapin <simon.sapin@exyr.org>
 - `ct-codecs 1.1.8`
   - Copyright (c) 2020-2026 Frank Denis
 - `ctor 1.0.13`
-  - no copyright line in the package; authors: Matt Mastracci <matthew@mastracci.com>
+  - no copyright line found; authors: Matt Mastracci <matthew@mastracci.com>
 - `ctr 0.9.2`
   - Copyright (c) 2018-2022 RustCrypto Developers
   - Copyright (c) 2018 Artyom Pavlov
@@ -925,7 +930,7 @@ These lines come from the license files of the crates.
   - Copyright (c) 2016-2021 Henry de Valence. All rights reserved.
   - Copyright (c) 2025-2026 The Beneficial AI Foundation. All rights reserved.
 - `curve25519-dalek-derive 0.1.1`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `darling 0.24.1`
   - Copyright (c) 2017 Ted Driggs
 - `darling_core 0.24.1`
@@ -967,11 +972,11 @@ These lines come from the license files of the crates.
 - `dirs-sys 0.5.0`
   - Copyright (c) 2018-2019 dirs-rs contributors
 - `displaydoc 0.2.7`
-  - no copyright line in the package; authors: Jane Lusby <jlusby@yaah.dev>
+  - no copyright line found; authors: Jane Lusby <jlusby@yaah.dev>
 - `dlopen2 0.8.2`
-  - no copyright line in the package; authors: Szymon Wieloch <szymon.wieloch@gmail.com>, Ahmed Masud <ahmed.masud@saf.ai>, OpenByte <development.openbyte@gmail.com>
+  - no copyright line found; authors: Szymon Wieloch <szymon.wieloch@gmail.com>, Ahmed Masud <ahmed.masud@saf.ai>, OpenByte <development.openbyte@gmail.com>
 - `dlopen2_derive 0.4.3`
-  - no copyright line in the package; authors: Szymon Wieloch <szymon.wieloch@gmail.com>, OpenByte <development.openbyte@gmail.com>
+  - no copyright line found; authors: Szymon Wieloch <szymon.wieloch@gmail.com>, OpenByte <development.openbyte@gmail.com>
 - `document-features 0.2.12`
   - Copyright (c) 2020 Olivier Goffart <ogoffart@sixtyfps.io>
 - `dom_query 0.28.0`
@@ -986,13 +991,13 @@ These lines come from the license files of the crates.
   - Copyright © 2008 Stephen L. Moshier or
   - Copyright © 2017-2018 Arm Limited
 - `dtoa 1.0.11`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `dtoa-short 0.3.5`
-  - no copyright line in the package; authors: Xidorn Quan <me@upsuper.org>
+  - no copyright line found; authors: Xidorn Quan <me@upsuper.org>
 - `dunce 1.0.5`
-  - no copyright line in the package; authors: Kornel <kornel@geekhood.net>
+  - no copyright line found; authors: Kornel <kornel@geekhood.net>
 - `dyn-clone 1.0.20`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `ed25519 3.0.0`
   - Copyright 2018-2022 RustCrypto Developers
   - Copyright (c) 2018-2026 RustCrypto Developers
@@ -1007,9 +1012,9 @@ These lines come from the license files of the crates.
 - `embedded-io 0.6.1`
   - Copyright (c) 2023 The embedded-io authors
 - `endi 1.1.1`
-  - no copyright line in the package; authors: Zeeshan Ali Khan <zeenix@gmail.com>
+  - no copyright line found; authors: Zeeshan Ali Khan <zeenix@gmail.com>
 - `enum-assoc 1.4.2`
-  - no copyright line in the package; authors: Griffin O'Neill <gsoneill1003@gmail.com>
+  - no copyright line found; authors: Griffin O'Neill <gsoneill1003@gmail.com>
 - `enumflags2 0.7.12`
   - Copyright 2017-2023 Maik Klein, Maja Kądziołka
   - Copyright (c) 2017-2023 Maik Klein, Maja Kądziołka
@@ -1019,13 +1024,13 @@ These lines come from the license files of the crates.
 - `equivalent 1.0.3`
   - Copyright (c) 2016--2023
 - `erased-serde 0.4.11`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `errno 0.3.14`
   - Copyright (c) 2014 Chris Wong
 - `event-listener 5.4.2`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>
 - `event-listener-strategy 0.5.4`
-  - no copyright line in the package; authors: John Nunley <dev@notgull.net>
+  - no copyright line found; authors: John Nunley <dev@notgull.net>
 - `fallible-iterator 0.3.0`
   - Copyright (c) 2015 The rust-openssl-verify Developers
 - `fallible-streaming-iterator 0.1.9`
@@ -1033,9 +1038,9 @@ These lines come from the license files of the crates.
 - `fastbloom 0.17.0`
   - Copyright (c) 2023 Thomas Pendock
 - `fastrand 2.5.0`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>
 - `fdeflate 0.3.7`
-  - no copyright line in the package; authors: The image-rs Developers
+  - no copyright line found; authors: The image-rs Developers
 - `field-offset 0.3.6`
   - Copyright (c) 2016-2021 Diggory Blake, and other contributors.
 - `filetime 0.2.30`
@@ -1047,7 +1052,7 @@ These lines come from the license files of the crates.
 - `flate2 1.1.10`
   - Copyright (c) 2014-2026 Alex Crichton
 - `flume 0.12.0`
-  - no copyright line in the package; authors: Joshua Barretto <joshua.s.barretto@gmail.com>
+  - no copyright line found; authors: Joshua Barretto <joshua.s.barretto@gmail.com>
 - `fnv 1.0.7`
   - Copyright (c) 2017 Contributors
 - `foldhash 0.2.0`
@@ -1089,25 +1094,25 @@ These lines come from the license files of the crates.
   - Copyright (c) 2016 Alex Crichton
   - Copyright (c) 2017 The Tokio Authors
 - `gdk 0.18.2`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `gdk-pixbuf 0.18.5`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `gdk-pixbuf-sys 0.18.0`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `gdk-sys 0.18.2`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `gdkwayland-sys 0.18.2`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `gdkx11 0.18.2`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `gdkx11-sys 0.18.2`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `genawaiter 0.99.1`
-  - no copyright line in the package; authors: John Simon <john@whatisaph.one>
+  - no copyright line found; authors: John Simon <john@whatisaph.one>
 - `genawaiter-macro 0.99.1`
-  - no copyright line in the package; authors: Devin R <devin.ragotzy@gmail.com>
+  - no copyright line found; authors: Devin R <devin.ragotzy@gmail.com>
 - `genawaiter-proc-macro 0.99.1`
-  - no copyright line in the package; authors: Devin R <devin.ragotzy@gmail.com>
+  - no copyright line found; authors: Devin R <devin.ragotzy@gmail.com>
 - `generic-array 0.14.7`
   - Copyright (c) 2015 Bartłomiej Kamiński
 - `getrandom 0.2.17`
@@ -1122,25 +1127,25 @@ These lines come from the license files of the crates.
 - `ghash 0.5.1`
   - Copyright (c) 2019 RustCrypto Developers
 - `gio 0.18.4`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `gio-sys 0.18.1`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `glib 0.18.5`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `glib-macros 0.18.5`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `glib-sys 0.18.1`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `glob 0.3.4`
   - Copyright (c) 2014 The Rust Project Developers
 - `gobject-sys 0.18.0`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `gtk 0.18.2`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `gtk-sys 0.18.2`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `gtk3-macros 0.18.2`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `h2 0.4.21`
   - Copyright (c) 2017 h2 authors
 - `hash32 0.2.1`
@@ -1152,7 +1157,7 @@ These lines come from the license files of the crates.
 - `hashbrown 0.17.1`
   - Copyright (c) 2016 Amanieu d'Antras
 - `hashlink 0.9.1`
-  - no copyright line in the package; authors: kyren <kerriganw@gmail.com>
+  - This work is derived in part from the `linked-hash-map` crate, Copyright (c) 2015 The Rust Project Developers
 - `heapless 0.7.17`
   - Copyright (c) 2017 Jorge Aparicio
 - `heck 0.4.1`
@@ -1198,20 +1203,27 @@ These lines come from the license files of the crates.
   - Copyright (c) 2018 Matthew D. Steele
 - `icu_collections 2.4.0`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `icu_locale_core 2.4.0`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `icu_normalizer 2.4.0`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `icu_normalizer_data 2.4.0`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `icu_properties 2.4.0`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `icu_properties_data 2.4.0`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `icu_provider 2.4.0`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `ident_case 1.0.1`
-  - no copyright line in the package; authors: Ted Driggs <ted.driggs@outlook.com>
+  - no copyright line found; authors: Ted Driggs <ted.driggs@outlook.com>
 - `identity-hash 0.1.0`
   - Copyright 2018 Parity Technologies (UK) Ltd.
   - Copyright 2023 Team Offsetting
@@ -1234,25 +1246,25 @@ These lines come from the license files of the crates.
   - Copyright (c) 2022-2025 The RustCrypto Project Developers
   - Copyright (c) 2022 Artyom Pavlov
 - `inplace-vec-builder 0.1.1`
-  - no copyright line in the package; authors: Rüdiger Klaehn <rklaehn@protonmail.com>
+  - no copyright line found; authors: Rüdiger Klaehn <rklaehn@protonmail.com>
 - `ipnet 2.12.2`
   - Copyright 2017 Juniper Networks, Inc.
 - `iroh 1.5.0`
   - Copyright (c) 2020 Tailscale Inc & AUTHORS.
 - `iroh-base 1.5.0`
-  - no copyright line in the package; authors: n0 team
+  - no copyright line found; authors: n0 team
 - `iroh-blobs 0.105.0`
   - Copyright [2023] [N0, INC]
   - Copyright 2023 N0, INC.
 - `iroh-dns 1.5.0`
-  - no copyright line in the package; authors: n0 team
+  - no copyright line found; authors: n0 team
 - `iroh-io 0.6.2`
   - Copyright (c) 2023
 - `iroh-metrics 1.0.3`
   - Copyright [2026] [N0, INC]
   - Copyright 2026 N0, INC.
 - `iroh-metrics-derive 1.0.1`
-  - no copyright line in the package; authors: Frando <franz@n0.computer>, n0 team
+  - no copyright line found; authors: Frando <franz@n0.computer>, n0 team
 - `iroh-relay 1.5.0`
   - Copyright (c) 2020 Tailscale Inc & AUTHORS.
 - `iroh-tickets 1.0.0`
@@ -1265,13 +1277,13 @@ These lines come from the license files of the crates.
   - Copyright [2026] [N0, INC]
   - Copyright 2026 N0, INC.
 - `irpc-derive 1.0.0`
-  - no copyright line in the package; authors: Rüdiger Klaehn <rklaehn@protonmail.com>
+  - no copyright line found; authors: Rüdiger Klaehn <rklaehn@protonmail.com>
 - `is_terminal_polyfill 1.70.2`
   - Copyright (c) Individual contributors
 - `itertools 0.10.5`
   - Copyright (c) 2015
 - `itoa 1.0.18`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `javascriptcore-rs 1.1.2`
   - Copyright (c) 2013-2021, The Gtk-rs Project Developers.
   - Copyright (c) 2021, Tauri Programme within The Commons Conservancy.
@@ -1295,12 +1307,12 @@ These lines come from the license files of the crates.
   - Copyright [2017] [keyring developers]
   - Copyright (c) 2016 keyring Developers
 - `lazy_static 1.5.1`
-  - no copyright line in the package; authors: Marvin Löbel <loebel.marvin@gmail.com>
+  - no copyright line found; authors: Marvin Löbel <loebel.marvin@gmail.com>
 - `libappindicator 0.9.0`
   - Copyright (c) 2017-2021 qDot
   - Copyright (c) 2021 Tauri Apps Contributors
 - `libappindicator-sys 0.9.0`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `libc 0.2.191`
   - Copyright (c) The Rust Project Developers
 - `libdbus-sys 0.2.7`
@@ -1320,13 +1332,14 @@ These lines come from the license files of the crates.
 - `libsqlite3-sys 0.30.1`
   - Copyright (c) 2014-2021 The rusqlite developers
 - `lightningcss 1.0.0-alpha.72`
-  - no copyright line in the package; authors: Devon Govett <devongovett@gmail.com>
+  - no copyright line found; authors: Devon Govett <devongovett@gmail.com>
 - `lightningcss-derive 1.0.0-alpha.43`
-  - no copyright line in the package; authors: Devon Govett <devongovett@gmail.com>
+  - no copyright line found; authors: Devon Govett <devongovett@gmail.com>
 - `linux-raw-sys 0.12.1`
-  - no copyright line in the package; authors: Dan Gohman <dev@sunfishcode.online>
+  - no copyright line found; authors: Dan Gohman <dev@sunfishcode.online>
 - `litemap 0.8.3`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `litrs 1.1.0`
   - Copyright (c) 2020 Project Developers
 - `lock_api 0.4.14`
@@ -1342,11 +1355,12 @@ These lines come from the license files of the crates.
 - `lua-src 551.0.2`
   - Copyright (c) 2020 Aleksandr Orlenko
   - Copyright © 1994–2017 Lua.org, PUC-Rio.
+  - define LUA_COPYRIGHT LUA_RELEASE " Copyright (C) 1994-2026 Lua.org, PUC-Rio"
   - Copyright (C) 1994-2026 Lua.org, PUC-Rio.
 - `luajit-src 210.7.4+c6ffc14`
   - Copyright (c) 2020-2025 Aleksandr Orlenko
 - `lzma-rust2 0.23.0`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `mac-addr 0.3.0`
   - Copyright (c) 2025 shellrow
 - `mainline 8.0.1`
@@ -1388,9 +1402,10 @@ These lines come from the license files of the crates.
   - Copyright (c) 2019-2021 A. Orlenko
   - Copyright (c) 2017 rlua
 - `mlua-sys 0.13.0`
-  - no copyright line in the package; authors: Aleksandr Orlenko <zxteam@pm.me>
+  - no copyright line found; authors: Aleksandr Orlenko <zxteam@pm.me>
 - `muda 0.20.0`
   - Copyright (c) 2022-2022 Tauri Programme within The Commons Conservancy
+  - PackageCopyrightText: 2020-2022, The Tauri Programme in the Commons Conservancy
 - `n0-dns-resolver 0.1.1`
   - Copyright [2025] [N0, INC]
   - Copyright 2025 N0, INC.
@@ -1398,7 +1413,7 @@ These lines come from the license files of the crates.
   - Copyright [2026] [N0, INC]
   - Copyright 2026 N0, INC.
 - `n0-error-macros 1.0.3`
-  - no copyright line in the package; authors: Frando <franz@n0.computer>, n0 team
+  - no copyright line found; authors: Frando <franz@n0.computer>, n0 team
 - `n0-future 0.3.2`
   - Copyright [2023] [N0, INC]
   - Copyright 2023 N0, INC.
@@ -1411,15 +1426,15 @@ These lines come from the license files of the crates.
 - `netdev 0.47.0`
   - Copyright (c) 2021-2026 shellrow
 - `netlink-packet-core 0.9.0`
-  - no copyright line in the package; authors: Corentin Henry <corentinhenry@gmail.com>
+  - no copyright line found; authors: Corentin Henry <corentinhenry@gmail.com>
 - `netlink-packet-route 0.33.0`
-  - no copyright line in the package; authors: Corentin Henry <corentinhenry@gmail.com>
+  - no copyright line found; authors: Corentin Henry <corentinhenry@gmail.com>
 - `netlink-proto 0.13.0`
-  - no copyright line in the package; authors: Corentin Henry <corentinhenry@gmail.com>
+  - no copyright line found; authors: Corentin Henry <corentinhenry@gmail.com>
 - `netlink-sys 0.9.0`
-  - no copyright line in the package; authors: Corentin Henry <corentinhenry@gmail.com>
+  - no copyright line found; authors: Corentin Henry <corentinhenry@gmail.com>
 - `netwatch 0.20.2`
-  - no copyright line in the package; authors: n0 team
+  - no copyright line found; authors: n0 team
 - `new_debug_unreachable 1.0.6`
   - Copyright (c) 2015 Jonathan Reem
 - `nix 0.32.0`
@@ -1464,23 +1479,23 @@ These lines come from the license files of the crates.
 - `oid-registry 0.8.1`
   - Copyright (c) 2017 Pierre Chifflier
 - `once_cell 1.21.4`
-  - no copyright line in the package; authors: Aleksey Kladov <aleksey.kladov@gmail.com>
+  - no copyright line found; authors: Aleksey Kladov <aleksey.kladov@gmail.com>
 - `opaque-debug 0.3.1`
   - Copyright (c) 2018-2024 The RustCrypto Project Developers
 - `openssl-probe 0.2.2`
   - Copyright (c) 2014 Alex Crichton
 - `option-ext 0.2.0`
-  - no copyright line in the package; authors: Simon Ochsenreither <simon@ochsenreither.de>
+  - no copyright line found; authors: Simon Ochsenreither <simon@ochsenreither.de>
 - `ordered-stream 0.2.0`
-  - no copyright line in the package; authors: Daniel De Graaf <code@danieldg.net>, Zeeshan Ali Khan <zeeshanak@gnome.org>
+  - no copyright line found; authors: Daniel De Graaf <code@danieldg.net>, Zeeshan Ali Khan <zeeshanak@gnome.org>
 - `pango 0.18.3`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `pango-sys 0.18.0`
-  - no copyright line in the package; authors: The gtk-rs Project Developers
+  - no copyright line found; authors: The gtk-rs Project Developers
 - `papaya 0.2.5`
-  - no copyright line in the package; authors: Ibraheem Ahmed <ibraheem@ibraheem.ca>
+  - no copyright line found; authors: Ibraheem Ahmed <ibraheem@ibraheem.ca>
 - `parcel_selectors 0.28.3`
-  - no copyright line in the package; authors: The Servo Project Developers
+  - no copyright line found; authors: The Servo Project Developers
 - `parking 2.2.1`
   - Copyright 2014-2020 The Rust Project Developers
 - `parking_lot 0.12.5`
@@ -1488,7 +1503,7 @@ These lines come from the license files of the crates.
 - `parking_lot_core 0.9.12`
   - Copyright (c) 2016 The Rust Project Developers
 - `pastey 0.1.1`
-  - no copyright line in the package; authors: Aditya Kumar <git@adityais.dev>, David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: Aditya Kumar <git@adityais.dev>, David Tolnay <dtolnay@gmail.com>
 - `pathdiff 0.2.3`
   - Copyright 2017 The Rust Project Developers
 - `pbkdf2 0.12.2`
@@ -1519,13 +1534,13 @@ These lines come from the license files of the crates.
 - `phf_shared 0.13.1`
   - Copyright (c) 2014-2022 Steven Fackler, Yuki Okushi
 - `pin-project 1.2.0`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `pin-project-internal 1.2.0`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `pin-project-lite 0.2.17`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `piper 0.2.5`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>
 - `pkarr 9.0.0`
   - Copyright (c) 2023
 - `pkcs8 0.11.0`
@@ -1537,13 +1552,13 @@ These lines come from the license files of the crates.
 - `png 0.18.1`
   - Copyright (c) 2015 nwin
 - `polling 3.11.0`
-  - no copyright line in the package; authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>
+  - no copyright line found; authors: Stjepan Glavina <stjepang@gmail.com>, John Nunley <dev@notgull.net>
 - `polyval 0.6.2`
   - Copyright (c) 2019-2023 RustCrypto Developers
 - `portable-atomic 1.15.0`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `portmapper 0.20.2`
-  - no copyright line in the package; authors: n0 team
+  - no copyright line found; authors: n0 team
 - `positioned-io 0.3.5`
   - Copyright (c) 2016 Dave Vasilevsky
 - `postcard 1.2.0`
@@ -1552,6 +1567,7 @@ These lines come from the license files of the crates.
   - Copyright (c) 2019 Anthony James Munns
 - `potential_utf 0.1.6`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `powerfmt 0.2.1`
   - Copyright 2023 Jacob Pratt et al.
   - Copyright (c) 2023 Jacob Pratt et al.
@@ -1561,11 +1577,11 @@ These lines come from the license files of the crates.
 - `precomputed-hash 0.1.1`
   - Copyright (c) 2017 Emilio Cobos Álvarez
 - `proc-macro-crate 1.3.1`
-  - no copyright line in the package; authors: Bastian Köcher <git@kchr.de>
+  - no copyright line found; authors: Bastian Köcher <git@kchr.de>
 - `proc-macro-crate 2.0.2`
-  - no copyright line in the package; authors: Bastian Köcher <git@kchr.de>
+  - no copyright line found; authors: Bastian Köcher <git@kchr.de>
 - `proc-macro-crate 3.5.0`
-  - no copyright line in the package; authors: Bastian Köcher <git@kchr.de>
+  - no copyright line found; authors: Bastian Köcher <git@kchr.de>
 - `proc-macro-error 0.4.12`
   - Copyright 2019 CreepySkeleton <creepy-skeleton@yandex.ru>
   - Copyright (c) 2019 CreepySkeleton
@@ -1581,11 +1597,11 @@ These lines come from the license files of the crates.
 - `proc-macro-hack 0.5.20+deprecated`
   - Copyright (c) 2018 David Tolnay
 - `proc-macro2 1.0.107`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>, Alex Crichton <alex@alexcrichton.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>, Alex Crichton <alex@alexcrichton.com>
 - `quick-xml 0.42.0`
   - Copyright (c) 2016 Johann Tuffe
 - `quote 1.0.47`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `rand 0.10.3`
   - Copyright 2018 Developers of the Rand project
   - Copyright (c) 2014 The Rust Project Developers
@@ -1619,11 +1635,11 @@ These lines come from the license files of the crates.
 - `redb 4.6.0`
   - Copyright (c) 2021 Christopher Berner
 - `ref-cast 1.0.27`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `ref-cast-impl 1.0.27`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `reflink-copy 0.1.33`
-  - no copyright line in the package; authors: Jiahao XU <Jiahao_XU@outlook.com>
+  - no copyright line found; authors: Jiahao XU <Jiahao_XU@outlook.com>
 - `regex 1.13.1`
   - Copyright (c) 2014 The Rust Project Developers
 - `regex-automata 0.4.18`
@@ -1640,19 +1656,19 @@ These lines come from the license files of the crates.
   - Copyright 2015 The Chromium Authors. All rights reserved.
   - Copyright 2015-2025 Brian Smith.
 - `rpassword 7.5.4`
-  - no copyright line in the package; authors: Conrad Kleinespel <conradk@conradk.com>
+  - no copyright line found; authors: Conrad Kleinespel <conradk@conradk.com>
 - `rtoolbox 0.0.6`
-  - no copyright line in the package; authors: Conrad Kleinespel <conradk@conradk.com>
+  - no copyright line found; authors: Conrad Kleinespel <conradk@conradk.com>
 - `rusqlite 0.32.1`
   - Copyright (c) 2014-2021 The rusqlite developers
 - `rustc-hash 2.1.3`
-  - no copyright line in the package; authors: The Rust Project Developers
+  - no copyright line found; authors: The Rust Project Developers
 - `rustc_version 0.4.1`
   - Copyright (c) 2016 The Rust Project Developers
 - `rusticata-macros 4.1.0`
   - Copyright (c) 2017 Pierre Chifflier
 - `rustix 1.1.6`
-  - no copyright line in the package; authors: Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>
+  - no copyright line found; authors: Dan Gohman <dev@sunfishcode.online>, Jakub Konka <kubkon@jakubkonka.com>
 - `rustls 0.23.46`
   - Copyright (c) 2016, Joseph Birr-Pixton <jpixton@gmail.com>
   - Copyright (c) 2016 Joseph Birr-Pixton <jpixton@gmail.com>
@@ -1667,9 +1683,9 @@ These lines come from the license files of the crates.
 - `rustls-webpki 0.103.16`
   - Copyright 2015 Brian Smith.
 - `rustversion 1.0.23`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `ryu 1.0.23`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `salsa20 0.10.2`
   - Copyright (c) 2019 Eric McCorkle
 - `same-file 1.0.6`
@@ -1691,32 +1707,33 @@ These lines come from the license files of the crates.
 - `seize 0.5.1`
   - Copyright (c) 2022 Ibraheem Ahmed
 - `selectors 0.38.0`
-  - no copyright line in the package; authors: The Servo Project Developers
+  - no copyright line found; authors: The Servo Project Developers
 - `self_cell 1.3.0`
-  - Copyright (C) 1989, 1991 Free Software Foundation, Inc.,
+  - no copyright line found; authors: Lukas Bergdoll <lukas.bergdoll@gmail.com>
 - `semver 1.0.28`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `serde 1.0.229`
-  - no copyright line in the package; authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
 - `serde-untagged 0.1.9`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `serde_bencode 0.2.4`
   - Copyright (c) 2014 Ty Overby
 - `serde_bytes 0.11.19`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `serde_core 1.0.229`
-  - no copyright line in the package; authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
 - `serde_derive 1.0.229`
-  - no copyright line in the package; authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
 - `serde_derive_internals 0.29.1`
-  - no copyright line in the package; authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: Erick Tryzelaar <erick.tryzelaar@gmail.com>, David Tolnay <dtolnay@gmail.com>
 - `serde_json 1.0.154`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `serde_repr 0.1.21`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `serde_spanned 0.6.9`
   - Copyright (c) Individual contributors
 - `serde_spanned 1.1.2`
+  - Copyright Individual contributors
   - Copyright (c) Individual contributors
 - `serde_with 3.24.0`
   - Copyright (c) 2015
@@ -1729,9 +1746,9 @@ These lines come from the license files of the crates.
 - `serialize-to-javascript-impl 0.1.2`
   - Copyright (c) 2021 Chip Reed
 - `servo_arc 0.4.3`
-  - no copyright line in the package; authors: The Servo Project Developers
+  - no copyright line found; authors: The Servo Project Developers
 - `sevenz-rust2 0.24.1`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `sha1 0.10.7`
   - Copyright (c) 2006-2009 Graydon Hoare
   - Copyright (c) 2009-2013 Mozilla Foundation
@@ -1759,7 +1776,7 @@ These lines come from the license files of the crates.
 - `simd-adler32 0.3.10`
   - Copyright (c) [2021] [Marvin Countryman]
 - `simdutf8 0.1.5`
-  - no copyright line in the package; authors: Hans Kratz <hans@appfour.com>
+  - no copyright line found; authors: Hans Kratz <hans@appfour.com>
 - `simple-dns 0.12.0`
   - Copyright (c) 2021 Ilson Roberto Balliego Junior
 - `simple-dns 0.13.1`
@@ -1810,27 +1827,27 @@ These lines come from the license files of the crates.
   - Copyright (c) 2016-2017 Isis Agora Lovecruft, Henry de Valence. All rights reserved.
   - Copyright (c) 2016-2024 Isis Agora Lovecruft. All rights reserved.
 - `syn 1.0.109`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `syn 2.0.119`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `syn 3.0.9`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `syn-mid 0.5.4`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `sync_wrapper 1.0.2`
-  - no copyright line in the package; authors: Actyx AG <developer@actyx.io>
+  - no copyright line found; authors: Actyx AG <developer@actyx.io>
 - `synstructure 0.13.2`
   - Copyright 2016 Nika Layzell
 - `synstructure 0.14.0`
   - Copyright 2016 Nika Layzell
 - `system-deps 6.2.2`
-  - no copyright line in the package; authors: Guillaume Desmottes <guillaume.desmottes@collabora.com>, Josh Triplett <josh@joshtriplett.org>
+  - no copyright line found; authors: Guillaume Desmottes <guillaume.desmottes@collabora.com>, Josh Triplett <josh@joshtriplett.org>
 - `tao 0.37.2`
-  - no copyright line in the package; authors: Tauri Programme within The Commons Conservancy, The winit contributors
+  - PackageCopyrightText: 2021-2023, The Tauri Programme in the Commons Conservancy
 - `tar 0.4.47`
   - Copyright (c) The tar-rs Project Contributors
 - `target-lexicon 0.12.16`
-  - no copyright line in the package; authors: Dan Gohman <sunfish@mozilla.com>
+  - no copyright line found; authors: Dan Gohman <sunfish@mozilla.com>
 - `tauri 2.12.5`
   - Copyright (c) 2017 - Present Tauri Apps Contributors
 - `tauri-build 2.7.4`
@@ -1840,14 +1857,18 @@ These lines come from the license files of the crates.
 - `tauri-macros 2.7.4`
   - Copyright (c) 2017 - Present Tauri Apps Contributors
 - `tauri-plugin 2.7.2`
-  - no copyright line in the package; authors: Tauri Programme within The Commons Conservancy
+  - no copyright line found; authors: Tauri Programme within The Commons Conservancy
 - `tauri-plugin-dialog 2.8.4`
+  - PackageCopyrightText: 2019-2022, The Tauri Programme in the Commons Conservancy
   - Copyright (c) 2017 - Present Tauri Apps Contributors
 - `tauri-plugin-fs 2.7.1`
+  - PackageCopyrightText: 2019-2022, The Tauri Programme in the Commons Conservancy
   - Copyright (c) 2017 - Present Tauri Apps Contributors
 - `tauri-plugin-single-instance 2.5.5`
+  - PackageCopyrightText: 2019-2022, The Tauri Programme in the Commons Conservancy
   - Copyright (c) 2017 - Present The Tauri Programme in the Commons Conservancy
 - `tauri-plugin-updater 2.14.1`
+  - PackageCopyrightText: 2019-2022, The Tauri Programme in the Commons Conservancy
   - Copyright (c) 2017 - Present Tauri Apps Contributors
 - `tauri-runtime 2.12.2`
   - Copyright (c) 2017 - Present Tauri Apps Contributors
@@ -1863,13 +1884,13 @@ These lines come from the license files of the crates.
 - `tendril 0.5.1`
   - Copyright (c) 2015 Keegan McAllister
 - `thiserror 1.0.69`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `thiserror 2.0.21`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `thiserror-impl 1.0.69`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `thiserror-impl 2.0.21`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `time 0.3.55`
   - Copyright (c) Jacob Pratt et al.
 - `time-core 0.1.9`
@@ -1878,6 +1899,7 @@ These lines come from the license files of the crates.
   - Copyright (c) Jacob Pratt et al.
 - `tinystr 0.8.5`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `tinyvec 1.13.3`
   - Copyright (c) 2019 Daniel "Lokathor" Gee.
 - `tokio 1.54.1`
@@ -1897,20 +1919,25 @@ These lines come from the license files of the crates.
 - `toml 0.8.2`
   - Copyright (c) Individual contributors
 - `toml 1.2.0+spec-1.1.0`
+  - Copyright Individual contributors
   - Copyright (c) Individual contributors
 - `toml_datetime 0.6.3`
   - Copyright (c) 2014 Alex Crichton
 - `toml_datetime 1.1.2+spec-1.1.0`
+  - Copyright Individual contributors
   - Copyright (c) Individual contributors
 - `toml_edit 0.19.15`
   - Copyright (c) Individual contributors
 - `toml_edit 0.20.2`
   - Copyright (c) Individual contributors
 - `toml_edit 0.25.18+spec-1.1.0`
+  - Copyright Individual contributors
   - Copyright (c) Individual contributors
 - `toml_parser 1.1.5+spec-1.1.0`
+  - Copyright Individual contributors
   - Copyright (c) Individual contributors
 - `toml_writer 1.2.0+spec-1.1.0`
+  - Copyright Individual contributors
   - Copyright (c) Individual contributors
 - `tower 0.5.3`
   - Copyright (c) 2019 Tower Contributors
@@ -1928,6 +1955,7 @@ These lines come from the license files of the crates.
   - Copyright (c) 2019 Tokio Contributors
 - `tray-icon 0.25.1`
   - Copyright (c) 2022-2022 Tauri Programme within The Commons Conservancy
+  - PackageCopyrightText: 2020-2022, The Tauri Programme in the Commons Conservancy
 - `try-lock 0.2.5`
   - Copyright (c) 2018-2023 Sean McArthur
   - Copyright (c) 2016 Alex Crichton
@@ -1935,7 +1963,7 @@ These lines come from the license files of the crates.
   - Copyright (c) 2017 Alexey Galakhov
   - Copyright (c) 2016 Jason Housley
 - `typeid 1.0.3`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `typenum 1.20.1`
   - Copyright 2014 Paho Lurie-Gregg
   - Copyright (c) 2014 Paho Lurie-Gregg
@@ -1958,15 +1986,15 @@ These lines come from the license files of the crates.
 - `urlpattern 0.6.0`
   - Copyright (c) 2021 the Deno authors
 - `utf-8 0.7.6`
-  - no copyright line in the package; authors: Simon Sapin <simon.sapin@exyr.org>
+  - no copyright line found; authors: Simon Sapin <simon.sapin@exyr.org>
 - `utf8-zero 0.8.1`
-  - no copyright line in the package; authors: Simon Sapin <simon.sapin@exyr.org>, Martin Algesten <martin@algesten.se>
+  - no copyright line found; authors: Simon Sapin <simon.sapin@exyr.org>, Martin Algesten <martin@algesten.se>
 - `utf8_iter 1.1.0`
-  - no copyright line in the package; authors: Henri Sivonen <hsivonen@hsivonen.fi>
+  - Copyright Mozilla Foundation
 - `utf8parse 0.2.2`
   - Copyright (c) 2016 Joe Wilm
 - `utf_types 1.0.0`
-  - no copyright line in the package; authors: Henri Sivonen <hsivonen@hsivonen.fi>
+  - Copyright Mozilla Foundation
 - `uuid 1.29.0`
   - Copyright (c) 2014 The Rust Project Developers
   - Copyright (c) 2018 Ashley Mannix, Christopher Armstrong, Dylan DPC, Hunar Roop Kahlon
@@ -1992,23 +2020,25 @@ These lines come from the license files of the crates.
 - `webkit2gtk-sys 2.0.2`
   - Copyright (c) 2016 Boucher, Antoni <bouanto@zoho.com>
 - `webpki-roots 0.26.11`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `webpki-roots 1.0.11`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `which 8.0.6`
   - Copyright (c) 2015 fangyuanziti
 - `winnow 0.5.40`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `winnow 1.0.4`
-  - no copyright line in the package; authors: not named
+  - no copyright line found; authors: not named
 - `writeable 0.6.4`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `wry 0.57.2`
   - Copyright (c) 2020-2023 Ngo Iok Ui & Tauri Programme within The Commons Conservancy
+  - PackageCopyrightText: 2020-2023, The Tauri Programme in the Commons Conservancy
 - `x11 2.21.0`
-  - no copyright line in the package; authors: daggerbot <daggerbot@gmail.com>, Erle Pereira <erle@erlepereira.com>, AltF02 <contact@altf2.dev>
+  - no copyright line found; authors: daggerbot <daggerbot@gmail.com>, Erle Pereira <erle@erlepereira.com>, AltF02 <contact@altf2.dev>
 - `x11-dl 2.21.0`
-  - no copyright line in the package; authors: daggerbot <daggerbot@gmail.com>, Erle Pereira <erle@erlepereira.com>, AltF02 <contact@altf2.dev>
+  - no copyright line found; authors: daggerbot <daggerbot@gmail.com>, Erle Pereira <erle@erlepereira.com>, AltF02 <contact@altf2.dev>
 - `x509-parser 0.18.1`
   - Copyright (c) 2017 Pierre Chifflier
 - `xattr 1.7.0`
@@ -2021,8 +2051,10 @@ These lines come from the license files of the crates.
   - Copyright (c) 2016 Masaki Hara
 - `yoke 0.8.4`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `yoke-derive 0.8.4`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `zbus 5.19.0`
   - Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 - `zbus-secret-service-keyring-store 1.0.1`
@@ -2042,24 +2074,29 @@ These lines come from the license files of the crates.
   - Copyright 2019 The Fuchsia Authors.
 - `zerofrom 0.1.8`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `zerofrom-derive 0.1.8`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `zeroize 1.9.1`
   - Copyright (c) 2018-2026 The RustCrypto Project Developers
 - `zeroize_derive 1.5.0`
   - Copyright (c) 2019-2026 The RustCrypto Project Developers
 - `zerotrie 0.2.5`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `zerovec 0.11.9`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `zerovec-derive 0.11.7`
   - Copyright © 2020-2024 Unicode, Inc.
+  - ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 - `zip 2.6.1`
   - Copyright (c) 2014 Mathijs van de Nes
 - `zlib-rs 0.6.8`
   - (C) 2024 Trifecta Tech Foundation
 - `zmij 1.0.23`
-  - no copyright line in the package; authors: David Tolnay <dtolnay@gmail.com>
+  - no copyright line found; authors: David Tolnay <dtolnay@gmail.com>
 - `zopfli 0.8.4`
   - Copyright 2011 Google Inc.
 - `zvariant 5.15.1`
@@ -2067,7 +2104,7 @@ These lines come from the license files of the crates.
 - `zvariant_derive 5.15.1`
   - Copyright (c) 2024 Zeeshan Ali Khan & zbus contributors
 - `zvariant_utils 4.2.0`
-  - no copyright line in the package; authors: Zeeshan Ali Khan <zeeshanak@gnome.org>, turbocooler <turbocooler@cocaine.ninja>
+  - no copyright line found; authors: Zeeshan Ali Khan <zeeshanak@gnome.org>, turbocooler <turbocooler@cocaine.ninja>
 - `cfg_aliases@0.2.2/NOTICES.md`: code from `tectonic_cfg_support`, under the MIT license below
 
 ## License texts
