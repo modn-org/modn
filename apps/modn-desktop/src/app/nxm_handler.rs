@@ -80,6 +80,9 @@ pub(crate) fn command_line(
     backend: &Backend,
     launch_profile: LaunchProfile,
 ) -> Result<String> {
+    if cfg!(target_os = "linux") && exe.to_string_lossy().contains('=') {
+        bail!("The nxm handler command cannot start a program from a path with an equals sign");
+    }
     let mut parts = vec![quote(exe)?];
     if launch_profile.is_dev() {
         parts.push(DEV_FLAG.to_owned());

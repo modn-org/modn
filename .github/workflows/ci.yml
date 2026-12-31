@@ -117,7 +117,7 @@ jobs:
           TMPDIR: ${{ runner.temp }}
         run: |
           cargo build -p modn-desktop -p modn-cli --locked
-          python3 -m pip install --quiet --break-system-packages blake3==1.0.12
+          python3 -m pip install --quiet --break-system-packages blake3==1.0.9
           xvfb-run -a python3 .agents/skills/verify-modn-desktop/scripts/linux_window.py \
             --app target/debug/modn-desktop --cli target/debug/modn
       - name: Upload the evidence of the desktop window (Linux)

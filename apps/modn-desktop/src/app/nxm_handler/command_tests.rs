@@ -1,6 +1,7 @@
 use super::*;
 use std::path::PathBuf;
 
+#[cfg(windows)]
 pub(super) fn backend() -> Backend {
     Backend {
         binary: PathBuf::from(r"C:\Modn\modn.exe"),
@@ -65,6 +66,14 @@ fn the_exec_line_quotes_only_a_path_that_needs_it() {
     assert_eq!(
         command_line(app, &backend, LaunchProfile::Standard).expect("command"),
         "/opt/modn/modn-desktop --backend /opt/modn/modn --state-dir \"/home/a b/state\" %u"
+    );
+    assert!(
+        command_line(
+            Path::new("/opt/a=b/modn-desktop"),
+            &backend,
+            LaunchProfile::Dev
+        )
+        .is_err()
     );
     for refused in ['"', '%', '\\', '$', '`', '\n'] {
         backend.state = PathBuf::from(format!("/home/{refused}/state"));

@@ -4,7 +4,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 const ANSWER_LIMIT: Duration = Duration::from_secs(2);
-const PORTAL_LIMIT_MS: i32 = 500;
+const PORTAL_LIMIT: Duration = Duration::from_millis(500);
 
 // GTK answers on the main thread only.
 fn on_main_thread<T: Send + 'static>(ask: impl FnOnce() -> T + Send + 'static) -> Option<T> {
@@ -18,7 +18,14 @@ fn on_main_thread<T: Send + 'static>(ask: impl FnOnce() -> T + Send + 'static) -
     receiver.recv_timeout(ANSWER_LIMIT).ok()
 }
 
+// The connection to a bus that does not answer has no time limit of its own.
 fn portal_color_scheme() -> Option<u32> {
+    let (sender, receiver) = mpsc::channel();
+    std::thread::spawn(move || sender.send(ask_portal_color_scheme()));
+    receiver.recv_timeout(PORTAL_LIMIT).ok().flatten()
+}
+
+fn ask_portal_color_scheme() -> Option<u32> {
     let bus = gtk::gio::bus_get_sync(gtk::gio::BusType::Session, gtk::gio::Cancellable::NONE);
     let answer = bus.ok()?.call_sync(
         Some("org.freedesktop.portal.Desktop"),
@@ -28,7 +35,7 @@ fn portal_color_scheme() -> Option<u32> {
         Some(&("org.freedesktop.appearance", "color-scheme").to_variant()),
         None,
         gtk::gio::DBusCallFlags::NONE,
-        PORTAL_LIMIT_MS,
+        PORTAL_LIMIT.as_millis().try_into().ok()?,
         gtk::gio::Cancellable::NONE,
     );
     let mut value = answer.ok()?.try_child_value(0)?;
