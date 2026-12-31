@@ -1,6 +1,17 @@
 name: Wiki sync
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - .github/scripts/check-doc-commands.py
+      - .github/scripts/sync_wiki_generated.py
+      - .github/scripts/wiki_lint.py
+      - .github/wiki/manifest.json
+      - .github/workflows/wiki-sync.yml
+      - crates/modn-core/src/error/code.rs
+      - crates/modn-core/src/themes/hooks.rs
+      - memory/events/**
   schedule:
     - cron: "17 6 * * 1"
   workflow_dispatch:
@@ -14,7 +25,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: wiki-sync
+  group: wiki-sync${{ (inputs.dry_run || github.ref != 'refs/heads/main') && '-dry-run' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -25,6 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: ${{ github.ref }}
           persist-credentials: false
       - name: Test the wiki page generator
         run: python3 .github/scripts/test_sync_wiki_generated.py
