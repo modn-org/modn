@@ -310,10 +310,15 @@ def run_on_private_bus():
     # GTK would open the window on the desktop of the user, not in Xvfb.
     env.pop("WAYLAND_DISPLAY", None)
     env.pop("MODN_NEXUS_API_KEY", None)
-    with tempfile.TemporaryDirectory(prefix="modn-desktop-bus-") as folder:
+    with tempfile.TemporaryDirectory(
+        prefix="modn-desktop-bus-", ignore_cleanup_errors=True
+    ) as folder:
         # The bus starts services, and they must not use the files of the user.
         env.update(home_environment(Path(folder) / "home"))
         env["PYTHONUSERBASE"] = site.getuserbase()
+        runtime = Path(folder) / "runtime"
+        runtime.mkdir(mode=0o700)
+        env["XDG_RUNTIME_DIR"] = str(runtime)
         command = ["dbus-run-session", "--", sys.executable, *sys.argv]
         return subprocess.run(command, env=env, check=False).returncode
 

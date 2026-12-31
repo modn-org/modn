@@ -86,6 +86,7 @@ COPYRIGHT = re.compile(
     r"(?i:^\W*copyright\b.*(\d{4}|\(c\)|\u00a9)|\bcopyright \(c\)|^\W*\(c\)\s*\d{4}|\u00a9)"
     r"|^\W*Copyright [A-Z][a-z]|^PackageCopyrightText:"
 )
+SPLIT_LINE = re.compile(r"(?i)(copyright \(c\)|copyright \(c\) .* and)\s*\n\s*")
 TEMPLATE = re.compile(r"[\[{<](yyyy|year)")
 TOKEN_PATTERN = re.compile(r"\(|\)|\bAND\b|\bOR\b|/|[^()/\s]+")
 
@@ -219,9 +220,9 @@ def copyright_lines(pkg: dict) -> list[str]:
     found: dict[str, None] = {}
     for path in sorted(files):
         text = path.read_text(encoding="utf-8", errors="replace")
-        for line in re.sub(r"(?i)(copyright \(c\))\s*\n\s*", r"\1 ", text).splitlines():
+        for line in SPLIT_LINE.sub(r"\1 ", text).splitlines():
             line = " ".join(line.strip().strip("*#/;").split())
-            if COPYRIGHT.search(line) and not TEMPLATE.search(line):
+            if COPYRIGHT.search(line) and not TEMPLATE.search(line) and line[:7] != "define ":
                 found[line] = None
     if found:
         return list(found)

@@ -844,7 +844,7 @@ These lines come from the license files of the crates.
 - `chacha20 0.10.2`
   - Copyright (c) 2019-2026 The RustCrypto Project Developers
 - `chrono 0.4.45`
-  - Apache 2.0 License [2]. Copyright (c) 2014--2026, Kang Seonghoon and
+  - Apache 2.0 License [2]. Copyright (c) 2014--2026, Kang Seonghoon and contributors.
   - Copyright (c) 2014, Kang Seonghoon.
 - `cipher 0.4.4`
   - Copyright (c) 2016-2020 RustCrypto Developers
@@ -1355,7 +1355,6 @@ These lines come from the license files of the crates.
 - `lua-src 551.0.2`
   - Copyright (c) 2020 Aleksandr Orlenko
   - Copyright © 1994–2017 Lua.org, PUC-Rio.
-  - define LUA_COPYRIGHT LUA_RELEASE " Copyright (C) 1994-2026 Lua.org, PUC-Rio"
   - Copyright (C) 1994-2026 Lua.org, PUC-Rio.
 - `luajit-src 210.7.4+c6ffc14`
   - Copyright (c) 2020-2025 Aleksandr Orlenko
