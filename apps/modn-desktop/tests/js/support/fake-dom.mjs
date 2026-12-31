@@ -312,6 +312,10 @@ const CLI_QUERY_OPS = new Set([
   'plan_profile_switch',
   'enable_mod',
   'set_profile_order',
+  'bucket_status',
+  'cache_status',
+  'nexus_auth_status',
+  'nexus_auth_clear',
 ]);
 
 const CLI_WRITE_OPS = new Set([
@@ -326,6 +330,9 @@ const CLI_WRITE_OPS = new Set([
   'install_nxm_direct',
   'adopt_catalog',
   'switch_profile',
+  'update_main_bucket',
+  'nexus_auth_login',
+  'install_update',
 ]);
 
 const THEME_OPS = {
@@ -361,6 +368,10 @@ const HOST_OPS = new Set([
   'delete_profile',
   'disable_mod',
   'repair_mod',
+  'prune_cache',
+  'update_settings',
+  'set_update_settings',
+  'check_for_update',
 ]);
 
 function resolvedCommand(command, args, op) {

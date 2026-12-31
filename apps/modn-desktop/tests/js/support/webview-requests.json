@@ -71,5 +71,16 @@
   {"command":"nxm","request":{"op":"resolve","handle":"h-1"}},
   {"command":"nxm","request":{"op":"dismiss","handle":"h-1"}},
   {"command":"nxm","request":{"op":"handler_status"}},
-  {"command":"nxm","request":{"op":"set_handler","register":true}}
+  {"command":"nxm","request":{"op":"set_handler","register":true}},
+  {"command":"cli_query","request":{"op":"bucket_status"}},
+  {"command":"cli_write","request":{"op":"update_main_bucket"}},
+  {"command":"cli_query","request":{"op":"cache_status"}},
+  {"command":"host","request":{"op":"prune_cache"}},
+  {"command":"cli_query","request":{"op":"nexus_auth_status"}},
+  {"command":"cli_write","request":{"op":"nexus_auth_login"}},
+  {"command":"cli_query","request":{"op":"nexus_auth_clear"}},
+  {"command":"host","request":{"op":"update_settings"}},
+  {"command":"host","request":{"op":"set_update_settings","channel":"nightly","checkOnStartup":false}},
+  {"command":"host","request":{"op":"check_for_update"}},
+  {"command":"cli_write","request":{"op":"install_update","version":"0.12.0"}}
 ]

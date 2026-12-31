@@ -5,7 +5,7 @@ import { pageFor } from './library/pages.js';
 /**
  * Reads a location hash such as `#/game/balatro/browse?path=C%3A%2FGames`.
  * @param {string} hash
- * @returns {{view: 'home'|'library'|'details'|'collection'|'online'|null, [key: string]: unknown}}
+ * @returns {{view: 'home'|'library'|'details'|'collection'|'online'|'settings'|null, [key: string]: unknown}}
  *   `view` is null when no screen has this route
  */
 export function parseRoute(hash) {
@@ -15,6 +15,9 @@ export function parseRoute(hash) {
   const path = params.get('path') || '';
   if (segments.length === 0) {
     return { view: 'home', path: '' };
+  }
+  if (segments.length === 1 && segments[0] === 'settings') {
+    return { view: 'settings', path: '' };
   }
   const [root, gameId, section, modId] = segments;
   const nxm = params.get('nxm');
