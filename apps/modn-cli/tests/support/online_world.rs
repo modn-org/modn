@@ -9,6 +9,7 @@ use serde_json::{json, Value};
 use std::fs;
 use std::io::{Cursor, Write};
 use std::process::Output;
+use std::time::{Duration, SystemTime};
 use zip::write::SimpleFileOptions;
 
 pub const LOADER: &str = "Team-Loader-5.4.0";
@@ -141,6 +142,19 @@ impl World {
 
     pub fn forget_answers(&self) {
         fs::remove_dir_all(self.fixture.state.join("cache/providers")).expect("old answers");
+    }
+
+    pub fn age_answers(&self) {
+        let answers = self
+            .fixture
+            .state
+            .join("cache/providers/thunderstore/answers");
+        let old = SystemTime::now() - Duration::from_secs(2 * 60 * 60);
+        for entry in fs::read_dir(&answers).expect("stored answers") {
+            let path = entry.expect("entry").path();
+            let file = fs::File::options().write(true).open(path).expect("answer");
+            file.set_modified(old).expect("age");
+        }
     }
 
     pub fn file(&self, name: &str) -> Vec<u8> {

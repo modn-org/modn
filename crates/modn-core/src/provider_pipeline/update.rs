@@ -5,6 +5,7 @@ use crate::state::Store;
 use crate::transactions::{ManagedPackage, NativeInjectorPolicy, ProviderNeedState};
 use anyhow::{Error, Result};
 use serde::Serialize;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The installed version that an update replaces.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -42,9 +43,12 @@ impl ProviderInstaller<'_> {
     ///
     /// Returns `PACKAGE_NOT_FOUND` when `package` was not installed from the
     /// provider, `PACKAGE_PINNED` for a pinned package that has to change,
-    /// an [`UnreadyNeed`](super::UnreadyNeed) for a needed package that is damaged
-    /// or belongs to a bucket, `PLAN_BLOCKED` when another online mod needs a higher version,
-    /// and the errors of [`ProviderClient::tree`](crate::providers::ProviderClient::tree).
+    /// an [`UnreadyNeed`](super::UnreadyNeed) for a damaged package that has to
+    /// change and for a needed package that belongs to a bucket, `PLAN_BLOCKED`
+    /// when another online mod needs a higher version or for a dependency cycle,
+    /// `PROVIDER_UNAVAILABLE` when only an expired answer says that the
+    /// installed version is current, and the errors of
+    /// [`ProviderClient::tree`](crate::providers::ProviderClient::tree).
     pub fn resolve_update(
         &self,
         store: &Store,
@@ -62,13 +66,26 @@ impl ProviderInstaller<'_> {
         })?;
         old.ensure_unpinned()?;
         let installed = ProviderPackageVersion::new(&provider_version(&old))?;
-        let target = match version {
-            Some(version) => version.clone(),
+        let (target, stale) = match version {
+            Some(version) => (version.clone(), None),
             None => self.newest(package)?,
         };
         if target == installed || (version.is_none() && !installed.is_older_than(&target)?) {
+            if stale.is_some() {
+                return Err(coded(
+                    ErrorCode::ProviderUnavailable,
+                    format!(
+                        "{} does not answer, and its last answer names no newer version of {package}; try again later",
+                        self.client.provider_name()
+                    ),
+                ));
+            }
             return Ok(Vec::new());
         }
+        self.installed(
+            Some(store),
+            &ProviderDependency::new(package.clone(), installed),
+        )?;
         let root = ProviderDependency::new(package.clone(), target);
         let tree = self
             .client
@@ -85,7 +102,28 @@ impl ProviderInstaller<'_> {
         if let Some(selected) = packages.last() {
             store.ensure_provider_dependents_accept(self.installation, &old, &selected.install)?;
         }
+        self.ensure_no_cycle(store, &packages)?;
         Ok(packages)
+    }
+
+    fn ensure_no_cycle(&self, store: &Store, packages: &[ResolvedPackage]) -> Result<()> {
+        let mut reached: BTreeMap<&ProviderPackage, BTreeSet<String>> = BTreeMap::new();
+        for package in packages {
+            let mut needs = BTreeSet::new();
+            for need in &package.release.dependencies {
+                if let Some(found) = reached.get(&need.package) {
+                    needs.extend(found.iter().cloned());
+                } else if let ProviderNeedState::Ready(id) = self.state(Some(store), need)? {
+                    needs.insert(id);
+                }
+            }
+            let name = &package.release.package;
+            if let Some(old) = &package.replaces {
+                store.ensure_no_cycle(name.as_str(), &old.id, needs.iter().cloned().collect())?;
+            }
+            reached.insert(name, needs);
+        }
+        Ok(())
     }
 
     /// Apply `review` of a [`resolve_update`](Self::resolve_update) answer.

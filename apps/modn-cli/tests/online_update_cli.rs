@@ -197,15 +197,72 @@ fn a_named_version_can_be_lower_when_no_other_mod_needs_more() {
 }
 
 #[test]
-fn a_failed_step_names_the_mods_that_changed_before_it() {
+fn a_mod_with_other_files_after_an_earlier_step_does_not_change() {
     let world = world_with_news();
-    let boats = world.fixture.game.join("addons/Boats.dll");
-    fs::write(&boats, b"edited").expect("edit");
+    world.publish("Config", "1.0.0", &[], &library(1));
+    let needs = ["Team-Loader-5.4.0", "Team-Config-1.0.0"];
+    world.publish("Boats", "1.3.0", &needs, &library(3));
+    let policy = world.fixture.modules.join("test-game/main.lua");
+    let script = fs::read_to_string(&policy).expect("policy");
+    let moved = r#"(metadata("addons/Config.dll") and "moved/" or "addons/") .."#;
+    assert!(script.contains(r#""addons/" .."#));
+    fs::write(&policy, script.replace(r#""addons/" .."#, moved)).expect("policy");
     let args = ["online", "update", "Team/Boats", "--yes"];
-    world.refused(&args, "", "the update stopped after Team/Loader");
-    assert_eq!(world.file("Loader"), library(5));
-    assert_eq!(world.file("Boats"), b"edited");
+    world.refused(
+        &args,
+        "PLAN_STALE",
+        "the update stopped after Team/Config: the file list of this package changed",
+    );
+    assert!(world.has("Config"));
+    assert_eq!(world.file("Boats"), dotnet_library());
     assert_eq!(version_of(&world, "Team/Boats"), "1.2.0");
+}
+
+#[test]
+fn a_damaged_mod_that_has_to_change_stops_the_update_before_it_starts() {
+    for damaged in ["Boats", "Loader"] {
+        let world = world_with_news();
+        let file = world.fixture.game.join(format!("addons/{damaged}.dll"));
+        fs::write(&file, b"edited").expect("edit");
+        let plan = update(&world, &["Team/Boats", "--dry-run"]);
+        assert_eq!(plan["unready"]["reason"], "damaged");
+        assert_eq!(plan["unready"]["package"], format!("Team/{damaged}"));
+        let args = ["online", "update", "Team/Boats", "--yes"];
+        let text = format!("Team/{damaged} is installed, but its files are missing or changed");
+        world.refused(&args, "DEPENDENCY_MISSING", &text);
+        assert_eq!(version_of(&world, "Team/Loader"), "5.4.0");
+    }
+}
+
+#[test]
+fn a_cycle_through_an_installed_mod_stops_the_update_before_it_starts() {
+    let world = World::new();
+    answer_of(&world.install(&["Team/Boats", "--yes"]));
+    world.publish("Config", "1.0.0", &["Team-Boats-1.2.0"], &library(1));
+    world.publish("Loader", "5.5.0", &["Team-Config-1.0.0"], &library(5));
+    world.forget_answers();
+    for flag in ["--dry-run", "--yes"] {
+        let args = ["online", "update", "Team/Loader", flag];
+        world.refused(&args, "PLAN_BLOCKED", "dependency cycle");
+    }
+    assert!(!world.has("Config"));
+}
+
+#[test]
+fn an_old_answer_does_not_say_that_a_mod_is_current() {
+    let world = World::new();
+    answer_of(&world.install(&["Team/Loader", "--yes"]));
+    world.age_answers();
+    let listing = "/thunderstore.io/api/cyberstorm/listing/valheim/Team/Loader/";
+    world.site.set(listing, 503, Vec::new());
+    world.refused(
+        &["online", "update", "Team/Loader", "--yes"],
+        "PROVIDER_UNAVAILABLE",
+        "Thunderstore does not answer",
+    );
+    let listed = answer_of(&world.run(&["online", "outdated"]));
+    let age = listed["mods"][0]["stale_seconds"].as_u64();
+    assert!(age >= Some(7200), "{listed}");
 }
 
 #[test]
@@ -220,7 +277,7 @@ fn native_code_in_the_new_version_needs_its_own_approval() {
 }
 
 #[test]
-fn a_change_after_the_review_stops_the_update() {
+fn the_review_of_another_mod_does_not_allow_an_update() {
     let world = world_with_news();
     let review = update(&world, &["Team/Loader", "--dry-run", "--download"]);
     let identity = review["review_identity"].as_str().expect("identity");
@@ -256,4 +313,27 @@ fn the_list_shows_each_newest_version_and_each_failure() {
     let loader = row("Team/Loader");
     assert_eq!(loader["outdated"], Value::Null);
     assert_eq!(loader["error"]["code"], "MOD_NOT_FOUND");
+}
+
+#[test]
+fn a_mod_without_a_version_on_the_site_is_not_current() {
+    let world = World::new();
+    answer_of(&world.install(&["Team/Loader", "--yes"]));
+    world.forget_answers();
+    world.site.json(
+        "/thunderstore.io/api/cyberstorm/listing/valheim/Team/Loader/",
+        &json!({
+            "categories": [], "description": "Text.", "download_count": 1,
+            "icon_url": null, "is_deprecated": false, "is_nsfw": false,
+            "last_updated": "2026-10-28T15:59:56.112484Z", "name": "Loader",
+            "namespace": "Team", "rating_count": 1, "latest_version_number": null,
+        }),
+    );
+    let listed = answer_of(&world.run(&["online", "outdated"]));
+    let row = &listed["mods"][0];
+    assert_eq!(row["error"], Value::Null);
+    assert_eq!(
+        (&row["newest"], &row["outdated"]),
+        (&Value::Null, &Value::Null)
+    );
 }
