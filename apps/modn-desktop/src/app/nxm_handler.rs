@@ -72,6 +72,9 @@ pub(crate) fn action_in(args: &[OsString]) -> Option<Action> {
 }
 
 pub(crate) fn command_line(exe: &Path, backend: &Backend) -> Result<String> {
+    if cfg!(target_os = "linux") && exe.to_string_lossy().contains('=') {
+        bail!("The nxm handler command cannot start a program from a path with an equals sign");
+    }
     let mut parts = vec![quote(exe)?];
     let options = [
         ("--backend", Some(&backend.binary)),

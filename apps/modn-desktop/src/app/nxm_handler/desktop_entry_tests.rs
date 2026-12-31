@@ -140,9 +140,43 @@ fn a_change_of_another_program_is_not_overwritten() {
     let home = Home::with(OTHERS);
     let list = home.0.join("config/mimeapps.list");
     let error = replace(&list, Some("before"), "after").expect_err("changed");
-    assert!(error.to_string().contains("another program changed"));
+    assert!(format!("{error:#}").contains("another program changed"));
     assert_eq!(home.defaults(), OTHERS);
     assert!(!list.with_extension("modn-new").exists());
+}
+
+#[test]
+fn an_empty_line_does_not_hide_modn_and_an_odd_value_keeps_its_key() {
+    let home = Home::with("[Default Applications]\nx-scheme-handler/nxm=\na=b\n");
+    home.apply(Action::Register, "modn %u");
+    assert_eq!(
+        home.defaults(),
+        format!("[Default Applications]\n{SCHEME}={ENTRY}\na=b\n")
+    );
+
+    let odd = "[Default Applications]\nx-scheme-handler/nxm=nxm\n";
+    let home = Home::with(odd);
+    home.apply(Action::Register, "modn %u");
+    assert_eq!(
+        home.defaults(),
+        format!("[Default Applications]\n{SCHEME}={ENTRY};nxm\n")
+    );
+    home.apply(Action::Unregister, "");
+    assert_eq!(home.defaults(), odd);
+}
+
+#[test]
+fn a_failed_registration_leaves_no_file_behind() {
+    let home = Home::new();
+    fs::create_dir_all(home.0.join("config/mimeapps.modn-new")).expect("blocked name");
+    assert!(home.handler().apply(Action::Register, "modn %u").is_err());
+    assert_eq!(home.entry(), None);
+
+    let relative = Handler::at(Path::new("data"), Path::new("config"));
+    let error = relative
+        .apply(Action::Register, "modn %u")
+        .expect_err("relative");
+    assert!(error.to_string().contains("HOME"), "{error}");
 }
 
 #[test]
