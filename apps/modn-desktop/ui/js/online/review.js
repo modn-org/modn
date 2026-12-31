@@ -1,7 +1,7 @@
 import { element } from '../details/dom.js';
 import { approvalNeeds, operationRow } from '../details/plan.js';
 import { reasonsOf } from '../details/plan-report.js';
-import { openReview } from '../details/review.js';
+import { BLOCKED_TEXT, openReview } from '../details/review.js';
 import { visibleName } from '../path.js';
 
 const FILES = ['file', 'files'];
@@ -98,7 +98,7 @@ export function openOnlineReview({ report, name, site, change, target, onInstall
   const status = element('p', 'modn-review__status');
   status.classList.toggle('modn-review__status--error', blocked);
   status.textContent = blocked
-    ? 'Modn blocked this plan.'
+    ? BLOCKED_TEXT
     : `${count(items.length, MODS)}, ${count(files, FILES)}`;
   const mods = element('ul', 'modn-review__list');
   mods.setAttribute('aria-label', 'Mods that change');

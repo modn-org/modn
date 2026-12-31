@@ -245,7 +245,10 @@ test('a review writes out the invisible characters of a file name', async () => 
 });
 
 test('a plan that changed is shown again before anything is written', async () => {
-  for (const code of ['PLAN_STALE', 'PLAN_BLOCKED']) {
+  for (const [code, text] of [
+    ['PLAN_STALE', messageFor('PLAN_STALE')],
+    ['PLAN_BLOCKED', 'Modn blocked this plan.'],
+  ]) {
     let tries = 0;
     const page = await open({
       answers: {
@@ -259,7 +262,7 @@ test('a plan that changed is shown again before anything is written', async () =
     await page.press('online-review-install');
     assert.equal(page.named('review_online').length, 2);
     assert.equal(page.by('prompt').open, true);
-    assert.equal(lastToast().textContent, messageFor('PLAN_STALE'));
+    assert.equal(lastToast().textContent, text);
     await page.press('online-review-install');
     assert.equal(tries, 2);
     assert.equal(page.by('prompt').open, false);
@@ -306,6 +309,13 @@ test('a refused or current mod opens no review', async () => {
   await refused.press('online-change');
   assert.equal(refused.text('online-mod-problem'), messageFor('DEPENDENCY_MISSING'));
   assert.equal(refused.by('online-change').disabled, false);
+
+  const cycle = await open({
+    packages: [installed('1.9.0')],
+    answers: { review_online: () => Promise.reject({ code: 'PLAN_BLOCKED' }) },
+  });
+  await cycle.press('online-change');
+  assert.match(cycle.text('online-mod-problem'), /"modn online update Team\/Boats --dry-run"/);
 
   const current = await open({
     packages: [installed('1.9.0')],

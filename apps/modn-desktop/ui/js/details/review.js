@@ -1,10 +1,12 @@
 import { renderAsk } from '../library/ask.js';
 import { createOperationRuntime, isOperationActive } from '../operation-runtime.js';
+import { messageFor } from '../messages.js';
 import { openPrompt } from '../prompt.js';
 import { showToast } from '../toast.js';
 import { element } from './dom.js';
 
 const CHANGED_PLAN = ['PLAN_STALE', 'PLAN_BLOCKED'];
+export const BLOCKED_TEXT = 'Modn blocked this plan.';
 
 function busyText(state, busy) {
   switch (state.name) {
@@ -159,6 +161,7 @@ export function openReview({
     onBlocked: (reason, code) => {
       if (CHANGED_PLAN.includes(code) && onStale && !closed) {
         closeCurrent();
+        showToast(code === 'PLAN_BLOCKED' ? BLOCKED_TEXT : messageFor(code));
         void onStale();
         return;
       }

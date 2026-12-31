@@ -32,6 +32,10 @@ function stateOf(installed) {
   ].filter(Boolean).join(' · ');
 }
 
+function blockedText(change, name) {
+  return `Modn cannot plan this change with the installed mods. Run "modn online ${change} ${name} --dry-run" in a terminal to see the reason.`;
+}
+
 function unreadyText({ package: name, version, reason, installed, catalog }, own) {
   switch (name === own ? 'own' : reason) {
     case 'own':
@@ -150,10 +154,7 @@ export function createOnlineActions(ctx, signal) {
           allowExecutables: executables,
           runId,
         }),
-      onStale: () => {
-        showToast(messageFor('PLAN_STALE'));
-        return start();
-      },
+      onStale: start,
       onDismiss: refresh,
       onDone: refresh,
     });
@@ -180,9 +181,9 @@ export function createOnlineActions(ctx, signal) {
       onStateChange,
       onDone: () => showReview(report, change, button.start),
       onError: showProblem,
-      onBlocked: (reason) => {
+      onBlocked: (reason, code) => {
         button.reset();
-        showProblem(reason);
+        showProblem(code === 'PLAN_BLOCKED' ? blockedText(change, page.entry.package) : reason);
       },
     });
     return button;

@@ -4,9 +4,8 @@ import { visibleName } from '../path.js';
 import { closePrompt, openPrompt } from '../prompt.js';
 import { element } from './dom.js';
 import { addedMods, archiveText, checksAgain, reasonsOf } from './plan-report.js';
-import { openReview } from './review.js';
+import { BLOCKED_TEXT, openReview } from './review.js';
 
-const BLOCKED_TEXT = 'Modn blocked this plan.';
 const EMPTY_TEXT = 'This plan writes no files.';
 
 function operationsOf(plan) {

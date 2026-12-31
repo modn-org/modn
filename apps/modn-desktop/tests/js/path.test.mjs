@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { buildCard } from '../../ui/js/home/card.js';
-import { displayPath } from '../../ui/js/path.js';
+import { displayPath, visibleName } from '../../ui/js/path.js';
 import {
   findAllByClass,
   findByTestId,
@@ -21,6 +21,17 @@ test('displayPath drops the Windows verbatim prefix', () => {
   );
   assert.equal(displayPath(PLAIN), PLAIN);
   assert.equal(displayPath(undefined), '');
+});
+
+test('visibleName writes out what a reader cannot see', () => {
+  assert.equal(visibleName('Extra Slots/模组.dll'), 'Extra Slots/模组.dll');
+  for (const [hidden, code] of [
+    ['\u202E', '202E'], ['\u0007', '0007'], ['\u3164', '3164'], ['\u2800', '2800'],
+    ['\u00A0', '00A0'], ['\u034F', '034F'], ['\uFE0F', 'FE0F'], ['\u{E0041}', 'E0041'],
+  ]) {
+    assert.equal(visibleName(`a${hidden}.exe`), `a<U+${code}>.exe`);
+  }
+  assert.equal(visibleName(undefined), '');
 });
 
 test('a detected card shows and announces a path without the prefix', () => {
