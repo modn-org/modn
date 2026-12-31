@@ -19,7 +19,7 @@ evidence directory. A journey proves only the entry points it exercised.
 - [Process lifecycle](process.md): close refusal and CLI-output containment
   (journeys 4 and 8).
 
-`scripts/verify.py` runs the fifteen journeys against the real CLI and the
+`scripts/verify.py` runs every journey against the real CLI and the
 verification test backend. Run `verify.py --list` for the current order and
 names.
 

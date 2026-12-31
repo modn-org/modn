@@ -7,6 +7,7 @@ desktop, the CLI or any process.
 import json
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import theme_fixture
 
@@ -65,9 +66,25 @@ def _manifest_name(bucket):
         return None
 
 
+def _growth_passes(before, after):
+    """Return what the theme step decides for one pair of page heights."""
+    import journeys_theme_pages  # noqa: PLC0415 - one pure check, no window opens
+
+    answers = []
+    runner = SimpleNamespace(check=lambda passed, _message: answers.append(passed))
+    journeys_theme_pages.check_growth(runner, 4, {"Browse": before}, {"Browse": after})
+    return answers == [True]
+
+
 def checks():
     """Returns one boolean per selftest decision."""
-    results = {}
+    results = {
+        "a_page_passes_only_when_its_control_grows": (
+            _growth_passes(40, 80)
+            and not _growth_passes(40, 40)
+            and not _growth_passes(0, 40)
+        )
+    }
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         main = theme_fixture.build_main_with_official(root / "main")
@@ -99,6 +116,10 @@ def checks():
         )
 
         broken = community / "themes" / theme_fixture.THEME_GAME / "fixture-broken"
+        results["only_the_main_bucket_publishes_the_fixture_mod"] = (
+            (main / "mods" / theme_fixture.THEME_GAME / "fixture-pack.json").is_file()
+            and not (community / "mods").exists()
+        )
         results["broken_theme_uses_position_fixed"] = "position: fixed" in _css(broken)
 
         results["local_theme_manifest_matches_layout"] = _has_manifest(

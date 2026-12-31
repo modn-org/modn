@@ -11,7 +11,7 @@ use crate::game_modules::{self, LaunchTargets, ModuleSelection};
 use crate::integrity::{self, FileRoots};
 use crate::manager_roots::ManagerRoots;
 use crate::scan::IntegrityStatus;
-use crate::state::{recorded_root, RootKind, Store};
+use crate::state::Store;
 use crate::stores::Storefront;
 use anyhow::Result;
 use serde::Serialize;
@@ -127,7 +127,9 @@ pub fn launch_with_lock<F>(
 where
     F: FnOnce(&LaunchPlan) -> Result<()>,
 {
-    let _lock = store.map(crate::transactions::lock_store).transpose()?;
+    let _lock = store
+        .map(crate::transactions::lock_transactions)
+        .transpose()?;
     let plan = plan_launch(roots, store, game_id, installation, detected)?;
     launcher(&plan)?;
     Ok(plan)
@@ -238,14 +240,10 @@ fn drift_warning(store: &Store, installation: &Path) -> Result<Option<String>> {
     if packages.is_empty() {
         return Ok(None);
     }
-    let content = recorded_root(&store.connection, installation, RootKind::Content)?;
-    let content_root = content.as_deref().filter(|path| {
-        std::fs::symlink_metadata(path)
-            .is_ok_and(|metadata| metadata.is_dir() && !metadata.file_type().is_symlink())
-    });
+    let content = integrity::usable_content_root(store, installation)?;
     let roots = FileRoots {
         game: installation,
-        content: content_root,
+        content: content.as_deref(),
         content_unavailable: IntegrityStatus::Missing,
     };
     let (files, _) = integrity::owned_file_checks(store, &roots, packages);

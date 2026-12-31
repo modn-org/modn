@@ -3,7 +3,9 @@ mod enable;
 mod lifecycle;
 mod list;
 mod mutation;
+mod order;
 mod priority;
+mod repair;
 mod switch;
 
 use crate::state_access::{InstallationAccess, ManagerState, SelectedState};
@@ -24,6 +26,8 @@ pub(crate) enum ProfileCommand {
     Delete(DeleteArgs),
     /// Place a package before or after another package, or at one rank.
     Priority(PriorityArgs),
+    /// Set the complete priority order of a profile and write it to the game files.
+    Order(OrderArgs),
     /// Enable a package in a profile.
     Enable(EnableArgs),
     /// Disable a package in a profile.
@@ -32,6 +36,8 @@ pub(crate) enum ProfileCommand {
     Switch(SwitchArgs),
     /// Apply the selected profile's file priorities to the game.
     Apply(ApplyArgs),
+    /// Write the files of a package that are missing from the game or that changed.
+    Repair(RepairArgs),
 }
 
 /// Options of `modn profile list`.
@@ -104,6 +110,26 @@ pub(crate) struct PriorityArgs {
     pub(crate) path: Option<PathBuf>,
 }
 
+/// Options of `modn profile order`.
+#[derive(Args)]
+pub(crate) struct OrderArgs {
+    /// Every managed package of the profile, with the winner first.
+    #[arg(required = true, value_name = "PACKAGE")]
+    pub(crate) packages: Vec<String>,
+    /// Profile to change; defaults to the active profile.
+    #[arg(long, value_name = "NAME")]
+    pub(crate) profile: Option<String>,
+    /// Show the file changes without writing game files or manager state.
+    #[arg(long)]
+    pub(crate) dry_run: bool,
+    /// Confirm changing game files.
+    #[arg(long)]
+    pub(crate) yes: bool,
+    /// Game installation directory; defaults to the selected installation.
+    #[arg(long, value_name = "DIR")]
+    pub(crate) path: Option<PathBuf>,
+}
+
 /// Options of `modn profile enable` and `modn profile disable`.
 #[derive(Args)]
 pub(crate) struct EnableArgs {
@@ -156,6 +182,25 @@ pub(crate) struct ApplyArgs {
     pub(crate) path: Option<PathBuf>,
 }
 
+/// Options of `modn profile repair`.
+#[derive(Args)]
+pub(crate) struct RepairArgs {
+    /// Managed package to repair.
+    pub(crate) package: String,
+    /// Show the file changes without writing game files or manager state.
+    #[arg(long)]
+    pub(crate) dry_run: bool,
+    /// Confirm changing game files. A changed file loses its changes.
+    #[arg(long)]
+    pub(crate) yes: bool,
+    /// Refuse a repair that replaces another number of changed files than COUNT.
+    #[arg(long, value_name = "COUNT")]
+    pub(crate) expect_changed: Option<usize>,
+    /// Game installation directory; defaults to the selected installation.
+    #[arg(long, value_name = "DIR")]
+    pub(crate) path: Option<PathBuf>,
+}
+
 pub(crate) fn run(
     command: &ProfileCommand,
     roots: &ManagerRoots,
@@ -168,10 +213,12 @@ pub(crate) fn run(
         ProfileCommand::Create(args) => lifecycle::create(args, roots, game, json),
         ProfileCommand::Delete(args) => lifecycle::delete(args, roots, game, json),
         ProfileCommand::Priority(args) => priority::run(args, roots, game, json),
+        ProfileCommand::Order(args) => order::run(args, roots, game, json),
         ProfileCommand::Enable(args) => enable::enable(args, roots, game, json),
         ProfileCommand::Disable(args) => enable::disable(args, roots, game, json),
         ProfileCommand::Switch(args) => switch::run(args, roots, game, json, progress),
         ProfileCommand::Apply(args) => apply::run(args, roots, game, json),
+        ProfileCommand::Repair(args) => repair::run(args, roots, game, json),
     }
 }
 

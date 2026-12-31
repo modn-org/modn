@@ -145,6 +145,10 @@ impl CommandError {
         Self::new("LOG_OPEN_FAILED")
     }
 
+    pub(crate) fn link_open_failed() -> Self {
+        Self::new("LINK_OPEN_FAILED")
+    }
+
     pub(crate) fn cancelled() -> Self {
         Self::new("CANCELLED")
     }

@@ -2,6 +2,8 @@ import { installMod, planInstall, undo, uninstall, update } from '../api.js';
 import { createOperationButton, isOperationActive } from '../op-button.js';
 import { showToast } from '../toast.js';
 import { element, detailsHref, initials } from './dom.js';
+import { createEnableButton, isDisabled } from './enable.js';
+import { onlineHref } from './pages.js';
 import { createPinButton } from './pin.js';
 
 /**
@@ -42,6 +44,14 @@ function operationEntry(operations, key, build) {
   return entry;
 }
 
+function stateOf({ installedPackage, hasUpdate }) {
+  if (!installedPackage) {
+    return 'Not installed';
+  }
+  const state = hasUpdate ? 'Update available' : 'Installed';
+  return isDisabled(installedPackage) ? `${state} · Disabled` : state;
+}
+
 function operationSubject(model) {
   const installed = model.installedPackage;
   return installed ? `package-${installed.id}` : `${model.bucket}:${model.modId}`;
@@ -69,6 +79,7 @@ function runningEntries(operations, subject, offered) {
  *   operations: Map<string, {button: ReturnType<typeof createOperationButton>}>,
  *   undoHost?: HTMLElement|null,
  *   onPending?: () => void,
+ *   hold?: () => () => void,
  *   thumbnails?: {watch: (model: Object, art: HTMLElement) => void}|null,
  * }} options
  * @returns {HTMLLIElement}
@@ -76,7 +87,7 @@ function runningEntries(operations, subject, offered) {
 export function createTile(
   model,
   ctx,
-  { onChanged, operations, undoHost = null, onPending = null, thumbnails = null },
+  { onChanged, operations, undoHost = null, onPending = null, hold, thumbnails = null },
 ) {
   const hooks = undoHooks(ctx.gameId);
   const installed = model.installedPackage;
@@ -92,11 +103,12 @@ export function createTile(
 
   const body = element('div', 'modn-tile__body');
   const name = element('a', 'modn-tile__name', model.name);
-  name.href = detailsHref(ctx, model.modId);
+  const origin = installed?.provider || null;
+  name.href = origin ? onlineHref(ctx, origin.package) : detailsHref(ctx, model.modId);
   name.dataset.testid = 'mod-tile-details';
   name.setAttribute('aria-label', `Open details for ${model.name}`);
 
-  const meta = [model.bucket, model.version].filter(Boolean).join(' · ');
+  const meta = [origin ? 'Online mod' : model.bucket, model.version].filter(Boolean).join(' · ');
   body.append(name);
   body.append(element('p', 'modn-muted', meta || 'Local archive'));
   if (model.authors && model.authors.length > 0) {
@@ -110,45 +122,40 @@ export function createTile(
   for (const tag of (model.tags || []).slice(0, 3)) {
     tags.append(element('span', 'modn-tag', tag));
   }
-  if (installed) {
-    tags.append(element('span', 'modn-tag', model.hasUpdate ? 'Update available' : 'Installed'));
-    if (installed.pinned === true) {
-      tags.append(element('span', 'modn-tag', 'Pinned'));
-    }
+  if (installed?.pinned === true) {
+    tags.append(element('span', 'modn-tag', 'Pinned'));
   }
   if (tags.childElementCount > 0) {
     body.append(tags);
   }
 
-  const state = element(
-    'p',
-    'modn-tile__state',
-    installed ? (model.hasUpdate ? 'Update available' : 'Installed') : 'Not installed',
-  );
+  const state = element('p', 'modn-tile__state', stateOf(model));
   const actions = element('div', 'modn-tile__actions');
   body.append(state, actions);
 
   const undoToast = undoHost
     ? createUndoLauncher({ host: undoHost, ...hooks, onSettled: onChanged })
     : null;
-  const settings = {
+  const buttons = [];
+  const subject = operationSubject(model);
+  const settingsFor = (kind) => ({
     onSettled: onChanged,
     runUndo: hooks.runUndo,
     launchUndo: undoToast,
-    onBlocked: (_reason, code) => {
+    onBlocked: (reason, code) => {
       if (code === 'PENDING_TRANSACTION' && onPending) {
         onPending();
+      } else if (!operations.get(`${kind}:${subject}`)?.button.element.isConnected) {
+        showToast(`${model.name}: ${reason}`);
       }
     },
-  };
-  const buttons = [];
-  const subject = operationSubject(model);
+  });
 
   if (installed) {
     buttons.push(
       operationEntry(operations, `uninstall:${subject}`, () =>
         createOperationButton({
-          ...settings,
+          ...settingsFor('uninstall'),
           ask: true,
           label: 'Uninstall',
           action: 'Uninstall',
@@ -167,7 +174,7 @@ export function createTile(
       buttons.push(
         operationEntry(operations, `update:${subject}`, () =>
           createOperationButton({
-            ...settings,
+            ...settingsFor('update'),
             ask: true,
             label: 'Update',
             action: 'Update',
@@ -195,7 +202,7 @@ export function createTile(
     buttons.push(
       operationEntry(operations, `install:${subject}`, () =>
         createOperationButton({
-          ...settings,
+          ...settingsFor('install'),
           ask: true,
           label: 'Install',
           action: 'Install',
@@ -223,6 +230,9 @@ export function createTile(
   for (const entry of buttons) {
     actions.append(entry.button.element);
   }
+  if (isDisabled(installed)) {
+    actions.append(createEnableButton(installed, model.name, ctx, { onChanged, onPending, hold }));
+  }
   if (installed) {
     actions.append(createPinButton(installed, model.name, ctx, onChanged, onPending));
   }
@@ -242,16 +252,19 @@ export function createTile(
  * @param {{
  *   host: HTMLElement,
  *   runUndo: (args: Object) => Promise<unknown>,
- *   onSettled: () => void|Promise<void>,
- * }} options
+ *   onSettled?: () => void|Promise<void>,
+ *   follow?: (close: () => void) => {onSettled: Function, onStateChange: Function},
+ * }} options `follow` gives fresh hooks to each launched Undo; `close` ends
+ *   that Undo and its approval ask
  * @returns {(operationId: string) => void}
  */
-export function createUndoLauncher({ host, runUndo, onSettled }) {
+export function createUndoLauncher({ host, runUndo, onSettled, follow = () => ({ onSettled }) }) {
   const launch = (operationId) => {
     if (!operationId) {
       return;
     }
     const row = element('div');
+    const followed = follow(() => runner.destroy());
     const runner = createOperationButton({
       label: 'Undo',
       action: 'Undo',
@@ -261,9 +274,10 @@ export function createUndoLauncher({ host, runUndo, onSettled }) {
       ask: true,
       runUndo,
       launchUndo: launch,
+      onStateChange: followed.onStateChange,
       onSettled: async () => {
         try {
-          await onSettled();
+          await followed.onSettled();
         } finally {
           row.remove();
         }

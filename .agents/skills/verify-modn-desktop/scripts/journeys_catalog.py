@@ -12,6 +12,7 @@ from pathlib import Path
 import uia
 from catalog_fixture import add_catalog_release
 from fixtures import Fixture, require, run
+from harness import open_page
 from lifecycle import (
     GAME_ID,
     _app,
@@ -195,6 +196,7 @@ def journey_catalog(runner):
     before = _bytes_state(fx, game)
     archive = fx.archives / SEVEN_ARCHIVE
     make_7z(seven, fx.root / "seven-stage", archive, SEVEN_FILES)
+    open_page(session, "Installed")
     session.click(name=f"Install a local archive in {GAME_ID}")
     _pick_archive(session, archive)
     _wait_toast(session, "Install done", "7z install")

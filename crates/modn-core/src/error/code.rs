@@ -105,6 +105,10 @@ pub enum ErrorCode {
     ModuleLaunchTargetInvalid,
     /// A module declares a Nexus Mods game domain that is not valid.
     ModuleNexusDomainInvalid,
+    /// A module names an online provider or community that is not valid.
+    ModuleProviderInvalid,
+    /// A module names a settings folder that is not valid.
+    ModuleSettingsInvalid,
     /// A module declares a store identity that is not valid.
     ModuleStoreIdInvalid,
     /// A native-injector package needs `--allow-native-injector`.
@@ -144,6 +148,12 @@ pub enum ErrorCode {
     ProfileLast,
     /// The named profile does not exist.
     ProfileNotFound,
+    /// An online provider sent an answer that Modn cannot read.
+    ProviderAnswerInvalid,
+    /// An online provider did not answer.
+    ProviderUnavailable,
+    /// The game module names no online provider that Modn knows.
+    ProviderUnsupported,
     /// Seeding an archive would exceed the seed disk quota.
     SeedQuotaExceeded,
     /// Seeding is off; `modn seed` must enable it first.
@@ -257,6 +267,8 @@ impl ErrorCode {
         Self::ModNotFound,
         Self::ModuleLaunchTargetInvalid,
         Self::ModuleNexusDomainInvalid,
+        Self::ModuleProviderInvalid,
+        Self::ModuleSettingsInvalid,
         Self::ModuleStoreIdInvalid,
         Self::NativeInjectorNotAllowed,
         Self::NexusSsoRejected,
@@ -276,6 +288,9 @@ impl ErrorCode {
         Self::ProfileExists,
         Self::ProfileLast,
         Self::ProfileNotFound,
+        Self::ProviderAnswerInvalid,
+        Self::ProviderUnavailable,
+        Self::ProviderUnsupported,
         Self::SeedQuotaExceeded,
         Self::SeedingDisabled,
         Self::StateError,
@@ -361,6 +376,8 @@ impl ErrorCode {
             Self::ModNotFound => "MOD_NOT_FOUND",
             Self::ModuleLaunchTargetInvalid => "MODULE_LAUNCH_TARGET_INVALID",
             Self::ModuleNexusDomainInvalid => "MODULE_NEXUS_DOMAIN_INVALID",
+            Self::ModuleProviderInvalid => "MODULE_PROVIDER_INVALID",
+            Self::ModuleSettingsInvalid => "MODULE_SETTINGS_INVALID",
             Self::ModuleStoreIdInvalid => "MODULE_STORE_ID_INVALID",
             Self::NativeInjectorNotAllowed => "NATIVE_INJECTOR_NOT_ALLOWED",
             Self::NexusSsoRejected => "NEXUS_SSO_REJECTED",
@@ -380,6 +397,9 @@ impl ErrorCode {
             Self::ProfileExists => "PROFILE_EXISTS",
             Self::ProfileLast => "PROFILE_LAST",
             Self::ProfileNotFound => "PROFILE_NOT_FOUND",
+            Self::ProviderAnswerInvalid => "PROVIDER_ANSWER_INVALID",
+            Self::ProviderUnavailable => "PROVIDER_UNAVAILABLE",
+            Self::ProviderUnsupported => "PROVIDER_UNSUPPORTED",
             Self::SeedQuotaExceeded => "SEED_QUOTA_EXCEEDED",
             Self::SeedingDisabled => "SEEDING_DISABLED",
             Self::StateError => "STATE_ERROR",

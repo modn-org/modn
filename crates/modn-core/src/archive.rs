@@ -1,5 +1,7 @@
 //! Header-only inspection; never extracts an archive or executes contained code.
 pub mod assets;
+mod code;
+pub use code::{code_files, CodeFiles};
 
 use anyhow::{bail, Context, Result};
 use serde::Serialize;

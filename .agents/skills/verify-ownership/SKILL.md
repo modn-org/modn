@@ -49,7 +49,7 @@ The checks do not reach these paths today:
 - FOMOD previews. The generators never pass `--fomod`; `apps/modn-cli/src/install.rs` calls `planning::preview_fomod_install` only when that flag is present, so FOMOD option selection and its preview path are not reached here. FOMOD unit and CLI fixture tests cover them by example.
 - Scan and doctor reconciliation. `crates/modn-core/src/inventory.rs`, `crates/modn-core/src/inventory/profile_health.rs` `health`, and `inventory/{generated,clusters}.rs` read the same ownership keys, claims, winners and generated files against the disk, but no property runs a scan or doctor report. `inventory/profile_health_tests.rs` and the CLI example tests cover them.
 - Profile management outside the modeled path. The generators run `profile create`, `switch`, `enable`, `disable`, `priority --apply` and `conflicts` on the active profile. They do not run `profile delete`, `profile create --clone`, `profile apply --yes`, `profile list`, `conflicts --profile` on an inactive profile, or a crash at a transaction point. The unit and crash tests under `crates/modn-core/src/` (`profiles/tests.rs`, `conflicts/tests.rs`, `transactions/profile_apply_tests.rs`, `transactions/*_crash_tests.rs` and `transactions/profile_switch/crash_tests.rs`) cover those by example.
-- Undo, deploy and direct `nxm://` installs. The generators do not run `modn undo`, `modn deploy`, generated-file or deploy recovery, or a direct uncataloged `nxm://` install. The unit and CLI fixture tests under `crates/modn-core/src/transactions/undo.rs`, `crates/modn-core/src/deploy/`, `apps/modn-cli/src/undo.rs`, `apps/modn-cli/src/deploy.rs`, `apps/modn-cli/src/install/direct.rs` and `crates/modn-core/src/acquisition/nexus.rs` cover them by example.
+- Undo, deploy, direct `nxm://` installs and online installs. The generators do not run `modn undo`, `modn deploy`, generated-file or deploy recovery, a direct uncataloged `nxm://` install, `modn online install` or `modn online update`. The unit and CLI fixture tests under `crates/modn-core/src/transactions/undo.rs`, `crates/modn-core/src/deploy/`, `apps/modn-cli/src/undo.rs`, `apps/modn-cli/src/deploy.rs`, `apps/modn-cli/src/install/direct.rs` and `crates/modn-core/src/acquisition/nexus.rs` cover them by example. `crates/modn-core/src/transactions/provider_tests.rs`, `crates/modn-core/src/transactions/provider_update_tests.rs`, `apps/modn-cli/tests/online_install_cli.rs` and `apps/modn-cli/tests/online_update_cli.rs` cover the online installs and updates.
 
 To see whether the covered code changed after the sync commit, run:
 
@@ -101,15 +101,17 @@ keys use `case_key`: per-character uppercase on Windows and exact paths elsewher
 Writable state opens migrate stored file, directory and created-directory
 keys in one transaction. Exact keys require no updates.
 A collision refuses the open and
-preserves every ownership record. Read-only opens do not migrate state.
-Schema version 10 records each installation root in `installation_roots`, and
+preserves every ownership record. Read-only opens do not migrate stored keys.
+The manager state schema records each installation root in `installation_roots`, and
 every ownership and created-directory key is qualified by
 `(game_path, root, path_key)`. The current schema keeps `profiles`,
 `profile_packages` and `file_claims`, makes `managed_files` hold one winner row
 per path with its `profile_id`, and adds the schema 9 deploy tables
-(`generated_files`, `pending_deploys`) and schema 10 `nexus_provenance`;
-`state/schema.rs` validates the exact schema version and required layout. Store
-opens refuse any other version or layout and have no migration path. The
+(`generated_files`, `pending_deploys`), schema 10 `nexus_provenance` and schema
+11 `provider_provenance`. `state/schema.rs` validates the exact schema version
+and required layout. A writable open changes a schema 10 database to schema 11
+after it writes a backup, and a read-only open reads schema 10 through a copy in
+memory (`state/migrate.rs`). Every other version or layout is refused. The
 checks record only the `game` root; a declared content root is exercised by
 the content-root CLI tests, not by these properties.
 

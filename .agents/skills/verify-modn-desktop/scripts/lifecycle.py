@@ -12,6 +12,7 @@ import uia
 from catalog_fixture import add_catalog_release
 from fixtures import Fixture, snapshot
 from harness import wait_toasts_gone
+from journeys_themes_support import press
 
 GAME_ID = "balatro"
 PICKER_TITLE = "Choose a local ZIP or 7z archive"
@@ -42,8 +43,9 @@ def _cli_path():
     return _driver().BINARIES.cli
 
 
-def _open_game(session, name):
+def _open_game(session, name, page="Browse"):
     session.activate(session.wait_cards(f"Open {name} at"))
+    _driver().open_page(session, page)
 
 
 def _back_home(session):
@@ -147,47 +149,9 @@ def _history_buttons(session):
     return session.find_all(prefix="Undo ", control_type="ButtonControl", window=lists[0])
 
 
-def _file_plan_visible(session, seconds=3):
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        if session.find_all(name="File plan"):
-            return True
-        time.sleep(0.1)
-    return False
-
-
-def _expand_details(session):
-    """Opens the Details summary through UI Automation patterns only.
-
-    The summary ignores the Invoke pattern, so ExpandCollapse is tried first.
-    The remaining patterns follow, and a failure names every pattern tried.
-    """
-    session.wait_for(lambda s: s.find_all(name="Details"), "Details summary")
-    candidates = session.find_all(name="Details")
-    control = candidates[0]
-    for candidate in candidates:
-        try:
-            candidate.GetExpandCollapsePattern()
-            control = candidate
-            break
-        except Exception:
-            continue
-    try:
-        control.GetExpandCollapsePattern().Expand()
-    except Exception:
-        pass
-    if _file_plan_visible(session):
-        return
-    try:
-        session.activate(control)
-    except uia.Failure:
-        pass
-    if _file_plan_visible(session):
-        return
-    raise uia.Failure(
-        f"Cannot expand Details: ExpandCollapse, Invoke, LegacyIAccessible and "
-        f"SelectionItem did not reveal File plan on {control.Name!r}"
-    )
+def open_tab(session, prefix):
+    """Opens one tab of the mod page. The label can end with a count."""
+    session.activate(session.wait_control(prefix=prefix, control_type="TabItemControl"))
 
 
 def journey_lifecycle(runner):
@@ -206,7 +170,7 @@ def journey_lifecycle(runner):
     app = _app(fx, _cli_path()).launch()
     runner.cleanup.append(app.kill)
     session = app.session
-    _open_game(session, "Balatro")
+    _open_game(session, "Balatro", "Installed")
 
     session.click(name=f"Install a local archive in {GAME_ID}")
     dialog = uia.dialog_for(session)
@@ -281,7 +245,7 @@ def journey_lifecycle(runner):
     session.activate(
         session.wait_control(prefix="Open details for Demo Pack", control_type="HyperlinkControl")
     )
-    session.wait_text("History", timeout=60)
+    open_tab(session, "History")
     session.wait_for(
         lambda s: s.find_all(name="Undo Uninstalled", control_type="ButtonControl"),
         "history undo for the uninstall",
@@ -338,13 +302,17 @@ def journey_lifecycle(runner):
     )
     _assert_clean_ui(runner, session, "lifecycle-6-history")
 
-    _expand_details(session)
+    open_tab(session, "Files")
+    session.wait_text("Modn owns", timeout=60)
+    for name in ARCHIVE_FILES:
+        runner.check(session.exists(name=name), f"Files does not list {name}")
+    press(session.wait_control(name="Review the install plan", control_type="ButtonControl"))
     session.wait_text("No approval needed.", timeout=60)
     runner.check(
         session.exists(name="No approval needed."),
-        "Details plan did not report that no approval is needed",
+        "The install review did not report that no approval is needed",
     )
-    runner.check(bool(session.find_all(name="File plan")), "Details plan lists no file operations")
+    runner.check(bool(session.find_all(name="File plan")), "The install review lists no file operations")
     runner.check(
         not _leaks(session.snapshot("lifecycle-7-details")),
         "Details view shows CLI output",

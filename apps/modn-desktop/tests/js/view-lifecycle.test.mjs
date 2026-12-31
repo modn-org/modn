@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { render as renderDetails } from '../../ui/js/details.js';
-import { createMediaSection } from '../../ui/js/details/media.js';
 import { render as renderLibrary } from '../../ui/js/library.js';
 import {
   deferred,
@@ -77,42 +76,34 @@ test('a route change aborts the previous view before the next one mounts', async
   assert.equal(library.aborted, false, 'the mounted view keeps its signal alive');
 });
 
-test('library clears its search timer and operation buttons when the view aborts', async () => {
+test('library destroys its operation buttons when the view aborts', async () => {
   installDom();
-  const { timers } = installWindow({
+  installWindow({
     invoke: async (command) => {
       if (command === 'list_installations') {
         return [{ game_id: 'demo', path: 'C:/game' }];
       }
-      if (command === 'catalog') {
-        return [{ id: 'alpha', bucket: 'main', name: 'Alpha', version: '1.0' }];
-      }
-      if (command === 'list_packages') {
-        return [];
+      if (command === 'browse') {
+        const release = { id: 'alpha', bucket: 'main', version: '1.0' };
+        return { items: [{ name: 'Alpha', release }], total: 1 };
       }
       return {};
     },
   });
-  const root = document.createElement('div');
-  const controller = new AbortController();
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  for (const [page, label] of [
+    ['browse', 'Install Alpha'],
+    ['installed', 'Install a local archive in demo'],
+  ]) {
+    const root = document.createElement('div');
+    const controller = new AbortController();
+    await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page }, controller.signal);
+    const buttonLabels = () =>
+      findAllByClass(root, 'modn-op__button').map((node) => node.getAttribute('aria-label'));
+    assert.ok(buttonLabels().includes(label), `${page} owns ${label}`);
 
-  assert.ok(findByTestId(root, 'library-search'), 'the search box is mounted');
-  const buttonLabels = () =>
-    findAllByClass(root, 'modn-op__button').map((node) => node.getAttribute('aria-label'));
-  assert.ok(buttonLabels().includes('Install Alpha'), 'the grid owns an Install button');
-
-  const search = findByTestId(root, 'library-search');
-  search.value = 'alp';
-  for (const listener of search.listeners.get('input') || []) {
-    listener();
+    controller.abort();
+    assert.ok(!buttonLabels().includes(label), `${label} is destroyed`);
   }
-  assert.equal(timers.size, 1, 'typing schedules one debounced refresh');
-
-  controller.abort();
-  assert.equal(timers.size, 0, 'the abort clears the pending refresh');
-  assert.equal(findByTestId(root, 'library-install-archive'), null, 'the archive button is gone');
-  assert.ok(!buttonLabels().includes('Install Alpha'), 'the tile operation is destroyed');
 });
 
 test('an aborted library stops watching its tiles for images', async () => {
@@ -131,19 +122,20 @@ test('an aborted library stops watching its tiles for images', async () => {
       if (command === 'list_installations') {
         return [{ game_id: 'demo', path: 'C:/game' }];
       }
-      if (command === 'catalog') {
+      if (command === 'browse') {
         const media = [{ url: 'https://example.invalid/a.png' }];
-        return [{ id: 'alpha', bucket: 'main', name: 'Alpha', version: '1.0', media }];
+        const release = { id: 'alpha', bucket: 'main', version: '1.0', media };
+        return { items: [{ name: 'Alpha', release }], total: 1 };
       }
       if (command === 'auto_images') {
         return { enabled: true };
       }
-      return command === 'list_packages' ? [] : {};
+      return {};
     },
   });
   const root = document.createElement('div');
   const controller = new AbortController();
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'browse' }, controller.signal);
   await flush();
   assert.equal(observed.size, 1);
   controller.abort();
@@ -167,7 +159,7 @@ test('a failed archive pick returns the library install button to idle', async (
     },
   });
   const root = document.createElement('div');
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, new AbortController().signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'installed' }, new AbortController().signal);
   const install = findByTestId(root, 'library-install-archive');
   install.click();
   await flush();
@@ -197,7 +189,7 @@ test('aborting the library drops a pending pack choice before it imports', async
   });
   const root = document.createElement('div');
   const controller = new AbortController();
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'installed' }, controller.signal);
   findByTestId(root, 'library-import-pack').click();
   await flush();
   controller.abort();
@@ -240,7 +232,7 @@ test('an aborted library closes a pending suggestion approval and ignores Allow'
   });
   const root = document.createElement('div');
   const controller = new AbortController();
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'home' }, controller.signal);
   const install = findByTestId(root, 'suggestion-install');
   install.click();
   await flush();
@@ -265,11 +257,8 @@ test('a suggestion install keeps its completion toast and Undo', async () => {
       if (command === 'list_installations') {
         return [{ game_id: 'demo', path: 'C:/game' }];
       }
-      if (command === 'catalog') {
-        return [];
-      }
-      if (command === 'list_packages') {
-        return installed ? [{ id: 'pkg-lovely', mod_id: 'lovely' }] : [];
+      if (command === 'browse') {
+        return { game: { installed: installed ? 1 : 0 } };
       }
       if (command === 'collection_suggestion') {
         return {
@@ -289,7 +278,7 @@ test('a suggestion install keeps its completion toast and Undo', async () => {
     },
   });
   const root = document.createElement('div');
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, new AbortController().signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'home' }, new AbortController().signal);
   findByTestId(root, 'suggestion-install').click();
   await flush();
   const toast = findByTestId(document.body, 'toast');
@@ -329,7 +318,7 @@ test('an aborted library closes a pending collection approval and ignores Allow'
   });
   const root = document.createElement('div');
   const controller = new AbortController();
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'collections' }, controller.signal);
   findByTestId(root, 'collection-install-friends-extras').click();
   await flush();
   const allow = findByTestId(document.body, 'ask-allow');
@@ -370,28 +359,10 @@ test('a details view drops an in-flight load once its route aborts', async () =>
 
   const meta = findByTestId(root, 'details-meta');
   assert.ok(meta, 'the details header is mounted');
-  assert.equal(meta.textContent, '', 'an aborted load writes no model');
+  assert.equal(meta.childElementCount, 0, 'an aborted load writes no model');
   assert.equal(
     findAllByClass(root, 'modn-op').length,
     0,
     'no operation button is created after the abort',
   );
-});
-
-test('an empty media answer states that the mod has no images', async () => {
-  installDom();
-  installWindow({
-    invoke: async (command) => (command === 'load_media' ? [] : {}),
-  });
-  const media = createMediaSection({ gameId: 'demo', modId: 'alpha' });
-  media.show({ media: ['image-1'] });
-  const show = findByTestId(media.element, 'show-media');
-  show.click();
-  await flush();
-
-  assert.equal(show.hidden, true, 'the download button retires after the answer');
-  const note = findByTestId(media.element, 'media-note');
-  assert.match(note.textContent, /No images available/);
-  const gallery = media.element.children[1];
-  assert.equal(gallery.childElementCount, 0, 'the gallery stays empty');
 });

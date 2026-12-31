@@ -19,6 +19,8 @@ fn plan() -> InstallPlan {
         }],
         blockers: Vec::new(),
         skipped_generated_files: Vec::new(),
+        kept_settings: Vec::new(),
+        settings_folders: Vec::new(),
         content_base: None,
         content_root: None,
         overrides: Vec::new(),
@@ -103,5 +105,9 @@ fn only_an_unblocked_metadata_plan_with_operations_is_reviewable() {
     assert!(!PlanDocument::new(blocked).expect("document").reviewable());
     let mut empty = plan();
     empty.operations.clear();
-    assert!(!PlanDocument::new(empty).expect("document").reviewable());
+    assert!(!PlanDocument::new(empty.clone())
+        .expect("document")
+        .reviewable());
+    empty.kept_settings = vec!["config/a.cfg".to_owned()];
+    assert!(PlanDocument::new(empty).expect("document").reviewable());
 }

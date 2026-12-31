@@ -1,11 +1,15 @@
 const TOAST_TIMEOUT = 8000;
 
 /**
- * Shows a status toast for eight seconds.
+ * Shows a status toast for eight seconds, or until the user answers it when
+ * `lasting` is set.
  * @param {string} message
- * @param {{actionLabel?: string, onAction?: () => void, actionTestId?: string}} [options]
+ * @param {{actionLabel?: string, onAction?: () => void, actionTestId?: string, lasting?: boolean}} [options]
  */
-export function showToast(message, { actionLabel, onAction, actionTestId = 'toast-action' } = {}) {
+export function showToast(
+  message,
+  { actionLabel, onAction, actionTestId = 'toast-action', lasting = false } = {},
+) {
   let host = document.getElementById('modn-toasts');
   if (!host) {
     host = document.createElement('div');
@@ -22,19 +26,25 @@ export function showToast(message, { actionLabel, onAction, actionTestId = 'toas
   text.className = 'modn-toast__message';
   text.textContent = message;
   toast.append(text);
-  const timeout = window.setTimeout(() => toast.remove(), TOAST_TIMEOUT);
-  if (actionLabel && onAction) {
+  const timeout = lasting ? null : window.setTimeout(() => toast.remove(), TOAST_TIMEOUT);
+  function addAction(label, testId, answer) {
     const action = document.createElement('button');
     action.type = 'button';
     action.className = 'modn-toast__action';
-    action.textContent = actionLabel;
-    action.dataset.testid = actionTestId;
+    action.textContent = label;
+    action.dataset.testid = testId;
     action.addEventListener('click', () => {
       window.clearTimeout(timeout);
       toast.remove();
-      onAction();
+      answer();
     });
     toast.append(action);
+  }
+  if (actionLabel && onAction) {
+    addAction(actionLabel, actionTestId, onAction);
+  }
+  if (lasting) {
+    addAction('Not now', 'toast-dismiss', () => {});
   }
   host.append(toast);
 }

@@ -30,6 +30,8 @@ pub(crate) struct PlanDocument {
     pub metadata_only: bool,
     pub operations: Vec<PlannedFile>,
     pub blockers: Vec<PlanIssue>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept_settings: Vec<String>,
     pub review_identity: String,
 }
 
@@ -52,7 +54,7 @@ impl PlanDocument {
         self.status == PlanStatus::Reviewable
             && self.metadata_only
             && self.blockers.is_empty()
-            && !self.operations.is_empty()
+            && !(self.operations.is_empty() && self.kept_settings.is_empty())
             && self.operations.iter().all(|operation| {
                 !operation.source.trim().is_empty() && !operation.destination.trim().is_empty()
             })

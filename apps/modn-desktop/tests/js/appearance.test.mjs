@@ -60,12 +60,12 @@ test('the boot script falls back to the media query', () => {
   assert.equal(runBoot({ resolved: undefined, matches: false }), 'light');
 });
 
-test('the stored preference defaults to system', () => {
-  assert.equal(appearanceMode(), 'system');
-  globalThis.window = { __MODN_APPEARANCE__: 'dark' };
+test('the stored preference defaults to dark', () => {
   assert.equal(appearanceMode(), 'dark');
+  globalThis.window = { __MODN_APPEARANCE__: 'light' };
+  assert.equal(appearanceMode(), 'light');
   globalThis.window = { __MODN_APPEARANCE__: 'sepia' };
-  assert.equal(appearanceMode(), 'system');
+  assert.equal(appearanceMode(), 'dark');
   delete globalThis.window;
 });
 
@@ -88,6 +88,9 @@ test('applying a mode updates the window globals and the document attribute', ()
   assert.equal(globalThis.document.documentElement.dataset.theme, 'dark');
   applyAppearance('system');
   assert.equal(globalThis.document.documentElement.dataset.theme, 'light');
+  applyAppearance('sepia');
+  assert.equal(globalThis.window.__MODN_APPEARANCE__, 'dark');
+  assert.equal(globalThis.document.documentElement.dataset.theme, 'dark');
   delete globalThis.window;
   delete globalThis.document;
 });

@@ -1,10 +1,10 @@
 use std::fs;
 use std::path::Path;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod support;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) use support::{app, backend};
 
 fn read(relative: &str) -> String {
@@ -127,7 +127,7 @@ fn undo_passes_the_approvals_to_the_cli() {
     );
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod game_command_errors {
 
     use crate::support::{app, backend};

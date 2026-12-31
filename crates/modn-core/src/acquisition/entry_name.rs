@@ -1,3 +1,5 @@
+pub(super) const LOCAL_PREFIX: &str = "local-v1-blake3-";
+
 pub(super) fn component(value: &str) -> String {
     value
         .chars()
@@ -18,6 +20,18 @@ pub(super) fn extension(url: &str) -> String {
         Some((_, ext)) if (1..=8).contains(&ext.len()) => format!(".{}", component(ext)),
         _ => String::new(),
     }
+}
+
+pub(crate) fn provider_archive_prefix(provider: &str, package: &str, version: &str) -> String {
+    let hash = blake3::hash(package.as_bytes()).to_hex();
+    let mut name = component(package);
+    name.truncate(60);
+    format!(
+        "{}#{name}#{}#provider-v1-{}-blake3-",
+        component(provider),
+        component(version),
+        &hash[..16]
+    )
 }
 
 fn named(value: &str) -> bool {
@@ -81,11 +95,32 @@ pub(super) fn parse_entry_name(name: &str) -> Option<[&str; 3]> {
                         .is_some_and(|digest| hex(digest, 64))
                 })
         })
+    } else if let Some(archive) = rest.strip_prefix("provider-v1-") {
+        archive.split_once("-blake3-").is_some_and(|(id, archive)| {
+            hex(id, 16)
+                && archive
+                    .strip_suffix(".zip")
+                    .is_some_and(|digest| hex(digest, 64))
+        })
+    } else if let Some(archive) = rest.strip_prefix(LOCAL_PREFIX) {
+        archive
+            .split_at_checked(64)
+            .is_some_and(|(digest, ext)| hex(digest, 64) && length_and_extension(ext))
     } else {
         rest.split_at_checked(7)
             .is_some_and(|(url_hash, ext)| hex(url_hash, 7) && length_and_extension(ext))
     };
     valid_rest.then_some([game_id, mod_id, version])
+}
+
+pub(super) fn is_local(name: &str) -> bool {
+    entry_parts(name).is_some_and(|[.., rest]| rest.starts_with(LOCAL_PREFIX))
+}
+
+pub(super) fn named_digest(name: &str) -> Option<&str> {
+    let (_, rest) = name.rsplit_once("-blake3-")?;
+    let digest = rest.split('.').next()?;
+    hex(digest, 64).then_some(digest)
 }
 
 pub(super) fn parse_retired_entry_name(name: &str) -> Option<[&str; 3]> {

@@ -95,7 +95,7 @@ test('a blocked toast Undo shows its reason then removes its temporary row', asy
   assert.ok(toast, 'a blocked Undo reports its reason');
   assert.equal(
     toast.textContent,
-    'Another package owns these files.',
+    'A file in the game is in the way. Another mod has it, or it changed. The game check beside Play names a mod with changed files.',
     'the short reason stays after the temporary row leaves',
   );
   assert.equal(

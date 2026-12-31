@@ -430,6 +430,10 @@ fn play_selects_the_installation() {
 #[test]
 fn diagnostics_runs_doctor() {
     assert_eq!(strings(diagnostics()), vec!["doctor"]);
+    assert_eq!(
+        strings(doctor(&game())),
+        ["--game", "balatro", "doctor", "--path", r"C:\games\balatro"]
+    );
 }
 
 #[test]

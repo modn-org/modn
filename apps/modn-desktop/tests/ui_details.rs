@@ -119,51 +119,6 @@ fn details_modules_import_resolvable_shared_code() {
 }
 
 #[test]
-fn the_file_plan_loads_only_when_the_details_section_opens() {
-    let modules = details_modules();
-    let (path, source) = modules
-        .iter()
-        .find(|(path, _)| path.ends_with("plan.js"))
-        .expect("the collapsed file plan module");
-    assert_eq!(
-        source.matches("planInstall(").count(),
-        1,
-        "{path:?} must call planInstall once"
-    );
-    let call = source.find("planInstall(").expect("planInstall call");
-    let head = &source[..call];
-    let definition = head
-        .rfind("function ")
-        .expect("planInstall is inside a function");
-    let name: String = head[definition + "function ".len()..]
-        .chars()
-        .take_while(|character| character.is_ascii_alphanumeric() || *character == '_')
-        .collect();
-    assert_eq!(name, "loadPlan", "{path:?} must read the plan in loadPlan");
-    let callers = source
-        .match_indices("loadPlan(")
-        .filter(|(index, _)| !source[..*index].ends_with("function "))
-        .count();
-    assert_eq!(
-        callers, 1,
-        "{path:?} must call loadPlan only from the opener click listener"
-    );
-    let listener = source
-        .find("opener.addEventListener('click'")
-        .expect("the plan opener listens for click");
-    let listener_end = listener + source[listener..].find("});").expect("listener body end");
-    let body = &source[listener..listener_end];
-    assert!(
-        body.contains("loadPlan()"),
-        "{path:?} click listener must load the plan"
-    );
-    assert!(
-        body.contains("openPrompt(section"),
-        "{path:?} must read the plan only when the review opens"
-    );
-}
-
-#[test]
 fn the_retry_reads_the_install_plan() {
     let details = read("ui/js/details.js");
     let options = braced(&details, "createOperationButton({");
@@ -197,8 +152,9 @@ fn details_wire_the_commands_and_the_clipboard() {
         "Copy diagnostics must use the Rust clipboard command"
     );
     assert!(
-        read("ui/js/api/host.js")
-            .contains("invoke('host', { request: { op: 'copy_diagnostics' } })"),
+        read("ui/js/api/host.js").contains(
+            "invoke('host', { request: { op: 'copy_diagnostics', installation: game } })"
+        ),
         "the API must invoke the copy_diagnostics command"
     );
     assert!(
@@ -214,9 +170,11 @@ fn details_wire_the_commands_and_the_clipboard() {
         all.contains("createOperationButton("),
         "the main action and Undo reuse the operation button"
     );
-    let details = read("ui/js/details.js");
+    let pages = read("ui/js/library/pages.js");
     assert!(
-        details.contains("#/game/") && details.contains("?path="),
+        read("ui/js/details.js").contains("back.href = lastPageHref(ctx);")
+            && pages.contains("#/game/")
+            && pages.contains("params.set('path', ctx.path)"),
         "the back link must return to the Library route"
     );
 }
@@ -245,7 +203,7 @@ fn details_expose_the_verifier_hooks() {
         "aria-label', `Back to the",
         "aria-label', 'File plan'",
         "aria-label', 'Operation history'",
-        "aria-label', 'Copy diagnostics'",
+        "aria-label', 'More actions'",
     ] {
         assert!(
             all.contains(accessible),

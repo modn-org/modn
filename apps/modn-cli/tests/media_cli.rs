@@ -120,6 +120,60 @@ fn thumbnails_report_each_mod_on_its_own() {
 }
 
 #[test]
+fn a_collection_image_comes_from_the_same_cache() {
+    let fixture = fixture("https://127.0.0.1:9/shot.png");
+    let folder = fixture.temp.path().join("gallery/collections/test-game");
+    fs::create_dir_all(&folder).expect("collection folder");
+    for (id, image) in [("framed", true), ("bare", false)] {
+        let mut collection = json!({
+            "schema_version": 1, "id": id, "game": "test-game", "name": "Framed",
+            "summary": "Mods with pictures.", "mods": ["pictured"],
+        });
+        if image {
+            collection["image"] = json!({"url": "https://127.0.0.1:9/card.png", "blake3": pin(PNG), "size": PNG.len()});
+        }
+        fs::write(
+            folder.join(format!("{id}.json")),
+            serde_json::to_vec(&collection).expect("JSON"),
+        )
+        .expect("collection file");
+    }
+    let path = media_path(&fixture);
+    fs::create_dir_all(path.parent().expect("media folder")).expect("media folder");
+    fs::write(&path, PNG).expect("cached file");
+
+    let answer = |target: &str| {
+        let output = fixture.run(&["--json", "media", "--collection", target]);
+        assert!(output.status.success(), "{}", error(&output));
+        serde_json::from_slice::<Value>(&output.stdout).expect("JSON")
+    };
+    let framed = answer("gallery/test-game/framed");
+    assert_eq!(framed["collection"], "framed");
+    assert_eq!(framed["bucket"], "gallery");
+    assert_eq!(framed["media"][0]["type"], "image/png");
+    assert_eq!(
+        PathBuf::from(framed["media"][0]["path"].as_str().expect("path")),
+        path
+    );
+    assert_eq!(answer("bare")["media"], json!([]));
+
+    for (args, code) in [
+        (
+            ["--collection", "pictured"].as_slice(),
+            "COLLECTION_NOT_FOUND",
+        ),
+        (
+            ["--collection", "bare", "framed"].as_slice(),
+            "--collection takes one collection",
+        ),
+    ] {
+        let output = fixture.run(&[["--json", "media"].as_slice(), args].concat());
+        assert!(!output.status.success());
+        assert!(error(&output).contains(code), "{}", error(&output));
+    }
+}
+
+#[test]
 fn several_mods_need_the_thumbnails_option() {
     let fixture = fixture("https://127.0.0.1:9/shot.png");
     let output = fixture.run(&["--json", "media", "pictured", "pictured"]);

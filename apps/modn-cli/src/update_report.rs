@@ -141,6 +141,9 @@ impl Preview<'_> {
             println!("BLOCKER {blocker}");
         }
         if let Some(plan) = self.plan {
+            for path in &plan.kept_settings {
+                println!("keeps your {path}");
+            }
             for issue in &plan.blockers {
                 println!("BLOCKER {}: {}", issue.code, issue.message);
             }
