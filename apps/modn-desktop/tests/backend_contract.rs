@@ -287,7 +287,7 @@ fn the_child_environment_is_cleared_except_for_the_allowlist() {
         &fs::read(f.backend.state.join("environment.json")).expect("environment record"),
     )
     .expect("environment JSON");
-    assert_eq!(environment["SystemRoot"], true);
+    assert_eq!(environment["SystemRoot"], cfg!(windows));
     let valid_drive = std::env::var_os("SystemDrive")
         .and_then(|v| v.into_string().ok())
         .is_some_and(|v| matches!(v.as_bytes(), [drive, b':'] if drive.is_ascii_alphabetic()));
