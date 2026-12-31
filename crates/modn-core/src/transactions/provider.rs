@@ -1,9 +1,11 @@
 use crate::game_modules::valid_provider_community;
 use crate::providers::{ProviderPackage, ProviderPackageVersion};
-use crate::state::Store;
+use crate::state::{has_table, Store};
 use anyhow::{bail, Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde::{Deserialize, Serialize};
+
+const TABLE: &str = "provider_provenance";
 
 /// Online provider origin of one package that no bucket carries.
 ///
@@ -71,13 +73,7 @@ pub(crate) fn of_connection(
     connection: &Connection,
     package_id: &str,
 ) -> Result<Option<ProviderProvenance>> {
-    let recorded: bool = connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master
-         WHERE type='table' AND name='provider_provenance')",
-        [],
-        |row| row.get(0),
-    )?;
-    if !recorded {
+    if !has_table(connection, TABLE)? {
         return Ok(None);
     }
     Ok(connection
@@ -114,10 +110,12 @@ pub(super) fn record(
     Ok(())
 }
 
-pub(super) fn forget(tx: &Transaction<'_>, package_id: &str) -> Result<()> {
-    tx.execute(
-        "DELETE FROM provider_provenance WHERE package_id=?1",
-        [package_id],
-    )?;
+pub(crate) fn forget(connection: &Connection, package_id: &str) -> Result<()> {
+    if has_table(connection, TABLE)? {
+        connection.execute(
+            "DELETE FROM provider_provenance WHERE package_id=?1",
+            [package_id],
+        )?;
+    }
     Ok(())
 }

@@ -303,7 +303,11 @@ impl Store {
         }
     }
 
-    fn installed_package(&self, game: &Path, package_id: &str) -> Result<ManagedPackage> {
+    pub(crate) fn installed_package(
+        &self,
+        game: &Path,
+        package_id: &str,
+    ) -> Result<ManagedPackage> {
         self.installed(game)?
             .into_iter()
             .find(|package| package.id == package_id)

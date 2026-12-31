@@ -3,6 +3,7 @@ use super::{
     FileSpec, HistoryContext, HistoryFile, HistoryKind, HistoryOperation, HistoryPackage,
     HistoryRelease, ReleaseMetadata,
 };
+use crate::state::has_table;
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, Transaction};
 use std::collections::BTreeMap;
@@ -362,14 +363,6 @@ pub(crate) fn read(
             })
         })
         .collect()
-}
-
-fn has_table(connection: &Connection, name: &str) -> Result<bool> {
-    Ok(connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
-        [name],
-        |row| row.get(0),
-    )?)
 }
 
 fn has_column(connection: &Connection, table: &str, name: &str) -> Result<bool> {

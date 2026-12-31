@@ -108,6 +108,11 @@ fn interrupted_install_under_v3_recovers() {
 fn an_install_interrupted_under_schema_ten_recovers_before_the_migration() {
     let mut lab = Lab::new();
     let path = lab.dir.path().join("state/state.sqlite");
+    let member = lab.archive("member");
+    let member = lab
+        .store
+        .install_operations_zip(&lab.game, &member, &plan(&lab.game, &member))
+        .unwrap();
     lab.crash_install(&lab.archive("crash"));
     let game = lab.game.to_string_lossy().into_owned();
     lab.store
@@ -115,6 +120,13 @@ fn an_install_interrupted_under_schema_ten_recovers_before_the_migration() {
         .execute(
             "INSERT INTO pending_stacks(id,game_path) VALUES ('stack',?1)",
             [game],
+        )
+        .unwrap();
+    lab.store
+        .connection
+        .execute(
+            "INSERT INTO pending_stack_packages(stack_id,ord,package_id) VALUES ('stack',0,?1)",
+            [member.id],
         )
         .unwrap();
     lab.store
@@ -130,6 +142,7 @@ fn an_install_interrupted_under_schema_ten_recovers_before_the_migration() {
     assert_eq!(lab.store.recover().unwrap(), 2);
     assert!(!lab.store.has_unfinished().unwrap());
     assert_eq!(schema_version(&lab.store), 10);
+    assert!(lab.store.installed(&lab.game).unwrap().is_empty());
     assert!(tree(&lab.game).is_empty());
 
     lab.store = Store::open(&path).unwrap();

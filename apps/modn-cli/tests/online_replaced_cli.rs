@@ -172,7 +172,71 @@ fn two_new_mods_with_the_same_archive_are_blocked_in_the_review() {
     let blockers = &review["packages"][1]["plan"]["blockers"];
     assert_eq!(blockers[0]["code"], "ALREADY_INSTALLED", "{review}");
     assert_eq!(review["packages"][0]["plan"]["blockers"], json!([]));
+    world.refused(
+        &["online", "install", "Team/Boats", "--yes"],
+        "PLAN_BLOCKED",
+        "ALREADY_INSTALLED",
+    );
     assert_eq!(world.installed(), 0);
+}
+
+#[test]
+fn an_update_to_the_same_archive_is_blocked_in_the_review() {
+    let world = world_that_shares(&["Loader"], &["Boats"]);
+    answer_of(&world.install(&["Team/Boats", "--yes"]));
+    publish(&world, "Loader", "5.5.0", &[], &["Loader"]);
+    let mut bytes = dotnet_library();
+    bytes.extend(b"Boats 1.2.0");
+    let same = archive(&[("package/plugins/Boats.dll", bytes)]);
+    world.serve("Boats", "1.3.0", &["Team-Loader-5.5.0"], &same);
+    world.forget_answers();
+    let review = review(&world, "update");
+    let blockers = &review["packages"][1]["plan"]["blockers"];
+    assert_eq!(blockers[0]["code"], "ALREADY_INSTALLED", "{review}");
+}
+
+#[test]
+fn a_mod_gets_a_file_back_before_its_own_update() {
+    for settings in [false, true] {
+        a_file_returns_to_the_next_mod(settings);
+    }
+}
+
+fn a_file_returns_to_the_next_mod(settings: bool) {
+    let world = World::new();
+    if settings {
+        make_settings(&world);
+    }
+    publish(&world, "Loader", "5.4.0", &[], &["Loader", "Shared"]);
+    publish(&world, "Boats", "1.2.0", &[], &["Boats", "Shared"]);
+    answer_of(&world.install(&["Team/Boats", "--yes"]));
+    answer_of(&world.install(&["Team/Loader", "--yes"]));
+    assert_eq!(owner_text(&world, "Shared"), "Loader 5.4.0");
+    publish_news(&world, &["Loader"], &["Boats", "Shared"]);
+    let review = review(&world, "update");
+    assert_eq!(review["reviewable"], true, "{review}");
+    assert!(replaced(&review, 1).is_empty(), "{review}");
+    write(&world, "update", &review);
+    assert_eq!(owner_text(&world, "Shared"), "Boats 1.3.0");
+}
+
+#[test]
+fn two_new_mods_leave_a_settings_file_that_the_player_changed() {
+    let world = world_that_shares(&["Loader", "Shared"], &["Boats", "Shared"]);
+    make_settings(&world);
+    publish(&world, "Rafts", "1.0.0", &[], &["Rafts", "Shared"]);
+    answer_of(&world.install(&["Team/Rafts", "--yes"]));
+    let shared = world.fixture.game.join("addons/Shared.dll");
+    fs::write(&shared, b"edit of the player").expect("edit");
+    let review = review(&world, "install");
+    for package in review["packages"].as_array().expect("packages") {
+        assert_eq!(
+            package["plan"]["kept_settings"],
+            json!(["addons/Shared.dll"])
+        );
+    }
+    write(&world, "install", &review);
+    assert_eq!(fs::read(&shared).expect("file"), b"edit of the player");
 }
 
 #[test]

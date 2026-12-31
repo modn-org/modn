@@ -18,6 +18,9 @@ const BLOCKERS = {
   TOTAL_TOO_LARGE: 'The archive is too large for Modn.',
   EXECUTABLE_PAYLOAD: 'The archive has a program that Modn does not install.',
   SOURCE_CHANGED: 'The archive changed while Modn read it. Try again.',
+  NEEDED_MOD_CONFLICT:
+    'This mod does not fit with another mod of this change. Both use the same place in the game folder.',
+  ALREADY_INSTALLED: 'The same archive is installed already, or another mod of this change has it.',
 };
 const NO_FILES = 'NO_INSTALLABLE_FILES';
 const FRAMEWORK = /_NOT_INSTALLED$/;

@@ -83,6 +83,9 @@ export function renderPlan(plan, reasons, needs, status, list, note, empty = EMP
       list.append(operationRow(operation));
     }
   }
+  for (const path of Array.isArray(plan?.kept_settings) ? plan.kept_settings : []) {
+    list.append(element('li', 'modn-review__muted', `Keeps your ${visibleName(path)}`));
+  }
   for (const { code, text } of reasons) {
     const reason = element('li', 'modn-review__blocker', text);
     reason.dataset.code = code;
