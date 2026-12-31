@@ -1,6 +1,6 @@
 use super::{HistoryContext, ReleaseMetadata};
 use crate::acquisition::{source_cache_url, ArchiveCache, ArchiveDigest, CacheKey};
-use crate::state::Store;
+use crate::state::{has_table, Store};
 use crate::transactions::{CatalogRelease, DirectOrigin, ProviderInstall, ReleaseDeclarations};
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
@@ -150,14 +150,6 @@ pub(crate) fn ensure_schema(connection: &Connection) -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn has_table(connection: &Connection, name: &str) -> Result<bool> {
-    Ok(connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
-        [name],
-        |row| row.get(0),
-    )?)
 }
 
 pub(crate) fn archive_cache_for_state_root(state_root: &Path) -> ArchiveCache {

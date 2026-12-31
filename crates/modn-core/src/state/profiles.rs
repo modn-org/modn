@@ -170,10 +170,9 @@ pub(crate) fn delete_package_records(connection: &Connection, package_id: &str) 
         "DELETE FROM package_dependencies WHERE dependency_id=?1",
         "DELETE FROM catalog_provenance WHERE package_id=?1",
         "DELETE FROM nexus_provenance WHERE package_id=?1",
-        "DELETE FROM provider_provenance WHERE package_id=?1",
         "DELETE FROM managed_package_releases WHERE package_id=?1",
     ] {
         connection.execute(statement, [package_id])?;
     }
-    Ok(())
+    crate::transactions::provider::forget(connection, package_id)
 }

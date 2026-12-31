@@ -7,6 +7,14 @@ pub(super) fn version(connection: &Connection) -> Result<i64> {
     Ok(connection.pragma_query_value(None, "user_version", |row| row.get(0))?)
 }
 
+pub(crate) fn has_table(connection: &Connection, name: &str) -> Result<bool> {
+    Ok(connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
+        [name],
+        |row| row.get(0),
+    )?)
+}
+
 pub(super) fn validate_package_schema(connection: &Connection, path: &Path) -> Result<()> {
     validate_layout(connection, path, required_schema_version())
 }
@@ -51,12 +59,7 @@ pub(super) fn validate_layout(connection: &Connection, path: &Path, expected: i6
         return Err(layout_refusal(path, version));
     }
     for table in profiles::TABLES {
-        let present: bool = connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
-            [table],
-            |row| row.get(0),
-        )?;
-        if !present {
+        if !has_table(connection, table)? {
             return Err(layout_refusal(path, version));
         }
     }
@@ -74,12 +77,7 @@ pub(super) fn validate_layout(connection: &Connection, path: &Path, expected: i6
         if version < since {
             continue;
         }
-        let present: bool = connection.query_row(
-            "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
-            [table],
-            |row| row.get(0),
-        )?;
-        if !present {
+        if !has_table(connection, table)? {
             return Err(layout_refusal(path, version));
         }
         for &column in columns {
