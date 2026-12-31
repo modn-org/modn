@@ -145,7 +145,7 @@ impl Store {
         )
     }
 
-    fn withdrawal_roots(&self, game: &Path, package_id: &str) -> Result<Roots> {
+    pub(super) fn withdrawal_roots(&self, game: &Path, package_id: &str) -> Result<Roots> {
         let game = self.transaction_root(game)?;
         let content = if self
             .installed(&game)?
