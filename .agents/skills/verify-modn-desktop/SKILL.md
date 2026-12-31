@@ -78,7 +78,12 @@ take over the test app.
 In one fresh fixture it installs a catalog mod, undoes the install, starts the
 game with the Play button, checks that the content security policy blocks a
 foreign image, a foreign request and an inline script, and registers and removes
-the handler of `nxm://` links. `HOME` and the XDG folders point into the
+the handler of `nxm://` links.
+`scripts/linux_proton.py` adds a Steam library with a Proton game to the fixture
+home. The app and then the CLI detect the game, install one mod into the game
+folder and one into the Proton prefix, start the game through Steam and undo
+both installs. A stand-in for `xdg-open` records the Steam address, so no real
+game starts. `HOME` and the XDG folders point into the
 fixture. It prints `PASS` with the finished checks, or `FAIL` with the evidence
 folder. The folder has a picture when a check of the open window failed.
 CI runs it on each change of more than documents, and the release workflow runs

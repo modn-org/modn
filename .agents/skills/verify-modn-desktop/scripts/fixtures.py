@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import time
 import zipfile
 from ctypes import wintypes
 from pathlib import Path
@@ -38,6 +39,13 @@ PLAY_SOURCE = "systeminfo.exe"
 def require(condition, message):
     if not condition:
         raise AssertionError(message)
+
+
+def wait_until(condition, problem, seconds=60):
+    deadline = time.monotonic() + seconds
+    while not condition():
+        require(time.monotonic() < deadline, problem())
+        time.sleep(0.05)
 
 
 def run(command, env=None, cwd=None, timeout=120):
