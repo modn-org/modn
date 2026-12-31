@@ -125,18 +125,21 @@ impl ArchiveCache {
 }
 
 fn entry_name(archive: &Path, digest: &ArchiveDigest, label: &LocalLabel<'_>) -> String {
-    let part = |value: &str, fallback: &str| match component(value) {
-        name if name.is_empty() => fallback.to_owned(),
-        name => name,
+    let part = |value: &str, fallback: &str, longest: usize| {
+        let mut name = component(value);
+        name.truncate(longest);
+        if name.is_empty() {
+            fallback.to_owned()
+        } else {
+            name
+        }
     };
-    let mut mod_id = part(label.mod_id, "archive");
-    mod_id.truncate(60);
-    let mut version = part(label.version.unwrap_or_default(), "unknown");
-    version.truncate(60);
+    let game_id = part(label.game_id, "local", 30);
+    let mod_id = part(label.mod_id, "archive", 60);
+    let version = part(label.version.unwrap_or_default(), "unknown", 20);
     let file_name = archive.file_name().unwrap_or_default().to_string_lossy();
     format!(
-        "{}#{mod_id}#{version}#{LOCAL_PREFIX}{}{}",
-        part(label.game_id, "local"),
+        "{game_id}#{mod_id}#{version}#{LOCAL_PREFIX}{}{}",
         digest.as_str(),
         extension(&file_name)
     )

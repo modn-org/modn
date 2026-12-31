@@ -118,6 +118,30 @@ fn a_file_with_a_foreign_name_in_the_cache_folder_gets_a_copy() {
     assert!(files(&world.cache).contains(&entry(".7z")));
 }
 
+#[test]
+fn a_long_name_stays_short_enough_for_windows() {
+    let world = world();
+    let long = "x".repeat(300);
+    let label = LocalLabel {
+        game_id: &long,
+        mod_id: &long,
+        version: Some(&long),
+    };
+    world
+        .cache
+        .keep_local(
+            &world.archive,
+            &pin(BYTES),
+            &label,
+            &OperationControl::default(),
+        )
+        .expect("keep");
+    let names = files(&world.cache);
+    assert_eq!(names.len(), 1);
+    assert!(names[0].len() < 210, "{}", names[0].len());
+    assert!(world.cache.entries(None).expect("entries")[0].local);
+}
+
 struct FullDisk(u8);
 
 impl Read for FullDisk {
