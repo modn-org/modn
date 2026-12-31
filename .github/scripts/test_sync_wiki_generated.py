@@ -4,6 +4,7 @@ Run with `python3 .github/scripts/test_sync_wiki_generated.py`.
 """
 
 from contextlib import redirect_stderr, redirect_stdout
+from fnmatch import fnmatchcase
 from pathlib import Path
 import io
 import json
@@ -407,14 +408,27 @@ class WorkflowTests(unittest.TestCase):
         push = re.search(r"^  push:\n((?:    .*\n)+)", sync.read_text(WORKFLOW), re.M)
         self.assertIsNotNone(push)
         self.assertIn("    branches: [main]\n", push[1])
-        scripts = Path(".github/scripts")
-        self.assertEqual(sorted(re.findall(r"^      - (\S+)$", push[1], re.M)), sorted([
-            sync.MANIFEST.as_posix(),
-            (scripts / Path(sync.__file__).name).as_posix(),
-            sync.ERROR_CODES.as_posix(),
-            sync.THEME_HOOKS.as_posix(),
-            f"{sync.EVENTS.as_posix()}/**",
-        ]))
+        filters = re.findall(r"^      - (\S+)$", push[1], re.M)
+        with mock.patch.object(sync, "read_text", wraps=sync.read_text) as read:
+            sync.Repository(sync.ROOT).pages()
+        sources = {call.args[0].relative_to(sync.ROOT).as_posix() for call in read.call_args_list}
+        self.assertGreater(len(sources), 3)
+        run = re.findall(r"python3 (\.github/scripts/(?!test_)\S+\.py)", sync.read_text(WORKFLOW))
+        needed = sources | set(run) | {
+            WORKFLOW.relative_to(sync.ROOT).as_posix(),
+            Path(sync.wiki_lint.__file__).relative_to(sync.ROOT).as_posix(),
+        }
+        for path in needed:
+            self.assertTrue(any(fnmatchcase(path, name) for name in filters), path)
+        for name in filters:
+            self.assertTrue(any(fnmatchcase(path, name) for path in needed), name)
+
+    def test_a_sync_uses_the_tip_and_a_dry_run_cancels_no_sync(self):
+        workflow = sync.read_text(WORKFLOW)
+        self.assertIn("          ref: ${{ github.ref }}\n", workflow)
+        dry = "inputs.dry_run || github.ref != 'refs/heads/main'"
+        self.assertIn(f"  group: wiki-sync${{{{ ({dry}) && '-dry-run' || '' }}}}\n", workflow)
+        self.assertIn(f"DRY_RUN: ${{{{ {dry} }}}}\n", workflow)
 
 
 if __name__ == "__main__":
