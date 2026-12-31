@@ -1,4 +1,5 @@
 use super::{LocalLabel, Reported};
+use crate::acquisition::index::{ArchiveIndex, ArchivePin};
 use crate::acquisition::{ArchiveCache, ArchiveDigest};
 use crate::error::{code_of, ErrorCode};
 use crate::progress::{CancellationToken, OperationControl, ProgressEvent};
@@ -67,11 +68,10 @@ fn entry(extension: &str) -> String {
 }
 
 #[test]
-fn a_kept_archive_is_found_without_the_index() {
+fn a_kept_archive_is_found_by_its_name() {
     let world = world();
     keep(&world, &world.archive).expect("keep");
     assert_eq!(files(&world.cache), [entry(".zip")]);
-    fs::remove_file(world.cache.root().join(".digest-index.json")).expect("index");
 
     let digest = ArchiveDigest::new(&pin(BYTES)).expect("digest");
     let found = world.cache.known_entry(&digest).expect("lookup");
@@ -172,6 +172,37 @@ fn a_download_with_the_same_bytes_does_not_replace_the_copy() {
     keep(&world, &world.archive).expect("keep");
     keep(&world, &world.archive).expect("keep again");
     assert_eq!(files(&world.cache), [entry(".zip"), download]);
+}
+
+#[test]
+fn a_copy_leaves_the_digest_of_a_download_in_the_index() {
+    let world = world();
+    fs::create_dir_all(world.cache.root()).expect("cache");
+    let download = "test-game#mod#1.0#0000000.zip";
+    fs::write(world.cache.root().join(download), BYTES).expect("download");
+    let digest = pin(BYTES);
+    let index_pin = ArchivePin::blake3(&digest).expect("pin");
+    ArchiveIndex::record(world.cache.root(), index_pin, download.to_owned());
+
+    keep(&world, &world.archive).expect("keep");
+    assert_eq!(files(&world.cache).len(), 2);
+    let index = ArchiveIndex::read(world.cache.root()).expect("index");
+    assert_eq!(index.digest_of(download), Some(digest.as_str()));
+}
+
+#[test]
+fn the_check_of_a_copy_can_be_cancelled() {
+    let world = world();
+    keep(&world, &world.archive).expect("keep");
+    let token = CancellationToken::new();
+    token.cancel();
+    let control = OperationControl::new(token, |_| {});
+    let digest = ArchiveDigest::new(&pin(BYTES)).expect("digest");
+    let error = world
+        .cache
+        .has_local(&digest, &LABEL, &control)
+        .expect_err("cancelled");
+    assert_eq!(code_of(&error), Some(ErrorCode::Cancelled));
 }
 
 #[test]
