@@ -11,6 +11,7 @@ import {
 
 function setup({ listThemes, setAppearance } = {}) {
   installDom();
+  globalThis.window = { __MODN_APPEARANCE__: 'system' };
   const host = document.createElement('div');
   document.body.append(host);
   const calls = [];

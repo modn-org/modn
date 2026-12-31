@@ -15,7 +15,8 @@
 }
 
 .modn-theme-button[aria-expanded="true"] {
-  background: var(--modn-color-border);
+  background: var(--modn-color-surface-raised);
+  color: var(--modn-color-text);
 }
 
 .modn-theme-panel {
@@ -26,8 +27,8 @@
   display: flex;
   flex-direction: column;
   gap: var(--modn-space-m);
-  width: calc(var(--modn-space-4xl) * 9);
-  max-height: calc(var(--modn-space-4xl) * 12);
+  width: calc(var(--modn-space-4xl) * 11);
+  max-height: calc(var(--modn-space-4xl) * 15);
   overflow-y: auto;
   padding: var(--modn-space-l);
   border: 1px solid var(--modn-color-border);
@@ -54,7 +55,8 @@
 
 .modn-theme-name {
   color: var(--modn-color-text);
-  font-family: var(--modn-font-heading), Georgia, serif;
+  font-family: var(--modn-font-body), "Segoe UI", sans-serif;
+  font-weight: 600;
   font-size: var(--modn-font-size-heading-s);
   line-height: var(--modn-font-line-heading-s);
 }
