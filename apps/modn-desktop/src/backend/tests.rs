@@ -236,6 +236,8 @@ fn only_complete_operations_in_unblocked_metadata_plans_enable_install() {
         let malformed = plan(serde_json::json!({"operations": operations}));
         assert!(!malformed.reviewable(), "operations: {malformed:?}");
     }
+    let kept = serde_json::json!({"operations": [], "kept_settings": ["config/a.cfg"]});
+    assert!(plan(kept).reviewable());
     for overrides in [
         serde_json::json!({"blockers": [{"code": "X", "message": "approval required"}]}),
         serde_json::json!({"status": "blocked"}),

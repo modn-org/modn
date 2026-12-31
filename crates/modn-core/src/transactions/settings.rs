@@ -110,13 +110,16 @@ impl Store {
     }
 
     pub(crate) fn changed_settings(&self) -> Result<Vec<(String, String)>> {
-        if !has_folder_table(&self.connection)? || self.has_unfinished()? {
+        if self.has_unfinished()? {
             return Ok(Vec::new());
         }
         self.changed_files()
     }
 
     fn changed_files(&self) -> Result<Vec<(String, String)>> {
+        if !has_folder_table(&self.connection)? {
+            return Ok(Vec::new());
+        }
         let mut query = self
             .connection
             .prepare("SELECT DISTINCT game_path FROM settings_folders")?;
@@ -173,14 +176,17 @@ impl Store {
         self.release(self.changed_files()?)
     }
 
-    fn release(&self, changed: Vec<(String, String)>) -> Result<()> {
-        if changed.is_empty() {
-            return Ok(());
+    fn release(&self, mut changed: Vec<(String, String)>) -> Result<()> {
+        while !changed.is_empty() {
+            std::thread::sleep(SETTLE);
+            let (settled, new): (Vec<_>, Vec<_>) = self
+                .changed_files()?
+                .into_iter()
+                .partition(|file| changed.contains(file));
+            self.forget_settings(&settled)?;
+            changed = new;
         }
-        std::thread::sleep(SETTLE);
-        let mut settled = self.changed_files()?;
-        settled.retain(|file| changed.contains(file));
-        self.forget_settings(&settled)
+        Ok(())
     }
 
     pub(crate) fn forget_settings(&self, files: &[(String, String)]) -> Result<()> {

@@ -155,15 +155,16 @@ impl PlanDocument {
 
     /// Whether a front end may offer the plan for approval.
     ///
-    /// The plan must be reviewable, metadata only, free of blockers and
-    /// propose at least one file with a non-empty source and destination.
+    /// The plan must be reviewable, metadata only and free of blockers. It
+    /// must propose at least one file, or keep a settings file of the player.
+    /// Each proposed file needs a non-empty source and destination.
     #[must_use]
     pub fn reviewable(&self) -> bool {
         let plan = &self.plan;
         plan.status == PlanStatus::Reviewable
             && plan.metadata_only
             && plan.blockers.is_empty()
-            && !plan.operations.is_empty()
+            && !(plan.operations.is_empty() && plan.kept_settings.is_empty())
             && plan.operations.iter().all(|operation| {
                 !operation.source.trim().is_empty() && !operation.destination.trim().is_empty()
             })

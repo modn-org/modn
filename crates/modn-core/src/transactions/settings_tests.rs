@@ -219,6 +219,21 @@ fn a_file_that_the_game_writes_right_now_stays_with_its_mod() {
 }
 
 #[test]
+fn an_edit_during_the_wait_also_leaves_the_records() {
+    let world = World::with_folders(&["addons"]);
+    world.edit();
+    let second = world.fixture.game.join("addons/more.plugin");
+    let game = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        fs::write(second, EDIT).expect("the game writes a second file");
+    });
+    let store = &world.fixture.store;
+    store.release_changed_settings().expect("release");
+    game.join().expect("game");
+    assert_eq!(world.fixture.count("managed_files"), 1);
+}
+
+#[test]
 fn a_start_of_the_game_needs_no_write() {
     let world = World::new();
     let state = world.fixture.store.state_root.join("state.sqlite");
