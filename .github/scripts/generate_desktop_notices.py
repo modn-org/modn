@@ -1,11 +1,12 @@
-"""Generate and audit the third-party notices of Modn Desktop.
+"""Generate and audit the third-party notices of the Modn release files.
 
 Writes ``apps/modn-desktop/THIRD_PARTY_NOTICES.md`` for Windows and
 ``apps/modn-desktop/THIRD_PARTY_NOTICES.linux.md`` for Linux. For each target,
-computes the non-dev transitive dependency closure of ``modn-desktop`` from
-``Cargo.lock``, validates every crate's SPDX license expression against the
-approved allowlist, verifies any crate ``NOTICE*`` files on disk, and writes or
-checks the notices document.
+computes the non-dev transitive dependency closure of ``modn-desktop`` and
+``modn-cli`` from ``Cargo.lock``, checks that every crate can be used under a
+license whose text is in the document, verifies any crate ``NOTICE*`` files on
+disk, collects the copyright lines of each crate, and writes or checks the
+notices document.
 """
 
 from collections import Counter
@@ -26,10 +27,9 @@ LICENSES_DIR = Path(__file__).resolve().parent / "licenses"
 class Target:
     system: str
     triple: str
-    binary: str
+    binaries: str
     file_name: str
     webview: tuple[str, ...]
-    exceptions: tuple[str, ...] = ()
 
     @property
     def path(self) -> Path:
@@ -40,7 +40,7 @@ TARGETS = (
     Target(
         "Windows",
         "x86_64-pc-windows-msvc",
-        "modn-desktop.exe",
+        "`modn-desktop.exe` and `modn.exe`",
         "THIRD_PARTY_NOTICES.md",
         (
             "- **Note on WebView2:** `modn-desktop.exe` links `webview2-com` / `webview2-com-sys`",
@@ -50,47 +50,40 @@ TARGETS = (
     Target(
         "Linux",
         "x86_64-unknown-linux-gnu",
-        "modn-desktop",
+        "`modn-desktop` and `modn`",
         "THIRD_PARTY_NOTICES.linux.md",
         (
             "- **Note on WebKitGTK:** `modn-desktop` loads the GTK 3 and WebKitGTK libraries",
             "  installed on the system. The release files do not contain these libraries.",
         ),
-        exceptions=("LLVM-exception",),
     ),
 )
 
-APPROVED_TOKENS = frozenset({
-    "0BSD",
-    "Apache-2.0",
-    "Apache-2.0 WITH LLVM-exception",
-    "BSD-2-Clause",
-    "BSD-3-Clause",
-    "BSL-1.0",
-    "CC0-1.0",
-    "ISC",
-    "MIT",
-    "MIT-0",
-    "MPL-2.0",
-    "Unicode-3.0",
-    "Unlicense",
-    "Zlib",
-})
+ROOTS = ("modn-desktop", "modn-cli")
 
 LICENSE_FILES = [
     "Apache-2.0",
     "MPL-2.0",
+    "BSD-2-Clause",
     "BSD-3-Clause",
     "BSL-1.0",
+    "CDLA-Permissive-2.0",
     "Unicode-3.0",
     "MIT",
     "Zlib",
     "CC0-1.0",
     "ISC",
     "Unlicense",
+    "LLVM-exception",
 ]
+SHIPPED = frozenset({*LICENSE_FILES, "Apache-2.0 WITH LLVM-exception"} - {"LLVM-exception"})
 
-EXPECTED_NOTICES: dict[str, str] = {}
+EXPECTED_NOTICES = {
+    "cfg_aliases@0.2.2/NOTICES.md": "code from `tectonic_cfg_support`, under the MIT license below",
+}
+LICENSE_NAME = re.compile(r"(?i)(licen[sc]e|copying|copyright|unlicense)")
+COPYRIGHT = re.compile(r"(?i)^\W*(copyright\b.*(\d{4}|\(c\)|\u00a9)|\(c\)\s*\d{4}|\u00a9)")
+TEMPLATE = re.compile(r"[\[{<](yyyy|year)")
 TOKEN_PATTERN = re.compile(r"\(|\)|\bAND\b|\bOR\b|/|[^()/\s]+")
 
 
@@ -113,8 +106,7 @@ def tokenize_spdx(expr: str) -> list[str]:
     return tokens
 
 
-def validate_spdx(expr: str, crate_name: str, target: Target) -> None:
-    shipped = {*LICENSE_FILES, *(f"Apache-2.0 WITH {name}" for name in target.exceptions)}
+def validate_spdx(expr: str, crate_name: str) -> None:
     if not expr or expr.strip().upper() == "UNKNOWN":
         raise SystemExit(f"Crate {crate_name} has missing or UNKNOWN license: {expr!r}")
     tokens = tokenize_spdx(expr)
@@ -151,11 +143,7 @@ def validate_spdx(expr: str, crate_name: str, target: Target) -> None:
             pos += 1
             return val
         pos += 1
-        if tok not in APPROVED_TOKENS:
-            raise SystemExit(
-                f"Crate {crate_name} uses unapproved license token {tok!r} in {expr!r}"
-            )
-        return tok in shipped
+        return tok in SHIPPED
 
     has_shipped_text = parse_or()
     if pos != len(tokens):
@@ -184,10 +172,10 @@ def collect_crates(target: Target) -> tuple[str, list[dict]]:
     meta = json.loads(raw)
     pkgs = {pkg["id"]: pkg for pkg in meta["packages"]}
     nodes = {node["id"]: node for node in meta["resolve"]["nodes"]}
-    root = next(pkg for pkg in meta["packages"] if pkg["name"] == "modn-desktop")
+    roots = [next(pkg for pkg in meta["packages"] if pkg["name"] == name) for name in ROOTS]
 
     visited: set[str] = set()
-    stack = [root["id"]]
+    stack = [root["id"] for root in roots]
     while stack:
         current = stack.pop()
         if current in visited:
@@ -199,9 +187,9 @@ def collect_crates(target: Target) -> tuple[str, list[dict]]:
                 continue
             stack.append(dep["pkg"])
 
-    crates = [pkgs[pid] for pid in visited if pid != root["id"]]
+    crates = [pkgs[pid] for pid in visited if pkgs[pid]["source"]]
     crates.sort(key=lambda pkg: (pkg["name"], pkg["version"]))
-    return root["version"], crates
+    return roots[0]["version"], crates
 
 
 def check_notice_files(crates: list[dict]) -> None:
@@ -216,13 +204,30 @@ def check_notice_files(crates: list[dict]) -> None:
                     raise SystemExit(f"Unexpected crate NOTICE file found on disk: {key}")
 
 
+def copyright_lines(pkg: dict) -> list[str]:
+    folder = Path(pkg["manifest_path"]).parent
+    files = [path for path in folder.iterdir() if path.is_file() and LICENSE_NAME.match(path.name)]
+    if pkg["name"] == "lua-src":
+        files.append(max(folder.glob("lua-5.4*/lua.h")))
+    found: dict[str, None] = {}
+    for path in sorted(files):
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = " ".join(line.strip().strip("*#/;").split())
+            if COPYRIGHT.match(line) and not TEMPLATE.search(line):
+                found[line] = None
+    if found:
+        return list(found)
+    authors = ", ".join(pkg.get("authors") or [])
+    return [f"no copyright line in the package; authors: {authors or 'not named'}"]
+
+
 def render_notices(target: Target, app_version: str, crates: list[dict]) -> str:
     for pkg in crates:
         if pkg.get("license_file") and not pkg.get("license"):
             raise SystemExit(
                 f"Crate {pkg['name']} {pkg['version']} uses custom license_file without SPDX license"
             )
-        validate_spdx(pkg.get("license") or "", f"{pkg['name']} {pkg['version']}", target)
+        validate_spdx(pkg.get("license") or "", f"{pkg['name']} {pkg['version']}")
     check_notice_files(crates)
 
     counts = Counter(pkg["license"] for pkg in crates)
@@ -231,13 +236,13 @@ def render_notices(target: Target, app_version: str, crates: list[dict]) -> str:
     lines = [
         "# Third-party notices",
         "",
-        f"Audited binary dependency notices for Modn Desktop (`modn-desktop` v{app_version},",
+        f"Audited binary dependency notices for the Modn release files (v{app_version},",
         f"target `{target.triple}`, generated from `Cargo.lock` by",
         "`.github/scripts/generate_desktop_notices.py`).",
         "",
         f"- **Audited {target.system} non-dev crate count:** {len(crates)}",
         "- **Scope:** Every direct, transitive, and build-time Rust crate linked or",
-        f"  executed when building `{target.binary}` for {target.system} (`{target.triple}`).",
+        f"  executed when building {target.binaries} for {target.system} (`{target.triple}`).",
         *target.webview,
         "",
         "## License-family summary",
@@ -253,7 +258,7 @@ def render_notices(target: Target, app_version: str, crates: list[dict]) -> str:
         "## MPL-2.0 source code availability",
         "",
         "Under Section 3.2(a) of the Mozilla Public License Version 2.0, recipients of",
-        "Modn Desktop in executable form may obtain the Source Code Form of the",
+        "Modn in executable form may obtain the Source Code Form of the",
         "following unmodified MPL-2.0 crates from their upstream repositories:",
         "",
         "| Crate | Version | Upstream repository |",
@@ -274,8 +279,21 @@ def render_notices(target: Target, app_version: str, crates: list[dict]) -> str:
         source = pkg.get("repository") or pkg.get("homepage") or "crates.io"
         lines.append(f"| `{pkg['name']}` | `{pkg['version']}` | `{pkg['license']}` | {source} |")
 
+    lines.extend([
+        "",
+        "## Copyright notices",
+        "",
+        "These lines come from the license files of the crates.",
+        "",
+    ])
+    for pkg in crates:
+        lines.append(f"- `{pkg['name']} {pkg['version']}`")
+        lines.extend(f"  - {line}" for line in copyright_lines(pkg))
+    for key, text in sorted(EXPECTED_NOTICES.items()):
+        lines.append(f"- `{key}`: {text}")
+
     lines.extend(["", "## License texts"])
-    for name in (*LICENSE_FILES, *target.exceptions):
+    for name in LICENSE_FILES:
         text = (LICENSES_DIR / f"{name}.txt").read_text(encoding="utf-8").strip()
         lines.extend(["", f"### {name}", "", "```text", text, "```"])
 
@@ -313,7 +331,7 @@ def process(target: Target, write: bool) -> int:
         )
         return 1
     print(
-        f"Audited {len(crates)} {target.system} crates for modn-desktop {app_version}; "
+        f"Audited {len(crates)} {target.system} crates for Modn {app_version}; "
         "notices are up to date."
     )
     return 0
