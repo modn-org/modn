@@ -106,13 +106,13 @@ impl ArchiveCache {
         control: &OperationControl,
     ) -> Result<bool> {
         for entry in self.entries(None)? {
-            if entry.local_digest().as_deref() != Some(digest.as_str())
-                || !fs::symlink_metadata(&entry.path)?.is_file()
-            {
+            if entry.local_digest().as_deref() != Some(digest.as_str()) {
                 continue;
             }
-            let copy = Reported::new(File::open(&entry.path)?, control, label);
-            if reader_blake3(copy)? == digest.as_str() {
+            let Some(copy) = open_regular(&entry.path)? else {
+                continue;
+            };
+            if reader_blake3(Reported::new(copy, control, label))? == digest.as_str() {
                 return Ok(true);
             }
         }
@@ -184,6 +184,16 @@ pub(super) fn local_mod_id(mod_id: &str) -> String {
     let mut name = component(mod_id);
     name.truncate(LONGEST_MOD_ID);
     name
+}
+
+/// `None` when `path` is not a regular file, or another process removed it.
+fn open_regular(path: &Path) -> io::Result<Option<File>> {
+    let opened = fs::symlink_metadata(path)
+        .and_then(|metadata| metadata.is_file().then(|| File::open(path)).transpose());
+    match opened {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        opened => opened,
+    }
 }
 
 fn entry_name(archive: &Path, digest: &ArchiveDigest, label: &LocalLabel<'_>) -> String {

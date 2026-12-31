@@ -1,4 +1,4 @@
-use super::{LocalLabel, Reported};
+use super::{open_regular, LocalLabel, Reported};
 use crate::acquisition::index::{ArchiveIndex, ArchivePin};
 use crate::acquisition::{ArchiveCache, ArchiveDigest};
 use crate::error::{code_of, ErrorCode};
@@ -188,6 +188,16 @@ fn a_copy_leaves_the_digest_of_a_download_in_the_index() {
     assert_eq!(files(&world.cache).len(), 2);
     let index = ArchiveIndex::read(world.cache.root()).expect("index");
     assert_eq!(index.digest_of(download), Some(digest.as_str()));
+}
+
+#[test]
+fn a_copy_that_another_process_removed_is_no_copy() {
+    let world = world();
+    let gone = world.archive.with_file_name("gone.zip");
+    assert!(open_regular(&gone).expect("a removed file").is_none());
+    let folder = world.archive.parent().expect("folder");
+    assert!(open_regular(folder).expect("a folder").is_none());
+    assert!(open_regular(&world.archive).expect("a file").is_some());
 }
 
 #[test]
