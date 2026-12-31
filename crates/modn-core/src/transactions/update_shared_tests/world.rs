@@ -6,7 +6,7 @@ use crate::transactions::{CatalogRelease, ManagedPackage, NativeInjectorPolicy};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 use zip::write::SimpleFileOptions;
 
@@ -66,12 +66,22 @@ impl World {
         fault: Option<Fault>,
     ) -> anyhow::Result<ManagedPackage> {
         let archive = self.archive(&format!("{mod_id}-next"), files);
+        self.update_from(old, mod_id, &archive, fault)
+    }
+
+    pub(super) fn update_from(
+        &mut self,
+        old: &ManagedPackage,
+        mod_id: &str,
+        archive: &Path,
+        fault: Option<Fault>,
+    ) -> anyhow::Result<ManagedPackage> {
         let game = self.fixture.game.clone();
-        let proposal = plan_into(&game, &archive, "addons");
+        let proposal = plan_into(&game, archive, "addons");
         self.fixture.store.update_inner(
             &game,
             &old.id,
-            &archive,
+            archive,
             &proposal,
             &CatalogRelease::new(reference(mod_id), Vec::new()),
             &[],

@@ -211,3 +211,11 @@ test('a commit whose result is cut off still forgets the link', async () => {
     'Rust keeps the link when the install result is an error',
   );
 });
+
+test('a plan names the settings file that stays with the player', () => {
+  const { prompt, install } = openReview({
+    plan: { operations: [], blockers: [], kept_settings: ['config/a.cfg'] },
+  });
+  assert.match(prompt.textContent, /This plan writes no files\..*Keeps your config\/a\.cfg/);
+  assert.equal(install.disabled, false);
+});

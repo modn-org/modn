@@ -1,21 +1,25 @@
 import { element } from './dom.js';
 import { createTile } from './tile.js';
 
-function emptyTitle(filter, query) {
-  if (query) {
+function emptyTitle({ text, tags, state }) {
+  if (text || tags.length > 0) {
     return 'No mods match your search';
   }
-  if (filter === 'installed') {
-    return 'No installed mods';
-  }
-  if (filter === 'available') {
-    return 'Everything is installed';
-  }
-  return 'No mods found';
+  return {
+    installed: 'No installed mods',
+    'not-installed': 'Everything is installed',
+    'update-available': 'Every mod is up to date',
+  }[state] || 'No mods found';
 }
 
-function emptyText(filter) {
-  if (filter === 'installed' || filter === 'available') {
+function emptyText({ text, tags, state }) {
+  if (text || tags.length > 0) {
+    return 'Change the search or clear a tag to see other mods.';
+  }
+  if (state === 'installed') {
+    return 'Install a mod from Browse, or install a local archive from Installed.';
+  }
+  if (state) {
     return 'Switch the filter to see other mods in this installation.';
   }
   return 'The selected bucket lists no mods for this game.';
@@ -26,14 +30,18 @@ export function createModGrid(ctx, tileOptions) {
   grid.dataset.testid = 'library-grid';
   grid.setAttribute('aria-label', 'Mods');
 
-  function show(models, { filter, query }) {
+  function clear() {
     grid.replaceChildren();
     tileOptions.thumbnails.reset();
+  }
+
+  function show(models, filters) {
+    clear();
     if (models.length === 0) {
       const empty = element('li', 'modn-card modn-card--empty modn-library__empty');
       empty.dataset.testid = 'library-empty';
-      empty.append(element('h2', undefined, emptyTitle(filter, query)));
-      empty.append(element('p', 'modn-muted', emptyText(filter)));
+      empty.append(element('h2', undefined, emptyTitle(filters)));
+      empty.append(element('p', 'modn-muted', emptyText(filters)));
       grid.append(empty);
       return;
     }
@@ -42,5 +50,5 @@ export function createModGrid(ctx, tileOptions) {
     }
   }
 
-  return { element: grid, show };
+  return { element: grid, clear, show };
 }

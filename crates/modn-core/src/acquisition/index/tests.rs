@@ -42,6 +42,24 @@ fn file_names(root: &Path) -> Vec<String> {
     names
 }
 
+#[test]
+fn a_file_with_two_digests_has_none_until_its_next_record() {
+    let dir = tempdir().unwrap();
+    let name = "game#mod#1.0#aaaaaaa.zip";
+    let [old, new] = [b"old", b"new"].map(|bytes| ArchivePin::blake3(&pin(bytes)).unwrap());
+    let entries = [&old, &new].map(|pin| format!("\"{}\":\"{name}\"", pin.encode()));
+    let file = format!("{{\"version\":1,\"entries\":{{{}}}}}", entries.join(","));
+    fs::write(index_path(dir.path()), file).unwrap();
+
+    let index = ArchiveIndex::read(dir.path()).unwrap();
+    assert_eq!(index.digest_of(name), None);
+    for pin in [&old, &new] {
+        record(dir.path(), pin, name);
+        let index = ArchiveIndex::read(dir.path()).unwrap();
+        assert_eq!(index.digest_of(name), Some(pin.hex.as_str()));
+    }
+}
+
 fn first_entry(cache: &ArchiveCache, digest: &str) -> PathBuf {
     store(
         cache,

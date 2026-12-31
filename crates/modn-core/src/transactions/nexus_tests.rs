@@ -206,7 +206,7 @@ fn a_rolled_back_nexus_install_leaves_no_provenance() {
             Some(Fault::FailAfter(1)),
             &[],
             None,
-            Some(&expected),
+            Some(super::DirectOrigin::Nexus(&expected)),
             NativeInjectorPolicy::Refuse,
             None,
         )
@@ -400,7 +400,7 @@ fn invalid_nexus_provenance_and_catalog_overlap_are_refused() {
                 release: &release,
                 replacing: None,
             }),
-            Some(&expected),
+            Some(super::DirectOrigin::Nexus(&expected)),
             NativeInjectorPolicy::Refuse,
             None,
         )
@@ -466,6 +466,8 @@ fn tool_plan(game: &std::path::Path, archive: &std::path::Path) -> InstallPlan {
         }],
         blockers: Vec::new(),
         skipped_generated_files: Vec::new(),
+        kept_settings: Vec::new(),
+        settings_folders: Vec::new(),
         content_base: None,
         content_root: None,
         overrides: Vec::new(),

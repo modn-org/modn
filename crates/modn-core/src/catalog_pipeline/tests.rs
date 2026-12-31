@@ -9,6 +9,7 @@ mod input_tests;
 mod order_tests;
 mod override_tests;
 mod plan_install_tests;
+mod provider_install_tests;
 mod refusal_tests;
 mod sequence_stack_tests;
 mod sequence_tests;

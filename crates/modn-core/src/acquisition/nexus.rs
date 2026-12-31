@@ -388,7 +388,7 @@ fn validate_file_name(value: &str) -> Result<String> {
     Ok(value.to_owned())
 }
 
-fn percent_encode(value: &str) -> String {
+pub(crate) fn percent_encode(value: &str) -> String {
     let mut encoded = String::with_capacity(value.len());
     for byte in value.bytes() {
         if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_') {

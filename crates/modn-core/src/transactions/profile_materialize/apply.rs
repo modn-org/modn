@@ -6,6 +6,7 @@ use crate::profiles::Placement;
 use crate::state::Store;
 use anyhow::Result;
 use rusqlite::{params, OptionalExtension};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 impl Store {
@@ -166,12 +167,85 @@ impl Store {
         })
     }
 
+    /// Plan a complete priority order, with the first package as the winner,
+    /// without writing anything.
+    pub fn plan_profile_order(
+        &self,
+        game: &Path,
+        profile: &str,
+        order: &[String],
+    ) -> Result<ProfileApply> {
+        let game = self.transaction_root(game)?;
+        self.require_member_order(&game, profile, order)?;
+        Ok(self
+            .prepare_apply(&game, Some(profile), Some(order))?
+            .report)
+    }
+
+    /// Store a complete priority order and make the game files follow it.
+    ///
+    /// The ranks and the files change together or not at all. An inactive
+    /// profile only gets the new ranks.
+    pub fn set_profile_order(
+        &mut self,
+        game: &Path,
+        profile: &str,
+        order: &[String],
+    ) -> Result<ProfileApply> {
+        let _guard = super::super::lock_store(self)?;
+        self.ensure_idle()?;
+        self.set_profile_order_locked(game, profile, order, None)
+    }
+
+    pub(in crate::transactions) fn set_profile_order_locked(
+        &mut self,
+        game: &Path,
+        profile: &str,
+        order: &[String],
+        fault: Option<super::super::install::Fault>,
+    ) -> Result<ProfileApply> {
+        let game = self.transaction_root(game)?;
+        let profile_id = self.require_member_order(&game, profile, order)?;
+        let prepared = self.prepare_apply(&game, Some(profile), Some(order))?;
+        if prepared.prepared.entries.is_empty() {
+            self.commit_ranks(&profile_id, order)?;
+            return Ok(prepared.report);
+        }
+        self.execute_apply(prepared, fault)
+    }
+
+    fn require_member_order(&self, game: &Path, profile: &str, order: &[String]) -> Result<String> {
+        let (profile_id, _, members) = self.profile_members(game, profile)?;
+        let named: BTreeSet<&String> = order.iter().collect();
+        if named.len() != order.len() || named != members.iter().collect() {
+            return Err(coded(
+                ErrorCode::InvalidArguments,
+                format!(
+                    "the order must name each of the {} package(s) of profile {profile:?} once; run 'modn profile list'",
+                    members.len()
+                ),
+            ));
+        }
+        Ok(profile_id)
+    }
+
     fn priority_members(
         &self,
         game: &Path,
         profile: &str,
         package: &str,
     ) -> Result<(String, bool, Vec<String>)> {
+        let found = self.profile_members(game, profile)?;
+        if !found.2.iter().any(|member| member == package) {
+            return Err(coded(
+                ErrorCode::PackageNotFound,
+                format!("package {package:?} is not in profile {profile:?}"),
+            ));
+        }
+        Ok(found)
+    }
+
+    fn profile_members(&self, game: &Path, profile: &str) -> Result<(String, bool, Vec<String>)> {
         let game_text = game.to_string_lossy();
         let row: Option<(String, i64)> = self
             .connection
@@ -188,12 +262,6 @@ impl Store {
             ));
         };
         let members = member_order(&self.connection, &profile_id)?;
-        if !members.iter().any(|member| member == package) {
-            return Err(coded(
-                ErrorCode::PackageNotFound,
-                format!("package {package:?} is not in profile {profile:?}"),
-            ));
-        }
         Ok((profile_id, active != 0, members))
     }
 

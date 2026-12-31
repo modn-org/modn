@@ -4,7 +4,7 @@ use crate::transactions::AdoptionApproval;
 use std::fs;
 
 #[test]
-fn redmod_lifecycle_reports_individual_files_as_managed() {
+fn redmod_lifecycle_reports_its_files_and_folder_as_managed() {
     crate::test_support::seeded_roots(|roots| {
         let mut fixture = Fixture::new(roots);
         let archive = fixture.archive(
@@ -37,7 +37,8 @@ fn redmod_lifecycle_reports_individual_files_as_managed() {
             .all(|item| item.package_id == package.id
                 && item.status == crate::scan::IntegrityStatus::Intact));
         assert_eq!(report.mods.len(), 1);
-        assert!(!report.mods[0].managed);
+        assert!(report.mods[0].managed);
+        assert_eq!(report.mods[0].package_id.as_ref(), Some(&package.id));
         let doctor = crate::inventory::doctor_with_ownership_for(
             roots,
             &fixture.store,

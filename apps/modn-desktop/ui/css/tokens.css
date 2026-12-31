@@ -14,54 +14,54 @@
   --modn-color-danger: #b4472e;
   --modn-color-success: #2e7d32;
 
-  --modn-radius-s: 6px;
-  --modn-radius-m: 12px;
-  --modn-radius-l: 24px;
+  --modn-radius-s: 2px;
+  --modn-radius-m: 4px;
+  --modn-radius-l: 6px;
 
   --modn-space-2xs: 2px;
   --modn-space-xs: 4px;
-  --modn-space-s: 8px;
-  --modn-space-m: 12px;
-  --modn-space-l: 16px;
-  --modn-space-xl: 20px;
-  --modn-space-2xl: 24px;
-  --modn-space-3xl: 32px;
-  --modn-space-4xl: 40px;
+  --modn-space-s: 6px;
+  --modn-space-m: 8px;
+  --modn-space-l: 12px;
+  --modn-space-xl: 16px;
+  --modn-space-2xl: 20px;
+  --modn-space-3xl: 28px;
+  --modn-space-4xl: 32px;
 
   --modn-opacity-disabled: 40%;
 
   --modn-font-body: Manrope;
   --modn-font-heading: Marcellus;
-  --modn-font-size-display: 48px;
-  --modn-font-line-display: 56px;
-  --modn-font-size-heading-l: 30px;
-  --modn-font-line-heading-l: 38px;
-  --modn-font-size-heading-m: 22px;
-  --modn-font-line-heading-m: 30px;
-  --modn-font-size-heading-s: 17px;
-  --modn-font-line-heading-s: 24px;
-  --modn-font-size-body-l: 18px;
-  --modn-font-line-body-l: 28px;
-  --modn-font-size-body-m: 15px;
-  --modn-font-line-body-m: 22px;
-  --modn-font-size-body-s: 13px;
-  --modn-font-line-body-s: 18px;
-  --modn-font-size-label-m: 14px;
-  --modn-font-line-label-m: 20px;
-  --modn-font-size-label-s: 12px;
+  --modn-font-size-display: 32px;
+  --modn-font-line-display: 40px;
+  --modn-font-size-heading-l: 24px;
+  --modn-font-line-heading-l: 30px;
+  --modn-font-size-heading-m: 18px;
+  --modn-font-line-heading-m: 24px;
+  --modn-font-size-heading-s: 14px;
+  --modn-font-line-heading-s: 20px;
+  --modn-font-size-body-l: 15px;
+  --modn-font-line-body-l: 22px;
+  --modn-font-size-body-m: 13px;
+  --modn-font-line-body-m: 20px;
+  --modn-font-size-body-s: 12px;
+  --modn-font-line-body-s: 16px;
+  --modn-font-size-label-m: 13px;
+  --modn-font-line-label-m: 18px;
+  --modn-font-size-label-s: 11px;
   --modn-font-line-label-s: 16px;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --modn-color-surface: #121816;
-  --modn-color-surface-raised: #1c2421;
-  --modn-color-text: #f2f5f4;
-  --modn-color-text-muted: #9fada8;
+  --modn-color-surface: #0f1614;
+  --modn-color-surface-raised: #1a2421;
+  --modn-color-text: #e3ebe8;
+  --modn-color-text-muted: #96a6a0;
   --modn-color-primary: #58c2a6;
   --modn-color-primary-hover: #7ad3ba;
   --modn-color-on-primary: #0c1a16;
-  --modn-color-border: #34403b;
+  --modn-color-border: #2c3934;
   --modn-color-danger: #f08a72;
   --modn-color-success: #7bd69b;
 }

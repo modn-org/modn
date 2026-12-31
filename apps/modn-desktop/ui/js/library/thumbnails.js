@@ -6,16 +6,30 @@ const BATCH_SIZE = 8;
 const PARALLEL_BATCHES = 2;
 const VIEWPORT_MARGIN = '400px 0px';
 
-function keyOf(model) {
-  return `${model.bucket}/${model.modId}`;
+function catalogImages(ctx) {
+  const keyOf = ({ bucket, modId }) => `${bucket}/${modId}`;
+  return {
+    keyOf,
+    has: (model) => model.hasImage,
+    load: async (models, batchId) => {
+      const mods = models.map(({ bucket, modId }) => ({ bucket, modId }));
+      const files = await loadThumbnails({ gameId: ctx.gameId, mods, batchId });
+      return files.map((file) => ({ key: keyOf(file), src: file.src }));
+    },
+  };
 }
 
 /**
  * Loads the first image of each tile near the viewport and puts it in place
  * of the initials. It asks for nothing when automatic images are off.
  * @param {{gameId: string}} ctx
+ * @param {{
+ *   keyOf: (model: Object) => string,
+ *   has: (model: Object) => boolean,
+ *   load: (models: Object[], batchId: string) => Promise<{key: string, src: string}[]>,
+ * }} [images] where the images come from; the catalog without it
  */
-export function createThumbnails(ctx) {
+export function createThumbnails(ctx, { keyOf, has, load } = catalogImages(ctx)) {
   const loaded = new Map();
   const failed = new Set();
   const batches = new Map();
@@ -51,18 +65,13 @@ export function createThumbnails(ctx) {
     batches.set(batchId, models);
     const missing = new Set(models.keys());
     try {
-      const files = await loadThumbnails({
-        gameId: ctx.gameId,
-        mods: [...models.values()].map(({ bucket, modId }) => ({ bucket, modId })),
-        batchId,
-      });
+      const files = await load([...models.values()], batchId);
       if (closed) {
         return;
       }
-      for (const file of files) {
-        const key = keyOf(file);
+      for (const { key, src } of files) {
         if (missing.delete(key)) {
-          receive(key, file.src);
+          receive(key, src);
         }
       }
     } catch {
@@ -119,11 +128,11 @@ export function createThumbnails(ctx) {
       waiting = new Map();
     },
     /**
-     * @param {import('./data.js').LibraryModel} model
+     * @param {Object} model
      * @param {HTMLElement} art
      */
     watch(model, art) {
-      if (!model.hasImage) {
+      if (!has(model)) {
         return;
       }
       const key = keyOf(model);

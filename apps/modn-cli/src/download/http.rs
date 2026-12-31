@@ -1,4 +1,5 @@
 use modn_core::acquisition::{FetchError, SourceBody, SourcePolicy, SourceTransport};
+use modn_core::providers::{request_url, uses_test_server, ProviderResponse, ProviderTransport};
 use std::io::Read;
 
 #[cfg(test)]
@@ -6,7 +7,7 @@ use super::fixture_response;
 
 fn agent(policy: &SourcePolicy, redirects: bool) -> ureq::Agent {
     let mut builder = ureq::Agent::config_builder()
-        .https_only(true)
+        .https_only(!uses_test_server())
         .timeout_connect(Some(policy.connect_timeout()))
         .timeout_per_read(Some(policy.idle_timeout()))
         .user_agent(concat!("modn/", env!("CARGO_PKG_VERSION")));
@@ -45,11 +46,7 @@ pub(super) fn fetch_metadata(url: &str) -> anyhow::Result<Box<dyn Read>> {
     Ok(Box::new(response.into_body().into_reader()))
 }
 
-pub(crate) fn fetch(url: &str) -> anyhow::Result<Box<dyn Read>> {
-    Ok(fetch_measured(url)?.0)
-}
-
-pub(super) fn fetch_measured(url: &str) -> anyhow::Result<(Box<dyn Read>, Option<u64>)> {
+pub(crate) fn fetch_measured(url: &str) -> anyhow::Result<(Box<dyn Read>, Option<u64>)> {
     let body = HttpTransport.open(url, &SourcePolicy::default())?;
     Ok((body.reader, body.total))
 }
@@ -74,5 +71,34 @@ impl SourceTransport for HttpTransport {
             Box::new(response.into_body().into_reader()),
             total,
         ))
+    }
+}
+
+impl ProviderTransport for HttpTransport {
+    fn get(&self, url: &str, policy: &SourcePolicy) -> Result<ProviderResponse, FetchError> {
+        let response = agent(policy, false)
+            .get(request_url(url).as_ref())
+            .header("Accept", "application/json, image/*")
+            .call()
+            .map_err(classify)?;
+        let status = response.status();
+        if status.is_redirection() {
+            let location = response
+                .headers()
+                .get("location")
+                .and_then(|value| value.to_str().ok());
+            return location
+                .map(|location| ProviderResponse::Redirect(location.to_owned()))
+                .ok_or(FetchError::Http(status.as_u16()));
+        }
+        if status != 200 {
+            return Err(FetchError::Http(status.as_u16()));
+        }
+        let body = response.into_body();
+        let total = body.content_length();
+        Ok(ProviderResponse::Body(SourceBody::new(
+            Box::new(body.into_reader()),
+            total,
+        )))
     }
 }

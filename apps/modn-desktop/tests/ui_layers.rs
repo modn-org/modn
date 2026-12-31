@@ -82,12 +82,12 @@ pub(crate) struct Rule {
 }
 
 pub(crate) fn rules(body: &str) -> Vec<Rule> {
-    let mut rules = Vec::new();
+    let mut found = Vec::new();
     let mut rest = body;
     loop {
         rest = rest.trim_start();
         if rest.is_empty() {
-            return rules;
+            return found;
         }
         let Some(open) = rest.find('{') else {
             panic!("a rule has no opening brace: {rest:.80}");
@@ -111,6 +111,11 @@ pub(crate) fn rules(body: &str) -> Vec<Rule> {
             }
         }
         let close = close.unwrap_or_else(|| panic!("unterminated rule {selector}"));
+        if selector.starts_with("@media") {
+            found.extend(rules(&after[..close]));
+            rest = &after[close + 1..];
+            continue;
+        }
         let declarations = after[..close]
             .split(';')
             .filter_map(|declaration| {
@@ -127,12 +132,23 @@ pub(crate) fn rules(body: &str) -> Vec<Rule> {
                 ))
             })
             .collect();
-        rules.push(Rule {
+        found.push(Rule {
             selector,
             declarations,
         });
         rest = &after[close + 1..];
     }
+}
+
+fn hides_hidden_elements(rule: &Rule) -> bool {
+    rule.selector == "[hidden]" && rule.declarations == [("display".to_owned(), "none".to_owned())]
+}
+
+fn one_class(selector: &str) -> bool {
+    selector.strip_prefix('.').is_some_and(|name| {
+        name.chars()
+            .all(|character| character.is_ascii_alphanumeric() || "-_".contains(character))
+    })
 }
 
 fn protected_hook(selector: &str) -> bool {
@@ -254,6 +270,13 @@ fn the_first_loaded_stylesheet_declares_the_layer_order() {
 }
 
 #[test]
+fn the_rules_inside_a_media_block_are_checked_too() {
+    let found = rules("@media (width > 1rem) { .a { top: 0; } } .b { left: 0; }");
+    let selectors: Vec<&str> = found.iter().map(|rule| rule.selector.as_str()).collect();
+    assert_eq!(selectors, [".a", ".b"]);
+}
+
+#[test]
 fn every_app_stylesheet_is_one_app_layer() {
     let files = css_files();
     assert!(
@@ -289,7 +312,39 @@ fn the_protected_stylesheet_is_one_protected_layer() {
         !body.contains("@layer "),
         "protected.css must not nest layers"
     );
+    assert!(
+        !body.contains('@'),
+        "protected.css must hold plain rules only, so no condition turns one off"
+    );
     assert!(!rules(body).is_empty(), "protected.css must hold rules");
+}
+
+#[test]
+fn no_theme_or_app_rule_can_show_a_hidden_element() {
+    let cleaned = strip_comments(&stylesheet("protected.css"));
+    let mut protected = rules(layer_body(&cleaned, "protected"));
+    let last = protected.pop().expect("protected.css holds rules");
+    assert!(
+        hides_hidden_elements(&last),
+        "the last rule of protected.css must hide every element with the hidden attribute"
+    );
+    for rule in protected {
+        let shows = rule.declarations.iter().any(|(name, _)| name == "display");
+        assert!(
+            !shows || one_class(&rule.selector),
+            "{} would win over the rule that hides an element",
+            rule.selector
+        );
+    }
+    for (name, text) in css_files() {
+        let words = strip_comments(&text)
+            .to_lowercase()
+            .replace(char::is_whitespace, "");
+        assert!(
+            !words.contains("!important"),
+            "{name} must not use !important, which wins over the protected layer"
+        );
+    }
 }
 
 #[test]
@@ -303,7 +358,7 @@ fn the_protected_layer_uses_literal_safety_values_only() {
     let body = layer_body(&cleaned, "protected");
     for rule in rules(body) {
         assert!(
-            protected_hook(&rule.selector),
+            protected_hook(&rule.selector) || hides_hidden_elements(&rule),
             "protected.css styles {} outside a protected hook",
             rule.selector
         );
@@ -383,6 +438,16 @@ fn protected_stylesheet_covers_every_moved_hook() {
             "protected.css must hold a safety rule for {required}"
         );
     }
+}
+
+#[test]
+fn an_empty_library_region_takes_no_space() {
+    let css = read("ui/css/library.css").replace("\r\n", "\n");
+    let rule = ".modn-library > div:empty {\n  display: none;\n}";
+    assert!(
+        css.contains(rule),
+        "an empty region must not add a gap to the page"
+    );
 }
 
 #[test]

@@ -11,11 +11,19 @@ import { element } from './dom.js';
  * @param {{id: string, pinned?: boolean}} installed
  * @param {string} name
  * @param {{gameId: string, path: string}} ctx
- * @param {() => void|Promise<void>} onChanged
+ * @param {(change: {hadFocus: boolean}) => void|Promise<void>} onChanged
  * @param {(() => void)|null} [onPending]
+ * @param {() => boolean} [isBusy] whether the button stays disabled after its write
  * @returns {HTMLButtonElement}
  */
-export function createPinButton(installed, name, ctx, onChanged, onPending = null) {
+export function createPinButton(
+  installed,
+  name,
+  ctx,
+  onChanged,
+  onPending = null,
+  isBusy = () => false,
+) {
   const pinned = installed.pinned === true;
   const button = element('button', 'modn-button modn-button--quiet', pinned ? 'Unpin' : 'Pin');
   button.type = 'button';
@@ -25,6 +33,7 @@ export function createPinButton(installed, name, ctx, onChanged, onPending = nul
     pinned ? `Allow updates of ${name}` : `Keep ${name} at this version`,
   );
   button.addEventListener('click', async () => {
+    const hadFocus = document.activeElement === button;
     button.disabled = true;
     try {
       await setPin({
@@ -34,7 +43,7 @@ export function createPinButton(installed, name, ctx, onChanged, onPending = nul
         pinned: !pinned,
       });
       showToast(pinned ? `${name} unpinned` : `${name} pinned`);
-      await onChanged();
+      await onChanged({ hadFocus });
     } catch (error) {
       if (error && error.code === 'PENDING_TRANSACTION' && onPending) {
         onPending();
@@ -42,7 +51,7 @@ export function createPinButton(installed, name, ctx, onChanged, onPending = nul
         showToast(messageFor(error));
       }
     } finally {
-      button.disabled = false;
+      button.disabled = isBusy();
     }
   });
   return button;

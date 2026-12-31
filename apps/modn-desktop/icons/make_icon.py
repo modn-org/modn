@@ -142,6 +142,9 @@ def main() -> None:
     data = build_ico()
     target.write_bytes(data)
     print(f"Wrote {target} ({len(data)} bytes, {len(SIZES)} resolutions: {list(SIZES)})")
+    png = render_png(max(SIZES))
+    target.with_suffix(".png").write_bytes(png)
+    print(f"Wrote {target.with_suffix('.png')} ({len(png)} bytes)")
 
 
 if __name__ == "__main__":

@@ -30,12 +30,12 @@ impl Store {
         directories: &[JournalDirectory],
         content: Option<&Path>,
         catalog: Option<&super::catalog::CatalogRecord>,
-        nexus: Option<&super::nexus::NexusProvenance>,
+        origin: Option<&super::OriginRecord<'_>>,
         archive_blake3: Option<&str>,
         stack_id: Option<&str>,
     ) -> Result<()> {
-        if catalog.is_some() && nexus.is_some() {
-            bail!("a package cannot record both catalog and Nexus provenance");
+        if catalog.is_some() && origin.is_some() {
+            bail!("a package cannot record both a catalog and a direct origin");
         }
         let _critical = crate::progress::enter_critical_section();
         let context = self.history.clone();
@@ -49,14 +49,16 @@ impl Store {
             })
         });
         let tx = self.connection.transaction()?;
-        let replaced = catalog.and_then(|catalog| catalog.replacing);
+        let replaced = catalog
+            .and_then(|catalog| catalog.replacing)
+            .or_else(|| origin.and_then(|record| record.origin.replacing()));
         let metadata = context.as_ref().map(|context| {
             crate::history::metadata_for(
                 context,
                 id,
                 catalog.map(|catalog| catalog.release),
                 archive_blake3,
-                nexus,
+                origin.map(|record| record.origin),
             )
         });
         let record = match (context.as_ref(), metadata.as_ref()) {
@@ -164,8 +166,8 @@ impl Store {
         if let Some(catalog) = catalog {
             super::catalog::record(&tx, id, catalog)?;
         }
-        if let Some(nexus) = nexus {
-            super::nexus::record(&tx, id, nexus)?;
+        if let Some(origin) = origin {
+            origin.record(&tx, id)?;
         }
         if let Some(stack_id) = stack_id {
             tx.execute(

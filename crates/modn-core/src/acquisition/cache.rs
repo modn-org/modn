@@ -1,5 +1,10 @@
 use super::commit::{CommitError, CommitSpec, Destination, DigestRule, IndexUpdate};
-use super::entry_name::{component, extension, parse_entry_name, parse_retired_entry_name};
+use super::digest::file_blake3;
+use super::entry_name::{
+    component, extension, is_local, named_digest, parse_entry_name, parse_retired_entry_name,
+};
+use super::index::ArchiveIndex;
+use super::local::local_mod_id;
 use super::{Acquired, ArchiveCache, CacheEntry, CacheKey, CacheUse, Origin, MAX_DOWNLOAD_BYTES};
 use crate::error::{coded, with_code, ErrorCode, ResultExt};
 use crate::progress::{DownloadReader, OperationControl};
@@ -7,6 +12,9 @@ use anyhow::{Context, Result};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+const RECENT: Duration = Duration::from_secs(60 * 60);
 
 #[expect(missing_docs, reason = "Method names state their behavior")]
 impl ArchiveCache {
@@ -66,7 +74,11 @@ impl ArchiveCache {
             if !metadata.is_file() {
                 continue;
             }
-            if mod_id.is_some_and(|wanted| component(wanted) != *entry_mod) {
+            let local = is_local(&name);
+            let names_mod = |wanted: &str| {
+                component(wanted) == entry_mod || (local && local_mod_id(wanted) == entry_mod)
+            };
+            if mod_id.is_some_and(|wanted| !names_mod(wanted)) {
                 continue;
             }
             entries.push(CacheEntry {
@@ -76,6 +88,7 @@ impl ArchiveCache {
                 bytes: metadata.len(),
                 path: item.path(),
                 retired,
+                local,
             });
         }
         entries.sort_by(|a, b| a.path.cmp(&b.path));
@@ -193,10 +206,73 @@ impl ArchiveCache {
     /// Remove the entries [`ArchiveCache::entries`] lists for the same filter.
     pub fn remove(&self, mod_id: Option<&str>) -> Result<Vec<CacheEntry>> {
         let entries = self.entries(mod_id)?;
-        for entry in &entries {
-            fs::remove_file(&entry.path)
-                .with_context(|| format!("cannot remove {}", entry.path.display()))?;
-        }
+        self.remove_entries(&entries)?;
         Ok(entries)
     }
+
+    /// List cached archives that are retired or whose BLAKE3 digest is not in `used_digests`.
+    ///
+    /// The digest comes from the entry name or the digest index, so only an
+    /// entry that neither one names is read. An archive that was written within
+    /// the last hour is not listed, because an install that has not recorded it
+    /// yet may need it.
+    pub fn unused_entries(
+        &self,
+        used_digests: &std::collections::BTreeSet<String>,
+    ) -> Result<Vec<CacheEntry>> {
+        let index = ArchiveIndex::read(&self.root).unwrap_or_default();
+        let mut unused = Vec::new();
+        for entry in self.entries(None)? {
+            if entry.retired {
+                unused.push(entry);
+                continue;
+            }
+            if recently_written(&entry.path) {
+                continue;
+            }
+            let name = entry.path.file_name().unwrap_or_default().to_string_lossy();
+            let digest = match named_digest(&name).or_else(|| index.digest_of(&name)) {
+                Some(digest) => digest.to_owned(),
+                None => file_blake3(&entry.path)
+                    .with_context(|| format!("cannot read {}", entry.path.display()))?,
+            };
+            if !used_digests.contains(&digest) {
+                unused.push(entry);
+            }
+        }
+        Ok(unused)
+    }
+
+    /// Remove the entries that [`ArchiveCache::unused_entries`] lists.
+    ///
+    /// `used_digests` runs before the list and again before the removal, so an
+    /// archive that an install recorded in between stays.
+    pub fn remove_unused(
+        &self,
+        used_digests: impl Fn() -> Result<std::collections::BTreeSet<String>>,
+    ) -> Result<Vec<CacheEntry>> {
+        let listed = self.unused_entries(&used_digests()?)?;
+        let still_unused = self.unused_entries(&used_digests()?)?;
+        let mut removed = Vec::new();
+        for entry in listed {
+            if !still_unused.iter().any(|other| other.path == entry.path) {
+                continue;
+            }
+            fs::remove_file(&entry.path)
+                .with_context(|| format!("cannot remove {}", entry.path.display()))?;
+            removed.push(entry);
+        }
+        Ok(removed)
+    }
 }
+
+fn recently_written(path: &Path) -> bool {
+    fs::metadata(path)
+        .and_then(|metadata| metadata.modified())
+        .map_or(true, |written| {
+            written.elapsed().map_or(true, |age| age < RECENT)
+        })
+}
+
+#[cfg(test)]
+mod unused_tests;

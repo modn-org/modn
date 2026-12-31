@@ -1,6 +1,7 @@
 use super::super::journal::{parse_root_kind, JournalFile, Roots};
 use super::super::new_paths::NewPaths;
 use super::super::restore::{self, RestoreCandidate};
+use super::super::verified_members::VerifiedMembers;
 use super::plan::{require_absent, require_current};
 use super::types::{
     EntryEffect, MaterializeEntry, PreparedMaterialize, ProfileApply, ToggleAction, ToggleChange,
@@ -97,7 +98,7 @@ impl Store {
         }
         let claims = self.read_claims(&game, &profile_id, order)?;
         let winners = self.read_winners(&game)?;
-        let cache = restore::cache(self);
+        let mut members = VerifiedMembers::new(self);
         let mut keys: Vec<(String, String)> = winners.keys().cloned().collect();
         for key in claims.keys() {
             if !winners.contains_key(key) {
@@ -130,7 +131,12 @@ impl Store {
                         .roots
                         .target(claim.root, &claim.relative_path)?;
                     require_current(&destination, &winner.blake3)?;
-                    Some(self.replace_entry(&cache, entries.len(), claim, Some(winner))?)
+                    Some(replace_entry(
+                        &mut members,
+                        entries.len(),
+                        claim,
+                        Some(winner),
+                    )?)
                 }
                 (Some(claim), None) => {
                     let destination = result
@@ -143,7 +149,7 @@ impl Store {
                         claim.root,
                         &claim.relative_path,
                     )?;
-                    Some(self.replace_entry(&cache, entries.len(), claim, None)?)
+                    Some(replace_entry(&mut members, entries.len(), claim, None)?)
                 }
                 (None, Some(winner)) => {
                     let kind = parse_root_kind(&root)?;
@@ -160,64 +166,6 @@ impl Store {
         }
         result.prepared.entries = entries;
         Ok(result)
-    }
-
-    fn replace_entry(
-        &self,
-        cache: &crate::acquisition::ArchiveCache,
-        ordinal: usize,
-        claim: &Claim,
-        winner: Option<&Winner>,
-    ) -> Result<(MaterializeEntry, ToggleChange)> {
-        let file = JournalFile {
-            ordinal,
-            root: claim.root,
-            destination: claim.relative_path.clone(),
-            archive_entry: claim.archive_entry.clone(),
-            blake3: winner.map_or_else(String::new, |winner| winner.blake3.clone()),
-            bytes: winner.map_or(0, |winner| winner.bytes),
-        };
-        let candidate = RestoreCandidate {
-            package_id: claim.package_id.clone(),
-            destination: claim.relative_path.clone(),
-            archive_entry: claim.archive_entry.clone(),
-            blake3: claim.blake3.clone(),
-            bytes: claim.bytes,
-        };
-        let archive = restore::verified_archive(self, cache, &candidate)?
-            .ok_or_else(|| restore::missing_archive(&candidate, &claim.relative_path))?;
-        let (action, from, effect) = match winner {
-            Some(winner) => (
-                ToggleAction::Replace,
-                Some(winner.package_id.clone()),
-                EntryEffect::Replace {
-                    new_bytes: candidate,
-                    archive,
-                },
-            ),
-            None => (
-                ToggleAction::Create,
-                None,
-                EntryEffect::Create {
-                    new_bytes: candidate,
-                    archive,
-                },
-            ),
-        };
-        let change = ToggleChange {
-            path: claim.relative_path.clone(),
-            action,
-            from,
-            to: Some(claim.package_id.clone()),
-        };
-        Ok((
-            MaterializeEntry {
-                change: change.clone(),
-                file,
-                effect,
-            },
-            change,
-        ))
     }
 
     fn read_claims(
@@ -320,4 +268,62 @@ fn remove_entry(
         },
         change,
     )
+}
+
+fn replace_entry(
+    members: &mut VerifiedMembers<'_>,
+    ordinal: usize,
+    claim: &Claim,
+    winner: Option<&Winner>,
+) -> Result<(MaterializeEntry, ToggleChange)> {
+    let file = JournalFile {
+        ordinal,
+        root: claim.root,
+        destination: claim.relative_path.clone(),
+        archive_entry: claim.archive_entry.clone(),
+        blake3: winner.map_or_else(String::new, |winner| winner.blake3.clone()),
+        bytes: winner.map_or(0, |winner| winner.bytes),
+    };
+    let candidate = RestoreCandidate {
+        package_id: claim.package_id.clone(),
+        destination: claim.relative_path.clone(),
+        archive_entry: claim.archive_entry.clone(),
+        blake3: claim.blake3.clone(),
+        bytes: claim.bytes,
+    };
+    let archive = members
+        .archive(&candidate.package_id)?
+        .ok_or_else(|| restore::missing_archive(&candidate, &claim.relative_path))?;
+    let (action, from, effect) = match winner {
+        Some(winner) => (
+            ToggleAction::Replace,
+            Some(winner.package_id.clone()),
+            EntryEffect::Replace {
+                new_bytes: candidate,
+                archive,
+            },
+        ),
+        None => (
+            ToggleAction::Create,
+            None,
+            EntryEffect::Create {
+                new_bytes: candidate,
+                archive,
+            },
+        ),
+    };
+    let change = ToggleChange {
+        path: claim.relative_path.clone(),
+        action,
+        from,
+        to: Some(claim.package_id.clone()),
+    };
+    Ok((
+        MaterializeEntry {
+            change: change.clone(),
+            file,
+            effect,
+        },
+        change,
+    ))
 }

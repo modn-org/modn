@@ -1,10 +1,12 @@
 import { play } from '../api.js';
+import { gameLabel } from '../home/data.js';
 import { messageFor } from '../messages.js';
 import { displayPath } from '../path.js';
 import { showToast } from '../toast.js';
 import { element } from './dom.js';
+import { pageHref } from './pages.js';
 
-function installationPicker(ctx, installations) {
+function installationPicker(ctx, installations, currentPage) {
   const field = element('label', 'modn-library__installation');
   field.append(element('span', 'modn-library__label', 'Installation'));
   const select = document.createElement('select');
@@ -19,8 +21,7 @@ function installationPicker(ctx, installations) {
     select.append(option);
   }
   select.addEventListener('change', () => {
-    window.location.hash =
-      `#/game/${encodeURIComponent(ctx.gameId)}?path=${encodeURIComponent(select.value)}`;
+    window.location.hash = pageHref({ gameId: ctx.gameId, path: select.value }, currentPage());
   });
   field.append(select);
   return field;
@@ -48,10 +49,19 @@ function playButton(ctx) {
   return button;
 }
 
-export function createHeader(ctx, installations) {
+/**
+ * The banner of a game: its name, the installation picker, the active profile
+ * and Play.
+ * @param {{gameId: string, path: string}} ctx
+ * @param {{path: string}[]} installations
+ * @param {() => import('./pages.js').PageId} currentPage
+ * @returns {{element: HTMLElement, actions: HTMLElement,
+ *   showProfile: (name: string) => void}}
+ */
+export function createHeader(ctx, installations, currentPage) {
   const header = element('header', 'modn-view__header modn-library__hero');
   const titles = element('div', 'modn-row__text');
-  titles.append(element('h1', 'modn-library__title', ctx.gameId));
+  titles.append(element('h1', 'modn-library__title', gameLabel(ctx.gameId)));
   titles.append(
     element(
       'p',
@@ -60,10 +70,21 @@ export function createHeader(ctx, installations) {
     ),
   );
   if (installations.length > 1) {
-    titles.append(installationPicker(ctx, installations));
+    titles.append(installationPicker(ctx, installations, currentPage));
   }
+  const profile = element('a', 'modn-link modn-library__profile');
+  profile.href = pageHref(ctx, 'profiles');
+  profile.dataset.testid = 'library-profile';
+  profile.hidden = true;
+  titles.append(profile);
   const actions = element('div', 'modn-actions modn-library__actions');
   actions.append(playButton(ctx));
   header.append(titles, actions);
-  return { element: header, actions };
+
+  function showProfile(name) {
+    profile.textContent = `Profile: ${name}`;
+    profile.hidden = name === '';
+  }
+
+  return { element: header, actions, showProfile };
 }

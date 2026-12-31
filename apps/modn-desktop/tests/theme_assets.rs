@@ -285,7 +285,11 @@ fn methods_other_than_get_answer_405() {
 fn a_ticket_base_names_the_ticket_path() {
     assert_eq!(
         theme_assets::ticket_base(7),
-        "http://modn-theme.localhost/t/7/"
+        if cfg!(windows) {
+            "http://modn-theme.localhost/t/7/"
+        } else {
+            "modn-theme://localhost/t/7/"
+        }
     );
 }
 

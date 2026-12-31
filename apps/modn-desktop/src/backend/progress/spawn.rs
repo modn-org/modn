@@ -4,6 +4,25 @@ use std::io;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
+// The CLI finds Steam and its own folders with HOME, and it starts a game or a
+// browser in the session of the user.
+#[cfg(target_os = "linux")]
+const SESSION: [&str; 13] = [
+    "HOME",
+    "LANG",
+    "TMPDIR",
+    "DISPLAY",
+    "XAUTHORITY",
+    "WAYLAND_DISPLAY",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "XDG_CONFIG_HOME",
+    "XDG_CURRENT_DESKTOP",
+    "XDG_DATA_DIRS",
+    "XDG_DATA_HOME",
+    "XDG_RUNTIME_DIR",
+    "XDG_STATE_HOME",
+];
+
 pub(crate) fn spawn(backend: &Backend, args: &[OsString], stdin: Stdio) -> io::Result<Child> {
     let mut command = Command::new(&backend.binary);
     command.args([
@@ -48,6 +67,12 @@ pub(crate) fn spawn(backend: &Backend, args: &[OsString], stdin: Stdio) -> io::R
             command.env(name, value);
         }
     }
+    #[cfg(target_os = "linux")]
+    for name in SESSION {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
     if let Some(raw_path) = std::env::var_os("PATH")
         && let Some(sanitized) = sanitize_path(&raw_path)
     {
@@ -62,6 +87,10 @@ pub(crate) fn spawn(backend: &Backend, args: &[OsString], stdin: Stdio) -> io::R
         command.env("LOCALAPPDATA", data);
     } else if let Some(value) = std::env::var_os("LOCALAPPDATA") {
         command.env("LOCALAPPDATA", value);
+    }
+    #[cfg(feature = "verification")]
+    if let Some(value) = std::env::var_os("MODN_TEST_PROVIDER_SERVER") {
+        command.env("MODN_TEST_PROVIDER_SERVER", value);
     }
     #[cfg(windows)]
     {

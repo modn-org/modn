@@ -87,7 +87,7 @@ fn list_json_surfaces_recorded_nexus_provenance_only() {
     let version: i64 = database
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .expect("schema version");
-    assert_eq!(version, 10);
+    assert_eq!(version, 11);
     database
         .execute(
             "INSERT INTO nexus_provenance

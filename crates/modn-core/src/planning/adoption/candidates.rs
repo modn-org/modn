@@ -149,6 +149,7 @@ fn candidate(
     let plan = preview(
         &PlanRequest::new(roots, game_id, game, &source.archive)
             .with_mode(PreviewMode::Adoption)
+            .with_store(Some(store))
             .with_appdata(appdata),
     )?;
     let mut result = AdoptionCandidate {

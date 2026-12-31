@@ -1,11 +1,18 @@
-import { activateGame, addGame, openLogFolder, removeGame } from './api.js';
+import {
+  activateGame,
+  addGame,
+  bucketStatus,
+  openLogFolder,
+  removeGame,
+  updateMainBucket,
+} from './api.js';
 import { messageFor } from './messages.js';
 import { buildCard, clearCardError, setCardBusy, showCardError } from './home/card.js';
 import { gameLabel, loadHome, supportedGameIds, supportedSentence } from './home/data.js';
 import { button, element, setStatus, statusLine } from './home/dom.js';
 import { createAddMenu } from './home/menu.js';
-import { createImageSetting } from './home/image-setting.js';
-import { createNxmSetting } from './home/nxm-setting.js';
+import { createOperationButton } from './op-button.js';
+import { catalogUpdateText } from './settings/catalog-result.js';
 
 const SCAN_MESSAGE = 'Scanning this PC for supported games…';
 
@@ -77,11 +84,53 @@ function stateMismatchCard(status) {
   return card;
 }
 
+function missingMainCard(status, onUpdated) {
+  const card = element('section', 'modn-card modn-card--empty modn-home__empty');
+  card.dataset.testid = 'home-missing-main';
+  card.setAttribute('aria-label', 'Download official catalog');
+  card.append(element('h2', undefined, 'Download the official mod catalog'));
+  card.append(
+    element(
+      'p',
+      'modn-muted',
+      'Modn needs the signed official main catalog before it can detect games and browse mods.',
+    ),
+  );
+  let outcome = '';
+  const fetchButton = createOperationButton({
+    label: 'Download main catalog',
+    action: 'Catalog update',
+    testId: 'home-fetch-main',
+    ariaLabel: 'Download the official main catalog',
+    offerUndo: false,
+    run: ({ runId }) => updateMainBucket({ runId }),
+    onCommitted: (result) => {
+      outcome = catalogUpdateText(result);
+    },
+    onSettled: async () => {
+      if (outcome) {
+        await onUpdated(outcome);
+      }
+    },
+    onError: (message) => {
+      setStatus(status, message, true);
+    },
+  });
+  card.append(fetchButton.element);
+  card.destroy = () => {
+    void fetchButton.cancel();
+    fetchButton.destroy();
+  };
+  return card;
+}
+
 /**
  * Home view: registered games, detected games, and the actions that change them.
  * @param {HTMLElement} root
+ * @param {Object} [_ctx]
+ * @param {AbortSignal} [signal]
  */
-export async function render(root) {
+export async function render(root, _ctx, signal) {
   const view = element('div', 'modn-view modn-home');
   const header = element('header', 'modn-view__header');
   const titles = element('div', 'modn-row__text');
@@ -101,13 +150,29 @@ export async function render(root) {
   header.append(titles, actions);
 
   const status = statusLine();
+  const mainBanner = element('div', 'modn-empty');
+  mainBanner.hidden = true;
   const grid = element('div', 'modn-grid modn-home__grid');
   grid.dataset.testid = 'game-grid';
-  view.append(header, status, grid, createImageSetting(), createNxmSetting());
+  view.append(header, status, mainBanner, grid);
   root.append(view);
 
   let entries = [];
   let generation = 0;
+  let activeMainCard = null;
+
+  function clearMainBanner() {
+    if (activeMainCard) {
+      activeMainCard.destroy?.();
+      activeMainCard = null;
+    }
+    mainBanner.replaceChildren();
+    mainBanner.hidden = true;
+  }
+
+  if (signal) {
+    signal.addEventListener('abort', clearMainBanner, { once: true });
+  }
 
   const menu = createAddMenu({
     anchor: add,
@@ -136,11 +201,21 @@ export async function render(root) {
     const current = ++generation;
     setStatus(status, message);
     grid.setAttribute('aria-busy', 'true');
-    const state = await loadHome();
+    const [state, mainStatus] = await Promise.all([
+      loadHome(),
+      bucketStatus().catch(() => null),
+    ]);
     if (current !== generation) {
       return;
     }
     grid.removeAttribute('aria-busy');
+    clearMainBanner();
+    const mainMissing = mainStatus && mainStatus.present === false;
+    if (mainMissing) {
+      activeMainCard = missingMainCard(status, (outcome) => refresh(SCAN_MESSAGE, outcome));
+      mainBanner.append(activeMainCard);
+      mainBanner.hidden = false;
+    }
     entries = state.entries;
     grid.replaceChildren();
     if (state.listError) {
@@ -151,7 +226,9 @@ export async function render(root) {
       return;
     }
     if (entries.length === 0) {
-      grid.append(emptyState());
+      if (!mainMissing) {
+        grid.append(emptyState());
+      }
     } else {
       for (const entry of entries) {
         grid.append(buildCard(entry, handlers));
@@ -159,8 +236,8 @@ export async function render(root) {
     }
     setStatus(
       status,
-      state.detectError ? messageFor(state.detectError) : notice,
-      Boolean(state.detectError),
+      state.detectError && !mainMissing ? messageFor(state.detectError) : notice,
+      Boolean(state.detectError && !mainMissing),
     );
   }
 

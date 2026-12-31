@@ -1,3 +1,4 @@
+mod browse;
 mod catalog_record;
 mod checkver;
 mod collection;
@@ -14,12 +15,14 @@ mod module_catalogs;
 mod pack;
 mod pack_endpoint;
 mod pack_trust;
+mod release_identity;
 mod retire;
 mod revision;
 mod rotation;
 mod sequence;
 mod signature;
 mod snapshot;
+mod status;
 mod store;
 mod suggestion;
 mod sync;
@@ -33,6 +36,10 @@ mod zip_source;
 
 pub use crate::bucket_digest::CatalogDigest;
 pub use crate::game_modules::{CatalogModuleReport, IgnoredModule, ModuleIgnoreReason};
+pub use browse::{
+    BrowseCounts, BrowseItem, BrowsePackage, BrowsePage, BrowseQuery, BrowseSort, BrowseState,
+    BrowseTag, BrowseUpdate, BROWSE_PAGE_LIMIT,
+};
 pub use catalog_record::{CatalogRecord, MAX_RECORD_ORIGINS, RECORD_LIFETIME, RECORD_NAME};
 pub use checkver::Checkver;
 pub use collection::{
@@ -57,6 +64,7 @@ pub use pack::{
 };
 pub use pack_endpoint::{pack_github_api, pack_github_redirected, pack_peer_local};
 pub use pack_trust::{PackTrust, SignerCheck, PACK_TRUST_FILE};
+pub(crate) use release_identity::same_release;
 pub use revision::CatalogRevision;
 pub use rotation::{
     key_statement_bytes, revocation_statement, revocation_statement_with_sequence,
@@ -71,6 +79,7 @@ pub use signature::{
     CatalogPublicKey, CatalogStatement, VerifiedCatalog,
 };
 pub use snapshot::BucketSnapshot;
+pub use status::MainBucketStatus;
 pub use store::{validate_bucket_metadata, BucketInfo, BucketPackage, BucketStore};
 pub use suggestion::{
     AnsweredSuggestion, SuggestionAnswer, SuggestionAnswers, SUGGESTION_ANSWERS_FILE,

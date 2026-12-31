@@ -16,6 +16,7 @@ mod digest;
 mod entry_name;
 pub(crate) mod git;
 mod index;
+mod local;
 mod lookup;
 mod nexus;
 mod plan;
@@ -24,9 +25,13 @@ mod recorded;
 mod release;
 mod release_digest;
 mod sources;
+pub(crate) use commit::{CommitError, CommitSpec, Destination, DigestRule, IndexUpdate};
+pub(crate) use entry_name::provider_archive_prefix;
 #[cfg(test)]
 pub(crate) use git::tree::ForcedUnconfirmed;
 pub use git::{GitAcquired, GitCacheKey, GitSource};
+pub(crate) use local::LocalLabel;
+pub(crate) use nexus::percent_encode;
 pub use nexus::{
     NexusApiKey, NexusDownloadGrant, NexusDownloadUrl, NexusFile, NexusFileMetadata, NexusFileRef,
     NexusGameDomain, NexusRequest, UncatalogedNexus,
@@ -145,6 +150,10 @@ pub struct CacheEntry {
     ///
     /// Retired entries are listed and removed, but never used for an install.
     pub retired: bool,
+    /// True for the copy of an archive that the user installed from a file.
+    ///
+    /// Modn cannot download such an archive again.
+    pub local: bool,
 }
 
 #[expect(missing_docs, reason = "The name states the item's meaning")]

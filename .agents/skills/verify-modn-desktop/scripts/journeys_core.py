@@ -12,7 +12,8 @@ from pathlib import Path
 
 import uia
 from fixtures import PLAY_SOURCE, Fixture, image_pids, signed_copy, snapshot, stop_pid
-from harness import BINARIES, App, cli, test_backend_state
+from harness import BINARIES, App, cli, open_page, test_backend_state
+from journeys_themes_support import press
 from windows import watch_windows
 
 
@@ -51,6 +52,7 @@ def journey_progress(runner):
     session = app.session
     card = session.wait_cards("Open Fixture at")
     session.activate(card)
+    open_page(session, "Installed")
     session.click(prefix="Install a local archive in")
     dialog = uia.dialog_for(session)
     uia.set_file_dialog(dialog, archive, session)
@@ -74,6 +76,7 @@ def journey_cancel(runner):
     runner.cleanup.append(app.kill)
     session = app.session
     session.activate(session.wait_cards("Open Fixture at"))
+    open_page(session, "Installed")
     session.click(prefix="Install a local archive in")
     uia.set_file_dialog(uia.dialog_for(session), archive, session)
     session.wait_for(lambda s: s.find_all(prefix="Cancel"), "Cancel affordance", timeout=40)
@@ -98,6 +101,7 @@ def journey_finishing(runner):
     runner.cleanup.append(app.kill)
     session = app.session
     session.activate(session.wait_cards("Open Fixture at"))
+    open_page(session, "Installed")
     session.click(prefix="Install a local archive in")
     uia.set_file_dialog(uia.dialog_for(session), archive, session)
     session.wait_for(lambda s: s.find_all(prefix="Cancel"), "Cancel affordance", timeout=40)
@@ -144,6 +148,7 @@ def journey_blocked(runner):
     runner.cleanup.append(app.kill)
     session = app.session
     session.activate(session.wait_cards("Open Fixture at"))
+    open_page(session, "Installed")
     session.click(prefix="Install a local archive in")
     uia.set_file_dialog(uia.dialog_for(session), archive, session)
     session.wait_for(
@@ -154,7 +159,7 @@ def journey_blocked(runner):
     blocked = [c for c in session.find_all(control_type="ButtonControl") if c.Name and "blocked" in c.Name.lower()]
     runner.check(len(blocked) == 1, "Blocked reason is not shown once")
     runner.check(
-        blocked[0].Name == "Modn blocked this operation. Open details for the reason.",
+        blocked[0].Name == "Modn blocked this operation. The Files tab of the mod shows the reason.",
         f"Unexpected blocked reason: {blocked[0].Name!r}",
     )
     runner.check(not blocked[0].IsEnabled, "Blocked button is still enabled")
@@ -343,12 +348,9 @@ def journey_no_cli_output(runner):
     entries = log_entries(fx.state)
     details = [entry["details"] for entry in entries]
     runner.check(
-        bool(entries)
-        and all(
-            entry["source"] == "desktop" and entry["code"] and entry["operation"] == "game"
-            for entry in entries
-        ),
-        f"log.txt does not hold the failed scans: {entries}",
+        {entry["operation"] for entry in entries} == {"game", "bucket"}
+        and all(entry["source"] == "desktop" and entry["code"] for entry in entries),
+        f"log.txt does not hold the failed scans and catalog reads: {entries}",
     )
     runner.check(
         any("invalid JSON" in text for text in details)
@@ -428,9 +430,10 @@ def journey_play(runner):
             ),
             encoding="utf-8",
         )
+        open_page(session, "Browse")
         session.activate(session.wait_control(prefix="Open details for", control_type="HyperlinkControl"))
-        session.wait_for(lambda s: s.find_all(name="Copy diagnostics"), "details view")
-        runner.check(session.exists(name="Operation history"), "History section is missing")
+        press(session.wait_control(name="More actions", control_type="ButtonControl"))
+        session.wait_for(lambda s: s.find_all(name="Copy diagnostics"), "the menu of the mod page")
         fx.clipboard_file.unlink(missing_ok=True)
         toast, report = copy_diagnostics(session, fx.clipboard_file)
         installation = report.get("scan", {}).get("installation")
@@ -439,7 +442,8 @@ def journey_play(runner):
             f"Doctor report names {installation!r}, not {game}",
         )
         fx.open_file.unlink(missing_ok=True)
-        session.activate(session.find(name="Open log folder"))
+        press(session.find(name="More actions"))
+        session.activate(session.wait_control(name="Open log folder"))
         session.wait_for(lambda s: fx.open_file.exists(), "Open log folder request")
         opened = fx.open_file.read_text(encoding="utf-8")
         runner.check(

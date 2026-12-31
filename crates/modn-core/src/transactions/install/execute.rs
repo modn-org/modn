@@ -35,20 +35,22 @@ impl Store {
         fault: Option<Fault>,
         approved: &[String],
         catalog: Option<CatalogInstall<'_>>,
-        nexus: Option<&super::super::nexus::NexusProvenance>,
+        origin: Option<super::super::DirectOrigin<'_>>,
         policy: NativeInjectorPolicy,
         stack_id: Option<&str>,
     ) -> Result<ManagedPackage> {
-        if catalog.is_some() && nexus.is_some() {
-            bail!("a package cannot record both catalog and Nexus provenance");
+        if catalog.is_some() && origin.is_some() {
+            bail!("a package cannot record both a catalog and a direct origin");
         }
-        if let Some(nexus) = nexus {
-            nexus.validate()?;
+        if let Some(origin) = origin {
+            origin.validate()?;
         }
         if let Some(release) = catalog.map(|catalog| catalog.release) {
             release.ensure_native_injector_allowed(policy)?;
         }
-        let replacing = catalog.and_then(|catalog| catalog.replacing);
+        let replacing = catalog
+            .and_then(|catalog| catalog.replacing)
+            .or_else(|| origin.and_then(super::super::DirectOrigin::replacing));
         let replaced_journal = replacing.map(|replaced| replaced.journal_id);
         let replaced_package = replacing.map(|replaced| replaced.package_id);
         self.ensure_pending_only(replaced_journal)?;
@@ -106,6 +108,7 @@ impl Store {
             )
             .collect();
         validate_execution_plan(&inspection, &roots, proposal, approved, &managed)?;
+        self.record_settings_folders(&game, &proposal.settings_folders)?;
         let directories = exclusive_roots(&game, proposal)?;
         validate_directory_reservations(self, &game, &directories, replaced_package)?;
         let release = catalog.map(|catalog| catalog.release);
@@ -157,7 +160,28 @@ impl Store {
                 })
             })
             .transpose()?;
-        let package = release.map(|release| release.reference.to_string());
+        let origin = origin
+            .map(|origin| -> Result<super::super::OriginRecord<'_>> {
+                origin.validate()?;
+                Ok(super::super::OriginRecord {
+                    origin,
+                    dependency_ids: match origin.provider() {
+                        Some(install) => {
+                            self.ready_provider_needs(&game, install, replaced_package)?
+                        }
+                        None => Vec::new(),
+                    },
+                })
+            })
+            .transpose()?;
+        let direct = origin.as_ref().map(|record| record.origin);
+        let package = release
+            .map(|release| release.reference.to_string())
+            .or_else(|| {
+                direct
+                    .and_then(super::super::DirectOrigin::provider)
+                    .map(|install| install.origin.package.clone())
+            });
         let control = self.control.clone();
         control.advance(ProgressEvent::Extract {
             package: package.clone(),
@@ -182,6 +206,7 @@ impl Store {
             if inspect(archive)?.blake3 != inspection.blake3 {
                 bail!("archive changed between inspection and extraction");
             }
+            self.keep_archive(archive, &inspection.blake3, release, None)?;
             Ok(files)
         })();
         let staged = staged.and_then(|files| {
@@ -317,7 +342,7 @@ impl Store {
                 &journal_directories,
                 roots.content.as_deref(),
                 catalog.as_ref(),
-                nexus,
+                origin.as_ref(),
                 archive_blake3.as_deref(),
                 stack_id,
             )
@@ -352,7 +377,7 @@ impl Store {
                 &id,
                 catalog.as_ref().map(|catalog| catalog.release),
                 archive_blake3.as_deref(),
-                nexus,
+                direct,
             )
         });
         Ok(ManagedPackage {
@@ -362,7 +387,10 @@ impl Store {
             archive_blake3: inspection.blake3,
             directories,
             catalog: catalog.as_ref().map(|c| c.release.reference.clone()),
-            nexus: nexus.cloned(),
+            nexus: direct.and_then(super::super::DirectOrigin::nexus).cloned(),
+            provider: direct
+                .and_then(super::super::DirectOrigin::provider)
+                .map(|install| install.origin.clone()),
             mod_id: metadata.as_ref().map(|metadata| metadata.mod_id.clone()),
             version: metadata
                 .as_ref()
@@ -370,7 +398,13 @@ impl Store {
             source: metadata
                 .as_ref()
                 .and_then(|metadata| metadata.source.clone()),
-            declarations: release.map(super::super::catalog::ReleaseDeclarations::of),
+            declarations: release
+                .map(super::super::ReleaseDeclarations::of)
+                .or_else(|| {
+                    direct
+                        .and_then(super::super::DirectOrigin::provider)
+                        .map(super::super::ProviderInstall::declarations)
+                }),
             files: written
                 .into_iter()
                 .map(|f| OwnedFile {

@@ -1,4 +1,5 @@
-use super::{fetch_all, PARALLEL_DOWNLOADS};
+use super::fetch_all;
+use crate::batch::PARALLEL_DOWNLOADS;
 use modn_core::acquisition::{FetchError, SourceBody, SourcePolicy, SourceTransport};
 use modn_core::buckets::Media;
 use modn_core::error::{code_of, ErrorCode};

@@ -6,12 +6,17 @@ mod error;
 mod media;
 mod nxm_handler;
 mod nxm_links;
+mod platform;
 mod setting_file;
 mod state;
 mod theme_assets;
 mod theme_diagnostics;
 mod theme_protocol;
+mod transfer;
+mod update_settings;
+mod updater;
 mod window;
+mod work_gate;
 
 use crate::backend::{Backend, has_default_theme_flag, has_silent_flag};
 use state::AppState;
@@ -40,7 +45,9 @@ pub(crate) fn run() {
     let profile = backend.as_ref().map(|backend| backend.state.as_path());
     let appearance = appearance::Appearance::load(profile);
     let auto_images = auto_images::AutoImages::load(profile);
-    let state = AppState::new(backend, default_theme, appearance, auto_images);
+    let update_settings = update_settings::UpdateSettings::load(profile);
+    let state = AppState::new(backend, default_theme, appearance, auto_images)
+        .with_update_settings(update_settings);
     let launch: Vec<String> = std::env::args().skip(1).collect();
     if let Some(link) = nxm_links::link_in(&launch) {
         state.nxm.receive(link);
@@ -49,24 +56,22 @@ pub(crate) fn run() {
         tauri::Builder::default().plugin(tauri_plugin_single_instance::init(forward_launch)),
     ))
     .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_updater::Builder::new().build())
     .manage(state)
+    .manage(updater::KeptUpdate::default())
     .invoke_handler(tauri::generate_handler![
         commands::dispatch::cli_query,
         commands::dispatch::cli_write,
         commands::dispatch::theme,
         commands::dispatch::nxm,
-        commands::dispatch::host,
+        commands::host::host,
     ])
     .setup(move |app| {
         let appearance = app.state::<AppState>().appearance();
         window::create(app, appearance)?;
         if let Some(message) = startup_error.as_deref() {
-            app.dialog()
-                .message(format!("Cannot start Modn Desktop: {message}"))
-                .title("Modn")
-                .kind(MessageDialogKind::Error)
-                .blocking_show();
-            app.handle().exit(1);
+            let message = format!("Cannot start Modn Desktop: {message}");
+            show_and_exit(app, message, MessageDialogKind::Error, 1);
             return Ok(());
         }
         guard_close(app);
@@ -76,6 +81,18 @@ pub(crate) fn run() {
     if let Err(error) = result {
         eprintln!("Modn Desktop failed: {error}");
         std::process::exit(1);
+    }
+}
+
+fn show_and_exit(app: &tauri::App, message: String, kind: MessageDialogKind, code: i32) {
+    let dialog = app.dialog().message(message).title("Modn").kind(kind);
+    let handle = app.handle().clone();
+    // GTK shows a dialog only while its main loop runs, and setup blocks it.
+    if cfg!(target_os = "linux") {
+        dialog.show(move |_| handle.exit(code));
+    } else {
+        dialog.blocking_show();
+        handle.exit(code);
     }
 }
 
@@ -117,12 +134,7 @@ fn change_nxm_handler(action: nxm_handler::Action, context: tauri::Context) {
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
-            app.dialog()
-                .message(message)
-                .title("Modn")
-                .kind(kind)
-                .blocking_show();
-            app.handle().exit(code);
+            show_and_exit(app, message, kind, code);
             Ok(())
         })
         .run(context);

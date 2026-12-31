@@ -1,18 +1,18 @@
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[path = "../src/app/commands/args.rs"]
 mod args;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[path = "../src/app/theme_assets.rs"]
 mod theme_assets;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod support;
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 pub(crate) use support::{app, backend};
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 mod theme_commands {
 
     use crate::args;
@@ -214,7 +214,7 @@ mod theme_commands {
         let ticket = state.next_theme_ticket();
         assert!(state.store_theme_root_if_latest(ticket, Some(root.clone())));
         let base = crate::theme_assets::ticket_base(ticket);
-        assert_eq!(base, format!("http://modn-theme.localhost/t/{ticket}/"));
+        assert!(base.ends_with(&format!("localhost/t/{ticket}/")), "{base}");
         let response = crate::theme_assets::load_ticket_asset(
             "GET",
             &format!("/t/{ticket}/assets/icon.png"),

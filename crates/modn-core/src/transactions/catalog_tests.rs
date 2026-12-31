@@ -130,6 +130,8 @@ pub(super) fn plan_into(game: &Path, archive: &Path, directory: &str) -> Install
             .collect(),
         blockers: Vec::new(),
         skipped_generated_files: Vec::new(),
+        kept_settings: Vec::new(),
+        settings_folders: Vec::new(),
         content_base: None,
         content_root: None,
         overrides: Vec::new(),

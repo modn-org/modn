@@ -23,6 +23,8 @@ HEIGHTS = {
     "fixture-local": 80,
     "fixture-community": 88,
 }
+PAGE_HEIGHT = 64
+COLLECTION_NAME = "Fixture Collection"
 
 
 def _write_text(path, text):
@@ -37,6 +39,23 @@ def _write_text(path, text):
 def height_css(px):
     """Return a stylesheet that sets the theme button height in pixels."""
     return f".modn-theme-button {{ min-height: {px}px; }}\n"
+
+
+def pages_css(px):
+    """Return one rule for a control inside each page, and one for the tab panels.
+
+    The last rule tries to show the tab panels that Modn hides.
+    """
+    controls = (
+        ".modn-library__stat",
+        ".modn-library__grid .modn-tile__name",
+        ".modn-library__page .modn-op__button",
+        ".modn-collections__text .modn-link",
+        ".modn-collection .modn-op__button",
+        ".modn-details__tab",
+    )
+    rules = [f"{control} {{ display: block; min-height: {px}px; }}\n" for control in controls]
+    return "".join(rules) + ".modn-details__panel { display: grid; }\n"
 
 
 def write_theme(folder, theme_id, name, base_css, variants=None, game=THEME_GAME):
@@ -64,12 +83,24 @@ def write_theme(folder, theme_id, name, base_css, variants=None, game=THEME_GAME
 
 
 def build_main_with_official(target):
-    """Write the fixture `main` bucket with the official theme.
+    """Write the fixture `main` bucket with one collection and the official theme.
 
     The official theme has the `bold` and `quiet` variants. Returns the
     bucket root; the theme sits at `themes/balatro/fixture-official/`.
     """
     root = Path(write_main_bucket(target))
+    collection = {
+        "schema_version": 1,
+        "id": "fixture-collection",
+        "game": THEME_GAME,
+        "name": COLLECTION_NAME,
+        "summary": "One mod for the theme journey.",
+        "mods": ["fixture-pack"],
+    }
+    _write_text(
+        root / "collections" / THEME_GAME / "fixture-collection.json",
+        json.dumps(collection) + "\n",
+    )
     write_theme(
         root / "themes" / THEME_GAME / "fixture-official",
         "fixture-official",
@@ -87,9 +118,10 @@ def build_community_bucket(target):
     """Write the fixture `community` bucket with one valid and one broken theme.
 
     `fixture-broken` uses `position: fixed`, which is the rule id
-    `forbidden-position-fixed`. Returns the bucket root.
+    `forbidden-position-fixed`. The bucket publishes no mod, so each mod link
+    in the desktop has one owner. Returns the bucket root.
     """
-    root = write_bucket(target, "community", "Community")
+    root = write_bucket(target, "community", "Community", packages=())
     themes = root / "themes" / THEME_GAME
     write_theme(
         themes / "fixture-community",
@@ -112,7 +144,7 @@ def build_local_theme(target):
         Path(target) / "fixture-local",
         "fixture-local",
         "Fixture Local",
-        height_css(HEIGHTS["fixture-local"]),
+        height_css(HEIGHTS["fixture-local"]) + pages_css(PAGE_HEIGHT),
     )
 
 
