@@ -25,7 +25,11 @@ impl Home {
     }
 
     fn handler(&self) -> Handler {
-        Handler::at(&self.0.join("data"), &self.0.join("config"))
+        self.handler_of(LaunchProfile::Standard)
+    }
+
+    fn handler_of(&self, launch_profile: LaunchProfile) -> Handler {
+        Handler::at(&self.0.join("data"), &self.0.join("config"), launch_profile)
     }
 
     fn apply(&self, action: Action, command: &str) -> Outcome {
@@ -172,7 +176,11 @@ fn a_failed_registration_leaves_no_file_behind() {
     assert!(home.handler().apply(Action::Register, "modn %u").is_err());
     assert_eq!(home.entry(), None);
 
-    let relative = Handler::at(Path::new("data"), Path::new("config"));
+    let relative = Handler::at(
+        Path::new("data"),
+        Path::new("config"),
+        LaunchProfile::Standard,
+    );
     let error = relative
         .apply(Action::Register, "modn %u")
         .expect_err("relative");
@@ -192,6 +200,45 @@ fn a_later_handler_from_another_program_is_left_in_place() {
     );
     assert_eq!(home.defaults(), later);
     assert_eq!(home.entry(), None);
+}
+
+#[test]
+fn a_registration_of_the_other_launch_profile_is_left_in_place() {
+    use LaunchProfile::{Dev, Standard};
+    for (owner, visitor, name) in [
+        (Standard, Dev, "modn desktop"),
+        (Dev, Standard, "modn-desktop"),
+    ] {
+        let home = Home::with("[Default Applications]\nx-scheme-handler/nxm=vortex.desktop\n");
+        let program = home.0.join(name);
+        fs::write(&program, "app").expect("program");
+        let flag = if owner.is_dev() { "--dev " } else { "" };
+        let mut path = program.display().to_string();
+        if name.contains(' ') {
+            path = format!("\"{path}\"");
+        }
+        let command = format!("{path} {flag}--backend \"/modn\" %u");
+        let registered = home.handler_of(owner).apply(Action::Register, &command);
+        assert_eq!(registered.expect("register"), Outcome::Registered);
+        let before = (home.defaults(), home.entry());
+
+        let other = home.handler_of(visitor);
+        assert_eq!(other.status(), Status::OtherProgram);
+        for action in [Action::Register, Action::Unregister] {
+            let outcome = other.apply(action, "other command").expect("refuse");
+            assert_eq!(outcome, Outcome::HeldByOtherModn);
+            assert_eq!((home.defaults(), home.entry()), before);
+        }
+        assert_eq!(home.handler_of(owner).status(), Status::Modn);
+
+        fs::remove_file(&program).expect("delete the owner");
+        let outcome = other.apply(Action::Unregister, "").expect("unregister");
+        assert_eq!(outcome, Outcome::Unregistered);
+        assert_eq!(
+            handlers_in(&home.defaults()).collect::<Vec<_>>(),
+            ["vortex.desktop"]
+        );
+    }
 }
 
 #[test]

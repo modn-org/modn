@@ -1,6 +1,6 @@
 ---
 name: verify-modn-desktop
-description: "Verify the Modn Desktop Tauri window through Windows UI Automation on disposable fixtures: startup detection, install progress and cancel, finishing, the local archive lifecycle, blocked plans, native-code and executable approval, CLI-output containment, play, remove, catalog update and 7z, theme selection and fallback, app appearance, and collections, pins, Update all and Recover."
+description: "Verify the Modn Desktop Tauri window on disposable fixtures, through Windows UI Automation or, for a short check on Linux, WebKitWebDriver: startup detection, install progress and cancel, finishing, the local archive lifecycle, blocked plans, native-code and executable approval, CLI-output containment, play, remove, catalog update and 7z, theme selection and fallback, app appearance, and collections, pins, Update all and Recover."
 ---
 
 # Verify Modn Desktop
@@ -59,6 +59,30 @@ Each journey prints its status and an `evidence: <path>` line.
 The last line is one JSON summary with `status`, `journeys`, `passed`, `failed`,
 `assertions`, `seconds` and `results`.
 Each result carries the same `evidence` paths as a list.
+
+## Linux
+
+The journeys below drive Windows UI Automation. On Linux,
+`scripts/linux_window.py` starts the real window through WebKitWebDriver:
+
+```bash
+cargo build -p modn-desktop -p modn-cli --locked
+xvfb-run -a python3 .agents/skills/verify-modn-desktop/scripts/linux_window.py --app target/debug/modn-desktop --cli target/debug/modn
+```
+
+It needs `WebKitWebDriver` (`webkitgtk-webdriver`, or `webkit2gtk-driver` on an
+older Ubuntu), `dbus-run-session`, `xdg-mime` (`xdg-utils`),
+`desktop-file-validate` (`desktop-file-utils`) and the Python package `blake3`.
+It starts itself again on a private session bus, so that a running Modn cannot
+take over the test app.
+In one fresh fixture it installs a catalog mod, undoes the install, starts the
+game with the Play button, checks that the content security policy blocks a
+foreign image, a foreign request and an inline script, and registers and removes
+the handler of `nxm://` links. `HOME` and the XDG folders point into the
+fixture. It prints `PASS` with the finished checks, or `FAIL` with the evidence
+folder. The folder has a picture when a check of the open window failed.
+CI runs it on each change of more than documents, and the release workflow runs
+it on the packaged files.
 
 ## Prerequisites
 

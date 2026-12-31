@@ -92,18 +92,22 @@ pub(crate) fn dismiss_nxm(state: &AppState, handle: String) {
     state.nxm.remove(&handle);
 }
 
-pub(crate) fn nxm_handler_status() -> Result<Value, CommandError> {
-    Ok(serde_json::json!({"handler": Handler::current_user().status()}))
+pub(crate) fn nxm_handler_status(state: &AppState) -> Result<Value, CommandError> {
+    let handler = Handler::current_user(state.launch_profile());
+    Ok(serde_json::json!({"handler": handler.status()}))
 }
 
 pub(crate) fn set_nxm_handler(state: &AppState, register: bool) -> Result<Value, CommandError> {
     let (action, command) = if register {
         let exe = std::env::current_exe().map_err(anyhow::Error::from)?;
-        (Action::Register, command_line(&exe, &state.backend()?)?)
+        (
+            Action::Register,
+            command_line(&exe, &state.backend()?, state.launch_profile())?,
+        )
     } else {
         (Action::Unregister, String::new())
     };
-    let handler = Handler::current_user();
+    let handler = Handler::current_user(state.launch_profile());
     let outcome = handler.apply(action, &command)?;
     Ok(serde_json::json!({"message": outcome.message(), "handler": handler.status()}))
 }

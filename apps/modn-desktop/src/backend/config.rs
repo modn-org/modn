@@ -5,9 +5,57 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 pub(crate) const DEFAULT_THEME_FLAG: &str = "--default-theme";
+pub(crate) const DEV_FLAG: &str = "--dev";
 pub(crate) const NXM_HANDLER_FLAGS: [&str; 2] =
     ["--register-nxm-handler", "--unregister-nxm-handler"];
 pub(crate) const SILENT_FLAG: &str = "--silent";
+
+const DEV_IDENTIFIER: &str = "org.modn.desktop.dev";
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum LaunchProfile {
+    #[default]
+    Standard,
+    Dev,
+}
+
+impl LaunchProfile {
+    pub(crate) fn from_args(args: &[OsString]) -> Self {
+        if args
+            .iter()
+            .any(|arg| arg.as_os_str() == OsStr::new(DEV_FLAG))
+        {
+            Self::Dev
+        } else {
+            Self::Standard
+        }
+    }
+
+    pub(crate) const fn is_dev(self) -> bool {
+        matches!(self, Self::Dev)
+    }
+
+    pub(crate) const fn identifier(self) -> Option<&'static str> {
+        match self {
+            Self::Standard => None,
+            Self::Dev => Some(DEV_IDENTIFIER),
+        }
+    }
+
+    pub(crate) const fn window_title(self) -> &'static str {
+        match self {
+            Self::Standard => "Modn",
+            Self::Dev => "Modn (Dev)",
+        }
+    }
+
+    pub(crate) const fn state_dir_name(self) -> &'static str {
+        match self {
+            Self::Standard => "modn",
+            Self::Dev => "modn-dev",
+        }
+    }
+}
 
 pub(super) const CLI_FILE: &str = if cfg!(windows) { "modn.exe" } else { "modn" };
 
@@ -63,6 +111,7 @@ pub(crate) fn has_silent_flag(args: &[OsString]) -> bool {
 
 fn is_bare_flag(arg: &OsStr) -> bool {
     arg == OsStr::new(DEFAULT_THEME_FLAG)
+        || arg == OsStr::new(DEV_FLAG)
         || arg == OsStr::new(SILENT_FLAG)
         || arg
             .to_str()
@@ -75,7 +124,12 @@ where
 {
     let mut args = args.into_iter();
     let mut result = Backend::empty();
+    let mut profile = LaunchProfile::Standard;
     while let Some(flag) = args.next() {
+        if flag.as_os_str() == OsStr::new(DEV_FLAG) {
+            profile = LaunchProfile::Dev;
+            continue;
+        }
         if is_bare_flag(flag.as_os_str()) {
             continue;
         }
@@ -93,7 +147,7 @@ where
             Some("--module-dir") => result.modules = Some(fs::canonicalize(value)?),
             Some("--evidence-dir") => result.evidence = Some(value),
             _ => bail!(
-                "Unknown option. Use [--backend EXE] [--state-dir DIR]; optional --data-dir, --module-dir, --evidence-dir, --default-theme, --register-nxm-handler, --unregister-nxm-handler, --silent"
+                "Unknown option. Use [--backend EXE] [--state-dir DIR]; optional --data-dir, --module-dir, --evidence-dir, --default-theme, --dev, --register-nxm-handler, --unregister-nxm-handler, --silent"
             ),
         }
     }
@@ -121,7 +175,7 @@ where
                 }
             );
         };
-        result.state = base.join("modn");
+        result.state = base.join(profile.state_dir_name());
     }
     if !result.binary.is_file() || !result.state.is_absolute() {
         bail!(

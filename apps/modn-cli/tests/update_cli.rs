@@ -96,8 +96,14 @@ impl Catalog {
     }
 
     fn blocked_update_to_2(&self, expected: &str) {
-        let blocked = run(&self.fixture, &["update", "base", "--yes"], Some(&self.v2));
+        let args = ["--json", "update", "base", "--yes"];
+        let blocked = run(&self.fixture, &args, Some(&self.v2));
         assert!(!blocked.status.success());
+        assert!(
+            error(&blocked).contains("PLAN_BLOCKED"),
+            "{}",
+            error(&blocked)
+        );
         assert!(error(&blocked).contains(expected), "{}", error(&blocked));
         assert_eq!(self.addon("base.plugin").as_deref(), Some("v1"));
     }

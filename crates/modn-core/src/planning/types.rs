@@ -132,7 +132,6 @@ pub struct PlanRequest<'a> {
     pub(crate) archive: &'a Path,
     pub(crate) mode: PreviewMode<'a>,
     pub(crate) store: Option<&'a Store>,
-    pub(crate) settings_store: Option<&'a Store>,
     pub(crate) appdata: Option<&'a Path>,
     pub(crate) approved: &'a [String],
 }
@@ -153,7 +152,6 @@ impl<'a> PlanRequest<'a> {
             archive,
             mode: PreviewMode::Install,
             store: None,
-            settings_store: None,
             appdata: None,
             approved: &[],
         }
@@ -172,16 +170,6 @@ impl<'a> PlanRequest<'a> {
     #[must_use]
     pub fn with_store(mut self, store: Option<&'a Store>) -> Self {
         self.store = store;
-        self
-    }
-
-    /// Name a store that tells only which settings files Modn manages.
-    ///
-    /// Use it for a preview without [`Self::with_store`]. A settings file on
-    /// the disk that no store knows counts as the file of the player.
-    #[must_use]
-    pub fn with_settings_store(mut self, store: Option<&'a Store>) -> Self {
-        self.settings_store = store;
         self
     }
 

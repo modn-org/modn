@@ -1,4 +1,4 @@
-use crate::backend::{Backend, NXM_HANDLER_FLAGS};
+use crate::backend::{Backend, DEV_FLAG, LaunchProfile, NXM_HANDLER_FLAGS};
 use anyhow::{Context, Result, bail};
 use std::ffi::OsString;
 use std::path::Path;
@@ -36,6 +36,7 @@ pub(crate) enum Outcome {
     Unregistered,
     NotRegistered,
     LeftOtherHandler,
+    HeldByOtherModn,
 }
 
 impl Outcome {
@@ -49,6 +50,9 @@ impl Outcome {
             Self::NotRegistered => "Modn is not the nxm:// handler. Nothing changed.",
             Self::LeftOtherHandler => {
                 "Another program now opens nxm:// links. Modn left that handler in place."
+            }
+            Self::HeldByOtherModn => {
+                "Another Modn on this computer opens nxm:// links. Change the setting there. Nothing changed here."
             }
         }
     }
@@ -71,11 +75,18 @@ pub(crate) fn action_in(args: &[OsString]) -> Option<Action> {
     })
 }
 
-pub(crate) fn command_line(exe: &Path, backend: &Backend) -> Result<String> {
+pub(crate) fn command_line(
+    exe: &Path,
+    backend: &Backend,
+    launch_profile: LaunchProfile,
+) -> Result<String> {
     if cfg!(target_os = "linux") && exe.to_string_lossy().contains('=') {
         bail!("The nxm handler command cannot start a program from a path with an equals sign");
     }
     let mut parts = vec![quote(exe)?];
+    if launch_profile.is_dev() {
+        parts.push(DEV_FLAG.to_owned());
+    }
     let options = [
         ("--backend", Some(&backend.binary)),
         ("--state-dir", Some(&backend.state)),
@@ -107,6 +118,27 @@ fn quote(path: &Path) -> Result<String> {
         Ok(format!("\"{text}\""))
     } else {
         Ok(text.to_owned())
+    }
+}
+
+fn held_by_other_modn(command: &str, launch_profile: LaunchProfile) -> bool {
+    profile_of(command) != launch_profile
+        && program_and_options(command).is_some_and(|(program, _)| Path::new(program).exists())
+}
+
+fn program_and_options(command: &str) -> Option<(&str, &str)> {
+    match command.strip_prefix('"') {
+        Some(rest) => rest.split_once("\" "),
+        None => command.split_once(' '),
+    }
+}
+
+fn profile_of(command: &str) -> LaunchProfile {
+    let options = program_and_options(command).map_or("", |(_, options)| options);
+    if options.split(' ').next() == Some(DEV_FLAG) {
+        LaunchProfile::Dev
+    } else {
+        LaunchProfile::Standard
     }
 }
 

@@ -1,4 +1,5 @@
-use super::{Action, Outcome, Status};
+use super::{Action, Outcome, Status, held_by_other_modn};
+use crate::backend::LaunchProfile;
 use anyhow::Result;
 use windows_registry::{CURRENT_USER, Key};
 
@@ -11,21 +12,34 @@ const CREATED: &str = "ModnCreated";
 pub(crate) struct Handler<'a> {
     root: &'a Key,
     path: String,
+    launch_profile: LaunchProfile,
 }
 
 impl Handler<'static> {
-    pub(crate) fn current_user() -> Self {
+    pub(crate) fn current_user(launch_profile: LaunchProfile) -> Self {
         Self {
             root: CURRENT_USER,
             path: USER_NXM.to_owned(),
+            launch_profile,
         }
     }
 }
 
 impl<'a> Handler<'a> {
     #[cfg(test)]
-    pub(crate) fn at(root: &'a Key, path: String) -> Self {
-        Self { root, path }
+    pub(crate) fn at(root: &'a Key, path: String, launch_profile: LaunchProfile) -> Self {
+        Self {
+            root,
+            path,
+            launch_profile,
+        }
+    }
+
+    fn held_by_other_modn(&self, key: &Key) -> bool {
+        current_command(key).is_some_and(|current| {
+            key.get_string(MODN_COMMAND).ok().as_deref() == Some(current.as_str())
+                && held_by_other_modn(&current, self.launch_profile)
+        })
     }
 
     pub(crate) fn status(&self) -> Status {
@@ -35,7 +49,9 @@ impl<'a> Handler<'a> {
         let Some(current) = current_command(&key) else {
             return Status::Unset;
         };
-        if key.get_string(MODN_COMMAND).ok().as_deref() == Some(current.as_str()) {
+        if key.get_string(MODN_COMMAND).ok().as_deref() == Some(current.as_str())
+            && !self.held_by_other_modn(&key)
+        {
             Status::Modn
         } else {
             Status::OtherProgram
@@ -43,6 +59,11 @@ impl<'a> Handler<'a> {
     }
 
     pub(crate) fn apply(&self, action: Action, command: &str) -> Result<Outcome> {
+        if let Ok(key) = self.root.open(&self.path)
+            && self.held_by_other_modn(&key)
+        {
+            return Ok(Outcome::HeldByOtherModn);
+        }
         match action {
             Action::Register => self.register(command),
             Action::Unregister => self.unregister(),

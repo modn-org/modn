@@ -202,7 +202,7 @@ pub(super) fn restores(
                 let appdata = content_root_appdata(roots, &target.game_id, &target.installation)?;
                 preview(
                     &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)
-                        .with_settings_store(Some(store))
+                        .with_store(Some(store))
                         .with_appdata(appdata.as_deref())
                         .with_approved(&approved),
                 )?
@@ -224,14 +224,38 @@ pub(super) fn restores(
             .iter()
             .map(|file| (file.root.as_str(), file.destination.as_str()))
             .collect();
-        if !plan.matches_record(&recorded) {
+        if let Some(shared) = plan
+            .overrides
+            .iter()
+            .find(|entry| !recorded.contains(&(entry.root.as_str(), entry.destination.as_str())))
+        {
             return Err(coded(
                 ErrorCode::UndoFailed,
                 format!(
-                    "{}: the current game policy maps this release to other roots or files than the record",
-                    package.mod_id
+                    "{}: another mod had priority for {} before the removal, and undo cannot restore that order; install the release again",
+                    package.mod_id, shared.destination
                 ),
             ));
+        }
+        if !plan.matches_record(&recorded) {
+            let planned: BTreeSet<(&str, &str)> = plan
+                .operations
+                .iter()
+                .map(|operation| (operation.root.as_str(), operation.destination.as_str()))
+                .collect();
+            let reason = match planned.difference(&recorded).next() {
+                Some((_, extra)) if planned.is_superset(&recorded) => format!(
+                    "the record does not hold {extra}, because another mod had priority for it or the game policy changed; install the release again"
+                ),
+                _ => "the current game policy maps this release to other roots or files than the record".to_owned(),
+            };
+            return Err(coded(
+                ErrorCode::UndoFailed,
+                format!("{}: {reason}", package.mod_id),
+            ));
+        }
+        if matches!(target.kind, HistoryKind::Uninstall) {
+            plan.ensure_replaceable()?;
         }
         if matches!(check, RestoreCheck::Here) {
             store.verify_restored_bytes_with_control(
