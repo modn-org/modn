@@ -180,19 +180,14 @@ impl Store {
         let Some(package) = found else {
             return Ok(ProviderNeedState::Missing);
         };
-        if let Some(version) = package.version.as_deref() {
-            if !need.accepts(Some(version)) {
-                return Ok(ProviderNeedState::Older(version.to_owned()));
-            }
-        }
         let content = usable_content_root(self, &game)?;
-        Ok(
-            if package_intact(self, &game, content.as_deref(), &package) {
-                ProviderNeedState::Ready(package.id)
-            } else {
-                ProviderNeedState::Damaged(package.id)
-            },
-        )
+        if !package_intact(self, &game, content.as_deref(), &package) {
+            return Ok(ProviderNeedState::Damaged(package.id));
+        }
+        Ok(match package.version {
+            Some(version) if !need.accepts(Some(&version)) => ProviderNeedState::Older(version),
+            _ => ProviderNeedState::Ready(package.id),
+        })
     }
 
     /// The archive digest that Modn recorded when it first installed this exact

@@ -8,11 +8,13 @@ use crate::progress::OperationControl;
 use crate::provider_pipeline::ProviderInstaller;
 use crate::providers::tests::fake::{Answer, Fake, FakeTransport, PACKAGE, RELEASE};
 use crate::providers::{ProviderClient, ProviderPackage, ProviderPackageVersion};
+use crate::state::Store;
 use crate::transactions::{
     NativeInjectorPolicy, ProviderInstall, ProviderMember, ProviderNeed, ProviderProvenance,
 };
 use std::collections::BTreeMap;
 use std::fs;
+use std::path::PathBuf;
 
 const LIBRARY: &str = "https://fake.example/api/valheim/team/lib/1.0.0";
 const DOWNLOADS: [(&str, &str); 2] = [
@@ -20,7 +22,25 @@ const DOWNLOADS: [(&str, &str); 2] = [
     ("lib", "https://cdn.fake.example/p/team/lib/1.0.0.zip"),
 ];
 
-fn change_after_review(before: &str, after: &str) {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Change {
+    Install,
+    Update,
+}
+
+fn member(archive: PathBuf, name: &str, version: &str, needs: Vec<ProviderNeed>) -> ProviderMember {
+    let package = ProviderPackage::new(&format!("team/{name}")).expect("package");
+    let version = ProviderPackageVersion::new(version).expect("version");
+    let origin = ProviderProvenance::new("fake", &package, &version).expect("origin");
+    let url = format!("https://cdn.fake.example/{name}.zip");
+    ProviderMember::new(
+        archive,
+        ProviderInstall::new(origin, url, needs),
+        Vec::new(),
+    )
+}
+
+fn change_after_review(change: Change, before: &str, after: &str) {
     let fixture = CommitFixture::new();
     let page = |name: &str, version: &str, needs: &[(&str, &str)]| {
         let package = format!("team/{name}");
@@ -53,9 +73,24 @@ fn change_after_review(before: &str, after: &str) {
     let package = ProviderPackage::new("team/tool").expect("package");
     let mut store = fixture.open_store();
     store.set_history_context(HistoryContext::new(GAME, fixture.game()));
-    let packages = installer
-        .resolve(Some(&store), &package, None)
-        .expect("packages");
+    if change == Change::Update {
+        let old = ["lib", "tool"].map(|name| {
+            let archive = fixture.versioned_plugin(&format!("{name}-old.zip"), name, "old");
+            member(archive, name, "0.9.0", Vec::new())
+        });
+        let plan =
+            |_: &Store, member: &ProviderMember| Ok(install_plan(fixture.game(), &member.archive));
+        store
+            .install_provider_stack(fixture.game(), &old, NativeInjectorPolicy::Refuse, plan)
+            .expect("old versions");
+    }
+    let installed = fixture.count("managed_packages");
+    let packages = match change {
+        Change::Install => installer.resolve(Some(&store), &package, None),
+        Change::Update => installer.resolve_update(&store, &package, None),
+    }
+    .expect("packages");
+    assert_eq!(packages.len(), 2);
     let review = installer
         .review(Some(&store), &fixture.cache(), packages, &[])
         .expect("review");
@@ -66,27 +101,42 @@ fn change_after_review(before: &str, after: &str) {
     assert_ne!(changed, reviewed);
     fs::write(&policy, changed).expect("changed module");
     let untouched = tree(fixture.game());
-    let install =
-        |store: &mut _| installer.install(store, &review, &[], NativeInjectorPolicy::Refuse);
+    let install = |store: &mut _| {
+        let refuse = NativeInjectorPolicy::Refuse;
+        match change {
+            Change::Install => installer
+                .install(store, &review, &[], refuse)
+                .map(|packages| packages.len()),
+            Change::Update => installer
+                .update(store, &review, &[], refuse)
+                .map(|changes| changes.len()),
+        }
+    };
 
     let error = install(&mut store).expect_err("a changed plan");
     assert_eq!(code_of(&error), Some(ErrorCode::PlanStale), "{error:#}");
     assert_eq!(tree(fixture.game()), untouched);
-    assert_eq!(fixture.count("managed_packages"), 0);
+    assert_eq!(fixture.count("managed_packages"), installed);
 
     fs::write(&policy, reviewed).expect("reviewed module");
-    assert_eq!(install(&mut store).expect("install").len(), 2);
+    assert_eq!(install(&mut store).expect("install"), 2);
 }
 
 #[test]
 fn a_plan_that_changes_after_the_review_installs_nothing() {
-    change_after_review("\"addons/\"", "\"stale/\"");
+    change_after_review(Change::Install, "\"addons/\"", "\"stale/\"");
+}
+
+#[test]
+fn an_update_checks_the_plan_of_every_package_before_the_first_change() {
+    let other_tool = r#"(suffix == "tool.plugin" and "moved/" or "addons/")"#;
+    change_after_review(Change::Update, "\"addons/\"", other_tool);
 }
 
 #[test]
 fn a_plan_that_an_earlier_package_changes_installs_nothing() {
     let depends_on_library = r#"(metadata("addons/lib.plugin") and "moved/" or "addons/")"#;
-    change_after_review("\"addons/\"", depends_on_library);
+    change_after_review(Change::Install, "\"addons/\"", depends_on_library);
 }
 
 #[test]

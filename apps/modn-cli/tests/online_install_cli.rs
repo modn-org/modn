@@ -201,10 +201,20 @@ fn a_needed_bucket_mod_updates_to_a_version_that_is_high_enough() {
     publish("5.3.9", &pin);
     world.refused(&update, "", "Team/Boats requires loader >=5.4.0");
     publish("5.10.0", &pin);
-    answer_of(&world.run(&update));
+    let done = answer_of(&world.run(&update));
     let library = fs::read(world.fixture.game.join("addons/Loader.dll")).expect("library");
     assert_eq!(library, b"new");
     world.refused(&["uninstall", loader, "--yes"], "", "Team/Boats");
+
+    world.publish("Boats", "1.3.0", &["Team-Loader-5.10.0"], b"native");
+    world.forget_answers();
+    let native = "--allow-native-injector";
+    answer_of(&world.run(&["online", "update", "Team/Boats", "--yes", native]));
+    let undo = done["operation_id"].as_str().expect("operation");
+    for flag in ["--dry-run", "--yes"] {
+        let text = "Team/Boats needs Team/Loader >=5.10.0";
+        world.refused(&["undo", undo, flag], "PLAN_BLOCKED", text);
+    }
 }
 
 #[test]

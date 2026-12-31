@@ -264,17 +264,7 @@ impl Store {
                 self.ready_provider_needs(game, install, Some(package_id))?
             }
         };
-        let needs_old = self.linked(vec![package_id.to_owned()], Link::Dependents)?;
-        if let Some(cycle) = self
-            .linked(needs, Link::Dependencies)?
-            .into_iter()
-            .find(|id| needs_old.contains(id))
-        {
-            bail!(
-                "{} would depend on {cycle}, which needs {package_id}: a dependency cycle",
-                successor.name()
-            );
-        }
+        self.ensure_no_cycle(&successor.name(), package_id, needs)?;
         self.control.checkpoint()?;
         let mut commit = RemovalCommit::default();
         let rewritten = Standing::of(self, game, package_id)?.written_paths(proposal);
@@ -321,6 +311,25 @@ impl Store {
                     format!("managed package {package_id} not found for selected game"),
                 )
             })
+    }
+
+    pub(crate) fn ensure_no_cycle(
+        &self,
+        name: &str,
+        package_id: &str,
+        needs: Vec<String>,
+    ) -> Result<()> {
+        let needs_old = self.linked(vec![package_id.to_owned()], Link::Dependents)?;
+        let reached = self.linked(needs, Link::Dependencies)?;
+        if let Some(cycle) = reached.into_iter().find(|id| needs_old.contains(id)) {
+            return Err(coded(
+                ErrorCode::PlanBlocked,
+                format!(
+                    "{name} would depend on {cycle}, which needs {package_id}: a dependency cycle"
+                ),
+            ));
+        }
+        Ok(())
     }
 
     fn linked(&self, start: Vec<String>, link: Link) -> Result<BTreeSet<String>> {

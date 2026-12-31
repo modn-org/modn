@@ -101,10 +101,9 @@ impl Site<'_> {
 fn row(origin: &ProviderProvenance, page: &Listing<PackagePage>) -> Result<Value> {
     let newest = page.value.entry.version.as_ref();
     let installed = ProviderPackageVersion::new(&origin.version)?;
-    let outdated = match newest {
-        Some(newest) => installed.is_older_than(newest)?,
-        None => false,
-    };
+    let outdated = newest
+        .map(|newest| installed.is_older_than(newest))
+        .transpose()?;
     Ok(json!({
         "newest": newest,
         "outdated": outdated,
@@ -119,13 +118,24 @@ fn print_row(row: &Value) {
         format!("no answer: {message}")
     } else if row["outdated"] == true {
         format!("{} is available", text("newest"))
-    } else {
+    } else if row["outdated"] == false {
         "current".to_owned()
+    } else {
+        "the site names no version".to_owned()
     };
+    let old = row["stale_seconds"]
+        .as_u64()
+        .map_or_else(String::new, |age| {
+            format!(", from an answer that is {} minutes old", age / 60)
+        });
     let pinned = if row["pinned"] == true {
         ", pinned"
     } else {
         ""
     };
-    println!("{} {}  {state}{pinned}", text("package"), text("installed"));
+    println!(
+        "{} {}  {state}{old}{pinned}",
+        text("package"),
+        text("installed")
+    );
 }

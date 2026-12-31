@@ -28,6 +28,7 @@ use anyhow::Result;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[cfg(test)]
 mod tests;
@@ -142,7 +143,7 @@ impl ProviderInstaller<'_> {
         }
         let version = match version {
             Some(version) => version.clone(),
-            None => self.newest(package)?,
+            None => self.newest(package)?.0,
         };
         let root = ProviderDependency::new(package.clone(), version);
         if !matches!(self.state(store, &root)?, ProviderNeedState::Missing) {
@@ -251,14 +252,18 @@ impl ProviderInstaller<'_> {
         Ok(plan)
     }
 
-    fn newest(&self, package: &ProviderPackage) -> Result<ProviderPackageVersion> {
-        let page = self.client.package(self.community, package)?.value;
-        page.entry.version.ok_or_else(|| {
+    fn newest(
+        &self,
+        package: &ProviderPackage,
+    ) -> Result<(ProviderPackageVersion, Option<Duration>)> {
+        let page = self.client.package(self.community, package)?;
+        let version = page.value.entry.version.ok_or_else(|| {
             coded(
                 ErrorCode::ModNotFound,
                 format!("{package} has no version to install"),
             )
-        })
+        })?;
+        Ok((version, page.stale))
     }
 
     fn preview(

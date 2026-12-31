@@ -127,6 +127,21 @@ impl Store {
         self.ensure_online_dependents_accept(game, old, Successor::Provider(install))
     }
 
+    /// Refuse `release` as the successor of `old` when an online mod needs a
+    /// higher version.
+    ///
+    /// # Errors
+    ///
+    /// Returns `PLAN_BLOCKED` with the name of that mod, or a state error.
+    pub fn ensure_release_dependents_accept(
+        &self,
+        game: &Path,
+        old: &ManagedPackage,
+        release: &CatalogRelease,
+    ) -> Result<()> {
+        self.ensure_online_dependents_accept(game, old, Successor::Catalog(release))
+    }
+
     pub(super) fn ensure_online_dependents_accept(
         &self,
         game: &Path,

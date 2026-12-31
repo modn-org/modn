@@ -126,6 +126,16 @@ pub(super) fn restores(
         if let Some(provided) = &provided {
             provided.ensure_native_injector_allowed(policy)?;
         }
+        if target.kind == HistoryKind::Update {
+            let current = current_package(store, target, package)?;
+            let game = &target.installation;
+            if let Some(provided) = &provided {
+                store.ensure_provider_dependents_accept(game, &current, provided)?;
+            }
+            if let Some(rebuilt) = &rebuilt {
+                store.ensure_release_dependents_accept(game, &current, rebuilt)?;
+            }
+        }
         let source = release.source.as_ref().with_context(|| {
             format!(
                 "{} was installed before releases were recorded; install it again",
@@ -173,13 +183,6 @@ pub(super) fn restores(
         let plan = match target.kind {
             HistoryKind::Update => {
                 let current = current_package(store, target, package)?;
-                if let Some(provided) = &provided {
-                    store.ensure_provider_dependents_accept(
-                        &target.installation,
-                        &current,
-                        provided,
-                    )?;
-                }
                 let replaced = current.paths();
                 let appdata = content_root_appdata(roots, &target.game_id, &target.installation)?;
                 preview(
