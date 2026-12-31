@@ -199,6 +199,11 @@ fn a_needed_bucket_mod_updates_to_a_version_that_is_high_enough() {
     publish("5.4.0", &pin);
     answer_of(&world.run(&["install", loader, "--file", &old, "--yes"]));
     answer_of(&world.install(&["Team/Boats", "--yes"]));
+    world.publish("Boats", "1.3.0", &["Team-Loader-5.10.0"], b"native");
+    world.forget_answers();
+    let plan = answer_of(&world.run(&["online", "update", "Team/Boats", "--dry-run"]));
+    assert_eq!(plan["unready"]["reason"], "older");
+    assert_eq!(plan["unready"]["catalog"]["mod_id"], "loader");
 
     let (new, pin) = bucket_archive(&world, "new");
     let update = ["update", loader, "--file", &new, "--yes"];
@@ -210,8 +215,6 @@ fn a_needed_bucket_mod_updates_to_a_version_that_is_high_enough() {
     assert_eq!(library, b"new");
     world.refused(&["uninstall", loader, "--yes"], "", "Team/Boats");
 
-    world.publish("Boats", "1.3.0", &["Team-Loader-5.10.0"], b"native");
-    world.forget_answers();
     let native = "--allow-native-injector";
     answer_of(&world.run(&["online", "update", "Team/Boats", "--yes", native]));
     let undo = done["operation_id"].as_str().expect("operation");

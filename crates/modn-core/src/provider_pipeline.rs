@@ -393,7 +393,10 @@ impl ProviderInstaller<'_> {
         let reason = match self.state(store, need)? {
             ProviderNeedState::Ready(_) => return Ok(true),
             ProviderNeedState::Damaged(id) => UnreadyReason::Damaged { id },
-            ProviderNeedState::Older(installed) => UnreadyReason::Older { installed },
+            ProviderNeedState::Older { version, catalog } => UnreadyReason::Older {
+                installed: version,
+                catalog,
+            },
             ProviderNeedState::Missing => match self.carrier(&need.package) {
                 None => return Ok(false),
                 Some(catalog) => UnreadyReason::InBucket {

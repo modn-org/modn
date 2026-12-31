@@ -1,7 +1,10 @@
 import { renderAsk } from '../library/ask.js';
 import { createOperationRuntime, isOperationActive } from '../operation-runtime.js';
 import { openPrompt } from '../prompt.js';
+import { showToast } from '../toast.js';
 import { element } from './dom.js';
+
+const CHANGED_PLAN = ['PLAN_STALE', 'PLAN_BLOCKED'];
 
 function busyText(state, busy) {
   switch (state.name) {
@@ -31,9 +34,10 @@ function busyText(state, busy) {
  * A protected review with one main button and Cancel. The main button commits
  * the reviewed plan in Rust; an approval refusal opens the protected approval
  * ask and resends with the granted approvals. Declining keeps the previous
- * approvals. A stale plan (`PLAN_STALE`) hands back through `onStale` so the
- * caller can plan and review again. `close` stops an install that has not
- * started its write; a started write runs to its end.
+ * approvals. A plan that changed since (`PLAN_STALE`, `PLAN_BLOCKED`) hands back
+ * through `onStale` so the caller can plan and review again. `close` stops an install that has not
+ * started its write; a started write runs to its end, and a toast then says
+ * why it failed.
  * @param {{title: string, label: string, busy?: string, testId: string,
  *   status: HTMLElement, content: HTMLElement[], approval: Object,
  *   blocked?: boolean} & ReviewActions} options `approval` holds the
@@ -58,6 +62,8 @@ export function openReview({
   const section = element('section', 'modn-review');
   section.setAttribute('data-modn-protected', 'install-review');
   const summary = element('h2', 'modn-review__summary', title);
+  summary.tabIndex = -1;
+  summary.autofocus = true;
   const body = element('div', 'modn-review__body');
   status.setAttribute('role', 'status');
   status.dataset.testid = `${testId}-status`;
@@ -67,7 +73,6 @@ export function openReview({
   install.type = 'button';
   install.dataset.testid = `${testId}-install`;
   install.disabled = blocked;
-  install.autofocus = true;
   const cancel = element('button', 'modn-review__close', 'Cancel');
   cancel.type = 'button';
   cancel.dataset.testid = `${testId}-close`;
@@ -80,6 +85,10 @@ export function openReview({
   let closeCurrent = () => {};
 
   function fail(message) {
+    if (closed) {
+      showToast(message);
+      return;
+    }
     status.textContent = message;
     status.classList.add('modn-review__status--error');
   }
@@ -148,7 +157,7 @@ export function openReview({
     },
     onSettled: () => (committed ? onDone() : undefined),
     onBlocked: (reason, code) => {
-      if (code === 'PLAN_STALE' && onStale) {
+      if (CHANGED_PLAN.includes(code) && onStale && !closed) {
         closeCurrent();
         void onStale();
         return;

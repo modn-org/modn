@@ -18,6 +18,9 @@ pub enum UnreadyReason {
     Older {
         /// The installed version.
         installed: String,
+        /// The bucket mod, when the package came from a bucket.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        catalog: Option<CatalogReference>,
     },
     /// A trusted bucket has the package, and it is not installed.
     InBucket {
@@ -65,7 +68,7 @@ impl fmt::Display for UnreadyNeed {
                 f,
                 "{package} is installed, but its files are missing or changed; repair {id} first"
             ),
-            UnreadyReason::Older { installed } => write!(
+            UnreadyReason::Older { installed, .. } => write!(
                 f,
                 "{package} {version} or later is needed, and {installed} is installed; update it first"
             ),

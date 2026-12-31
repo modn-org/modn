@@ -186,7 +186,13 @@ fn a_need_wants_an_intact_package_that_is_new_enough() {
     let lib = install_one(&mut fixture, "lib", Vec::new());
     for (lowest, expected) in [
         ("1.2.0", ProviderNeedState::Ready(lib.id.clone())),
-        ("1.10.0", ProviderNeedState::Older("1.2.0".to_owned())),
+        (
+            "1.10.0",
+            ProviderNeedState::Older {
+                version: "1.2.0".to_owned(),
+                catalog: None,
+            },
+        ),
     ] {
         assert_eq!(state(&fixture, &need("lib", lowest)), expected, "{lowest}");
     }

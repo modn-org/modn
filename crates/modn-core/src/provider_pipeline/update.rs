@@ -198,7 +198,7 @@ impl ProviderInstaller<'_> {
     }
 
     fn kept(&self, store: &Store, need: &ProviderDependency) -> Result<bool> {
-        if let ProviderNeedState::Older(_) = self.state(Some(store), need)? {
+        if let ProviderNeedState::Older { .. } = self.state(Some(store), need)? {
             if let Some(old) = self.managed(store, &need.package)? {
                 old.ensure_unpinned()?;
                 return Ok(false);

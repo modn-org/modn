@@ -77,7 +77,7 @@ export async function render(root, ctx, signal) {
 
   function showBar({ entry, provider }) {
     const rest = entry.catalog
-      ? `. The bucket ${entry.catalog.bucket} has this mod too. Modn installs that one.`
+      ? `. The bucket ${entry.catalog.bucket} has this mod too. A new install comes from there.`
       : '.';
     const note = element(
       'p',

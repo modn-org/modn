@@ -67,6 +67,7 @@ export function createOnlineActions(ctx, signal) {
   status.append(problem, fix, activity.element);
   let page = null;
   let buttons = [];
+  let drawn = '';
   let review = null;
   let reviewRun = null;
   let turn = 0;
@@ -79,6 +80,11 @@ export function createOnlineActions(ctx, signal) {
       }
     },
   });
+
+  function canKeep(next) {
+    const isBlocked = buttons.some(({ button }) => button.dataset.state === 'blocked');
+    return next === drawn && !isBlocked;
+  }
 
   function release() {
     for (const button of buttons) {
@@ -109,7 +115,9 @@ export function createOnlineActions(ctx, signal) {
   function showUnready(need) {
     const links = {
       in_bucket: () => ({ name: need.catalog.mod_id, href: detailsHref(ctx, need.catalog.mod_id) }),
-      older: () => ({ name: need.package, href: onlineHref(ctx, need.package) }),
+      older: () => (need.catalog ? links.in_bucket() : {
+        name: need.package, href: onlineHref(ctx, need.package),
+      }),
       damaged: () => ({ name: 'Home', href: pageHref(ctx, 'home') }),
     };
     showProblem(unreadyText(need, page.entry.package), links[need.reason]());
@@ -187,8 +195,10 @@ export function createOnlineActions(ctx, signal) {
       action: 'Uninstall',
       ariaLabel: `Uninstall ${page.entry.name}`,
       testId: 'online-uninstall',
-      run: ({ runId }) =>
-        uninstall({ gameId: ctx.gameId, path: ctx.path, packageId: installed.id, runId }),
+      run: ({ runId }) => {
+        showProblem('');
+        return uninstall({ gameId: ctx.gameId, path: ctx.path, packageId: installed.id, runId });
+      },
       onError: showProblem,
     });
   }
@@ -217,15 +227,25 @@ export function createOnlineActions(ctx, signal) {
       ({ provider: origin }) => origin?.provider === provider.id && origin.package === entry.package,
     );
     const change = changeFor(entry, installed);
+    showProblem('');
+    state.textContent = stateOf(installed);
+    const next = JSON.stringify([entry, change, installed?.id]);
+    if (canKeep(next)) {
+      return;
+    }
+    const hadFocus = row.contains(document.activeElement);
     release();
+    drawn = next;
     if (change) {
       buttons.push(changeButton(change));
     }
     if (installed) {
       buttons.push(uninstallButton(installed));
     }
-    state.textContent = stateOf(installed);
     row.replaceChildren(...buttons.map(({ element: node }) => node));
+    if (hadFocus) {
+      buttons[0]?.button.focus();
+    }
   }
 
   return {

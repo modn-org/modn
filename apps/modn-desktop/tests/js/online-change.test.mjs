@@ -178,17 +178,32 @@ test('a review names old versions, code, replaced files and known downloads', as
   await page.press('online-change');
   const row = page.text('online-review-Team/Boats');
   assert.match(row, /Update from 1\.9\.0/);
-  assert.match(row, /Plug-in code: a\.dll.*Native code: b\.dll.*Replaces c\.cfg of Team\/Rafts/);
+  assert.match(row, /Plug-in codea\.dllNative codeb\.dllReplaces c\.cfg of Team\/Rafts/);
   assert.match(page.text('prompt'), /1 mod, 1 file/);
   assert.doesNotMatch(page.text('prompt'), /first download/);
   assert.equal(page.text('online-review-approval'), 'Approval needed: native code.');
 });
 
 test('an install asks for native code and programs before it writes', async () => {
-  const blockers = [{ code: 'EXECUTABLE_PAYLOAD', executable: 'tool.exe', message: '' }];
-  const review = report([change('Boats', { native_libraries: ['b.dll'] }, { blockers })]);
+  const program = {
+    operations: [{ source: 'b', destination: 'tool.exe' }],
+    overrides: [{ destination: 'tool.exe', replaced_package: 'Team/Rafts' }],
+  };
+  const review = report(
+    [change('Loader'), change('Boats', { native_libraries: ['b.dll'] }, program)],
+    { executables: ['tool.exe'] },
+  );
   const page = await open({ answers: { review_online: review } });
   await page.press('online-change');
+  assert.match(
+    page.text('online-review-Team/Boats'),
+    /Native codeb\.dllProgramstool\.exeReplaces tool\.exe of Team\/Rafts/,
+  );
+  assert.doesNotMatch(page.text('online-review-Team/Loader'), /Programs/);
+  assert.equal(
+    page.text('online-review-approval'),
+    'Approval needed: native code, 1 executable.',
+  );
   assert.equal(page.by('online-review-install').disabled, false);
   await page.press('online-review-install');
   assert.equal(page.named('change_online').length, 0);
@@ -200,34 +215,55 @@ test('an install asks for native code and programs before it writes', async () =
 });
 
 test('a blocked mod says why and cannot be installed', async () => {
-  const blockers = [{ code: 'EXISTING_FILE', message: '' }];
-  const page = await open({
-    answers: { review_online: report([change('Loader', {}, { blockers }), change('Boats')]) },
-  });
+  for (const [code, executable, text] of [
+    ['EXISTING_FILE', null, /already has files/],
+    ['EXECUTABLE_PAYLOAD', 'tool.exe', /has a program that Modn does not install/],
+  ]) {
+    const blockers = [{ code, executable, message: '' }];
+    const mods = [change('Loader', {}, { blockers }), change('Boats')];
+    const page = await open({ answers: { review_online: report(mods, { reviewable: false }) } });
+    await page.press('online-change');
+    assert.match(page.text('online-review-Team/Loader'), text);
+    assert.equal(page.by('online-review-install').disabled, true);
+    assert.match(page.text('prompt'), /Modn blocked this plan/);
+  }
+  const closed = await open({ answers: { review_online: report(undefined, { reviewable: false }) } });
+  await closed.press('online-change');
+  assert.equal(closed.by('online-review-install').disabled, true);
+});
+
+test('a review writes out the invisible characters of a file name', async () => {
+  const name = 'a\u202Egpj.exe';
+  const operations = [{ source: 'a', destination: name }];
+  const mod = change('Boats', { plugins: [name] }, { operations });
+  const page = await open({ answers: { review_online: report([mod], { executables: [name] }) } });
   await page.press('online-change');
-  assert.match(page.text('online-review-Team/Loader'), /already has files/);
-  assert.equal(page.by('online-review-install').disabled, true);
-  assert.match(page.text('prompt'), /Modn blocked this plan/);
+  assert.equal(page.text('prompt').split('a<U+202E>gpj.exe').length, 4);
+  await page.press('online-review-install');
+  assert.match(page.text('prompt'), /a<U\+202E>gpj\.exe/);
+  assert.ok(!page.text('prompt').includes('\u202E'));
 });
 
 test('a plan that changed is shown again before anything is written', async () => {
-  let tries = 0;
-  const page = await open({
-    answers: {
-      change_online: () => {
-        tries += 1;
-        return tries === 1 ? Promise.reject({ code: 'PLAN_STALE' }) : { operationId: 'op-1' };
+  for (const code of ['PLAN_STALE', 'PLAN_BLOCKED']) {
+    let tries = 0;
+    const page = await open({
+      answers: {
+        change_online: () => {
+          tries += 1;
+          return tries === 1 ? Promise.reject({ code }) : { operationId: 'op-1' };
+        },
       },
-    },
-  });
-  await page.press('online-change');
-  await page.press('online-review-install');
-  assert.equal(page.named('review_online').length, 2);
-  assert.equal(page.by('prompt').open, true);
-  assert.equal(lastToast().textContent, messageFor('PLAN_STALE'));
-  await page.press('online-review-install');
-  assert.equal(tries, 2);
-  assert.equal(page.by('prompt').open, false);
+    });
+    await page.press('online-change');
+    await page.press('online-review-install');
+    assert.equal(page.named('review_online').length, 2);
+    assert.equal(page.by('prompt').open, true);
+    assert.equal(lastToast().textContent, messageFor('PLAN_STALE'));
+    await page.press('online-review-install');
+    assert.equal(tries, 2);
+    assert.equal(page.by('prompt').open, false);
+  }
 });
 
 test('a needed mod that is not ready leads to the page where the user can fix it', async () => {
@@ -236,6 +272,7 @@ test('a needed mod that is not ready leads to the page where the user can fix it
   for (const [unready, text, href] of [
     [{ ...need, reason: 'in_bucket', catalog }, /bucket main has it as loader/, `#/game/demo/mod/loader${PATH}`],
     [{ ...need, reason: 'older', installed: '5.4.0' }, /Team\/Loader 5\.5\.0, and version 5\.4\.0/, /online\/Team/],
+    [{ ...need, reason: 'older', installed: '5.4.0', catalog }, /Update it first/, `#/game/demo/mod/loader${PATH}`],
     [{ ...need, reason: 'damaged', id: 'x' }, /needs Team\/Loader, and files of it changed/, `#/game/demo${PATH}`],
     [{ package: 'Team/Boats', reason: 'damaged', id: 'x' }, /^Files of this mod changed/, `#/game/demo${PATH}`],
   ]) {
@@ -297,11 +334,41 @@ test('leaving the page stops the download and closes the review', async () => {
   assert.equal(reading.named('cancel_run').length, 0);
 });
 
+test('a write that fails after the user left the page says so in a toast', async () => {
+  for (const code of ['NETWORK', 'PLAN_BLOCKED']) {
+    const slow = deferred();
+    const page = await open({ answers: { change_online: () => slow.promise } });
+    await page.press('online-change');
+    await page.press('online-review-install');
+    page.controller.abort();
+    slow.reject({ code });
+    await settle();
+    assert.equal(lastToast().textContent, messageFor(code));
+    assert.equal(page.named('review_online').length, 1);
+  }
+});
+
+test('the buttons stay when nothing changed, and the focus moves to the next one', async () => {
+  const page = await open();
+  const button = page.by('online-change');
+  await page.press('online-change');
+  await page.press('online-review-close');
+  assert.equal(page.by('online-change'), button);
+  button.focus();
+  await page.press('online-change');
+  page.state.packages = [installed('1.10.0')];
+  await page.press('online-review-install');
+  assert.equal(document.activeElement, page.by('online-uninstall'));
+});
+
 test('a mod of a bucket or a page without a game folder offers no install', async () => {
   const catalog = { bucket: 'main', mod: 'boats', name: 'Boats' };
   const carried = await open({ entry: { catalog } });
   assert.equal(carried.by('online-change'), null);
   assert.ok(carried.by('online-open-catalog'));
+  assert.match(carried.text('online-mod-note'), /bucket main has this mod too\. A new install comes from there/);
+  const older = await open({ entry: { catalog }, packages: [installed('1.9.0')] });
+  assert.equal(older.by('online-change').getAttribute('aria-label'), 'Update Boats');
   const loose = await open({ ctx: { ...CTX, path: '' } });
   assert.equal(loose.by('online-change'), null);
   assert.equal(loose.text('online-mod-state'), 'Choose an installation first.');
@@ -317,6 +384,41 @@ test('an uninstall removes the mod of this page', async () => {
   await page.press('online-uninstall');
   assert.equal(page.named('uninstall')[0].args.packageId, 'online-1');
   assert.equal(page.text('online-mod-state'), 'Not installed');
+});
+
+test('a later answer clears a failed one and frees a blocked button', async () => {
+  let fails = false;
+  const list = () => (fails ? Promise.reject({ code: 'STATE_ERROR' }) : [installed('1.9.0')]);
+  const page = await open({
+    answers: { list_packages: list, uninstall: () => Promise.reject({ code: 'PACKAGE_NEEDED' }) },
+  });
+  await page.press('online-uninstall');
+  assert.equal(page.by('online-uninstall').disabled, true);
+  fails = true;
+  await page.press('online-change');
+  await page.press('online-review-install');
+  assert.equal(page.text('online-mod-problem'), messageFor('STATE_ERROR'));
+  fails = false;
+  await page.press('toast-undo');
+  assert.equal(page.text('online-mod-problem'), '');
+  assert.equal(page.by('online-uninstall').disabled, false);
+});
+
+test('a new change clears the problem of the one before it', async () => {
+  const slow = deferred();
+  const need = { package: 'Team/Loader', version: '5.5.0', reason: 'damaged', id: 'x' };
+  const page = await open({
+    packages: [installed('1.9.0')],
+    answers: { review_online: report([], { unready: need }), uninstall: () => slow.promise },
+  });
+  await page.press('online-change');
+  assert.equal(page.by('online-mod-fix').hidden, false);
+  await page.press('online-uninstall');
+  assert.equal(page.text('online-mod-problem'), '');
+  assert.equal(page.by('online-mod-fix').hidden, true);
+  slow.reject({ code: 'STATE_ERROR' });
+  await settle();
+  assert.equal(page.text('online-mod-problem'), messageFor('STATE_ERROR'));
 });
 
 test('an installed online mod in the library leads to its online page', () => {

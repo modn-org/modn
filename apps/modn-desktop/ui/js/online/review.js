@@ -1,7 +1,8 @@
 import { element } from '../details/dom.js';
-import { approvalNeeds, operationRow, uncoveredOf } from '../details/plan.js';
+import { approvalNeeds, operationRow } from '../details/plan.js';
 import { reasonsOf } from '../details/plan-report.js';
 import { openReview } from '../details/review.js';
+import { visibleName } from '../path.js';
 
 const FILES = ['file', 'files'];
 const MODS = ['mod', 'mods'];
@@ -14,21 +15,16 @@ function list(value) {
   return Array.isArray(value) ? value : [];
 }
 
-function needsOf(packages) {
-  const blockers = packages.flatMap(({ plan }) => list(plan?.blockers));
-  return {
-    native_injector: packages.some((item) => list(item.native_libraries).length > 0),
-    executables: [...new Set(uncoveredOf(blockers).executables)],
-  };
+function codeFiles(label, files) {
+  if (files.length === 0) {
+    return [];
+  }
+  const names = element('ul', 'modn-review__list');
+  names.append(...files.map((name) => element('li', 'modn-review__path', visibleName(name))));
+  return [element('p', 'modn-review__muted', label), names];
 }
 
-function codeLine(label, files) {
-  return files.length > 0
-    ? [element('p', 'modn-review__muted', `${label}: ${files.join(', ')}`)]
-    : [];
-}
-
-function packageItem(item, uncovered) {
+function packageItem(item, programs) {
   const row = element('li', 'modn-review__body');
   row.dataset.testid = `online-review-${item.package}`;
   const head = element('div', 'modn-review__row');
@@ -38,12 +34,17 @@ function packageItem(item, uncovered) {
     element('span', 'modn-review__tag', change),
   );
   row.append(head);
-  row.append(...codeLine('Plug-in code', list(item.plugins)));
-  row.append(...codeLine('Native code', list(item.native_libraries)));
-  for (const { destination, replaced_package: other } of list(item.plan?.overrides)) {
-    row.append(element('p', 'modn-review__muted', `Replaces ${destination} of ${other}`));
-  }
   const operations = list(item.plan?.operations);
+  const targets = operations.map(({ destination }) => destination);
+  row.append(
+    ...codeFiles('Plug-in code', list(item.plugins)),
+    ...codeFiles('Native code', list(item.native_libraries)),
+    ...codeFiles('Programs', targets.filter((path) => programs.includes(path))),
+  );
+  for (const { destination, replaced_package: other } of list(item.plan?.overrides)) {
+    const text = `Replaces ${visibleName(destination)} of ${other}`;
+    row.append(element('p', 'modn-review__muted', text));
+  }
   if (operations.length > 0) {
     const files = element('details', 'modn-review__muted');
     const names = element('ul', 'modn-review__list');
@@ -51,13 +52,13 @@ function packageItem(item, uncovered) {
     files.append(element('summary', 'modn-review__muted', count(operations.length, FILES)), names);
     row.append(files);
   }
-  const reasons = reasonsOf({ plan: item.plan, approval: { uncovered } });
+  const reasons = reasonsOf({ plan: item.plan });
   for (const { code, text } of reasons) {
     const reason = element('p', 'modn-review__blocker', text);
     reason.dataset.code = code;
     row.append(reason);
   }
-  return { row, files: operations.length, isBlocked: reasons.length > 0 };
+  return { row, files: operations.length };
 }
 
 function refuseWithout(approvals, uncovered) {
@@ -74,8 +75,9 @@ function refuseWithout(approvals, uncovered) {
 /**
  * The protected review of one install or update from the online mod site:
  * every mod that changes, with its code, its files and the reasons that block
- * it. The main button asks for the approvals that the plan needs, and then
- * sends them with the identity of this review.
+ * it. The plan already holds the programs that need an approval, so the review
+ * shows all that the approved install writes. The main button asks for the
+ * approvals, and then sends them with the identity of this review.
  * @param {{report: Awaited<ReturnType<typeof import('../api.js').reviewOnline>>,
  *   name: string, site: string, change: 'install'|'update', target: string,
  *   onInstall: (approvals: {native: boolean, executables: string[]},
@@ -85,9 +87,12 @@ function refuseWithout(approvals, uncovered) {
  */
 export function openOnlineReview({ report, name, site, change, target, onInstall, ...actions }) {
   const packages = list(report.packages);
-  const uncovered = needsOf(packages);
-  const items = packages.map((item) => packageItem(item, uncovered));
-  const blocked = items.some(({ isBlocked }) => isBlocked);
+  const uncovered = {
+    native_injector: packages.some((item) => list(item.native_libraries).length > 0),
+    executables: list(report.executables),
+  };
+  const items = packages.map((item) => packageItem(item, uncovered.executables));
+  const blocked = report.reviewable !== true;
   const files = items.reduce((sum, item) => sum + item.files, 0);
 
   const status = element('p', 'modn-review__status');
