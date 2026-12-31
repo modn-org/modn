@@ -1,6 +1,6 @@
 # Third-party notices
 
-Audited binary dependency notices for the Modn release files (v0.11.0,
+Audited binary dependency notices for the Modn release files (v0.12.0,
 target `x86_64-unknown-linux-gnu`, generated from `Cargo.lock` by
 `.github/scripts/generate_desktop_notices.py`).
 
