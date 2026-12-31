@@ -82,7 +82,10 @@ EXPECTED_NOTICES = {
     "cfg_aliases@0.2.2/NOTICES.md": "code from `tectonic_cfg_support`, under the MIT license below",
 }
 LICENSE_NAME = re.compile(r"(?i)(licen[sc]e|copying|copyright|unlicense)")
-COPYRIGHT = re.compile(r"(?i)^\W*(copyright\b.*(\d{4}|\(c\)|\u00a9)|\(c\)\s*\d{4}|\u00a9)")
+COPYRIGHT = re.compile(
+    r"(?i:^\W*copyright\b.*(\d{4}|\(c\)|\u00a9)|\bcopyright \(c\)|^\W*\(c\)\s*\d{4}|\u00a9)"
+    r"|^\W*Copyright [A-Z][a-z]|^PackageCopyrightText:"
+)
 TEMPLATE = re.compile(r"[\[{<](yyyy|year)")
 TOKEN_PATTERN = re.compile(r"\(|\)|\bAND\b|\bOR\b|/|[^()/\s]+")
 
@@ -206,19 +209,24 @@ def check_notice_files(crates: list[dict]) -> None:
 
 def copyright_lines(pkg: dict) -> list[str]:
     folder = Path(pkg["manifest_path"]).parent
-    files = [path for path in folder.iterdir() if path.is_file() and LICENSE_NAME.match(path.name)]
+    files = [
+        path
+        for path in folder.iterdir()
+        if path.is_file() and LICENSE_NAME.match(path.name) and "GPL" not in path.name.upper()
+    ]
     if pkg["name"] == "lua-src":
         files.append(max(folder.glob("lua-5.4*/lua.h")))
     found: dict[str, None] = {}
     for path in sorted(files):
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for line in re.sub(r"(?i)(copyright \(c\))\s*\n\s*", r"\1 ", text).splitlines():
             line = " ".join(line.strip().strip("*#/;").split())
-            if COPYRIGHT.match(line) and not TEMPLATE.search(line):
+            if COPYRIGHT.search(line) and not TEMPLATE.search(line):
                 found[line] = None
     if found:
         return list(found)
     authors = ", ".join(pkg.get("authors") or [])
-    return [f"no copyright line in the package; authors: {authors or 'not named'}"]
+    return [f"no copyright line found; authors: {authors or 'not named'}"]
 
 
 def render_notices(target: Target, app_version: str, crates: list[dict]) -> str:
