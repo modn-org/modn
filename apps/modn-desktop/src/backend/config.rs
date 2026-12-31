@@ -9,9 +9,26 @@ pub(crate) const NXM_HANDLER_FLAGS: [&str; 2] =
     ["--register-nxm-handler", "--unregister-nxm-handler"];
 pub(crate) const SILENT_FLAG: &str = "--silent";
 
+pub(super) const CLI_FILE: &str = if cfg!(windows) { "modn.exe" } else { "modn" };
+
 pub(super) struct LaunchDefaults<'a> {
     pub exe_dir: Option<&'a Path>,
-    pub local_app_data: Option<&'a Path>,
+    pub data_home: Option<&'a Path>,
+}
+
+pub(super) fn data_home() -> Option<PathBuf> {
+    let folder = |name: &str| {
+        std::env::var_os(name)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    let local = folder("LOCALAPPDATA");
+    if cfg!(windows) {
+        return local;
+    }
+    local
+        .or_else(|| folder("XDG_STATE_HOME"))
+        .or_else(|| Some(folder("HOME")?.join(".local/state")))
 }
 
 #[cfg(test)]
@@ -19,7 +36,7 @@ impl LaunchDefaults<'_> {
     pub(super) fn empty() -> Self {
         Self {
             exe_dir: None,
-            local_app_data: None,
+            data_home: None,
         }
     }
 }
@@ -77,30 +94,35 @@ where
         }
     }
     if result.binary.as_os_str().is_empty() {
-        let Some(exe_dir) = defaults.exe_dir else {
+        let sibling = defaults
+            .exe_dir
+            .map(|folder| folder.join(CLI_FILE))
+            .filter(|file| file.is_file());
+        let Some(sibling) = sibling else {
             bail!(
-                "Cannot find modn.exe next to modn-desktop.exe. Reinstall Modn or pass --backend <absolute modn.exe>."
+                "Cannot find {CLI_FILE} next to the Modn Desktop program. Reinstall Modn or pass --backend <absolute {CLI_FILE}>."
             );
         };
-        let candidate = exe_dir.join("modn.exe");
-        if !candidate.is_file() {
-            bail!(
-                "Cannot find modn.exe next to modn-desktop.exe. Reinstall Modn or pass --backend <absolute modn.exe>."
-            );
-        }
-        result.binary = fs::canonicalize(candidate)?;
+        result.binary = fs::canonicalize(sibling)?;
     }
     if result.state.as_os_str().is_empty() {
-        let base = result.data.as_deref().or(defaults.local_app_data);
+        let base = result.data.as_deref().or(defaults.data_home);
         let Some(base) = base.filter(|path| path.is_absolute()) else {
             bail!(
-                "Cannot determine default manager state directory because LOCALAPPDATA is not set. Pass --state-dir <absolute manager directory>."
+                "Cannot determine default manager state directory because {} is not set. Pass --state-dir <absolute manager directory>.",
+                if cfg!(windows) {
+                    "LOCALAPPDATA"
+                } else {
+                    "HOME"
+                }
             );
         };
         result.state = base.join("modn");
     }
     if !result.binary.is_file() || !result.state.is_absolute() {
-        bail!("Launch with --backend <absolute modn.exe> --state-dir <absolute manager directory>");
+        bail!(
+            "Launch with --backend <absolute {CLI_FILE}> --state-dir <absolute manager directory>"
+        );
     }
     #[cfg(windows)]
     if !result

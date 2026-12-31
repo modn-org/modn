@@ -2,7 +2,11 @@ use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
-pub(crate) const ASSET_BASE: &str = "http://modn-theme.localhost/";
+pub(crate) const ASSET_BASE: &str = if cfg!(windows) {
+    "http://modn-theme.localhost/"
+} else {
+    "modn-theme://localhost/"
+};
 
 const TICKET_PREFIX: &str = "/t/";
 

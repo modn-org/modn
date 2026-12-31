@@ -90,12 +90,10 @@ impl Backend {
         let exe_dir = std::env::current_exe()
             .ok()
             .and_then(|path| path.parent().map(Path::to_path_buf));
-        let local_app_data = std::env::var_os("LOCALAPPDATA")
-            .filter(|value| !value.is_empty())
-            .map(PathBuf::from);
+        let data_home = config::data_home();
         let defaults = config::LaunchDefaults {
             exe_dir: exe_dir.as_deref(),
-            local_app_data: local_app_data.as_deref(),
+            data_home: data_home.as_deref(),
         };
         config::parse_args_with(std::env::args_os().skip(1), defaults)
     }

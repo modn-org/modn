@@ -7,7 +7,6 @@ use crate::app::state::Runs;
 use crate::app::work_gate::{ClosedGate, WorkGate};
 use serde_json::json;
 use std::fs;
-use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -144,8 +143,11 @@ fn a_cancelled_update_does_not_reach_the_installer() {
     let _ = fs::remove_dir_all(&directory);
 }
 
+#[cfg(windows)]
 #[test]
 fn a_running_program_beside_the_app_blocks_the_installer() {
+    use std::os::windows::fs::OpenOptionsExt;
+
     let directory = temp_directory("sibling");
     let executable = directory.join("modn-desktop.exe");
     fs::write(&executable, b"app").expect("app");

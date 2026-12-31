@@ -1,14 +1,12 @@
+use super::platform::system_is_dark;
 use super::setting_file;
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
 use tauri::Theme;
 use tauri::window::Color;
-use windows_registry::CURRENT_USER;
 
 const APPEARANCE_FILE: &str = "appearance.json";
-const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-const DARK_MODE_VALUE: &str = "AppsUseLightTheme";
 const LIGHT_SURFACE: Color = Color(255, 255, 255, 255);
 const DARK_SURFACE: Color = Color(15, 22, 20, 255);
 
@@ -70,15 +68,6 @@ impl AppearanceMode {
 
 fn surface_for(dark: bool) -> Color {
     if dark { DARK_SURFACE } else { LIGHT_SURFACE }
-}
-
-// Windows stores 0 in AppsUseLightTheme when the app theme is dark.
-fn system_is_dark() -> bool {
-    CURRENT_USER
-        .open(PERSONALIZE_KEY)
-        .ok()
-        .and_then(|key| key.get_u32(DARK_MODE_VALUE).ok())
-        .is_some_and(|value| value == 0)
 }
 
 #[derive(Debug)]

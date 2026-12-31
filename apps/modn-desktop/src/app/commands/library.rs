@@ -119,12 +119,7 @@ fn reveal(log: &std::path::Path) -> Result<(), ()> {
 
 #[cfg(not(feature = "verification"))]
 fn reveal(log: &std::path::Path) -> Result<(), ()> {
-    let folder = log.parent().ok_or(())?;
-    std::process::Command::new("explorer.exe")
-        .arg(folder)
-        .spawn()
-        .map(drop)
-        .map_err(drop)
+    crate::app::platform::open_folder(log.parent().ok_or(())?)
 }
 
 fn write_clipboard(
@@ -145,19 +140,9 @@ pub(super) fn file_sink(path: Option<std::ffi::OsString>, text: &str) -> Result<
     std::fs::write(path, text).map_err(|_| ())
 }
 
-// Verification builds write the clipboard text to a file instead; this keeps
-// Cargo's unused_dependencies lint quiet for `--all-features` builds.
-#[cfg(feature = "verification")]
-use clipboard_win as _;
-
 #[cfg(not(feature = "verification"))]
 fn destination(text: &str) -> Result<(), ()> {
-    system_clipboard(text)
-}
-
-#[cfg(not(feature = "verification"))]
-fn system_clipboard(text: &str) -> Result<(), ()> {
-    clipboard_win::set_clipboard_string(text).map_err(|_| ())
+    crate::app::platform::copy_text(text)
 }
 
 async fn doctor_report(state: &AppState, args: Vec<OsString>) -> Result<String, CommandError> {

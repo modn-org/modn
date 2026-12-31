@@ -2,8 +2,8 @@ use crate::app::error::CommandError;
 
 const LENGTH_LIMIT: usize = 2048;
 
-// The address goes to the Windows protocol handler, so another scheme could
-// start a program.
+// The address goes to the protocol handler of the system, so another scheme
+// could start a program.
 fn is_web_address(url: &str) -> bool {
     url.len() <= LENGTH_LIMIT
         && url
@@ -31,11 +31,7 @@ fn launch(url: &str) -> Result<(), ()> {
 
 #[cfg(not(feature = "verification"))]
 fn launch(url: &str) -> Result<(), ()> {
-    std::process::Command::new("rundll32.exe")
-        .args(["url.dll,FileProtocolHandler", url])
-        .spawn()
-        .map(drop)
-        .map_err(drop)
+    crate::app::platform::open_address(url)
 }
 
 #[cfg(test)]

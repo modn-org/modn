@@ -1,4 +1,4 @@
-#![cfg(windows)]
+#![cfg(any(windows, target_os = "linux"))]
 
 #[path = "backend_contract/digest.rs"]
 mod digest;

@@ -10,7 +10,7 @@ function statusText(auth) {
   if (auth.source === 'environment') {
     return 'Signed in via MODN_NEXUS_API_KEY environment variable.';
   }
-  return 'Signed in to Nexus Mods (stored in the Windows credential store).';
+  return 'Signed in to Nexus Mods (stored in the credential store of your system).';
 }
 
 /**
@@ -34,7 +34,7 @@ export function createAccountsSection(api = {}) {
   const info = element(
     'p',
     'modn-muted',
-    'Signing in opens Nexus Mods in your browser for approval. Your API key is stored in the Windows credential store and never reaches the app window.',
+    'Signing in opens Nexus Mods in your browser for approval. Your API key is stored in the credential store of your system and never reaches the app window.',
   );
   const note = element('p', 'modn-muted', '');
   note.dataset.testid = 'settings-nexus-note';

@@ -87,6 +87,9 @@ jobs:
         with:
           prefix-key: "v1-rust"
       - uses: taiki-e/install-action@nextest
+      - name: Install the libraries of the desktop app (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends libwebkit2gtk-4.1-dev libdbus-1-dev
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo nextest run --workspace --locked
@@ -103,8 +106,7 @@ jobs:
           MODN_BIN: target/debug/modn
       - name: Print the Node version that runs the UI behaviour tests
         run: node --version
-      - name: Verify desktop backend contracts (Windows)
-        if: runner.os == 'Windows'
+      - name: Verify desktop backend contracts
         run: cargo test -p modn-desktop --all-features --locked --bins --test backend_contract --test app_commands --test theme_commands
       - name: Audit desktop third-party notices (Windows)
         if: runner.os == 'Windows'

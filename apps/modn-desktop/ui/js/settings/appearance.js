@@ -76,7 +76,7 @@ export function createAppearanceSection(api = {}) {
   fieldset.append(legend, row);
   card.append(
     fieldset,
-    element('p', 'modn-muted', 'Follows Windows appearance when set to System. Game themes still apply per game.'),
+    element('p', 'modn-muted', 'Follows the appearance of your system when set to System. Game themes still apply per game.'),
     note,
   );
 

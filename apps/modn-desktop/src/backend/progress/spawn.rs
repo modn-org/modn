@@ -4,6 +4,25 @@ use std::io;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
+// The CLI finds Steam and its own folders with HOME, and it starts a game or a
+// browser in the session of the user.
+#[cfg(target_os = "linux")]
+const SESSION: [&str; 13] = [
+    "HOME",
+    "LANG",
+    "TMPDIR",
+    "DISPLAY",
+    "XAUTHORITY",
+    "WAYLAND_DISPLAY",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "XDG_CONFIG_HOME",
+    "XDG_CURRENT_DESKTOP",
+    "XDG_DATA_DIRS",
+    "XDG_DATA_HOME",
+    "XDG_RUNTIME_DIR",
+    "XDG_STATE_HOME",
+];
+
 pub(crate) fn spawn(backend: &Backend, args: &[OsString], stdin: Stdio) -> io::Result<Child> {
     let mut command = Command::new(&backend.binary);
     command.args([
@@ -45,6 +64,12 @@ pub(crate) fn spawn(backend: &Backend, args: &[OsString], stdin: Stdio) -> io::R
         if let Some(value) = std::env::var_os(name)
             && is_absolute_windows_path(&value)
         {
+            command.env(name, value);
+        }
+    }
+    #[cfg(target_os = "linux")]
+    for name in SESSION {
+        if let Some(value) = std::env::var_os(name) {
             command.env(name, value);
         }
     }

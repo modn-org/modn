@@ -8,7 +8,11 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use tauri::Manager;
 
-pub(crate) const MEDIA_BASE: &str = "http://modn-media.localhost/";
+pub(crate) const MEDIA_BASE: &str = if cfg!(windows) {
+    "http://modn-media.localhost/"
+} else {
+    "modn-media://localhost/"
+};
 const MEDIA_LIMIT: u64 = 8 * 1024 * 1024;
 
 #[derive(Default)]
