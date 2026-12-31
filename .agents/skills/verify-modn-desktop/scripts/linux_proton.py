@@ -15,7 +15,7 @@ APP_ID = "2379780"
 ADDRESS = f"steam://rungameid/{APP_ID}"
 LOADER, LOADER_NAME = "proton-loader", "Proton Loader"
 MOD, MOD_NAME = "proton-mod", "Proton Mod"
-STORE_OVERRIDES = ("APPDATA", "MODN_APPDATA", "MODN_STORE_LIBRARIES")
+OVERRIDES = ("MODN_APPDATA", "MODN_STORE_LIBRARIES")
 
 
 class ProtonGame:
@@ -28,7 +28,7 @@ class ProtonGame:
         self.mod = roaming / "Balatro" / "Mods" / MOD / "main.lua"
         self.starts = fixture.root / "started.txt"
 
-        library = json.dumps(str(steamapps.parent))
+        library = json.dumps(str(steamapps.parent), ensure_ascii=False)
         write(
             steamapps / "libraryfolders.vdf",
             f'"libraryfolders"\n{{\n\t"0"\n\t{{\n\t\t"path"\t\t{library}\n\t}}\n}}\n',
@@ -40,13 +40,14 @@ class ProtonGame:
         )
         write(self.folder / "Balatro.exe", "fixture")
         write(roaming / "Balatro" / "settings.jkr", "the settings of the player")
-        self.before = self.files()
+        self.mod.parent.parent.mkdir()
+        self.before = self.contents()
 
         opener = fixture.root / "bin" / "xdg-open"
         write(opener, f'#!/bin/sh\nprintf "%s\\n" "$1" >> "{self.starts}"\n')
         opener.chmod(0o755)
         env["PATH"] = f"{opener.parent}:{env['PATH']}"
-        for name in STORE_OVERRIDES:
+        for name in OVERRIDES:
             env.pop(name, None)
 
         add_catalog_release(
@@ -54,8 +55,9 @@ class ProtonGame:
         )
         add_catalog_release(fixture, GAME, MOD, "1.0.0", {f"{MOD}/main.lua": "return 1"}, name=MOD_NAME)
 
-    def files(self):
-        return snapshot(self.folder), snapshot(self.prefix)
+    def contents(self):
+        folders = {path for root in (self.folder, self.prefix) for path in root.rglob("*") if path.is_dir()}
+        return folders, snapshot(self.folder), snapshot(self.prefix)
 
     def started(self):
         return self.starts.read_text(encoding="utf-8") if self.starts.exists() else ""
@@ -101,7 +103,7 @@ def check_app(window, game, results):
     for mod_id in (MOD, LOADER):
         window.activate(f'[data-testid="recent-undo"][aria-label="Undo Installed {mod_id}"]')
         window.wait_text(f"Uninstalled {mod_id}")
-    require(game.files() == game.before, "The undo in the app left a change")
+    require(game.contents() == game.before, "The undo in the app left a change")
     results.append("proton-app")
 
 
@@ -129,5 +131,5 @@ def check_cli(cli, state, env, game, results):
 
     for operation in reversed(operations):
         modn("undo", operation, "--yes")
-    require(game.files() == game.before, "The undo of the CLI left a change")
+    require(game.contents() == game.before, "The undo of the CLI left a change")
     results.append("proton-cli")

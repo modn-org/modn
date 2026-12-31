@@ -16,6 +16,8 @@ on:
       - .agents/skills/verify-modn-desktop/scripts/linux_proton.py
       - .agents/skills/verify-modn-desktop/scripts/fixtures.py
       - .agents/skills/verify-modn-desktop/scripts/catalog_fixture.py
+      - .agents/skills/verify-modn-desktop/scripts/bucket_fixture.py
+      - .agents/skills/verify-modn-desktop/scripts/fixtures/**
       - install.ps1
       - buckets/main
       - apps/modn-desktop/tauri.conf.json
