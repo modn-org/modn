@@ -59,7 +59,10 @@ impl ArchiveCache {
         let mut entries = Vec::new();
         for item in reader {
             let item = item?;
-            let metadata = item.metadata()?;
+            let metadata = match item.metadata() {
+                Err(err) if err.kind() == io::ErrorKind::NotFound => continue,
+                metadata => metadata?,
+            };
             let name = item.file_name().to_string_lossy().into_owned();
             let (game_id, entry_mod, version, retired) = match parse_entry_name(&name) {
                 Some([game_id, entry_mod, version]) => (game_id, entry_mod, version, false),
