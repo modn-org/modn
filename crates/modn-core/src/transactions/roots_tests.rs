@@ -108,15 +108,27 @@ fn interrupted_install_under_v3_recovers() {
 fn an_install_interrupted_under_schema_ten_recovers_before_the_migration() {
     let mut lab = Lab::new();
     let path = lab.dir.path().join("state/state.sqlite");
+    lab.crash_install(&lab.archive("crash"));
+    let game = lab.game.to_string_lossy().into_owned();
     lab.store
         .connection
-        .execute_batch("DROP TABLE provider_provenance; PRAGMA user_version = 10;")
+        .execute(
+            "INSERT INTO pending_stacks(id,game_path) VALUES ('stack',?1)",
+            [game],
+        )
         .unwrap();
-    lab.crash_install(&lab.archive("crash"));
+    lab.store
+        .connection
+        .execute_batch(
+            "DROP TABLE provider_provenance; DROP TABLE settings_folders;
+             PRAGMA user_version = 10;",
+        )
+        .unwrap();
 
     assert!(Store::open(&path).is_err());
     lab.store = Store::open_for_recovery(&path).unwrap();
-    assert_eq!(lab.store.recover().unwrap(), 1);
+    assert_eq!(lab.store.recover().unwrap(), 2);
+    assert!(!lab.store.has_unfinished().unwrap());
     assert_eq!(schema_version(&lab.store), 10);
     assert!(tree(&lab.game).is_empty());
 
