@@ -8,7 +8,8 @@ import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from fixtures import Fixture, snapshot, write
+from approval_support import check_ask, wait_ask
+from fixtures import SYSTEM32, Fixture, snapshot, write
 from harness import App, open_page
 from journeys_images import COLOR, TILE_PIXELS, _png
 from journeys_profiles import _click
@@ -33,6 +34,7 @@ MODS = ("Boats", "Rafts")
 HEADERS = {"accept", "accept-encoding", "host", "user-agent"}
 PACKAGES = "/thunderstore.io/api/experimental/package/Team/"
 DOWNLOADS = "/thunderstore.io/package/download/Team/"
+PROGRAM = "Rafts/tools/helper.exe"
 OFFLINE = "The mod site does not answer. Check your connection and try again."
 
 
@@ -56,6 +58,8 @@ def _archive(name, version):
     with zipfile.ZipFile(packed, "w") as archive:
         archive.writestr(f"{name}/manifest.json", json.dumps({"id": name}))
         archive.writestr(f"{name}/main.lua", f"-- {version}")
+        if version == "1.3.0":
+            archive.write(SYSTEM32 / "hostname.exe", PROGRAM)
     return packed.getvalue()
 
 
@@ -164,16 +168,24 @@ def _change_from_the_page(runner, fx, session, site):
     _click(session, **_tile("Rafts"))
     _click(session, name="Update Rafts")
     session.wait_text("Update from 1.2.0", timeout=60)
-    session.wait_text("1 mod, 2 files")
+    session.wait_text("1 mod, 3 files")
+    runner.check(session.exists(name="Programs"), "The review does not name the program")
+    session.wait_text("Approval needed: 1 executable.")
     _assert_clean_ui(runner, session, "online-5-update")
     _click(session, name="Update")
+    wait_ask(session, "the ask for the program")
+    check_ask(runner, session, False, [PROGRAM], "the ask for the program")
+    runner.check(raft() == "-- 1.2.0", "The ask changed the mod")
+    _click(session, name="Allow")
     _wait_toast(session, "Update done", "the update from the site")
     session.wait_text("Version 1.3.0 is installed")
     runner.check(raft() == "-- 1.3.0", f"The updated file holds {raft()!r}")
+    runner.check((_content(fx) / PROGRAM).is_file(), "The update left the program out")
     _toast_undo(session)
     _wait_toast(session, "Undo done", "the undo of the update")
     session.wait_text("Version 1.2.0 is installed")
     runner.check(raft() == "-- 1.2.0", f"The undone file holds {raft()!r}")
+    runner.check(not (_content(fx) / PROGRAM).exists(), "The undo left the program")
 
     _click(session, name="← Back to the list", control_type="HyperlinkControl")
     open_page(session, "Installed")

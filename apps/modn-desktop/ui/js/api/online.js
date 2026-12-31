@@ -83,10 +83,11 @@ export async function loadOnlineImages({ gameId, urls, batchId }) {
  * @param {{gameId: string, path: string, package: string,
  *   change: 'install'|'update', runId: string}} args
  * @returns {Promise<{packages: OnlineChange[], reviewable: boolean,
- *   review_identity: string,
+ *   review_identity: string, executables?: string[],
  *   unready?: {package: string, version: string, reason: string}}>} `unready`
  *   names a needed mod that the user must handle first. An empty list without
- *   it means that the mod is current.
+ *   it means that the mod is current. `executables` are the programs that the
+ *   plans hold and that `changeOnline` must allow.
  */
 export async function reviewOnline({ gameId, path, package: name, change, runId }) {
   return invoke('cli_write', {

@@ -65,8 +65,13 @@ pub enum ProviderNeedState {
     Ready(String),
     /// The managed package with this ID has missing or changed files.
     Damaged(String),
-    /// A managed package with this version, which is too old.
-    Older(String),
+    /// A managed package that is too old.
+    Older {
+        /// The installed version.
+        version: String,
+        /// The bucket mod, when the package came from a bucket.
+        catalog: Option<CatalogReference>,
+    },
     /// No managed package.
     Missing,
 }
@@ -185,7 +190,10 @@ impl Store {
             return Ok(ProviderNeedState::Damaged(package.id));
         }
         Ok(match package.version {
-            Some(version) if !need.accepts(Some(&version)) => ProviderNeedState::Older(version),
+            Some(version) if !need.accepts(Some(&version)) => ProviderNeedState::Older {
+                version,
+                catalog: package.catalog,
+            },
             _ => ProviderNeedState::Ready(package.id),
         })
     }
@@ -238,7 +246,7 @@ impl Store {
             match self.provider_need_state(game, &origin.provider, need)? {
                 ProviderNeedState::Ready(id) => ids.push(id),
                 ProviderNeedState::Damaged(_)
-                | ProviderNeedState::Older(_)
+                | ProviderNeedState::Older { .. }
                 | ProviderNeedState::Missing => {
                     return Err(coded(
                         ErrorCode::DependencyMissing,

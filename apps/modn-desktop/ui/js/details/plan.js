@@ -1,11 +1,11 @@
 import { planInstall } from '../api.js';
 import { messageFor } from '../messages.js';
+import { visibleName } from '../path.js';
 import { closePrompt, openPrompt } from '../prompt.js';
 import { element } from './dom.js';
 import { addedMods, archiveText, checksAgain, reasonsOf } from './plan-report.js';
-import { openReview } from './review.js';
+import { BLOCKED_TEXT, openReview } from './review.js';
 
-const BLOCKED_TEXT = 'Modn blocked this plan.';
 const EMPTY_TEXT = 'This plan writes no files.';
 
 function operationsOf(plan) {
@@ -54,11 +54,7 @@ export function operationRow(operation) {
   const removing = operation.kind === 'remove' || operation.remove === true;
   const row = element('li', 'modn-review__row');
   row.dataset.operation = removing ? 'remove' : 'write';
-  const path = element(
-    'span',
-    'modn-review__path',
-    typeof operation.destination === 'string' ? operation.destination : '',
-  );
+  const path = element('span', 'modn-review__path', visibleName(operation.destination));
   row.append(path, element('span', 'modn-review__tag', removing ? 'Remove' : 'Write'));
   return row;
 }
@@ -107,7 +103,7 @@ export function renderPlan(plan, reasons, needs, status, list, note, empty = EMP
  * @returns {{native_injector: boolean, executables: string[]}} the programs
  *   that an approval can allow
  */
-export function uncoveredOf(blockers) {
+function uncoveredOf(blockers) {
   const executables = blockers
     .filter((blocker) => blocker && blocker.code === 'EXECUTABLE_PAYLOAD')
     .map((blocker) => blocker.executable)

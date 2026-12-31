@@ -1,10 +1,12 @@
+use super::args::game_relative;
 use super::args::online::{self as args, OnlineChange};
 use super::library::download_images;
-use super::{Approvals, ensure_not_cancelled, run_blocking, run_write};
+use super::run_step;
 use crate::app::error::CommandError;
 use crate::app::state::{AppState, RunGuard};
 use crate::backend::Game;
-use serde_json::Value;
+use serde_json::{Value, json};
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 
 pub(crate) async fn ask(state: &AppState, args: Vec<OsString>) -> Result<Value, CommandError> {
@@ -29,84 +31,55 @@ pub(crate) async fn load_images(
     state.media.accept_online(&answer)
 }
 
-pub(crate) struct Wanted {
-    pub(crate) game: Game,
-    pub(crate) package: String,
-    pub(crate) change: OnlineChange,
-    pub(crate) approvals: Approvals,
-}
-
-pub(crate) async fn change(
+pub(crate) async fn review(
     app: &tauri::AppHandle,
     state: &AppState,
     run: RunGuard,
-    wanted: Wanted,
-    displayed: String,
+    game: Game,
+    package: &str,
+    change: OnlineChange,
 ) -> Result<Value, CommandError> {
-    let Wanted {
-        game,
-        package,
-        change,
-        approvals,
-    } = wanted;
-    let mut identity = displayed;
-    if !approvals.allow_executables.is_empty() {
-        let plain = args::review(&game, change, &package, &[])?;
-        let approved = args::review(&game, change, &package, &approvals.allow_executables)?;
-        let backend = state.backend()?;
-        let reviews = run_blocking(&state.busy, move || {
-            let plain = backend.call_with_inactivity_timeout(&plain)?;
-            backend
-                .call_with_inactivity_timeout(&approved)
-                .map(|approved| (plain, approved))
-        })
-        .await?;
-        ensure_not_cancelled(&run)?;
-        identity = approved_identity(&reviews.0, &reviews.1, &identity)?;
+    let plain = run_step(app, state, &run, args::review(&game, change, package, &[])?).await?;
+    let programs = programs(&plain);
+    if programs.is_empty() {
+        return Ok(plain);
     }
-    let commit = args::commit(
-        &game,
-        change,
-        &package,
-        approvals.allow_native_injector,
-        &approvals.allow_executables,
-        &identity,
-    )?;
-    run_write(app, state, run, commit).await
+    let args = args::review(&game, change, package, &programs)?;
+    let mut allowed = run_step(app, state, &run, args).await?;
+    if let Some(report) = allowed.as_object_mut() {
+        report.insert("executables".into(), json!(programs));
+    }
+    Ok(allowed)
 }
 
-fn approved_identity(
-    plain: &Value,
-    approved: &Value,
-    displayed: &str,
-) -> Result<String, CommandError> {
-    let identity = |review: &Value| review["review_identity"].as_str().map(str::to_owned);
-    if identity(plain).as_deref() != Some(displayed) {
-        return Err(CommandError::plan_changed());
-    }
-    if approved["reviewable"] != true {
-        return Err(CommandError::plan_blocked());
-    }
-    identity(approved).ok_or_else(CommandError::plan_blocked)
+fn programs(report: &Value) -> Vec<String> {
+    let packages = report["packages"].as_array().into_iter().flatten();
+    packages
+        .filter_map(|package| package["plan"]["blockers"].as_array())
+        .flatten()
+        .filter_map(|blocker| blocker["executable"].as_str())
+        .filter(|path| game_relative(path))
+        .map(str::to_owned)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
-    use super::approved_identity;
-    use serde_json::json;
+    use super::programs;
+    use serde_json::{Value, json};
 
     #[test]
-    fn approved_programs_need_the_displayed_review_and_an_open_plan() {
-        let plain = json!({"review_identity": "a", "reviewable": false});
-        let approved = json!({"review_identity": "b", "reviewable": true});
-        let code = |plain, approved, displayed| {
-            approved_identity(plain, approved, displayed).map_err(|error| error.code().to_owned())
-        };
-        assert_eq!(code(&plain, &approved, "a"), Ok("b".to_owned()));
-        assert_eq!(code(&plain, &approved, "c"), Err("PLAN_STALE".to_owned()));
-        assert_eq!(code(&plain, &plain, "a"), Err("PLAN_BLOCKED".to_owned()));
-        let gone = json!({"reviewable": true});
-        assert_eq!(code(&plain, &gone, "a"), Err("PLAN_BLOCKED".to_owned()));
-        assert_eq!(code(&gone, &approved, ""), Err("PLAN_STALE".to_owned()));
+    fn a_review_asks_about_each_program_of_all_mods_once() {
+        let package = |blockers: Value| json!({"plan": {"blockers": blockers}});
+        let program = |path: &str| json!({"code": "EXECUTABLE_PAYLOAD", "executable": path});
+        let report = json!({"packages": [
+            package(json!([program("b.exe"), {"code": "EXISTING_FILE", "executable": null}])),
+            package(json!([program("a.exe"), program("b.exe"), program("../c.exe")])),
+            {"package": "Team/Boats"},
+        ]});
+        assert_eq!(programs(&report), ["a.exe", "b.exe"]);
+        assert!(programs(&json!({"unready": {}, "packages": []})).is_empty());
     }
 }

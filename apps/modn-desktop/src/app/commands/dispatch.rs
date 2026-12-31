@@ -344,8 +344,15 @@ pub(crate) async fn cli_write(
             package,
             change,
         } => {
-            let args = args::online::review(&installation.into_game(), change, &package, &[])?;
-            write_cli(&app, &state, run, args).await
+            online::review(
+                &app,
+                &state,
+                run,
+                installation.into_game(),
+                &package,
+                change,
+            )
+            .await
         }
         CliWrite::ChangeOnline {
             installation,
@@ -354,13 +361,15 @@ pub(crate) async fn cli_write(
             review,
             approvals,
         } => {
-            let wanted = online::Wanted {
-                game: installation.into_game(),
-                package,
+            let args = args::online::commit(
+                &installation.into_game(),
                 change,
-                approvals,
-            };
-            online::change(&app, &state, run, wanted, review).await
+                &package,
+                approvals.allow_native_injector,
+                &approvals.allow_executables,
+                &review,
+            )?;
+            write_cli(&app, &state, run, args).await
         }
         CliWrite::InstallNxmDirect {
             installation,

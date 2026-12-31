@@ -59,7 +59,16 @@ pub(super) async fn run_write(
     run: RunGuard,
     args: Vec<OsString>,
 ) -> Result<Value, CommandError> {
-    ensure_not_cancelled(&run)?;
+    run_step(app, state, &run, args).await
+}
+
+pub(super) async fn run_step(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    run: &RunGuard,
+    args: Vec<OsString>,
+) -> Result<Value, CommandError> {
+    ensure_not_cancelled(run)?;
     let backend = state.backend()?;
     let cancel: CancelToken = run.token();
     let app = app.clone();
@@ -72,7 +81,6 @@ pub(super) async fn run_write(
         backend.call_with_progress(&args, &cancel, &mut on_event)
     })
     .await;
-    drop(run);
     match result {
         Ok(Ok(value)) => Ok(with_operation_id(value)),
         Ok(Err(error)) => Err(CommandError::from(error)),
