@@ -57,6 +57,18 @@ pub(crate) struct Write {
     pub(crate) target: PathBuf,
 }
 
+impl Write {
+    pub(crate) fn member(&self) -> Member<'_> {
+        Member {
+            package_id: &self.package_id,
+            destination: &self.relative_path,
+            archive_entry: &self.archive_entry,
+            bytes: self.bytes,
+            blake3: &self.blake3,
+        }
+    }
+}
+
 pub(crate) struct Remove {
     pub(crate) ordinal: usize,
     pub(crate) root: RootKind,
@@ -78,10 +90,15 @@ pub(crate) struct Winner {
 }
 
 pub(crate) fn plan(store: &Store, game: &Path, target: &str) -> Result<ProfileSwitchPlan> {
-    Ok(prepare(store, game, target)?.plan)
+    Ok(prepare(store, game, target, MemberCheck::Digest)?.plan)
 }
 
-pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<PreparedSwitch> {
+pub(crate) fn prepare(
+    store: &Store,
+    game: &Path,
+    target: &str,
+    check: MemberCheck,
+) -> Result<PreparedSwitch> {
     let context = refuse::switchable(store, game, target)?;
     let game_path = context.game.to_string_lossy().into_owned();
     let game_id = game_id(store, &game_path)?;
@@ -134,7 +151,7 @@ pub(crate) fn prepare(store: &Store, game: &Path, target: &str) -> Result<Prepar
             (None, None) => {}
         }
     }
-    refuse_archives(store, &writes)?;
+    refuse_archives(store, &writes, check)?;
     refuse_collisions(store, &context, &writes)?;
     let from_members = members(store, &context.from.id)?;
     let to_members = members(store, &context.to.id)?;
@@ -281,19 +298,13 @@ fn read_winners(
     Ok(winners)
 }
 
-fn refuse_archives(store: &Store, writes: &[Write]) -> Result<()> {
-    let mut members = VerifiedMembers::new(store);
-    let control = OperationControl::default();
+fn refuse_archives(store: &Store, writes: &[Write], check: MemberCheck) -> Result<()> {
+    let members: Vec<Member<'_>> = writes.iter().map(Write::member).collect();
+    let statuses =
+        VerifiedMembers::new(store).check_all(&members, check, &OperationControl::default())?;
     let mut missing: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for write in writes {
-        let member = Member {
-            package_id: &write.package_id,
-            destination: &write.relative_path,
-            archive_entry: &write.archive_entry,
-            bytes: write.bytes,
-            blake3: &write.blake3,
-        };
-        match members.check(member, MemberCheck::Digest, &control)? {
+    for (write, status) in writes.iter().zip(statuses) {
+        match status {
             MemberStatus::Verified { .. } => {}
             MemberStatus::Unavailable(_) => {
                 missing

@@ -2,6 +2,7 @@ use super::journal::JournalFile;
 use super::verified_members::{self, Member, VerifiedMembers};
 use crate::acquisition::ArchiveCache;
 use crate::profile_priority;
+use crate::progress::OperationControl;
 use crate::state::Store;
 use anyhow::Result;
 use rusqlite::params;
@@ -24,6 +25,18 @@ pub(super) struct PendingRestore {
     pub(super) archive_entry: String,
     pub(super) blake3: String,
     pub(super) bytes: u64,
+}
+
+impl RestoreCandidate {
+    fn member(&self) -> Member<'_> {
+        Member {
+            package_id: &self.package_id,
+            destination: &self.destination,
+            archive_entry: &self.archive_entry,
+            bytes: self.bytes,
+            blake3: &self.blake3,
+        }
+    }
 }
 
 pub(super) struct StagedRestore {
@@ -89,8 +102,7 @@ pub(super) fn stage_restores(
     excluding: &BTreeSet<String>,
 ) -> Result<BTreeMap<usize, StagedRestore>> {
     let mut members = VerifiedMembers::new(store);
-    let restore_staging = staging.join("restore");
-    let mut restores = BTreeMap::new();
+    let mut candidates = Vec::new();
     for file in files {
         let Some(candidate) = next_claim(store, game, file, excluding)? else {
             continue;
@@ -98,36 +110,37 @@ pub(super) fn stage_restores(
         if members.archive(&candidate.package_id)?.is_none() {
             return Err(missing_archive(&candidate, &file.destination));
         }
-        fs::create_dir_all(&restore_staging)?;
-        let member = Member {
-            package_id: &candidate.package_id,
-            destination: &candidate.destination,
-            archive_entry: &candidate.archive_entry,
-            bytes: candidate.bytes,
-            blake3: &candidate.blake3,
-        };
-        let staged =
-            members.stage_member(member, &restore_staging, file.ordinal, &store.control)?;
-        restores.insert(file.ordinal, StagedRestore { candidate, staged });
+        candidates.push((file.ordinal, candidate));
     }
-    Ok(restores)
+    stage_candidates(
+        &mut members,
+        candidates,
+        &staging.join("restore"),
+        &store.control,
+    )
 }
 
-pub(super) fn stage_member(
-    store: &Store,
-    archive: &Path,
-    candidate: &RestoreCandidate,
+pub(super) fn stage_candidates(
+    members: &mut VerifiedMembers<'_>,
+    candidates: Vec<(usize, RestoreCandidate)>,
     staging: &Path,
-    ordinal: usize,
-) -> Result<PathBuf> {
-    let member = Member {
-        package_id: &candidate.package_id,
-        destination: &candidate.destination,
-        archive_entry: &candidate.archive_entry,
-        bytes: candidate.bytes,
-        blake3: &candidate.blake3,
-    };
-    verified_members::stage_member(archive, member, staging, ordinal, &store.control)
+    control: &OperationControl,
+) -> Result<BTreeMap<usize, StagedRestore>> {
+    if candidates.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    fs::create_dir_all(staging)?;
+    let ordinals: Vec<usize> = candidates.iter().map(|(ordinal, _)| *ordinal).collect();
+    let requests: Vec<Member<'_>> = candidates
+        .iter()
+        .map(|(_, candidate)| candidate.member())
+        .collect();
+    let staged = members.stage_all(&requests, &ordinals, staging, control)?;
+    Ok(candidates
+        .into_iter()
+        .zip(staged)
+        .map(|((ordinal, candidate), staged)| (ordinal, StagedRestore { candidate, staged }))
+        .collect())
 }
 
 pub(super) fn missing_archive(candidate: &RestoreCandidate, destination: &str) -> anyhow::Error {

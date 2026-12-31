@@ -1,6 +1,7 @@
 use super::super::install::Fault;
 use super::super::journal::{digest, restore_path, temp_path, JournalFile};
 use super::super::restore::{self, StagedRestore};
+use super::super::verified_members::VerifiedMembers;
 use super::super::witness;
 use super::types::{EntryEffect, MaterializeEntry, PreparedMaterialize};
 use crate::state::Store;
@@ -23,23 +24,20 @@ pub(in crate::transactions) fn execute_materialize(
         .context("missing transaction id")?
         .to_string_lossy()
         .to_string();
-    let restore_dir = staging.path().join("restore");
-    let mut restores = BTreeMap::new();
+    let mut archives = BTreeMap::new();
+    let mut candidates = Vec::new();
     for entry in &prepared.entries {
-        let Some((candidate, archive)) = entry.effect.new_bytes() else {
-            continue;
-        };
-        fs::create_dir_all(&restore_dir)?;
-        let staged =
-            restore::stage_member(store, archive, candidate, &restore_dir, entry.file.ordinal)?;
-        restores.insert(
-            entry.file.ordinal,
-            StagedRestore {
-                candidate: candidate.clone(),
-                staged,
-            },
-        );
+        if let Some((candidate, archive)) = entry.effect.new_bytes() {
+            archives.insert(candidate.package_id.clone(), archive.to_path_buf());
+            candidates.push((entry.file.ordinal, candidate.clone()));
+        }
     }
+    let restores = restore::stage_candidates(
+        &mut VerifiedMembers::with_archives(store, archives),
+        candidates,
+        &staging.path().join("restore"),
+        &store.control,
+    )?;
     let files: Vec<JournalFile> = prepared
         .entries
         .iter()

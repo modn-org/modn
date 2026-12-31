@@ -1,3 +1,4 @@
+use super::execute_tests::{active, pending, switch};
 use super::plan_tests::{Fixture, SHARED};
 use crate::error::{code_of, ErrorCode};
 use std::fs;
@@ -128,6 +129,34 @@ fn profile_switch_archive_entry_mismatch_refuses() {
 
     assert_eq!(code_of(&error), Some(ErrorCode::ProfileArchiveMissing));
     assert!(format!("{error:#}").contains("second"));
+}
+
+#[test]
+fn a_real_switch_refuses_an_archive_entry_mismatch_before_any_change() {
+    let mut fixture = Fixture::new();
+    fixture.profile("target", false);
+    fixture.install("first", "default", 0, &[(SHARED, b"current")]);
+    let files: [(&str, &[u8]); 2] = [("addons/a.plugin", b"new"), (SHARED, b"second-bytes")];
+    fixture.package("second", "target", 0, true, &files);
+    fixture.tamper_claim("second", SHARED);
+
+    let error = switch(&mut fixture, "target").expect_err("refuse");
+
+    assert_eq!(code_of(&error), Some(ErrorCode::ProfileArchiveMissing));
+    assert!(format!("{error:#}").contains(SHARED));
+    assert_eq!(
+        fs::read(fixture.game.join(SHARED)).expect("game file"),
+        b"current"
+    );
+    assert!(!fixture.game.join("addons/a.plugin").exists());
+    assert_eq!(active(&fixture), "default");
+    assert_eq!(pending(&fixture), 0);
+    let left = fs::read_dir(&fixture.store.state_root)
+        .expect("state folder")
+        .map(|entry| entry.expect("entry").file_name())
+        .filter(|name| name.to_string_lossy().starts_with("txn-"))
+        .count();
+    assert_eq!(left, 0);
 }
 
 #[test]
