@@ -70,7 +70,8 @@ cargo build -p modn-desktop -p modn-cli --locked
 xvfb-run -a dbus-run-session -- python3 .agents/skills/verify-modn-desktop/scripts/linux_window.py --app target/debug/modn-desktop --cli target/debug/modn
 ```
 
-It needs `WebKitWebDriver` (`webkit2gtk-driver`), `xdg-mime` (`xdg-utils`),
+It needs `WebKitWebDriver` (`webkitgtk-webdriver`, or `webkit2gtk-driver` on an
+older Ubuntu), `xdg-mime` (`xdg-utils`),
 `desktop-file-validate` (`desktop-file-utils`) and the Python package `blake3`.
 In one fresh fixture it installs a catalog mod, undoes the install, starts the
 game with the Play button, checks which image addresses the content security

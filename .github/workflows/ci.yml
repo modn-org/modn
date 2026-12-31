@@ -92,7 +92,7 @@ jobs:
         run: >-
           sudo apt-get update && sudo apt-get install --yes --no-install-recommends
           libwebkit2gtk-4.1-dev libdbus-1-dev
-          webkit2gtk-driver xvfb dbus xdg-utils desktop-file-utils
+          webkitgtk-webdriver xvfb dbus xdg-utils desktop-file-utils
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - run: cargo nextest run --workspace --locked
