@@ -189,6 +189,8 @@ mod official_catalog;
 mod online_cli;
 #[path = "../online_install_cli.rs"]
 mod online_install_cli;
+#[path = "../online_replaced_cli.rs"]
+mod online_replaced_cli;
 #[path = "../online_settings_cli.rs"]
 mod online_settings_cli;
 #[path = "../online_update_cli.rs"]

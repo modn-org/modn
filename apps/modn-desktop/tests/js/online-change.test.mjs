@@ -171,9 +171,18 @@ test('an update is offered for a lower version only', async () => {
 test('a review names old versions, code, replaced files and known downloads', async () => {
   const update = change(
     'Boats',
-    { replaced_version: '1.9.0', known_blake3: 'aa', plugins: ['a.dll'], native_libraries: ['b.dll'] },
     {
-      overrides: [{ destination: 'c.cfg', replaced_package: 'Team/Rafts' }],
+      replaced_version: '1.9.0',
+      known_blake3: 'aa',
+      plugins: ['a.dll'],
+      native_libraries: ['b.dll'],
+      replaced_names: { 'id-3': 'Team/Rafts' },
+    },
+    {
+      overrides: [
+        { destination: 'c.cfg', replaced_package: 'id-3' },
+        { destination: 'e.cfg', replaced_package: 'Team/Loader' },
+      ],
       kept_settings: ['config/d.cfg'],
     },
   );
@@ -181,7 +190,7 @@ test('a review names old versions, code, replaced files and known downloads', as
   await page.press('online-change');
   const row = page.text('online-review-Team/Boats');
   assert.match(row, /Update from 1\.9\.0/);
-  assert.match(row, /Plug-in codea\.dllNative codeb\.dllReplaces c\.cfg of Team\/RaftsKeeps your config\/d\.cfg/);
+  assert.match(row, /Plug-in codea\.dllNative codeb\.dllReplaces c\.cfg of Team\/RaftsReplaces e\.cfg of Team\/LoaderKeeps your config\/d\.cfg/);
   assert.match(page.text('prompt'), /1 mod, 1 file/);
   assert.doesNotMatch(page.text('prompt'), /first download/);
   assert.equal(page.text('online-review-approval'), 'Approval needed: native code.');

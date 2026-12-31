@@ -73,7 +73,8 @@ export async function loadOnlineImages({ gameId, urls, batchId }) {
 /**
  * @typedef {{package: string, version: string, replaced_version: string|null,
  *   known_blake3: string|null, plugins: string[], native_libraries: string[],
- *   plan: {operations: Object[], blockers: Object[], overrides: Object[]}}} OnlineChange
+ *   plan: {operations: Object[], blockers: Object[], overrides: Object[]},
+ *   replaced_names: Record<string, string>}} OnlineChange
  *   `known_blake3` is null for a first download
  */
 

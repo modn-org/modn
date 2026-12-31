@@ -45,6 +45,7 @@ mod override_recovery;
 mod override_recovery_tests;
 #[cfg(test)]
 mod override_tests;
+mod planned;
 #[cfg(test)]
 mod profile_apply_crash_tests;
 #[cfg(test)]

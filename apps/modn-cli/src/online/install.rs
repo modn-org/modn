@@ -244,6 +244,7 @@ fn resolved_json(package: &ResolvedPackage) -> Value {
         "needs": package.install.needs,
         "known_blake3": package.pin.as_ref().map(|pin| pin.as_str()),
         "plan": null,
+        "replaced_names": {},
         "plugins": null,
         "native_libraries": null,
     })
@@ -252,6 +253,7 @@ fn resolved_json(package: &ResolvedPackage) -> Value {
 fn reviewed_json(package: &ReviewedPackage) -> Value {
     let mut value = resolved_json(&package.resolved);
     value["plan"] = json!(package.plan);
+    value["replaced_names"] = json!(package.replaced_names);
     value["plugins"] = json!(package.code.plugins);
     value["native_libraries"] = json!(package.code.native);
     value
@@ -302,11 +304,9 @@ fn print_package(site: &str, package: &Value) {
         println!("  keeps your {}", text(&path));
     }
     for entry in list(&plan["overrides"]) {
-        println!(
-            "  replaces {} at {}",
-            text(&entry["replaced_package"]),
-            text(&entry["destination"])
-        );
+        let id = text(&entry["replaced_package"]);
+        let name = package["replaced_names"][&id].as_str().unwrap_or(&id);
+        println!("  replaces {} of {name}", text(&entry["destination"]));
     }
     for issue in list(&plan["blockers"]) {
         println!(

@@ -483,10 +483,7 @@ pub(super) fn dependents(store: &Store, package_id: &str) -> Result<Vec<String>>
         .collect::<rusqlite::Result<Vec<_>>>()?;
     ids.into_iter()
         .map(|id| {
-            let name = match reference_of(store, &id)? {
-                Some(reference) => Some(reference.to_string()),
-                None => store.provider_provenance(&id)?.map(|origin| origin.package),
-            };
+            let name = store.package_name(&id)?;
             Ok(name.map_or_else(|| id.clone(), |name| format!("{id} ({name})")))
         })
         .collect()

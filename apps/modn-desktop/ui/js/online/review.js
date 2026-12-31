@@ -42,7 +42,8 @@ function packageItem(item, programs) {
     ...codeFiles('Programs', targets.filter((path) => programs.includes(path))),
   );
   for (const { destination, replaced_package: other } of list(item.plan?.overrides)) {
-    const text = `Replaces ${visibleName(destination)} of ${other}`;
+    const name = visibleName(item.replaced_names?.[other] ?? other);
+    const text = `Replaces ${visibleName(destination)} of ${name}`;
     row.append(element('p', 'modn-review__muted', text));
   }
   for (const path of list(item.plan?.kept_settings)) {

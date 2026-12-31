@@ -147,6 +147,11 @@ impl Store {
         Ok(Self::with(connection, state_root.to_path_buf()))
     }
 
+    pub(crate) fn planning_copy(&self) -> Result<Self> {
+        let connection = migrate::copy_to_memory(&self.connection)?;
+        Ok(Self::with(connection, self.state_root.clone()))
+    }
+
     /// Read existing registrations without creating or migrating manager state.
     ///
     /// A schema 10 database is read through a copy in memory that has the
