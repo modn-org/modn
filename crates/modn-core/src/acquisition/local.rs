@@ -1,52 +1,61 @@
 use super::commit::{CommitError, CommitSpec, Destination, DigestRule, IndexUpdate};
-use super::entry_name::{component, extension, named_digest, parse_entry_name, LOCAL_PREFIX};
+use super::digest::file_has_blake3;
+use super::entry_name::{component, named_digest, parse_entry_name, LOCAL_PREFIX};
 use super::{ArchiveCache, ArchiveDigest, CacheEntry};
 use crate::error::{coded, ErrorCode};
-use crate::progress::OperationControl;
+use crate::progress::{OperationControl, ProgressEvent};
 use anyhow::{Context, Result};
 use std::collections::BTreeSet;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::Path;
+use std::time::{Duration, Instant};
+
+const REPORT_EVERY: Duration = Duration::from_secs(5);
+const LONGEST_MOD_ID: usize = 60;
 
 pub(crate) struct LocalLabel<'a> {
     pub(crate) game_id: &'a str,
     pub(crate) mod_id: &'a str,
     pub(crate) version: Option<&'a str>,
+    pub(crate) package: Option<String>,
 }
 
-struct Cancellable<'a, R> {
+struct Reported<'a, R> {
     inner: R,
     control: &'a OperationControl,
+    package: Option<&'a str>,
+    interval: Duration,
+    last: Instant,
 }
 
-impl<R: Read> Read for Cancellable<'_, R> {
+impl<R: Read> Read for Reported<'_, R> {
     fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
         self.control.checkpoint().map_err(io::Error::other)?;
+        if self.last.elapsed() >= self.interval {
+            self.last = Instant::now();
+            self.control
+                .advance(ProgressEvent::Extract {
+                    package: self.package.map(str::to_owned),
+                })
+                .map_err(io::Error::other)?;
+        }
         self.inner.read(buffer)
     }
 }
 
 impl ArchiveCache {
-    /// List the copies of local archives whose BLAKE3 digest is in `used_digests`.
-    ///
-    /// Modn cannot download these archives again. `mod_id` selects the same
-    /// entries as in [`ArchiveCache::entries`].
+    /// Remove `entries`, which [`ArchiveCache::entries`] listed.
     ///
     /// # Errors
     ///
-    /// Returns the error of an unreadable cache directory.
-    pub fn needed_local_entries(
-        &self,
-        mod_id: Option<&str>,
-        used_digests: &BTreeSet<String>,
-    ) -> Result<Vec<CacheEntry>> {
-        let mut entries = self.entries(mod_id)?;
-        entries.retain(|entry| {
-            let name = entry.path.file_name().unwrap_or_default().to_string_lossy();
-            entry.local && named_digest(&name).is_some_and(|digest| used_digests.contains(digest))
-        });
-        Ok(entries)
+    /// Returns the error of the first entry that cannot be removed.
+    pub fn remove_entries(&self, entries: &[CacheEntry]) -> Result<()> {
+        for entry in entries {
+            fs::remove_file(&entry.path)
+                .with_context(|| format!("cannot remove {}", entry.path.display()))?;
+        }
+        Ok(())
     }
 
     pub(crate) fn keep_local(
@@ -62,10 +71,12 @@ impl ArchiveCache {
         }
         let body =
             File::open(archive).with_context(|| format!("cannot read {}", archive.display()))?;
-        self.known_entry(&digest)
-            .and_then(|known| match known {
-                Some(_) => Ok(()),
-                None => self.store_local(body, archive, &digest, label, control),
+        self.has_local(&digest)
+            .and_then(|kept| {
+                if kept {
+                    return Ok(());
+                }
+                self.store_local(body, archive, &digest, label, control)
             })
             .with_context(|| {
                 format!(
@@ -74,6 +85,17 @@ impl ArchiveCache {
                     self.root.display()
                 )
             })
+    }
+
+    fn has_local(&self, digest: &ArchiveDigest) -> Result<bool> {
+        for entry in self.entries(None)? {
+            if entry.local_digest().as_deref() == Some(digest.as_str())
+                && file_has_blake3(&entry.path, digest.as_str())?
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     fn holds(&self, archive: &Path) -> bool {
@@ -104,9 +126,12 @@ impl ArchiveCache {
             digest: DigestRule::Expected(digest),
             index: IndexUpdate::RecordPin,
         };
-        let body = Cancellable {
+        let body = Reported {
             inner: body,
             control,
+            package: label.package.as_deref(),
+            interval: REPORT_EVERY,
+            last: Instant::now(),
         };
         match self.commit_stream(spec, body) {
             Ok(_) => Ok(()),
@@ -124,6 +149,28 @@ impl ArchiveCache {
     }
 }
 
+impl CacheEntry {
+    /// Whether this is a copy of a local archive whose BLAKE3 digest is in `used_digests`.
+    ///
+    /// Modn may not be able to download such an archive again.
+    #[must_use]
+    pub fn is_needed_copy(&self, used_digests: &BTreeSet<String>) -> bool {
+        self.local_digest()
+            .is_some_and(|digest| used_digests.contains(&digest))
+    }
+
+    fn local_digest(&self) -> Option<String> {
+        let name = self.path.file_name()?.to_str()?;
+        named_digest(name).filter(|_| self.local).map(str::to_owned)
+    }
+}
+
+pub(super) fn local_mod_id(mod_id: &str) -> String {
+    let mut name = component(mod_id);
+    name.truncate(LONGEST_MOD_ID);
+    name
+}
+
 fn entry_name(archive: &Path, digest: &ArchiveDigest, label: &LocalLabel<'_>) -> String {
     let part = |value: &str, fallback: &str, longest: usize| {
         let mut name = component(value);
@@ -135,13 +182,13 @@ fn entry_name(archive: &Path, digest: &ArchiveDigest, label: &LocalLabel<'_>) ->
         }
     };
     let game_id = part(label.game_id, "local", 30);
-    let mod_id = part(label.mod_id, "archive", 60);
+    let mod_id = part(label.mod_id, "archive", LONGEST_MOD_ID);
     let version = part(label.version.unwrap_or_default(), "unknown", 20);
-    let file_name = archive.file_name().unwrap_or_default().to_string_lossy();
+    let extension = archive.extension().unwrap_or_default().to_string_lossy();
     format!(
-        "{game_id}#{mod_id}#{version}#{LOCAL_PREFIX}{}{}",
+        "{game_id}#{mod_id}#{version}#{LOCAL_PREFIX}{}.{}",
         digest.as_str(),
-        extension(&file_name)
+        component(&extension)
     )
 }
 

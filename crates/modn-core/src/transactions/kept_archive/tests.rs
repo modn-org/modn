@@ -34,6 +34,15 @@ fn a_mod_from_a_file_comes_back_after_a_disable() {
 }
 
 #[test]
+fn a_number_sign_in_the_file_name_does_not_stop_an_enable() {
+    let mut fixture = Fixture::new();
+    let package = install(&mut fixture, "only #2", b"only-bytes").expect("install");
+    toggle(&mut fixture, &package.id, false).expect("disable");
+    toggle(&mut fixture, &package.id, true).expect("enable");
+    assert_eq!(fixture.bytes(), b"only-bytes");
+}
+
+#[test]
 fn a_covered_file_comes_back_after_an_uninstall() {
     let mut fixture = Fixture::new();
     install(&mut fixture, "first", b"first-bytes").expect("first");

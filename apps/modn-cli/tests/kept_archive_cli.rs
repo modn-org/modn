@@ -98,4 +98,6 @@ fn an_adopted_archive_is_kept() {
     let game = fixture.game().to_str().expect("game path");
     fixture.json(&["adopt", path, "--path", game, "--acknowledge", "--yes"]);
     assert_eq!(copies(&fixture), 1);
+    let shown = fixture.json(&["cache", "show"]);
+    assert_eq!(shown["entries"][0]["game_id"], "cyberpunk-2077");
 }

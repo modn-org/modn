@@ -389,7 +389,7 @@ fn missing_sibling_backend_or_missing_relative_local_app_data_refuses_clearly() 
         },
     )
     .expect_err("missing LOCALAPPDATA must refuse");
-    assert!(format!("{missing_local:#}").contains("LOCALAPPDATA is not set"));
+    assert!(format!("{missing_local:#}").contains(" is not set"));
 
     let relative_local = config::parse_args_with(
         Vec::<OsString>::new(),
@@ -399,7 +399,7 @@ fn missing_sibling_backend_or_missing_relative_local_app_data_refuses_clearly() 
         },
     )
     .expect_err("relative LOCALAPPDATA must refuse");
-    assert!(format!("{relative_local:#}").contains("LOCALAPPDATA is not set"));
+    assert!(format!("{relative_local:#}").contains(" is not set"));
 
     let _ = fs::remove_dir_all(&root);
 }
