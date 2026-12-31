@@ -5,6 +5,10 @@
   gap: var(--modn-space-m);
 }
 
+.modn-health__button {
+  min-inline-size: 20ch;
+}
+
 .modn-health__button[data-state="problem"] {
   border-color: var(--modn-color-danger);
   color: var(--modn-color-danger);
