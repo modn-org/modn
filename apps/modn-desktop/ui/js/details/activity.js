@@ -48,7 +48,7 @@ export function createActivity({ gameId }) {
         } else {
           asks.delete(owner);
         }
-        page.onChange(running.size > 0);
+        page.onChange(running.size > 0, page === home);
         if (missed && running.size === 0) {
           void reload();
         }
@@ -65,14 +65,21 @@ export function createActivity({ gameId }) {
   return {
     /** Holds the running Undo of a toast. */
     element: undoHost,
-    /** @param {{reload: () => Promise<Object>, onChange: (busy: boolean) => void}} next */
+    /**
+     * @param {{reload: () => Promise<Object>,
+     *   onChange: (busy: boolean, isOwn: boolean) => void}} next `isOwn` tells
+     *   an operation of this drawing from one that the page before it started
+     */
     show(next) {
       page = next;
     },
     isBusy: () => running.size > 0,
-    /** Gives the hooks of one operation button. */
-    follow: () => follow(),
-    /** Closes the open question of a toast Undo when the user leaves. */
+    /**
+     * Gives the hooks of one operation button. `close` ends the button and its
+     * open question when the user leaves.
+     */
+    follow,
+    /** Closes the open questions when the user leaves. */
     leave: () => asks.forEach((close) => close()),
     /** Reloads after a write that is not an operation, such as a pin. */
     settled: () => settled(),

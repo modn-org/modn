@@ -10,6 +10,7 @@
 use anyhow::Result;
 use modn_core::acquisition::NexusApiKey;
 use modn_core::error::{coded, ErrorCode};
+use modn_core::progress::{OperationControl, ProgressEvent};
 use serde::Deserialize;
 use std::io;
 use std::net::TcpStream;
@@ -22,10 +23,12 @@ const AUTHORIZE_PAGE: &str = "https://www.nexusmods.com/sso";
 const PROTOCOL: u32 = 2;
 const RECONNECTS: u32 = 3;
 const POLL: Duration = Duration::from_millis(250);
+pub(super) const HEARTBEAT: Duration = Duration::from_secs(15);
 
 pub(super) struct SignIn<'a> {
     pub(super) endpoint: &'a str,
     pub(super) application: &'a str,
+    pub(super) heartbeat: Duration,
     pub(super) timeout: Duration,
 }
 
@@ -49,15 +52,26 @@ struct ReplyData {
 type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
 impl SignIn<'_> {
+    #[cfg(test)]
     pub(super) fn run(&self, open: &mut dyn FnMut(&str)) -> Result<NexusApiKey> {
+        self.run_with_control(open, &OperationControl::default())
+    }
+
+    pub(super) fn run_with_control(
+        &self,
+        open: &mut dyn FnMut(&str),
+        control: &OperationControl,
+    ) -> Result<NexusApiKey> {
         validate_application(self.application)?;
+        control.begin()?;
         let id = uuid::Uuid::new_v4().to_string();
         let deadline = Instant::now() + self.timeout;
         let mut token: Option<String> = None;
         let mut reconnects = 0;
         loop {
+            control.checkpoint()?;
             let mut socket = self.connect(&id, token.as_deref())?;
-            match self.listen(&mut socket, &id, &mut token, deadline, open)? {
+            match self.listen(&mut socket, &id, &mut token, deadline, open, control)? {
                 Some(key) => {
                     socket.close(None).ok();
                     return Ok(key);
@@ -97,8 +111,15 @@ impl SignIn<'_> {
         token: &mut Option<String>,
         deadline: Instant,
         open: &mut dyn FnMut(&str),
+        control: &OperationControl,
     ) -> Result<Option<NexusApiKey>> {
+        let mut reported = Instant::now();
         loop {
+            control.checkpoint()?;
+            if reported.elapsed() >= self.heartbeat {
+                control.report(&ProgressEvent::Resolve);
+                reported = Instant::now();
+            }
             if Instant::now() >= deadline {
                 return Err(coded(
                     ErrorCode::NexusSsoTimeout,

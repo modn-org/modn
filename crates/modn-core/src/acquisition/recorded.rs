@@ -32,8 +32,9 @@ impl ArchiveCache {
     ///
     /// This only reads the cache: it makes no network call and never writes
     /// `.digest-index.json`. A Git entry is returned only when its verified
-    /// digest equals `recorded.blake3`; other sources use the recorded source's
-    /// cache key and re-verify the archive digest before a hit.
+    /// digest equals `recorded.blake3`; a manual source is searched by that
+    /// digest. Other sources use the recorded source's cache key and re-verify
+    /// the archive digest before a hit.
     ///
     /// # Errors
     ///
@@ -49,7 +50,7 @@ impl ArchiveCache {
                     .filter(|(_, blake3)| blake3.as_str() == recorded.blake3)
                     .map(|(path, _)| path))
             }
-            PackageSource::Manual { .. } => Ok(None),
+            PackageSource::Manual { .. } => self.cached_by_pin(recorded.blake3),
             _ => {
                 let digest = ArchiveDigest::new(recorded.blake3)?;
                 let Some(url) = source_cache_url(recorded.source)? else {

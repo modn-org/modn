@@ -30,6 +30,9 @@ pub struct ManagedPackage {
     /// Nexus Mods origin, when the package was installed directly from an `nxm://` link.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub nexus: Option<super::NexusProvenance>,
+    /// Online provider origin, when the package was installed from one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub provider: Option<super::ProviderProvenance>,
     /// Catalog mod ID, or the standalone archive stem.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mod_id: Option<String>,
@@ -42,6 +45,26 @@ pub struct ManagedPackage {
     /// Declared catalog data recorded with this package.
     #[serde(skip)]
     pub declarations: Option<super::catalog::ReleaseDeclarations>,
+}
+
+impl ManagedPackage {
+    /// The files and the exclusive folders that this package owns.
+    #[must_use]
+    pub fn paths(&self) -> Vec<String> {
+        let files = self.files.iter().map(|file| file.destination.clone());
+        files.chain(self.directories.iter().cloned()).collect()
+    }
+
+    pub(crate) fn ensure_unpinned(&self) -> Result<()> {
+        if !self.pinned {
+            return Ok(());
+        }
+        let id = &self.id;
+        Err(coded(
+            ErrorCode::PackagePinned,
+            format!("managed package {id} is pinned; run `modn unpin {id}` to update it"),
+        ))
+    }
 }
 
 /// Manifest record for a file owned by a managed package.
@@ -212,15 +235,25 @@ pub(super) fn digest(path: &Path) -> Result<String> {
     Ok(hasher.finalize().to_hex().to_string())
 }
 
-pub(crate) fn lock_store(store: &Store) -> Result<File> {
-    let lock = OpenOptions::new()
+pub(super) fn lock_file(store: &Store) -> Result<File> {
+    Ok(OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(store.state_root.join(".transactions.lock"))?;
+        .open(store.state_root.join(".transactions.lock"))?)
+}
+
+pub(crate) fn lock_transactions(store: &Store) -> Result<File> {
+    let lock = lock_file(store)?;
     lock.lock_exclusive()
         .context("cannot acquire exclusive transaction lock")?;
+    Ok(lock)
+}
+
+pub(crate) fn lock_store(store: &Store) -> Result<File> {
+    let lock = lock_transactions(store)?;
+    store.release_changed_settings()?;
     Ok(lock)
 }
 pub(crate) fn target_path(game: &Path, relative: &str) -> Result<PathBuf> {

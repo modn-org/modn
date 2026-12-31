@@ -1,5 +1,6 @@
 use super::args::CatalogMod;
 use super::args::browse::BrowseFilters;
+use super::args::online::{OnlineChange, OnlineSearch};
 use super::fomod;
 use crate::backend::Game;
 use serde::Deserialize;
@@ -66,6 +67,13 @@ pub(crate) enum CliQuery {
         mod_id: String,
     },
     #[serde(rename_all = "camelCase")]
+    LoadCollectionImage {
+        game_id: String,
+        bucket: String,
+        collection: String,
+        batch_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
     LoadThumbnails {
         game_id: String,
         mods: Vec<CatalogMod>,
@@ -76,6 +84,47 @@ pub(crate) enum CliQuery {
         installation: Installation,
         package_id: String,
         pinned: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    ListProfiles {
+        installation: Installation,
+    },
+    #[serde(rename_all = "camelCase")]
+    CreateProfile {
+        installation: Installation,
+        name: String,
+        copy_of: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlanProfileSwitch {
+        installation: Installation,
+        name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    PlanProfileOrder {
+        installation: Installation,
+        name: String,
+        packages: Vec<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    SetProfileOrder {
+        installation: Installation,
+        name: String,
+        packages: Vec<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    ListConflicts {
+        installation: Installation,
+    },
+    #[serde(rename_all = "camelCase")]
+    ApplyProfile {
+        installation: Installation,
+        name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    EnableMod {
+        installation: Installation,
+        package_id: String,
     },
     #[serde(rename_all = "camelCase")]
     Recover {
@@ -116,7 +165,38 @@ pub(crate) enum CliQuery {
     FomodInstaller {
         archive: String,
     },
+    CheckHealth {
+        installation: Installation,
+    },
+    #[serde(rename_all = "camelCase")]
+    OnlineSource {
+        game_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    SearchOnline {
+        game_id: String,
+        search: OnlineSearch,
+    },
+    #[serde(rename_all = "camelCase")]
+    OnlineCategories {
+        game_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    OnlineMod {
+        game_id: String,
+        package: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    LoadOnlineImages {
+        game_id: String,
+        urls: Vec<String>,
+        batch_id: String,
+    },
     Diagnostics {},
+    BucketStatus {},
+    CacheStatus {},
+    NexusAuthStatus {},
+    NexusAuthClear {},
 }
 
 #[derive(Debug, Deserialize)]
@@ -190,9 +270,32 @@ pub(crate) enum CliWrite {
         selections: Option<fomod::Selections>,
     },
     #[serde(rename_all = "camelCase")]
+    SwitchProfile {
+        installation: Installation,
+        name: String,
+    },
+    #[serde(rename_all = "camelCase")]
     AdoptCatalog {
         installation: Installation,
         mod_id: String,
+    },
+    ReviewOnline {
+        installation: Installation,
+        package: String,
+        change: OnlineChange,
+    },
+    ChangeOnline {
+        installation: Installation,
+        package: String,
+        change: OnlineChange,
+        review: String,
+        #[serde(default)]
+        approvals: Approvals,
+    },
+    UpdateMainBucket {},
+    NexusAuthLogin {},
+    InstallUpdate {
+        version: String,
     },
 }
 
@@ -250,7 +353,27 @@ pub(crate) enum HostOp {
     RemoveGame {
         installation: Installation,
     },
-    CopyDiagnostics {},
+    #[serde(rename_all = "camelCase")]
+    DeleteProfile {
+        installation: Installation,
+        name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    DisableMod {
+        installation: Installation,
+        package_id: String,
+        name: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    RepairMod {
+        installation: Installation,
+        package_id: String,
+        name: String,
+    },
+    CopyDiagnostics {
+        #[serde(default)]
+        installation: Option<Installation>,
+    },
     OpenLogFolder {},
     OpenLink {
         url: String,
@@ -270,4 +393,12 @@ pub(crate) enum HostOp {
     CancelRun {
         run_id: String,
     },
+    PruneCache {},
+    UpdateSettings {},
+    #[serde(rename_all = "camelCase")]
+    SetUpdateSettings {
+        channel: String,
+        check_on_startup: bool,
+    },
+    CheckForUpdate {},
 }

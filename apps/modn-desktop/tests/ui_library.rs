@@ -371,7 +371,8 @@ fn library_css_uses_tokens_and_fills_the_grid() {
             defined.push(format!("--modn-{name}"));
         }
     }
-    let css = read("ui/css/library.css") + &read("ui/css/listing.css");
+    let css =
+        read("ui/css/library.css") + &read("ui/css/listing.css") + &read("ui/css/profiles.css");
     let mut rest = css.as_str();
     while let Some(index) = rest.find("var(--modn-") {
         let after = &rest[index + "var(".len()..];
@@ -442,6 +443,7 @@ fn edited_files_stay_within_the_size_limit() {
         Path::new(ROOT).join("ui/js/operation-runtime.js"),
         Path::new(ROOT).join("ui/css/library.css"),
         Path::new(ROOT).join("ui/css/listing.css"),
+        Path::new(ROOT).join("ui/css/profiles.css"),
         Path::new(ROOT).join("tests/ui_library.rs"),
     ];
     for (path, _) in ui_sources() {

@@ -1,4 +1,5 @@
 import { history, undo } from '../api.js';
+import { hasUndo } from '../library/undo-target.js';
 import { messageFor } from '../messages.js';
 import { createOperationButton } from '../op-button.js';
 import { element } from './dom.js';
@@ -22,20 +23,22 @@ export function undoHooks(gameId) {
 }
 
 /**
- * Operation history of one mod, newest first, each row with Undo.
+ * Operation history of one mod, newest first, each row with Undo. `load` reads
+ * it once, so a second visit does not replace a row while its Undo runs.
  * @param {{gameId: string, modId: string, path: string}} ctx
  * @param {ReturnType<typeof import('./activity.js').createActivity>} activity
  * @returns {{element: HTMLElement, load: (model: Object) => Promise<void>}}
  */
 export function createHistorySection(ctx, activity) {
-  const section = element('section', 'modn-card modn-details__history');
+  const section = element('div', 'modn-details__panel modn-details__history');
   section.dataset.testid = 'details-history';
-  section.append(element('h2', 'modn-details__heading', 'History'));
   const status = element('p', 'modn-status');
   status.setAttribute('role', 'status');
   const list = element('ul', 'modn-history');
   list.setAttribute('aria-label', 'Operation history');
   section.append(status, list);
+
+  let loadStatus = 'idle';
 
   function showError(message) {
     status.textContent = message;
@@ -52,8 +55,12 @@ export function createHistorySection(ctx, activity) {
     if (when) {
       text.append(element('p', 'modn-muted', when));
     }
+    row.append(text);
+    if (!hasUndo(entry)) {
+      return row;
+    }
     const action = createOperationButton({
-      ...activity.follow(),
+      ...activity.follow(() => action.destroy()),
       label: 'Undo',
       action: 'Undo',
       testId: 'history-undo',
@@ -68,7 +75,7 @@ export function createHistorySection(ctx, activity) {
         }),
       onError: showError,
     });
-    row.append(text, action.element);
+    row.append(action.element);
     return row;
   }
 
@@ -86,6 +93,10 @@ export function createHistorySection(ctx, activity) {
   }
 
   async function load(model) {
+    if (loadStatus !== 'idle') {
+      return;
+    }
+    loadStatus = 'loading';
     status.classList.remove('modn-status--error');
     status.textContent = 'Loading history…';
     try {
@@ -96,9 +107,10 @@ export function createHistorySection(ctx, activity) {
           : '';
       renderEntries(historyForMod(entries, ctx.modId, packageId));
       status.textContent = '';
+      loadStatus = 'loaded';
     } catch (error) {
-      status.textContent = messageFor(error);
-      status.classList.add('modn-status--error');
+      showError(messageFor(error));
+      loadStatus = 'idle';
     }
   }
 

@@ -11,7 +11,8 @@
 //! 2. The download step reports [`ProgressEvent::Download`] events with the
 //!    bytes received and the expected total, when the source states one.
 //! 3. The transaction reports [`ProgressEvent::Extract`], then
-//!    [`ProgressEvent::Stage`], then [`ProgressEvent::Commit`].
+//!    [`ProgressEvent::Stage`], then [`ProgressEvent::Commit`]. It repeats
+//!    [`ProgressEvent::Extract`] while it copies a large local archive.
 //! 4. The caller calls [`OperationControl::finish`] with the outcome, or
 //!    [`OperationControl::finish_error`] when the operation failed.
 //!

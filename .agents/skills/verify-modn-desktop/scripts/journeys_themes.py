@@ -2,7 +2,7 @@
 
 The journey builds five fixture themes and proves theme API v1 in the Theme
 control: the official fallback, the `bold` variant, a locally registered
-theme, a community bucket theme, the broken-theme diagnostic, the
+theme on each page, a community bucket theme, the broken-theme diagnostic, the
 digest-mismatch fallback and the default reset. Step 7 is limited to the CLI
 refusal of the protected theme; the install review is not opened at runtime.
 """
@@ -12,6 +12,7 @@ import time
 
 import uia
 from fixtures import Fixture
+from journeys_theme_pages import check_growth, page_heights
 from journeys_themes_support import press
 from lifecycle import GAME_ID, _app, _assert_clean_ui, _cli, _cli_path, _open_game
 from theme_fixture import (
@@ -293,6 +294,8 @@ def _step3_variant(runner, session, fx, base_height):
 
 
 def _step4_themes(runner, session, fx, bold_height):
+    before = page_heights(runner, 4, session)
+    _ensure_panel(runner, 4, session)
     _choose(runner, 4, session, LOCAL_NAME)
     _apply(session)
     _applied(runner, 4, fx, LOCAL, source_label="local registry")
@@ -300,6 +303,8 @@ def _step4_themes(runner, session, fx, bold_height):
         runner, 4, session, lambda px: taller(px, bold_height), "the local theme button to grow"
     )
     _assert_growth(runner, 4, bold_height, local_height, OFFICIAL_BOLD, LOCAL)
+    check_growth(runner, 4, before, page_heights(runner, 4, session))
+    _ensure_panel(runner, 4, session)
 
     _choose(runner, 4, session, COMMUNITY_NAME)
     _apply(session)

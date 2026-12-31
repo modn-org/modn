@@ -1,4 +1,4 @@
-use super::super::OUTPUT_LIMIT;
+use super::super::{ANSWER_LIMIT, STDERR_LIMIT};
 use modn_cli_protocol::{
     DecodedLine, ErrorEnvelope, LineSplitter, ProgressEvent, SplitLine, decode_line,
 };
@@ -32,7 +32,7 @@ pub(super) fn read_stderr(
     capture_raw_limit: usize,
 ) {
     let mut reader = BufReader::new(stderr);
-    let mut splitter = LineSplitter::new(OUTPUT_LIMIT as usize);
+    let mut splitter = LineSplitter::new(STDERR_LIMIT);
     let mut raw = Vec::new();
     let mut chunk = [0_u8; CHUNK];
     loop {
@@ -86,7 +86,7 @@ pub(super) fn read_stdout(
                     continue;
                 }
                 total += count as u64;
-                if total > OUTPUT_LIMIT {
+                if total > ANSWER_LIMIT {
                     oversized = true;
                     let _ = tx.send(StdoutItem::Oversized);
                 } else if tx.send(StdoutItem::Chunk(chunk[..count].to_vec())).is_err() {

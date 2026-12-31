@@ -1,4 +1,5 @@
 const MODES = ['system', 'light', 'dark'];
+const listeners = new Set();
 
 function host() {
   return typeof window === 'undefined' ? null : window;
@@ -32,6 +33,14 @@ export function applyAppearance(mode) {
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.dataset.theme = theme;
   }
+  for (const listener of [...listeners]) {
+    listener(next);
+  }
+}
+
+export function onAppearanceChange(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 export function watchSystemTheme(onChange) {

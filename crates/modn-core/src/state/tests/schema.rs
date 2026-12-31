@@ -176,7 +176,7 @@ fn a_current_version_database_with_the_retired_per_file_column_is_refused() {
 }
 
 #[test]
-fn a_schema_eight_database_is_refused_with_the_schema_ten_message() {
+fn a_schema_eight_database_is_refused_with_the_current_schema_message() {
     let temp = tempdir().unwrap();
     let db = temp.path().join("state.sqlite");
     let store = Store::open(&db).unwrap();
@@ -205,7 +205,7 @@ fn a_schema_eight_database_is_refused_with_the_schema_ten_message() {
 }
 
 #[test]
-fn a_schema_ten_database_missing_a_newer_table_is_refused() {
+fn a_current_version_database_missing_a_table_is_refused() {
     for table in ["generated_files", "pending_deploys", "nexus_provenance"] {
         let temp = tempdir().unwrap();
         let db = temp.path().join("state.sqlite");
@@ -240,7 +240,7 @@ fn a_schema_ten_database_missing_a_newer_table_is_refused() {
 }
 
 #[test]
-fn a_schema_ten_database_missing_a_newer_column_is_refused() {
+fn a_current_version_database_missing_a_column_is_refused() {
     for (table, column) in [
         ("generated_files", "deploy_id"),
         ("pending_deploys", "tool"),

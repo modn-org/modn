@@ -159,7 +159,7 @@ def journey_blocked(runner):
     blocked = [c for c in session.find_all(control_type="ButtonControl") if c.Name and "blocked" in c.Name.lower()]
     runner.check(len(blocked) == 1, "Blocked reason is not shown once")
     runner.check(
-        blocked[0].Name == "Modn blocked this operation. Open details for the reason.",
+        blocked[0].Name == "Modn blocked this operation. The Files tab of the mod shows the reason.",
         f"Unexpected blocked reason: {blocked[0].Name!r}",
     )
     runner.check(not blocked[0].IsEnabled, "Blocked button is still enabled")
@@ -348,12 +348,9 @@ def journey_no_cli_output(runner):
     entries = log_entries(fx.state)
     details = [entry["details"] for entry in entries]
     runner.check(
-        bool(entries)
-        and all(
-            entry["source"] == "desktop" and entry["code"] and entry["operation"] == "game"
-            for entry in entries
-        ),
-        f"log.txt does not hold the failed scans: {entries}",
+        {entry["operation"] for entry in entries} == {"game", "bucket"}
+        and all(entry["source"] == "desktop" and entry["code"] for entry in entries),
+        f"log.txt does not hold the failed scans and catalog reads: {entries}",
     )
     runner.check(
         any("invalid JSON" in text for text in details)
@@ -437,7 +434,6 @@ def journey_play(runner):
         session.activate(session.wait_control(prefix="Open details for", control_type="HyperlinkControl"))
         press(session.wait_control(name="More actions", control_type="ButtonControl"))
         session.wait_for(lambda s: s.find_all(name="Copy diagnostics"), "the menu of the mod page")
-        runner.check(session.exists(name="Operation history"), "History section is missing")
         fx.clipboard_file.unlink(missing_ok=True)
         toast, report = copy_diagnostics(session, fx.clipboard_file)
         installation = report.get("scan", {}).get("installation")

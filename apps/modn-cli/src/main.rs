@@ -1,5 +1,6 @@
 mod adoption;
 mod assets;
+mod batch;
 mod browse;
 mod buckets;
 mod cancellation;
@@ -38,6 +39,7 @@ mod nexus_auth;
 mod nexus_fixture_tests;
 mod nexus_sso;
 mod nxm;
+mod online;
 mod pack;
 mod play;
 mod profile;
@@ -83,7 +85,7 @@ fn run(mut cli: Cli, progress: &Progress) -> Result<()> {
         return assets::run(command, cli.json);
     }
     if let Command::Auth { command } = &cli.command {
-        return nexus_auth::run(command, cli.json);
+        return nexus_auth::run(command, cli.json, progress);
     }
     if let Command::Catalog { command } = &cli.command {
         return catalog::run(command, cli.json);
@@ -128,9 +130,10 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
     let requested = game_id.as_deref();
     match command {
         Command::Asset { command } => assets::run(&command, json),
-        Command::Bucket { command } => buckets::run(command, roots, json, requested),
+        Command::Bucket { command } => buckets::run(command, roots, json, requested, progress),
         Command::Cache { command } => download::run(command, roots, json),
         Command::Media(args) => media::run(&args, roots, requested, json, progress),
+        Command::Online { command } => online::run(command, roots, requested, json, progress),
         Command::Collection { command } => {
             collections::run(command, roots, requested, json, progress)
         }
@@ -141,7 +144,7 @@ fn run_cli(cli: Cli, roots: &ManagerRoots, progress: &Progress) -> Result<()> {
             command: commands::ModuleCommand::Discover,
         } => module_discover::run(roots, requested, json),
         Command::Module { command } => modules::run(command, roots, json),
-        Command::Auth { command } => nexus_auth::run(&command, json),
+        Command::Auth { command } => nexus_auth::run(&command, json, progress),
         Command::Browse(args) => browse::run(args, roots, requested, json),
         Command::Search { query } => buckets::search(query.as_deref(), roots, json, requested),
         Command::Install(args) => install::run(&args, roots, requested, json, progress),
@@ -195,7 +198,7 @@ fn default_code(command: &Command) -> ErrorCode {
         Command::Pin(_) | Command::Unpin(_) => ErrorCode::PinFailed,
         Command::Search { .. } | Command::Browse(_) => ErrorCode::SearchFailed,
         Command::Cache { .. } => ErrorCode::CacheFailed,
-        Command::Media(_) => ErrorCode::DownloadFailed,
+        Command::Media(_) | Command::Online { .. } => ErrorCode::DownloadFailed,
         Command::Collection { .. } => ErrorCode::BucketFailed,
         Command::Pack { .. } => ErrorCode::InstallFailed,
         Command::Nxm { .. } => ErrorCode::InvalidArguments,
@@ -232,6 +235,15 @@ fn reports_progress(command: &Command) -> bool {
             | Command::Undo(_)
             | Command::Deploy(_)
             | Command::Media(_)
+            | Command::Online { .. }
+            | Command::Bucket {
+                command: commands::BucketCommand::Update { .. },
+            }
+            | Command::Auth {
+                command: nexus_auth::AuthCommand::Nexus {
+                    command: nexus_auth::NexusAuthCommand::Login { .. },
+                },
+            }
             | Command::Profile {
                 command: profile::ProfileCommand::Switch(_),
             }

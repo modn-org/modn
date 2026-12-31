@@ -108,6 +108,44 @@ fn browse_marks_installed_mods_and_the_page_in_text() {
 }
 
 #[test]
+fn browse_marks_the_mods_that_the_active_profile_does_not_use() {
+    let fixture = catalog();
+    let run = |args: &[&str]| {
+        let mut all = vec!["--game", "test-game"];
+        all.extend_from_slice(args);
+        let result = fixture.run(&all);
+        assert!(result.status.success(), "{}", error(&result));
+        String::from_utf8_lossy(&result.stdout).replace("\r\n", "\n")
+    };
+    let package = || page(&fixture, &["--state", "installed"])["items"][0]["package"].clone();
+    let id = package()["id"].as_str().expect("package ID").to_owned();
+    assert_eq!(package()["enabled"], true);
+
+    let cache = fixture.state.join("cache");
+    std::fs::create_dir_all(&cache).expect("cache folder");
+    std::fs::copy(
+        fixture.archive().0,
+        cache.join("test-game#one#1.0#0000000.zip"),
+    )
+    .expect("cache entry");
+
+    run(&["profile", "disable", &id, "--yes"]);
+    assert_eq!(package()["enabled"], false);
+    assert_eq!(
+        run(&["browse", "--state", "installed"]),
+        "Cherry (one/test-game/one), version 1.0 [installed 1.0] [disabled]\nPage 1 of 1, 1 found.\n"
+    );
+
+    run(&["profile", "enable", &id, "--yes"]);
+    run(&["profile", "create", "spare"]);
+    run(&["profile", "switch", "spare", "--yes"]);
+    assert_eq!(package()["enabled"], false, "another profile has the mod");
+
+    run(&["profile", "enable", &id, "--yes"]);
+    assert_eq!(package()["enabled"], true);
+}
+
+#[test]
 fn browse_refuses_an_impossible_page() {
     let fixture = Fixture::new();
 

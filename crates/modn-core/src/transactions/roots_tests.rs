@@ -87,7 +87,7 @@ fn schema_version(store: &Store) -> i64 {
 #[test]
 fn interrupted_install_under_v3_recovers() {
     let mut lab = Lab::new();
-    assert_eq!(schema_version(&lab.store), 10);
+    assert_eq!(schema_version(&lab.store), 11);
     let archive = lab.archive("crash");
     lab.crash_install(&archive);
     assert!(lab.game.join("data/mods/crash-1.bin").exists());
@@ -102,6 +102,52 @@ fn interrupted_install_under_v3_recovers() {
         .install_operations_zip(&lab.game, &archive, &plan(&lab.game, &archive))
         .unwrap();
     assert_eq!(package.files.len(), 2);
+}
+
+#[test]
+fn an_install_interrupted_under_schema_ten_recovers_before_the_migration() {
+    let mut lab = Lab::new();
+    let path = lab.dir.path().join("state/state.sqlite");
+    let member = lab.archive("member");
+    let member = lab
+        .store
+        .install_operations_zip(&lab.game, &member, &plan(&lab.game, &member))
+        .unwrap();
+    lab.crash_install(&lab.archive("crash"));
+    let game = lab.game.to_string_lossy().into_owned();
+    lab.store
+        .connection
+        .execute(
+            "INSERT INTO pending_stacks(id,game_path) VALUES ('stack',?1)",
+            [game],
+        )
+        .unwrap();
+    lab.store
+        .connection
+        .execute(
+            "INSERT INTO pending_stack_packages(stack_id,ord,package_id) VALUES ('stack',0,?1)",
+            [member.id],
+        )
+        .unwrap();
+    lab.store
+        .connection
+        .execute_batch(
+            "DROP TABLE provider_provenance; DROP TABLE settings_folders;
+             PRAGMA user_version = 10;",
+        )
+        .unwrap();
+
+    assert!(Store::open(&path).is_err());
+    lab.store = Store::open_for_recovery(&path).unwrap();
+    assert_eq!(lab.store.recover().unwrap(), 2);
+    assert!(!lab.store.has_unfinished().unwrap());
+    assert_eq!(schema_version(&lab.store), 10);
+    assert!(lab.store.installed(&lab.game).unwrap().is_empty());
+    assert!(tree(&lab.game).is_empty());
+
+    lab.store = Store::open(&path).unwrap();
+    assert_eq!(schema_version(&lab.store), 11);
+    assert!(lab.store.pending().unwrap().is_empty());
 }
 
 #[test]

@@ -3,6 +3,7 @@ use super::journal::{lock_store, ManagedPackage};
 use super::native_injector::NativeInjectorPolicy;
 use super::nexus::NexusProvenance;
 use super::withdrawal::TransactionContext;
+use super::DirectOrigin;
 use crate::planning::InstallPlan;
 use crate::state::Store;
 use anyhow::Result;
@@ -88,7 +89,7 @@ impl Store {
             None,
             approved,
             None,
-            Some(nexus),
+            Some(DirectOrigin::Nexus(nexus)),
             NativeInjectorPolicy::Refuse,
         )
     }
@@ -167,12 +168,12 @@ impl Store {
         fault: Option<Fault>,
         approved: &[String],
         release: Option<&CatalogRelease>,
-        nexus: Option<&NexusProvenance>,
+        origin: Option<DirectOrigin<'_>>,
         policy: NativeInjectorPolicy,
     ) -> Result<ManagedPackage> {
         let context = TransactionContext::begin(self);
         context.store.install_scoped(
-            game, archive, proposal, fault, approved, release, nexus, policy,
+            game, archive, proposal, fault, approved, release, origin, policy,
         )
     }
 
@@ -188,7 +189,7 @@ impl Store {
         fault: Option<Fault>,
         approved: &[String],
         release: Option<&CatalogRelease>,
-        nexus: Option<&NexusProvenance>,
+        origin: Option<DirectOrigin<'_>>,
         policy: NativeInjectorPolicy,
     ) -> Result<ManagedPackage> {
         if let Some(release) = release {
@@ -201,7 +202,7 @@ impl Store {
             replacing: None,
         });
         self.install_locked(
-            game, archive, proposal, fault, approved, catalog, nexus, policy, None,
+            game, archive, proposal, fault, approved, catalog, origin, policy, None,
         )
     }
 }

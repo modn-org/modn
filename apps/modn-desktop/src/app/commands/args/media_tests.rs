@@ -18,6 +18,27 @@ fn media_names_the_bucket_and_the_mod_and_refuses_other_text() {
     }
 }
 
+#[test]
+fn a_collection_image_names_its_bucket_and_refuses_other_text() {
+    assert_eq!(
+        strings(collection_image("balatro", "main", "essentials").expect("valid ids")),
+        [
+            "--game",
+            "balatro",
+            "media",
+            "--collection",
+            "main/balatro/essentials"
+        ]
+    );
+    for (game, bucket, collection) in [
+        ("--json", "main", "essentials"),
+        ("balatro", "a/b", "essentials"),
+        ("balatro", "main", "--index"),
+    ] {
+        assert!(collection_image(game, bucket, collection).is_err());
+    }
+}
+
 fn listed(bucket: &str, mod_id: &str) -> CatalogMod {
     CatalogMod {
         bucket: bucket.into(),

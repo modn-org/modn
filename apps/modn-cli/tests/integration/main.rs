@@ -133,6 +133,8 @@ mod history_cli;
 mod install_catalog_cli;
 #[path = "../installation_only_cli.rs"]
 mod installation_only_cli;
+#[path = "../kept_archive_cli.rs"]
+mod kept_archive_cli;
 #[path = "../known_buckets_cli.rs"]
 mod known_buckets_cli;
 #[path = "../lifecycle_cli.rs"]
@@ -185,6 +187,16 @@ mod nexus_provenance_cli;
 mod nxm_resolve_cli;
 #[path = "../official_catalog.rs"]
 mod official_catalog;
+#[path = "../online_cli.rs"]
+mod online_cli;
+#[path = "../online_install_cli.rs"]
+mod online_install_cli;
+#[path = "../online_replaced_cli.rs"]
+mod online_replaced_cli;
+#[path = "../online_settings_cli.rs"]
+mod online_settings_cli;
+#[path = "../online_update_cli.rs"]
+mod online_update_cli;
 #[allow(dead_code, reason = "shared test fixture helpers")]
 #[path = "../override_cli.rs"]
 mod override_cli;
@@ -230,12 +242,16 @@ mod redscript_archivexl_cli;
 mod restore_cli;
 #[path = "../seed_cli.rs"]
 mod seed_cli;
+#[path = "../settings_cli.rs"]
+mod settings_cli;
 #[path = "../sevenz_cli.rs"]
 mod sevenz_cli;
 #[path = "../source_fallback_cli.rs"]
 mod source_fallback_cli;
 #[path = "../stack_install_cli.rs"]
 mod stack_install_cli;
+#[path = "../state_migration_cli.rs"]
+mod state_migration_cli;
 #[path = "../state_selection_cli.rs"]
 mod state_selection_cli;
 #[path = "../theme_cli.rs"]

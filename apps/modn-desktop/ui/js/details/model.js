@@ -11,6 +11,7 @@ const KIND_LABELS = {
   update: 'Updated',
   uninstall: 'Uninstalled',
   undo: 'Undid',
+  profile_switch: 'Switched the profile',
 };
 
 function text(value) {
@@ -50,8 +51,11 @@ function commitOf(entry, repository) {
 /**
  * Whether the installed package is the catalog release. As in `modn update`,
  * the archive hash or the commit decides, not the version label.
+ * @param {Object} installed
+ * @param {Object} entry
+ * @returns {boolean}
  */
-function isRelease(installed, entry) {
+export function isRelease(installed, entry) {
   const { source } = installed;
   return source?.kind === 'git'
     ? source.commit === commitOf(entry, source.repository)
@@ -147,6 +151,7 @@ export function stateLabel(model) {
   const version = text(model.installed.version);
   return [
     version ? `Installed ${version}` : 'Installed',
+    model.installed.enabled === false ? 'Disabled' : '',
     model.installed.pinned === true ? 'Pinned' : '',
     model.hasUpdate ? `Update to ${text(model.entry.version)} available` : '',
   ]

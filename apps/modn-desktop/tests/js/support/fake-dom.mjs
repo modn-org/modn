@@ -100,6 +100,18 @@ export class FakeNode {
     return node;
   }
 
+  insertBefore(node, next) {
+    if (this.contains(globalThis.document?.activeElement) && node.contains(document.activeElement)) {
+      document.activeElement.blur();
+    }
+    this.appendChild(node);
+    if (next) {
+      this.children.pop();
+      this.children.splice(this.children.indexOf(next), 0, node);
+    }
+    return node;
+  }
+
   replaceChildren(...nodes) {
     if (this.contains(globalThis.document?.activeElement)) {
       globalThis.document.activeElement.blur();
@@ -272,6 +284,7 @@ const CLI_QUERY_OPS = new Set([
   'browse',
   'plan_install',
   'load_media',
+  'load_collection_image',
   'load_thumbnails',
   'set_pin',
   'recover',
@@ -285,6 +298,24 @@ const CLI_QUERY_OPS = new Set([
   'play',
   'fomod_installer',
   'diagnostics',
+  'apply_profile',
+  'list_conflicts',
+  'check_health',
+  'online_source',
+  'search_online',
+  'online_categories',
+  'online_mod',
+  'load_online_images',
+  'list_profiles',
+  'create_profile',
+  'plan_profile_order',
+  'plan_profile_switch',
+  'enable_mod',
+  'set_profile_order',
+  'bucket_status',
+  'cache_status',
+  'nexus_auth_status',
+  'nexus_auth_clear',
 ]);
 
 const CLI_WRITE_OPS = new Set([
@@ -297,7 +328,13 @@ const CLI_WRITE_OPS = new Set([
   'import_pack',
   'install_fomod',
   'install_nxm_direct',
+  'review_online',
+  'change_online',
   'adopt_catalog',
+  'switch_profile',
+  'update_main_bucket',
+  'nexus_auth_login',
+  'install_update',
 ]);
 
 const THEME_OPS = {
@@ -330,6 +367,13 @@ const HOST_OPS = new Set([
   'set_auto_images',
   'cancel_thumbnails',
   'cancel_run',
+  'delete_profile',
+  'disable_mod',
+  'repair_mod',
+  'prune_cache',
+  'update_settings',
+  'set_update_settings',
+  'check_for_update',
 ]);
 
 function resolvedCommand(command, args, op) {

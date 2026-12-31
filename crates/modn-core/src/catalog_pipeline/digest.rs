@@ -435,6 +435,12 @@ fn preview_plan(hasher: &mut GroupHasher, plan: &InstallPlan) {
     for path in skipped {
         hasher.text(path);
     }
+    let mut kept: Vec<&str> = plan.kept_settings.iter().map(String::as_str).collect();
+    kept.sort_unstable();
+    hasher.count(kept.len());
+    for path in kept {
+        hasher.text(path);
+    }
     match &plan.content_base {
         Some(path) => {
             hasher.flag(true);

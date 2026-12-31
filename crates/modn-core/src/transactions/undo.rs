@@ -234,6 +234,9 @@ impl Store {
             if let Some(release) = &restore.release {
                 release.ensure_native_injector_allowed(restore.policy)?;
             }
+            if let Some(install) = &restore.provider {
+                install.ensure_native_injector_allowed(restore.policy)?;
+            }
             self.verify_restored_bytes(&restore.archive, &restore.plan, &restore.expected)?;
         }
         self.control.checkpoint()?;
@@ -265,14 +268,18 @@ impl Store {
                     release,
                     replacing: None,
                 }),
-                restore.nexus.as_ref(),
+                restore.origin(),
                 restore.policy,
                 Some(stack_id),
             )?);
         }
         for ((restore, package), recorded) in restores.iter().zip(&installed).zip(&target.packages)
         {
-            if expected_digests(&restore.expected) != restored_digests(package) {
+            if !super::undo_digests::restores(
+                &restore.plan,
+                &expected_digests(&restore.expected),
+                &restored_digests(package),
+            ) {
                 return Err(coded(
                     ErrorCode::UndoFailed,
                     format!(
@@ -326,7 +333,7 @@ impl Store {
         }
         let actual =
             super::undo_digests::selected_digests(archive, plan, &self.state_root, control)?;
-        if actual != expected {
+        if !super::undo_digests::restores(plan, &expected, &actual) {
             return Err(coded(
                 ErrorCode::UndoFailed,
                 "the archive would restore different file bytes than the operation record; no change made",
@@ -359,6 +366,7 @@ impl Store {
                 catalog: release.catalog.clone(),
                 declarations: release.declarations.clone(),
                 nexus: release.nexus.clone(),
+                provider: release.provider.clone(),
             };
             crate::history::record_metadata(&tx, &package.id, &metadata)?;
             let mut files: Vec<HistoryFile> = package

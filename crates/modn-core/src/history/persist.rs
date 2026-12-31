@@ -3,6 +3,7 @@ use super::{
     FileSpec, HistoryContext, HistoryFile, HistoryKind, HistoryOperation, HistoryPackage,
     HistoryRelease, ReleaseMetadata,
 };
+use crate::state::has_table;
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection, Transaction};
 use std::collections::BTreeMap;
@@ -28,7 +29,8 @@ fn snapshot(connection: &Connection, package_id: &str, table: &str) -> Result<Hi
         |row| row.get(0),
     )?;
     let metadata = package_metadata(connection, package_id)?;
-    let recorded_nexus = crate::transactions::nexus::of_connection(connection, package_id)?;
+    let nexus = crate::transactions::nexus::of_connection(connection, package_id)?;
+    let provider = crate::transactions::provider::of_connection(connection, package_id)?;
     let mut statement = connection.prepare(&format!(
         "SELECT root, relative_path, blake3 FROM {table}
          WHERE package_id=?1 ORDER BY root, path_key",
@@ -43,8 +45,8 @@ fn snapshot(connection: &Connection, package_id: &str, table: &str) -> Result<Hi
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let (mod_id, version, source, catalog, declarations, nexus) = metadata.map_or_else(
-        || (package_id.to_owned(), None, None, None, None, None),
+    let (mod_id, version, source, catalog, declarations) = metadata.map_or_else(
+        || (package_id.to_owned(), None, None, None, None),
         |metadata| {
             (
                 metadata.mod_id,
@@ -52,11 +54,9 @@ fn snapshot(connection: &Connection, package_id: &str, table: &str) -> Result<Hi
                 metadata.source,
                 metadata.catalog,
                 metadata.declarations,
-                metadata.nexus,
             )
         },
     );
-    let nexus = nexus.or(recorded_nexus);
     Ok(HistoryPackage {
         mod_id,
         package_id_before: Some(package_id.to_owned()),
@@ -66,6 +66,7 @@ fn snapshot(connection: &Connection, package_id: &str, table: &str) -> Result<Hi
             catalog,
             declarations,
             nexus,
+            provider,
             source,
             archive_blake3: Some(archive_blake3),
         }),
@@ -123,6 +124,7 @@ pub(crate) fn install_operation(
                 catalog: metadata.catalog,
                 declarations: metadata.declarations,
                 nexus: metadata.nexus,
+                provider: metadata.provider,
                 source: metadata.source,
                 archive_blake3: Some(archive_blake3.to_owned()),
             }),
@@ -185,6 +187,7 @@ pub(crate) fn stack_operation(
                     catalog: package.catalog.clone(),
                     declarations: package.declarations.clone(),
                     nexus: package.nexus.clone(),
+                    provider: package.provider.clone(),
                     source: package.source.clone(),
                     archive_blake3: Some(package.archive_blake3.clone()),
                 }),
@@ -360,14 +363,6 @@ pub(crate) fn read(
             })
         })
         .collect()
-}
-
-fn has_table(connection: &Connection, name: &str) -> Result<bool> {
-    Ok(connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=?1)",
-        [name],
-        |row| row.get(0),
-    )?)
 }
 
 fn has_column(connection: &Connection, table: &str, name: &str) -> Result<bool> {

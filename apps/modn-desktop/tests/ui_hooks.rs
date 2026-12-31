@@ -219,6 +219,8 @@ fn reserved_hooks_stay_inside_their_regions() {
             assert!(
                 [
                     "js/details/plan.js",
+                    "js/details/review.js",
+                    "js/online/review.js",
                     "css/details.css",
                     "css/base.css",
                     "css/protected.css"

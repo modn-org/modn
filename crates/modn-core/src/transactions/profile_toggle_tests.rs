@@ -193,6 +193,34 @@ fn profile_toggle_missing_archive_refuses_without_change() {
 }
 
 #[test]
+fn profile_toggle_names_each_package_that_loses_a_file_without_an_archive() {
+    let mut fixture = Fixture::new();
+    let first = fixture.install("first", b"first-bytes");
+    let second = fixture.install("second", b"second-bytes");
+    toggle(&mut fixture, &second.id, false).expect("disable winner");
+    let archive = |name: &str| {
+        fs::read_dir(fixture.store.state_root.join("cache"))
+            .expect("cache")
+            .map(|entry| entry.expect("entry").path())
+            .find(|path| path.to_string_lossy().contains(name))
+            .expect("cached archive")
+    };
+    fs::remove_file(archive("first")).expect("remove archive");
+    let plan = |fixture: &Fixture, package: &str, enabled: bool| {
+        fixture
+            .store
+            .plan_profile_toggle(&fixture.game, "default", package, enabled)
+            .expect("plan")
+            .unrestorable
+    };
+
+    assert_eq!(plan(&fixture, &first.id, false), [first.id.as_str()]);
+    assert_eq!(plan(&fixture, &second.id, true), [first.id.as_str()]);
+    toggle(&mut fixture, &second.id, true).expect("enable");
+    assert!(plan(&fixture, &first.id, false).is_empty());
+}
+
+#[test]
 fn profile_toggle_archive_digest_mismatch_refuses() {
     let mut fixture = Fixture::new();
     fixture.install("first", b"first-bytes");

@@ -3,12 +3,14 @@ import { messageFor } from '../messages.js';
 import { createOperationButton } from '../op-button.js';
 import { element } from './dom.js';
 import { createUndoLauncher, undoHooks } from './tile.js';
+import { hasUndo } from './undo-target.js';
 
 const KINDS = {
   install: 'Installed',
   uninstall: 'Uninstalled',
   update: 'Updated',
   undo: 'Undid',
+  profile_switch: 'Switched the profile',
 };
 
 function entryLabel(entry) {
@@ -68,6 +70,11 @@ export function createRecentMenu({ gameId, onChanged, undoHost = null }) {
       const item = element('div', 'modn-recent__item');
       const row = element('div', 'modn-recent__entry');
       row.append(element('span', 'modn-recent__text', entryLabel(entry)));
+      item.append(row);
+      menu.append(item);
+      if (!hasUndo(entry)) {
+        continue;
+      }
       row.append(
         createOperationButton({
           ...hooks,
@@ -90,8 +97,6 @@ export function createRecentMenu({ gameId, onChanged, undoHost = null }) {
           },
         }).element,
       );
-      item.append(row);
-      menu.append(item);
     }
   }
 

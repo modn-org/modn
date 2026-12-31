@@ -3,6 +3,7 @@ use super::sequence::{accept_sequence, read_sequence, CatalogWarning, SignedSequ
 use super::signature::{main_bucket_public_key, verify_catalog, CatalogKeyId};
 use super::BucketStore;
 use crate::acquisition::MAX_DOWNLOAD_BYTES;
+use crate::progress::{DownloadReader, OperationControl, ProgressEvent};
 use crate::{archive, bucket_digest};
 use anyhow::{bail, Context, Result};
 use std::fs::{self, File, OpenOptions};
@@ -160,6 +161,24 @@ impl BucketStore {
         source: impl FnOnce() -> Result<R>,
         signature: impl FnOnce() -> Result<S>,
     ) -> Result<MainCatalogUpdate> {
+        self.update_main_with_control(
+            embedded_key,
+            &OperationControl::default(),
+            || source().map(|reader| (reader, None)),
+            signature,
+        )
+    }
+
+    /// Verify and install a signed main bucket ZIP while reporting progress and
+    /// honouring cancellation before the atomic directory swap.
+    pub fn update_main_with_control<R: Read, S: Read>(
+        &self,
+        embedded_key: &str,
+        control: &OperationControl,
+        source: impl FnOnce() -> Result<(R, Option<u64>)>,
+        signature: impl FnOnce() -> Result<S>,
+    ) -> Result<MainCatalogUpdate> {
+        control.begin()?;
         let key = main_bucket_public_key(embedded_key)?;
         let root = self.roots.official_bucket_root();
         Self::check_registry_root(&root)?;
@@ -172,15 +191,21 @@ impl BucketStore {
             LOCK_WAIT,
         )?;
         recover(&root)?;
+        control.checkpoint()?;
         let stored_sequence = self.main_sequence()?;
         let signature_text = read_signature(signature()?)?;
-        let mut source = source()?;
+        let (source_reader, total) = source()?;
+        let mut reader =
+            DownloadReader::new(source_reader, total, Some("main".into()), control.clone())?;
         let mut zip = tempfile::Builder::new().suffix(".zip").tempfile_in(&root)?;
-        let copied = io::copy(&mut source.by_ref().take(MAX_DOWNLOAD_BYTES + 1), &mut zip)?;
+        let copied = io::copy(&mut reader.by_ref().take(MAX_DOWNLOAD_BYTES + 1), &mut zip)?;
         if copied > MAX_DOWNLOAD_BYTES {
             bail!("main bucket download exceeds size limit");
         }
         zip.as_file().sync_all()?;
+        control.advance(ProgressEvent::Extract {
+            package: Some("main".into()),
+        })?;
         let stage = root.join(".main-staging");
         let main = root.join("main");
         let result = (|| {
@@ -205,6 +230,9 @@ impl BucketStore {
             let digest = bucket_digest::directory_digest(&stage)?;
             let had_main = directory_exists(&main)?;
             let changed = !had_main || bucket_digest::directory_digest(&main)? != digest;
+            control.advance(ProgressEvent::Commit {
+                package: Some("main".into()),
+            })?;
             if let Some(accepted) = &accepted {
                 self.write_main_sequence(accepted)?;
             }
@@ -348,5 +376,28 @@ mod tests {
             .to_string();
         assert_eq!(error, "main bucket update is already running");
         drop(lock);
+    }
+
+    #[test]
+    fn update_main_with_control_stops_when_cancelled_before_download() {
+        let state = tempfile::tempdir().unwrap();
+        let store = BucketStore::new(&ManagerRoots::new(state.path(), None));
+        let key = KeyPair::generate_unencrypted_keypair().unwrap();
+        let text = key.pk.to_box().unwrap().into_string();
+        let token = crate::progress::CancellationToken::new();
+        token.cancel();
+        let control = crate::progress::OperationControl::new(token, |_| {});
+        let error = store
+            .update_main_with_control(
+                &text,
+                &control,
+                || Ok((io::empty(), Some(0))),
+                || Ok(io::empty()),
+            )
+            .unwrap_err();
+        assert_eq!(
+            crate::error::code_of(&error),
+            Some(crate::error::ErrorCode::Cancelled)
+        );
     }
 }

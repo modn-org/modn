@@ -25,7 +25,7 @@ export async function page({ entries = [], packages = [], answers = {} } = {}) {
   installWindow({
     invoke: async (command, args) => {
       calls.push({ command, args });
-      const defaults = { catalog: entries, list_packages: packages, history: [] };
+      const defaults = { catalog: entries, list_packages: packages, history: [], list_collections: [] };
       const answer = { ...defaults, ...answers }[command] ?? {};
       return typeof answer === 'function' ? answer(args) : answer;
     },
@@ -35,3 +35,13 @@ export async function page({ entries = [], packages = [], answers = {} } = {}) {
   await flush();
   return { root, calls, controller, text: (id) => findByTestId(root, id).textContent };
 }
+
+export async function openTab(id, options) {
+  const view = await page(options);
+  findByTestId(view.root, `tab-${id}`).click();
+  await flush();
+  return view;
+}
+
+export const countCalls = (calls, command) => calls.filter((call) => call.command === command).length;
+export const texts = (node) => node.children.map((child) => child.textContent);

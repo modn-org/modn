@@ -23,6 +23,7 @@ async function openApp(answers = {}) {
     ],
     catalog: [{ id: 'alpha', bucket: 'main', name: 'Alpha', version: '1.0' }],
     list_packages: [],
+    list_collections: [{ bucket: 'main', id: 'starter', name: 'Starter', mods: ['alpha'] }],
     ...answers,
   };
   const { window } = installWindow({ invoke: async (command) => replies[command] ?? {} });
@@ -70,6 +71,18 @@ test('the router keeps one view for the pages of a game and leads back to the la
     findByTestId(root, 'details-back').href,
     '#/game/demo/installed?path=D%3A%2Fgame',
   );
+});
+
+test('a collection has its own screen, and its page stops when the user leaves', async () => {
+  const root = document.getElementById('modn-view');
+  const app = await import('../../ui/js/app.js');
+  window.location.hash = '#/game/demo/collections/main/starter?path=C%3A%2Fgame';
+  await flush();
+  assert.equal(findByTestId(root, 'collection-facts').textContent, '1 mod from the bucket main');
+  const signal = app.currentViewSignal();
+  window.location.hash = BROWSE;
+  await flush();
+  assert.equal(signal.aborted, true);
 });
 
 test('a page change while the game loads keeps the focus on its heading', async () => {

@@ -10,7 +10,11 @@ function strings(value) {
   return Array.isArray(value) ? value.filter((item) => typeof item === 'string') : [];
 }
 
-function dateNode(day) {
+/**
+ * @param {string} day such as `2026-12-30`
+ * @returns {HTMLElement}
+ */
+export function dateNode(day) {
   const node = element('time', '', new Date(`${day}T00:00:00`).toLocaleDateString());
   node.dateTime = day;
   return node;
@@ -38,31 +42,21 @@ function homepageNode(url) {
 }
 
 /**
- * The facts sidebar: one row for each fact that Modn knows about the mod.
- * @param {{gameId: string, path: string}} ctx
+ * A card with one row for each fact that has a value.
  * @returns {{element: HTMLElement,
- *   show: (model: ReturnType<typeof import('./model.js').modelOf>) => void}}
+ *   show: (facts: [string, string|Node|Node[]|null|undefined|false][]) => void}}
  */
-export function createFacts(ctx) {
+export function createFactCard() {
   const aside = element('aside', 'modn-card modn-details__facts');
   aside.setAttribute('aria-label', 'Facts');
+  const heading = element('h2', 'modn-details__heading', 'About this mod');
   aside.hidden = true;
   const list = element('dl', 'modn-details__meta');
   list.dataset.testid = 'details-meta';
-  aside.append(list);
+  aside.append(heading, list);
 
-  function show(model) {
-    const entry = model.entry || {};
-    const authors = strings(entry.authors);
-    const facts = [
-      [authors.length > 1 ? 'Authors' : 'Author', authors.join(', ')],
-      ['Version', versionOf(model)],
-      ['Bucket', bucketOf(model)],
-      ['Source', sourceOf(model)],
-      ['Released', entry.released_on && dateNode(entry.released_on)],
-      ['Tags', tagNodes(strings(entry.tags), ctx)],
-      ['Homepage', entry.homepage && homepageNode(entry.homepage)],
-    ].filter(([, value]) => (Array.isArray(value) ? value.length > 0 : value));
+  function show(offered) {
+    const facts = offered.filter(([, value]) => (Array.isArray(value) ? value.length > 0 : value));
     list.replaceChildren(
       ...facts.map(([name, value]) => {
         const row = element('div', 'modn-details__fact');
@@ -80,4 +74,30 @@ export function createFacts(ctx) {
   }
 
   return { element: aside, show };
+}
+
+/**
+ * The facts sidebar: one row for each fact that Modn knows about the mod.
+ * @param {{gameId: string, path: string}} ctx
+ * @returns {{element: HTMLElement,
+ *   show: (model: ReturnType<typeof import('./model.js').modelOf>) => void}}
+ */
+export function createFacts(ctx) {
+  const card = createFactCard();
+
+  function show(model) {
+    const entry = model.entry || {};
+    const authors = strings(entry.authors);
+    card.show([
+      [authors.length > 1 ? 'Authors' : 'Author', authors.join(', ')],
+      ['Version', versionOf(model)],
+      ['Bucket', bucketOf(model)],
+      ['Source', sourceOf(model)],
+      ['Released', entry.released_on && dateNode(entry.released_on)],
+      ['Tags', tagNodes(strings(entry.tags), ctx)],
+      ['Homepage', entry.homepage && homepageNode(entry.homepage)],
+    ]);
+  }
+
+  return { element: card.element, show };
 }

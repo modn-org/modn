@@ -177,7 +177,7 @@ pub fn plan_update(input: &UpdateInput<'_>) -> Result<CatalogPlan> {
         kind: PlanKind::Update(Box::new(UpdatePlan {
             installed: installed_package_of(&old),
             installed_version,
-            replaced: replaced_paths(&old),
+            replaced: old.paths(),
             up_to_date,
             dependents,
         })),
@@ -231,7 +231,7 @@ pub(super) fn refresh_update(
         } else {
             old.version.clone()
         },
-        replaced: replaced_paths(old),
+        replaced: old.paths(),
         up_to_date: same_release(old, &target.package.package),
         dependents,
     }));
@@ -281,14 +281,6 @@ fn installed_package_of(old: &ManagedPackage) -> InstalledPackage {
     }
 }
 
-fn replaced_paths(old: &ManagedPackage) -> Vec<String> {
-    old.files
-        .iter()
-        .map(|file| file.destination.clone())
-        .chain(old.directories.iter().cloned())
-        .collect()
-}
-
 fn dependent_checks(
     store: &Store,
     game: &Path,
@@ -301,9 +293,11 @@ fn dependent_checks(
         .dependents_of(game, &old.id)?
         .into_iter()
         .map(|dependent| {
-            let requirement = match store.recorded_dependencies(&dependent.id)? {
-                Some(recorded) => recorded_requirement(recorded, old, target),
-                None => previous
+            let recorded = store.recorded_dependencies(&dependent.id)?;
+            let requirement = match (provider_requirement(&dependent, target), recorded) {
+                (Some(requirement), _) => requirement,
+                (None, Some(recorded)) => recorded_requirement(recorded, old, target),
+                (None, None) => previous
                     .iter()
                     .find(|check| check.package_id == dependent.id)
                     .map_or_else(
@@ -323,10 +317,7 @@ fn dependent_checks(
                 DependentRequirement::Unknown | DependentRequirement::Alias(_) => false,
             };
             Ok(PlannedDependent {
-                package: dependent
-                    .catalog
-                    .as_ref()
-                    .map_or_else(String::new, ToString::to_string),
+                package: dependent_name(&dependent),
                 package_id: dependent.id,
                 pinned: dependent.pinned,
                 requirement,
@@ -334,6 +325,36 @@ fn dependent_checks(
             })
         })
         .collect()
+}
+
+fn dependent_name(dependent: &ManagedPackage) -> String {
+    match (&dependent.catalog, &dependent.provider) {
+        (Some(reference), _) => reference.to_string(),
+        (None, Some(origin)) => origin.package.clone(),
+        (None, None) => String::new(),
+    }
+}
+
+fn provider_requirement(
+    dependent: &ManagedPackage,
+    target: &BucketPackage,
+) -> Option<DependentRequirement> {
+    let updated = target.reference();
+    let needs = &dependent.declarations.as_ref()?.provider_needs;
+    let mut needs = needs
+        .iter()
+        .filter(|need| need.catalog.as_ref() == Some(&updated))
+        .peekable();
+    let first = needs.peek().copied()?;
+    let version = Some(target.package.version.as_str());
+    let need = needs.find(|need| !need.accepts(version)).unwrap_or(first);
+    let lowest = need.requirement();
+    Some(
+        match VersionReq::parse(&lowest).and_then(|req| req.matches(&target.package.version)) {
+            Ok(_) => DependentRequirement::Requires(lowest),
+            Err(_) => DependentRequirement::Unrestricted,
+        },
+    )
 }
 
 fn recorded_requirement(

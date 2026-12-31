@@ -120,6 +120,20 @@ pub(super) fn media(game_id: &str, item: &CatalogMod) -> Result<Vec<OsString>, C
     ])
 }
 
+pub(super) fn collection_image(
+    game_id: &str,
+    bucket: &str,
+    collection: &str,
+) -> Result<Vec<OsString>, CommandError> {
+    Ok(vec![
+        "--game".into(),
+        checked_id(game_id)?.into(),
+        "media".into(),
+        "--collection".into(),
+        collection_reference(game_id, bucket, collection)?.into(),
+    ])
+}
+
 pub(super) fn thumbnails(
     game_id: &str,
     mods: &[CatalogMod],
@@ -328,6 +342,12 @@ pub(super) fn diagnostics() -> Vec<OsString> {
     vec!["doctor".into()]
 }
 
+pub(super) fn doctor(game: &Game) -> Vec<OsString> {
+    let mut args = selected(game);
+    args.push("doctor".into());
+    with_path(args, &game.path)
+}
+
 pub(super) fn valid_id(value: &str) -> bool {
     value.len() <= 64
         && value.split('-').all(|part| {
@@ -413,6 +433,10 @@ pub(super) mod browse;
 #[path = "args/install.rs"]
 mod install;
 pub(super) use install::*;
+#[path = "args/online.rs"]
+pub(super) mod online;
+#[path = "args/profile.rs"]
+pub(super) mod profile;
 
 #[cfg(test)]
 #[path = "args/browse_tests.rs"]
@@ -426,6 +450,12 @@ mod install_tests;
 #[cfg(test)]
 #[path = "args/media_tests.rs"]
 mod media_tests;
+#[cfg(test)]
+#[path = "args/online_tests.rs"]
+mod online_tests;
+#[cfg(test)]
+#[path = "args/profile_tests.rs"]
+mod profile_tests;
 #[cfg(test)]
 #[path = "args/tests.rs"]
 mod tests;

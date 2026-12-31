@@ -1,3 +1,4 @@
+import { visibleName } from '../path.js';
 import { closePrompt, openPrompt } from '../prompt.js';
 
 function line(className, text) {
@@ -40,7 +41,7 @@ export function renderAsk(permissions, onAllow, onDecline) {
     for (const path of executables) {
       const item = document.createElement('li');
       item.className = 'modn-approval__path';
-      item.textContent = path;
+      item.textContent = visibleName(path);
       list.append(item);
     }
     ask.append(list);

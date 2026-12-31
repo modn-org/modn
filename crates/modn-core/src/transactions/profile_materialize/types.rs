@@ -1,5 +1,6 @@
 use super::super::journal::{JournalAction, JournalFile, Roots};
 use super::super::restore::RestoreCandidate;
+use crate::state::profiles::append_package;
 use anyhow::{bail, Result};
 use rusqlite::{params, Transaction};
 use std::path::{Path, PathBuf};
@@ -59,6 +60,9 @@ pub struct ProfileToggle {
     pub active: bool,
     /// File changes in execution order.
     pub changes: Vec<ToggleChange>,
+    /// Packages whose files this change removes or replaces, and whose archive
+    /// is not in the cache. The opposite change cannot write these files.
+    pub unrestorable: Vec<String>,
 }
 
 /// The stored state and file changes of one profile apply.
@@ -70,6 +74,17 @@ pub struct ProfileApply {
     /// Whether this profile decides the files on disk.
     pub active: bool,
     /// File changes in execution order.
+    pub changes: Vec<ToggleChange>,
+}
+
+/// The file changes of one package repair.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct PackageRepair {
+    /// Managed package whose files the repair writes.
+    pub package: String,
+    /// File changes in execution order: `Create` for a missing file and
+    /// `Replace` for a changed one.
     pub changes: Vec<ToggleChange>,
 }
 
@@ -97,6 +112,7 @@ pub(in crate::transactions) enum WriteBack {
         profile_id: String,
         package: String,
         enabled: bool,
+        joins: bool,
     },
     Apply {
         profile_id: String,
@@ -106,13 +122,14 @@ pub(in crate::transactions) enum WriteBack {
         profile_id: String,
         order: Vec<String>,
     },
+    Repair,
 }
 
 impl WriteBack {
     pub(in crate::transactions) fn journal(&self) -> Option<(JournalAction, &str)> {
         match self {
             Self::Toggle { package, .. } => Some((JournalAction::ProfileToggle, package)),
-            Self::Apply { .. } => Some((JournalAction::ProfileApply, "")),
+            Self::Apply { .. } | Self::Repair => Some((JournalAction::ProfileApply, "")),
             Self::Ranks { .. } => None,
         }
     }
@@ -121,6 +138,7 @@ impl WriteBack {
         match self {
             Self::Toggle { .. } => Some("profile toggle"),
             Self::Apply { .. } => Some("profile apply"),
+            Self::Repair => Some("package repair"),
             Self::Ranks { .. } => None,
         }
     }
@@ -128,7 +146,7 @@ impl WriteBack {
     pub(in crate::transactions) fn removing_package(&self) -> Option<&str> {
         match self {
             Self::Toggle { package, .. } => Some(package),
-            Self::Apply { .. } | Self::Ranks { .. } => None,
+            Self::Apply { .. } | Self::Ranks { .. } | Self::Repair => None,
         }
     }
 
@@ -137,7 +155,16 @@ impl WriteBack {
             Self::Toggle {
                 profile_id,
                 package,
+                joins: true,
+                ..
+            } => {
+                append_package(tx, profile_id, package)?;
+            }
+            Self::Toggle {
+                profile_id,
+                package,
                 enabled,
+                joins: false,
             } => {
                 let updated = tx.execute(
                     "UPDATE profile_packages SET enabled=?1 WHERE profile_id=?2 AND package_id=?3",
@@ -157,6 +184,7 @@ impl WriteBack {
             Self::Ranks { profile_id, order } => {
                 super::commit::write_applied_ranks(tx, profile_id, order)?;
             }
+            Self::Repair => {}
         }
         Ok(())
     }

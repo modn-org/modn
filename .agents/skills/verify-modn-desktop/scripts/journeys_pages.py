@@ -1,4 +1,4 @@
-"""Game page journey: the banner, the four pages and the smallest window."""
+"""Game page journey: the banner, the pages and the smallest window."""
 
 import ctypes
 import json
@@ -17,9 +17,10 @@ from lifecycle import (
     _open_game,
     _packages,
     _wait_toast,
+    open_tab,
 )
 
-PAGES = ("Home", "Browse", "Installed", "Collections")
+PAGES = ("Home", "Browse", "Installed", "Collections", "Profiles")
 BANNER = ("Play balatro", "Recent")
 INSTALLED_ACTIONS = (f"Install a local archive in {GAME_ID}", f"Import a pack lockfile into {GAME_ID}")
 SMALLEST = (980, 720)
@@ -107,6 +108,25 @@ def _check_mod_page(runner, session, fx):
     _assert_clean_ui(runner, session, "pages-0-mod")
 
 
+def _check_tabs(runner, session):
+    """Beta Kit requires Alpha Kit, which is installed."""
+    session.wait_for(lambda s: "Not installed" in s.text(), "the page of Beta Kit")
+    open_tab(session, "Requirements (1)")
+    session.wait_control(name="Alpha Kit", control_type="HyperlinkControl")
+    text = session.text()
+    missing = [part for part in ("Version >=1.0.0", "Installed 1.0.0") if part not in text]
+    runner.check(not missing, f"Requirements does not show {missing}")
+    open_tab(session, "Files")
+    session.wait_text("An install writes 1 file")
+    runner.check(session.exists(name="beta-kit/main.lua"), "Files does not list the planned file")
+    open_tab(session, "History")
+    session.wait_text("No operations for this mod yet.")
+    _assert_clean_ui(runner, session, "pages-2-tabs")
+    open_tab(session, "Requirements (1)")
+    session.click(name="Alpha Kit", control_type="HyperlinkControl")
+    session.wait_control(name="Uninstall Alpha Kit", control_type="ButtonControl")
+
+
 def journey_pages(runner):
     """17. The game pages, a mod page, an install that outlives a page change, the smallest window."""
     fx = Fixture()
@@ -125,7 +145,13 @@ def journey_pages(runner):
         summary="A short summary.",
         homepage=HOMEPAGE,
     )
-    _publish(fx, "beta-kit", "Beta Kit")
+    _publish(
+        fx,
+        "beta-kit",
+        "Beta Kit",
+        dependencies=["alpha-kit"],
+        dependency_versions={"alpha-kit": ">=1.0.0"},
+    )
 
     app = _app(fx, _cli_path()).launch()
     runner.cleanup.append(app.kill)
@@ -165,6 +191,13 @@ def journey_pages(runner):
     )
     session.wait_for(lambda s: _current_pages(s) == ["Installed"], "the page before the details")
     _assert_clean_ui(runner, session, "pages-1-installed")
+
+    open_page(session, "Browse")
+    session.activate(
+        session.wait_control(name="Open details for Beta Kit", control_type="HyperlinkControl")
+    )
+    _check_tabs(runner, session)
+    session.click(name=f"Back to the {GAME_ID} library", control_type="HyperlinkControl")
 
     _check_smallest(runner, session)
     open_page(session, "Browse")

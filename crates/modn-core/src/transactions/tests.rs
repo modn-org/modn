@@ -61,6 +61,8 @@ fn reviewable_plan(game: &Path, archive: &Path, destination: &str) -> crate::pla
         }],
         blockers: Vec::new(),
         skipped_generated_files: Vec::new(),
+        kept_settings: Vec::new(),
+        settings_folders: Vec::new(),
         content_base: None,
         content_root: None,
         overrides: Vec::new(),
