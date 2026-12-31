@@ -114,10 +114,21 @@ impl World {
     }
 
     pub fn run(&self, args: &[&str]) -> Output {
+        self.run_as(&["--json"], args)
+    }
+
+    pub fn text(&self, args: &[&str]) -> String {
+        let output = self.run_as(&[], args);
+        assert!(output.status.success(), "{}", error(&output));
+        String::from_utf8(output.stdout).expect("UTF-8")
+    }
+
+    fn run_as(&self, format: &[&str], args: &[&str]) -> Output {
         main_bucket::command(env!("CARGO_BIN_EXE_modn"))
             .arg("--state-dir")
             .arg(&self.fixture.state)
-            .args(["--json", "--game", "test-game"])
+            .args(["--game", "test-game"])
+            .args(format)
             .args(args)
             .env("MODN_GAME_MODULES_DIR", &self.fixture.modules)
             .env("MODN_TEST_PROVIDER_SERVER", &self.site.address)

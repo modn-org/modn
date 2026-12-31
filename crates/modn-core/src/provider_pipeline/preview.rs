@@ -35,6 +35,15 @@ fn dropped(replaces: Option<&ReplacedPackage>, plan: &InstallPlan) -> Vec<String
         .collect()
 }
 
+fn block(plan: &mut InstallPlan, code: &str, message: String) {
+    plan.blockers.push(PlanIssue {
+        code: code.to_owned(),
+        message,
+        executable: None,
+    });
+    plan.status = PlanStatus::Blocked;
+}
+
 impl ProviderInstaller<'_> {
     pub(super) fn preview(
         &self,
@@ -50,7 +59,7 @@ impl ProviderInstaller<'_> {
         let mut gone = Vec::new();
         for (mut resolved, archive) in packages {
             let replaces = resolved.replaces.as_ref();
-            let plan = if let Some(before) = reviewed.last() {
+            let mut plan = if let Some(before) = reviewed.last() {
                 let ResolvedPackage {
                     install, replaces, ..
                 } = &before.resolved;
@@ -61,6 +70,16 @@ impl ProviderInstaller<'_> {
             } else {
                 self.plan(store, replaces, &[], &archive, approved)?
             };
+            if replaces.is_none()
+                && after.installed_archive(&plan.game_installation, &plan.archive_blake3)?
+            {
+                block(
+                    &mut plan,
+                    "ALREADY_INSTALLED",
+                    "The same archive is installed already, or another mod of this install has it"
+                        .to_owned(),
+                );
+            }
             let code = code_files(&archive, &plan)?;
             resolved.install.native_injector = !code.native.is_empty();
             let mut replaced_names = BTreeMap::new();
@@ -109,14 +128,13 @@ impl ProviderInstaller<'_> {
             .and_then(|plan| after.fits_planned(&plan, old).map(|()| plan))
             .or_else(|error| {
                 let mut plan = self.plan(store, replaces, &[], archive, approved)?;
-                plan.blockers.push(PlanIssue {
-                    code: "NEEDED_MOD_CONFLICT".to_owned(),
-                    message: format!(
-                        "After the mods that it needs, this mod cannot install: {error:#}"
+                block(
+                    &mut plan,
+                    "NEEDED_MOD_CONFLICT",
+                    format!(
+                        "This mod cannot install after the other mods of this change: {error:#}"
                     ),
-                    executable: None,
-                });
-                plan.status = PlanStatus::Blocked;
+                );
                 Ok(plan)
             })
     }

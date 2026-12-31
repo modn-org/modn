@@ -15,7 +15,7 @@ fn schema_ten() -> (Fixture, PathBuf) {
     let db = fixture.state.join("state.sqlite");
     execute(
         &db,
-        "DROP TABLE provider_provenance; PRAGMA user_version = 10;",
+        "DROP TABLE provider_provenance; DROP TABLE settings_folders; PRAGMA user_version = 10;",
     );
     (fixture, db)
 }
