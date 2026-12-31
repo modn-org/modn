@@ -12,7 +12,8 @@
  * @property {boolean} featured
  * @property {string} releasedOn
  * @property {number} requiredBy other mods in the bucket that need this mod
- * @property {{id: string, pinned: boolean, enabled?: boolean}|null} installedPackage
+ * @property {{id: string, pinned: boolean, enabled?: boolean,
+ *   provider?: {provider: string, package: string, version: string}|null}|null} installedPackage
  */
 
 /**
@@ -44,7 +45,7 @@ export function libraryModel(item) {
   return {
     modId: release?.id || catalog?.mod_id || installed?.mod_id || installed?.id || item.name,
     name: item.name,
-    version: (release || installed)?.version || '',
+    version: (release || installed)?.version || installed?.provider?.version || '',
     bucket: release?.bucket || catalog?.bucket || '',
     nativeInjector: Boolean(release?.native_injector),
     hasUpdate: Boolean(item.update_available),

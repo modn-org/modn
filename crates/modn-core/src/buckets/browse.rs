@@ -1,6 +1,6 @@
 use super::release_identity::same_release;
 use super::{BucketPackage, BucketSnapshot};
-use crate::transactions::{CatalogReference, ManagedPackage};
+use crate::transactions::{CatalogReference, ManagedPackage, ProviderProvenance};
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -96,7 +96,8 @@ pub struct BrowsePage {
 #[derive(Clone, Debug, Serialize)]
 #[non_exhaustive]
 pub struct BrowseItem {
-    /// Display name, or the mod or package ID without a catalog release.
+    /// Display name. Without a catalog release it is the name on the online
+    /// site, the mod ID or the package ID.
     pub name: String,
     /// The current release, when a bucket has the mod.
     pub release: Option<BucketPackage>,
@@ -123,6 +124,7 @@ pub struct BrowsePackage {
     /// until [`BrowsePage::set_enabled_packages`] names the used packages.
     pub enabled: bool,
     pub catalog: Option<CatalogReference>,
+    pub provider: Option<ProviderProvenance>,
 }
 
 /// One tag and the number of found mods that have it.
@@ -301,6 +303,7 @@ impl BucketSnapshot {
                     .catalog
                     .as_ref()
                     .map(|catalog| catalog.mod_id.clone())
+                    .or_else(|| Some(package.provider.as_ref()?.package.clone()))
                     .or_else(|| package.mod_id.clone())
                     .unwrap_or_else(|| package.id.clone()),
                 release: None,
@@ -337,6 +340,7 @@ impl From<&ManagedPackage> for BrowsePackage {
             pinned: package.pinned,
             enabled: true,
             catalog: package.catalog.clone(),
+            provider: package.provider.clone(),
         }
     }
 }

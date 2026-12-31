@@ -3,6 +3,7 @@ import { createOperationButton, isOperationActive } from '../op-button.js';
 import { showToast } from '../toast.js';
 import { element, detailsHref, initials } from './dom.js';
 import { createEnableButton, isDisabled } from './enable.js';
+import { onlineHref } from './pages.js';
 import { createPinButton } from './pin.js';
 
 /**
@@ -102,11 +103,12 @@ export function createTile(
 
   const body = element('div', 'modn-tile__body');
   const name = element('a', 'modn-tile__name', model.name);
-  name.href = detailsHref(ctx, model.modId);
+  const origin = installed?.provider || null;
+  name.href = origin ? onlineHref(ctx, origin.package) : detailsHref(ctx, model.modId);
   name.dataset.testid = 'mod-tile-details';
   name.setAttribute('aria-label', `Open details for ${model.name}`);
 
-  const meta = [model.bucket, model.version].filter(Boolean).join(' · ');
+  const meta = [origin ? 'Online mod' : model.bucket, model.version].filter(Boolean).join(' · ');
   body.append(name);
   body.append(element('p', 'modn-muted', meta || 'Local archive'));
   if (model.authors && model.authors.length > 0) {

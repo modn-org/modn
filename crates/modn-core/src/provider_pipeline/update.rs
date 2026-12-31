@@ -42,8 +42,8 @@ impl ProviderInstaller<'_> {
     ///
     /// Returns `PACKAGE_NOT_FOUND` when `package` was not installed from the
     /// provider, `PACKAGE_PINNED` for a pinned package that has to change,
-    /// `DEPENDENCY_MISSING` for a needed package that is damaged or belongs to
-    /// a bucket, `PLAN_BLOCKED` when another online mod needs a higher version,
+    /// an [`UnreadyNeed`](super::UnreadyNeed) for a needed package that is damaged
+    /// or belongs to a bucket, `PLAN_BLOCKED` when another online mod needs a higher version,
     /// and the errors of [`ProviderClient::tree`](crate::providers::ProviderClient::tree).
     pub fn resolve_update(
         &self,

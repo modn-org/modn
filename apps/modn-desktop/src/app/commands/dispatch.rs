@@ -339,6 +339,29 @@ pub(crate) async fn cli_write(
             installation,
             mod_id,
         } => adoption::adopt_catalog(&app, &state, run, installation.into_game(), mod_id).await,
+        CliWrite::ReviewOnline {
+            installation,
+            package,
+            change,
+        } => {
+            let args = args::online::review(&installation.into_game(), change, &package, &[])?;
+            write_cli(&app, &state, run, args).await
+        }
+        CliWrite::ChangeOnline {
+            installation,
+            package,
+            change,
+            review,
+            approvals,
+        } => {
+            let wanted = online::Wanted {
+                game: installation.into_game(),
+                package,
+                change,
+                approvals,
+            };
+            online::change(&app, &state, run, wanted, review).await
+        }
         CliWrite::InstallNxmDirect {
             installation,
             nxm,

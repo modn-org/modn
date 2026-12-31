@@ -9,6 +9,7 @@ use modn_core::history::HistoryContext;
 use modn_core::plan_document::ReviewIdentity;
 use modn_core::provider_pipeline::{
     ProviderChange, ProviderInstaller, ProviderReview, ResolvedPackage, ReviewedPackage,
+    UnreadyNeed,
 };
 use modn_core::providers::{
     cataloged_packages, ProviderPackage, ProviderPackageVersion, NOT_REVIEWED,
@@ -100,9 +101,13 @@ impl Site<'_> {
         };
         let resolved = match (change, store.as_ref()) {
             (Change::Update, Some(store)) => {
-                installer.resolve_update(store, &package, version.as_ref())?
+                installer.resolve_update(store, &package, version.as_ref())
             }
-            (_, store) => installer.resolve(store, &package, version.as_ref())?,
+            (_, store) => installer.resolve(store, &package, version.as_ref()),
+        };
+        let resolved = match resolved {
+            Err(error) if args.dry_run => return self.unready(error.downcast()?, json),
+            resolved => resolved?,
         };
         if resolved.is_empty() {
             return self.current(&package, json);
@@ -135,7 +140,11 @@ impl Site<'_> {
         };
         if change == Change::Update {
             let changes = installer.update(store, &review, &args.allow_executable, policy)?;
-            return print(json, &json!({ "changes": changes }), |_| {
+            let value = json!({
+                "changes": changes,
+                "operation_id": store.committed_operation_id(),
+            });
+            return print(json, &value, |_| {
                 for change in &changes {
                     print_change(change);
                 }
@@ -165,6 +174,16 @@ impl Site<'_> {
         value["packages"] = json!([]);
         value["changes"] = json!([]);
         print(json, &value, |_| println!("{package} is up to date."))
+    }
+
+    fn unready(&self, need: UnreadyNeed, json: bool) -> Result<()> {
+        let mut value = self.json();
+        value["packages"] = json!([]);
+        value["reviewable"] = json!(false);
+        value["unready"] = json!(need);
+        print(json, &value, |_| {
+            println!("BLOCKER {}: {need}", need.code())
+        })
     }
 
     fn report(

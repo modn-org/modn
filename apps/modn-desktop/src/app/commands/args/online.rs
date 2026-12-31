@@ -1,5 +1,6 @@
-use super::{THUMBNAIL_BATCH_LIMIT, checked_id};
+use super::{THUMBNAIL_BATCH_LIMIT, checked_id, with_executables, with_native_injector, with_path};
 use crate::app::error::CommandError;
+use crate::backend::Game;
 use serde::Deserialize;
 use std::ffi::OsString;
 
@@ -76,6 +77,63 @@ pub(crate) fn show(game_id: &str, package: &str) -> Result<Vec<OsString>, Comman
     let mut args = online(game_id, "show")?;
     args.extend(["--".into(), package.into()]);
     Ok(args)
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum OnlineChange {
+    Install,
+    Update,
+}
+
+fn change(
+    game: &Game,
+    change: OnlineChange,
+    package: &str,
+    allow_native_injector: bool,
+    allow_executables: &[String],
+    mode: &[&str],
+) -> Result<Vec<OsString>, CommandError> {
+    let command = match change {
+        OnlineChange::Install => "install",
+        OnlineChange::Update => "update",
+    };
+    let args = with_path(online(&game.game_id, command)?, &game.path);
+    let args = with_native_injector(args, allow_native_injector);
+    let mut args = with_executables(args, allow_executables)?;
+    args.extend(mode.iter().map(OsString::from));
+    args.extend(["--".into(), package.into()]);
+    Ok(args)
+}
+
+pub(crate) fn review(
+    game: &Game,
+    kind: OnlineChange,
+    package: &str,
+    allow_executables: &[String],
+) -> Result<Vec<OsString>, CommandError> {
+    let mode = ["--dry-run", "--download"];
+    change(game, kind, package, false, allow_executables, &mode)
+}
+
+pub(crate) fn commit(
+    game: &Game,
+    kind: OnlineChange,
+    package: &str,
+    allow_native_injector: bool,
+    allow_executables: &[String],
+    review_identity: &str,
+) -> Result<Vec<OsString>, CommandError> {
+    let review = format!("--review={review_identity}");
+    let mode = ["--yes", review.as_str()];
+    change(
+        game,
+        kind,
+        package,
+        allow_native_injector,
+        allow_executables,
+        &mode,
+    )
 }
 
 pub(crate) fn images(game_id: &str, urls: &[String]) -> Result<Vec<OsString>, CommandError> {

@@ -88,6 +88,7 @@ fn an_update_also_updates_a_needed_mod_that_is_too_old() {
         id.expect("operation").to_owned()
     };
     assert_ne!(undo(0), undo(1));
+    assert_eq!(done["operation_id"], undo(1).as_str());
     world.refused(&["uninstall", "Team/Loader", "--yes"], "", "Team/Boats");
 
     for flag in ["--dry-run", "--yes"] {
@@ -103,6 +104,25 @@ fn an_update_also_updates_a_needed_mod_that_is_too_old() {
     answer_of(&world.run(&["undo", &undo(0), "--yes"]));
     assert_eq!(world.file("Loader"), dotnet_library());
     world.refused(&["uninstall", "Team/Loader", "--yes"], "", "Team/Boats");
+}
+
+#[test]
+fn a_preview_names_an_installed_mod_that_is_not_ready() {
+    let world = World::new();
+    answer_of(&world.install(&["Team/Loader", "--yes"]));
+    let preview = ["Team/Boats", "--dry-run"];
+    world.publish("Boats", "1.3.0", &["Team-Loader-5.5.0"], &library(3));
+    let plan = answer_of(&world.install(&preview));
+    assert_eq!(plan["unready"]["reason"], "older");
+    assert_eq!(plan["unready"]["installed"], "5.4.0");
+    assert_eq!(plan["unready"]["version"], "5.5.0");
+
+    world.publish("Boats", "1.2.0", &["Team-Loader-5.4.0"], &library(3));
+    world.forget_answers();
+    fs::write(world.fixture.game.join("addons/Loader.dll"), b"edited").expect("edit");
+    let plan = answer_of(&world.install(&preview));
+    assert_eq!(plan["unready"]["reason"], "damaged");
+    assert_eq!(plan["unready"]["id"], id_of(&world, "Team/Loader").as_str());
 }
 
 #[test]

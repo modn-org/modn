@@ -9,6 +9,7 @@
 use crate::approval::ApprovalRefusal;
 use crate::catalog_pipeline::StalePlan;
 use crate::progress::Cancelled;
+use crate::provider_pipeline::UnreadyNeed;
 use crate::transactions::NativeInjectorNotAllowed;
 use std::fmt;
 
@@ -103,6 +104,9 @@ pub fn code_of(error: &anyhow::Error) -> Option<ErrorCode> {
     }
     if let Some(refusal) = error.downcast_ref::<ApprovalRefusal>() {
         return Some(refusal.code());
+    }
+    if let Some(need) = error.downcast_ref::<UnreadyNeed>() {
+        return Some(need.code());
     }
     if error.downcast_ref::<StalePlan>().is_some() {
         return Some(ErrorCode::PlanStale);

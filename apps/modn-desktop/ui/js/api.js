@@ -148,9 +148,11 @@ export { checkHealth } from './api/health.js';
 
 export {
   loadOnlineImages,
+  changeOnline,
   onlineCategories,
   onlineMod,
   onlineSource,
+  reviewOnline,
   searchOnline,
 } from './api/online.js';
 

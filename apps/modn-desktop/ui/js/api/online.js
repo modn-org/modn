@@ -1,4 +1,4 @@
-import { invoke } from './invoke.js';
+import { approvals, installation, invoke } from './invoke.js';
 
 /**
  * @typedef {{package: string, name: string, author: string, summary: string,
@@ -68,4 +68,64 @@ export async function onlineMod({ gameId, package: name }) {
  */
 export async function loadOnlineImages({ gameId, urls, batchId }) {
   return invoke('cli_query', { request: { op: 'load_online_images', gameId, urls, batchId } });
+}
+
+/**
+ * @typedef {{package: string, version: string, replaced_version: string|null,
+ *   known_blake3: string|null, plugins: string[], native_libraries: string[],
+ *   plan: {operations: Object[], blockers: Object[], overrides: Object[]}}} OnlineChange
+ *   `known_blake3` is null for a first download
+ */
+
+/**
+ * Downloads an online mod with the mods it needs into the cache, and plans
+ * their files. It writes nothing into the game.
+ * @param {{gameId: string, path: string, package: string,
+ *   change: 'install'|'update', runId: string}} args
+ * @returns {Promise<{packages: OnlineChange[], reviewable: boolean,
+ *   review_identity: string,
+ *   unready?: {package: string, version: string, reason: string}}>} `unready`
+ *   names a needed mod that the user must handle first. An empty list without
+ *   it means that the mod is current.
+ */
+export async function reviewOnline({ gameId, path, package: name, change, runId }) {
+  return invoke('cli_write', {
+    runId,
+    request: {
+      op: 'review_online',
+      installation: installation(gameId, path),
+      package: name,
+      change,
+    },
+  });
+}
+
+/**
+ * Installs or updates an online mod, only when its plan is still the reviewed one.
+ * @param {{gameId: string, path: string, package: string,
+ *   change: 'install'|'update', review: string, allowNativeInjector: boolean,
+ *   allowExecutables: string[], runId: string}} args `review` is the
+ *   `review_identity` of the answer that the user saw
+ */
+export async function changeOnline({
+  gameId,
+  path,
+  package: name,
+  change,
+  review,
+  allowNativeInjector,
+  allowExecutables,
+  runId,
+}) {
+  return invoke('cli_write', {
+    runId,
+    request: {
+      op: 'change_online',
+      installation: installation(gameId, path),
+      package: name,
+      change,
+      review,
+      approvals: approvals(allowNativeInjector, allowExecutables),
+    },
+  });
 }

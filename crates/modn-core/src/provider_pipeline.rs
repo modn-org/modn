@@ -31,8 +31,10 @@ use std::path::{Path, PathBuf};
 
 #[cfg(test)]
 mod tests;
+mod unready;
 mod update;
 
+pub use unready::{UnreadyNeed, UnreadyReason};
 pub use update::{ProviderChange, ReplacedPackage};
 
 const REVIEW_DOMAIN: &[u8] = b"modn-provider-review-v1\0";
@@ -121,7 +123,7 @@ impl ProviderInstaller<'_> {
     ///
     /// # Errors
     ///
-    /// Returns `ALREADY_INSTALLED` for an installed package, `DEPENDENCY_MISSING`
+    /// Returns `ALREADY_INSTALLED` for an installed package, an [`UnreadyNeed`]
     /// when an installed package is too old or damaged or when a bucket carries
     /// a needed package, `INVALID_ARGUMENTS` when a bucket carries `package`,
     /// and the errors of [`ProviderClient::tree`].
@@ -383,24 +385,18 @@ impl ProviderInstaller<'_> {
     }
 
     fn installed(&self, store: Option<&Store>, need: &ProviderDependency) -> Result<bool> {
-        let (package, version) = (&need.package, &need.version);
-        let problem = match self.state(store, need)? {
+        let reason = match self.state(store, need)? {
             ProviderNeedState::Ready(_) => return Ok(true),
-            ProviderNeedState::Damaged(id) => {
-                format!("{package} is installed, but its files are missing or changed; repair {id} first")
-            }
-            ProviderNeedState::Older(found) => format!(
-                "{package} {version} or later is needed, and {found} is installed; update it first"
-            ),
-            ProviderNeedState::Missing => match self.carrier(package) {
+            ProviderNeedState::Damaged(id) => UnreadyReason::Damaged { id },
+            ProviderNeedState::Older(installed) => UnreadyReason::Older { installed },
+            ProviderNeedState::Missing => match self.carrier(&need.package) {
                 None => return Ok(false),
-                Some(reference) => format!(
-                    "{package} is needed, and the bucket {} has it as {}; run 'modn install {reference}' first",
-                    reference.bucket, reference.mod_id
-                ),
+                Some(catalog) => UnreadyReason::InBucket {
+                    catalog: catalog.clone(),
+                },
             },
         };
-        Err(coded(ErrorCode::DependencyMissing, problem))
+        Err(UnreadyNeed::new(need, reason).into())
     }
 }
 

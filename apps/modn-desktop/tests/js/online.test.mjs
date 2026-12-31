@@ -421,7 +421,7 @@ async function openMod(answers = {}) {
   installDom();
   const images = watchImages();
   const calls = [];
-  const replies = { load_online_images: [], ...answers };
+  const replies = { load_online_images: [], list_packages: [], ...answers };
   installWindow({
     invoke: async (command, args) => {
       calls.push({ command, args });
@@ -461,7 +461,7 @@ test('the page of an online mod shows its facts and opens its own page on the si
     assert.ok(facts.includes(fact), `${fact} in ${facts}`);
   }
   assert.match(by('online-versions').textContent, /1\.12\.0.*1\.3\.0.*And 2 older versions\./);
-  assert.match(by('online-mod-note').textContent, /cannot install them yet/);
+  assert.equal(by('online-mod-note').textContent, 'Modn does not review the mods of Thunderstore.');
   assert.equal(by('online-open-catalog'), null);
   assert.equal(by('online-back').href, lastPageHref(GAME));
   fire(by('online-open-site'), 'click');

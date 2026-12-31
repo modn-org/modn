@@ -6,6 +6,7 @@ import { staleText } from './library/online.js';
 import { onlineMarks } from './library/online-tile.js';
 import { lastPageHref } from './library/pages.js';
 import { messageFor } from './messages.js';
+import { createOnlineActions } from './online/actions.js';
 import { showToast } from './toast.js';
 
 const SHOWN_VERSIONS = 10;
@@ -32,7 +33,7 @@ function versionList(versions) {
 }
 
 /**
- * The page of one mod on the online mod site of a game. It installs nothing.
+ * The page of one mod on the online mod site of a game.
  * @param {HTMLElement} root
  * @param {{gameId: string, package: string, path: string}} ctx
  * @param {AbortSignal} [signal]
@@ -61,6 +62,7 @@ export async function render(root, ctx, signal) {
   const bar = element('section', 'modn-card modn-details__bar');
   bar.setAttribute('aria-label', 'This mod');
   bar.hidden = true;
+  const actions = createOnlineActions(ctx, signal);
   const about = element('p', 'modn-details__description');
   about.dataset.testid = 'online-mod-description';
   const main = element('div', 'modn-details__main');
@@ -75,20 +77,20 @@ export async function render(root, ctx, signal) {
 
   function showBar({ entry, provider }) {
     const rest = entry.catalog
-      ? `. The bucket ${entry.catalog.bucket} has this mod too, and Modn can install that one.`
-      : ', and cannot install them yet.';
+      ? `. The bucket ${entry.catalog.bucket} has this mod too. Modn installs that one.`
+      : '.';
     const note = element(
       'p',
       'modn-details__state',
       `Modn does not review the mods of ${provider.name}${rest}`,
     );
     note.dataset.testid = 'online-mod-note';
-    const actions = element('div', 'modn-actions modn-details__actions');
+    const links = element('div', 'modn-actions modn-details__actions');
     if (entry.catalog) {
       const link = element('a', 'modn-button', `Open ${entry.catalog.name}`);
       link.href = detailsHref(ctx, entry.catalog.mod);
       link.dataset.testid = 'online-open-catalog';
-      actions.append(link);
+      links.append(link);
     }
     const open = element('button', 'modn-button modn-button--secondary', `Open on ${provider.name}`);
     open.type = 'button';
@@ -96,8 +98,8 @@ export async function render(root, ctx, signal) {
     open.addEventListener('click', () => {
       openLink({ url: entry.page_url }).catch((error) => showToast(messageFor(error)));
     });
-    actions.append(open);
-    bar.replaceChildren(note, actions);
+    links.append(open);
+    bar.replaceChildren(actions.element, note, links);
     bar.hidden = false;
   }
 
@@ -137,6 +139,7 @@ export async function render(root, ctx, signal) {
       || entry.summary
       || `The author gives no description on ${provider.name}.`;
     showBar(page);
+    void actions.show(page);
     if (versions.length > 0) {
       main.append(versionList(versions));
     }

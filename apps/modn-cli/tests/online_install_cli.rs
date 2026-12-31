@@ -52,6 +52,10 @@ fn a_reviewed_install_is_one_operation_with_one_undo() {
     assert!(world.has("Boats") && world.has("Loader"));
     let loader = &done["packages"][0];
     assert_eq!(loader["provider"]["package"], "Team/Loader");
+    let library = answer_of(&world.run(&["browse", "team/boats"]));
+    let boats = &library["items"][0];
+    assert_eq!(boats["name"], "Team/Boats");
+    assert_eq!(boats["package"]["provider"]["version"], "1.2.0");
 
     world.refused(&["uninstall", "Team/Loader", "--yes"], "", "Team/Boats");
     world.refused(
@@ -216,7 +220,14 @@ fn a_mod_that_a_bucket_carries_comes_from_the_bucket() {
         ("Team/Loader", "INVALID_ARGUMENTS"),
         ("Team/Boats", "DEPENDENCY_MISSING"),
     ] {
-        let args = ["online", "install", package, "--dry-run"];
-        world.refused(&args, code, command);
+        world.refused(&["online", "install", package, "--yes"], code, command);
     }
+    let plan = answer_of(&world.install(&["Team/Boats", "--dry-run", "--download"]));
+    assert_eq!(plan["reviewable"], false);
+    let need = json!({
+        "package": "Team/Loader", "version": "5.4.0", "reason": "in_bucket",
+        "catalog": {"bucket": "harbor", "game_id": "test-game", "mod_id": "loader"},
+    });
+    assert_eq!(plan["unready"], need);
+    assert_eq!(world.downloads(), 0);
 }

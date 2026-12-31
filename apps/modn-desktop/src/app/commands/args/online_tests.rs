@@ -1,6 +1,9 @@
 use super::THUMBNAIL_BATCH_LIMIT;
-use super::online::{OnlineSearch, categories, images, search, show, source};
+use super::online::{
+    OnlineChange, OnlineSearch, categories, commit, images, review, search, show, source,
+};
 use super::tests::strings;
+use crate::backend::Game;
 use serde_json::{Value, json};
 
 fn wanted(value: Value) -> Result<OnlineSearch, serde_json::Error> {
@@ -55,6 +58,48 @@ fn a_search_accepts_every_order_and_nothing_else() {
         value[field] = bad;
         assert!(wanted(value).is_err(), "{field}");
     }
+}
+
+#[test]
+fn a_change_passes_its_approvals_and_the_review_that_the_user_saw() {
+    let game = Game {
+        game_id: "valheim".to_owned(),
+        path: "C:/game".into(),
+    };
+    let programs = ["bin/tool.exe".to_owned()];
+    let args = review(&game, OnlineChange::Install, "--yes", &programs).expect("args");
+    let approved = ["--allow-executable", "bin/tool.exe"];
+    let start = ["--game", "valheim", "online"];
+    assert_eq!(
+        strings(args),
+        [
+            &start[..],
+            &["install", "--path", "C:/game"],
+            &approved,
+            &["--dry-run", "--download", "--", "--yes"],
+        ]
+        .concat()
+    );
+    let args = commit(
+        &game,
+        OnlineChange::Update,
+        "Team/Boats",
+        true,
+        &programs,
+        "id",
+    );
+    assert_eq!(
+        strings(args.expect("args")),
+        [
+            &start[..],
+            &["update", "--path", "C:/game", "--allow-native-injector"],
+            &approved,
+            &["--yes", "--review=id", "--", "Team/Boats"],
+        ]
+        .concat()
+    );
+    let outside = ["../tool.exe".to_owned()];
+    assert!(commit(&game, OnlineChange::Update, "a/b", false, &outside, "id").is_err());
 }
 
 #[test]

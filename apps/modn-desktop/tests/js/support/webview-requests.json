@@ -54,6 +54,8 @@
   {"command":"cli_query","request":{"op":"online_categories","gameId":"valheim"}},
   {"command":"cli_query","request":{"op":"online_mod","gameId":"valheim","package":"Team/Boats"}},
   {"command":"cli_query","request":{"op":"load_online_images","gameId":"valheim","urls":["https://example.com/a.png"],"batchId":"b"}},
+  {"command":"cli_write","request":{"op":"review_online","installation":{"gameId":"balatro","path":"C:/game"},"package":"Team/Boats","change":"install"}},
+  {"command":"cli_write","request":{"op":"change_online","installation":{"gameId":"balatro","path":"C:/game"},"package":"Team/Boats","change":"update","review":"a1","approvals":{"allowNativeInjector":true,"allowExecutables":["tools/helper.exe"]}}},
   {"command":"host","request":{"op":"open_log_folder"}},
   {"command":"host","request":{"op":"open_link","url":"https://example.com"}},
   {"command":"host","request":{"op":"auto_images"}},

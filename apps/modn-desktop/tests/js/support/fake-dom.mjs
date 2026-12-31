@@ -324,6 +324,8 @@ const CLI_WRITE_OPS = new Set([
   'import_pack',
   'install_fomod',
   'install_nxm_direct',
+  'review_online',
+  'change_online',
   'adopt_catalog',
   'switch_profile',
 ]);

@@ -1,6 +1,6 @@
 use super::args::CatalogMod;
 use super::args::browse::BrowseFilters;
-use super::args::online::OnlineSearch;
+use super::args::online::{OnlineChange, OnlineSearch};
 use super::fomod;
 use crate::backend::Game;
 use serde::Deserialize;
@@ -274,6 +274,19 @@ pub(crate) enum CliWrite {
     AdoptCatalog {
         installation: Installation,
         mod_id: String,
+    },
+    ReviewOnline {
+        installation: Installation,
+        package: String,
+        change: OnlineChange,
+    },
+    ChangeOnline {
+        installation: Installation,
+        package: String,
+        change: OnlineChange,
+        review: String,
+        #[serde(default)]
+        approvals: Approvals,
     },
 }
 
