@@ -276,30 +276,7 @@ impl Store {
                 let dest = roots.target(f.root, &f.destination)?;
                 let key = path_key(f.root.label(), &f.destination);
                 if let Some(entry) = by_destination.get(&key) {
-                    let metadata = fs::symlink_metadata(&dest).with_context(|| {
-                        format!(
-                            "CONFLICT: owned file is missing; run 'modn doctor': {}",
-                            dest.display()
-                        )
-                    })?;
-                    if !metadata.is_file() || metadata.file_type().is_symlink() {
-                        return Err(coded(
-                            crate::error::ErrorCode::Conflict,
-                            format!(
-                                "CONFLICT: owned destination is not a regular file: {}",
-                                dest.display()
-                            ),
-                        ));
-                    }
-                    if digest(&dest)? != entry.replaced_blake3 {
-                        return Err(coded(
-                            crate::error::ErrorCode::Conflict,
-                            format!(
-                                "CONFLICT: owned file changed; run 'modn doctor': {}",
-                                dest.display()
-                            ),
-                        ));
-                    }
+                    let bytes = entry.ensure_replaceable(&dest)?;
                     let backup = super::super::journal::backup_path(&dest, &id, f.ordinal)?;
                     record_replaced(
                         &self.connection,
@@ -310,7 +287,7 @@ impl Store {
                             destination: &f.destination,
                             package_id: &entry.replaced_package,
                             blake3: &entry.replaced_blake3,
-                            bytes: metadata.len(),
+                            bytes,
                         },
                     )?;
                     if !super::super::witness::keep(&dest, &backup, &entry.replaced_blake3)? {

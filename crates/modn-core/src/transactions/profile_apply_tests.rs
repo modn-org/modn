@@ -295,6 +295,36 @@ fn profile_apply_rank_and_winners_commit_together() {
     assert_eq!(fixture.pending(), 0);
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn profile_apply_refuses_a_second_spelling_of_the_folder() {
+    let mut fixture = Fixture::new();
+    fixture.install("only", b"only-bytes");
+    fixture
+        .store
+        .connection
+        .execute("DELETE FROM managed_files", [])
+        .expect("a file that nobody wins");
+    fs::remove_dir_all(fixture.game.join("addons")).expect("remove by hand");
+    fs::create_dir(fixture.game.join("Addons")).expect("other spelling");
+
+    let refused = |error: anyhow::Error| {
+        assert_eq!(code_of(&error), Some(ErrorCode::Conflict));
+        assert!(format!("{error:#}").contains("CASE_COLLISION"), "{error:#}");
+    };
+    let plan = fixture
+        .store
+        .plan_profile_apply(&fixture.game, Some("default"));
+    refused(plan.expect_err("the plan"));
+    let applied = fixture.store.apply_profile(&fixture.game, Some("default"));
+    refused(applied.expect_err("the write"));
+    assert!(!fixture.game.join("addons").exists());
+
+    fs::remove_dir(fixture.game.join("Addons")).expect("clear");
+    assert_eq!(apply(&mut fixture).changes[0].action, ToggleAction::Create);
+    assert_eq!(fixture.bytes(), b"only-bytes");
+}
+
 #[test]
 fn profile_apply_plan_reports_changes_without_writing() {
     let mut fixture = Fixture::new();

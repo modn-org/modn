@@ -236,6 +236,17 @@ fn an_edit_of_a_shared_settings_file_outlives_both_mods() {
 }
 
 #[test]
+fn an_undo_leaves_an_edit_of_a_shared_settings_file() {
+    let world = world();
+    install_rafts_over_the_loader(&world);
+    done(&world, &["uninstall", "Team/Rafts"]);
+    edit(&world);
+    done(&world, &["undo"]);
+    assert_eq!(settings(&world), EDIT);
+    assert_eq!(world.installed(), 2);
+}
+
+#[test]
 fn a_settings_file_of_another_mod_is_not_the_file_of_the_player() {
     let world = world();
     let rafts = install_rafts_over_the_loader(&world);
@@ -243,7 +254,10 @@ fn a_settings_file_of_another_mod_is_not_the_file_of_the_player() {
     assert_eq!(settings(&world), b"old");
     let history = answer_of(&world.run(&["history"]));
     let newest = history[0]["id"].as_str().expect("operation");
-    world.refused(&["undo", newest, "--yes"], "EXISTING_FILE", "Loader.cfg");
+    done(&world, &["undo", newest]);
+    assert_eq!(settings(&world), b"rafts");
+    done(&world, &["uninstall", "Team/Rafts"]);
+    assert_eq!(settings(&world), b"old");
 
     let file = world.fixture.game.join("../Rafts.zip");
     fs::write(&file, &rafts).expect("archive");

@@ -67,6 +67,107 @@ fn undo_dry_run_names_the_blocker_of_the_restore() {
 
 #[cfg(target_os = "linux")]
 #[test]
+fn undo_dry_run_counts_a_claim_whose_file_is_gone() {
+    let fixture = fixture();
+    publish(&fixture, "example", "Foo/a.plugin", &[]);
+    publish(&fixture, "other", "foo/b.plugin", &[]);
+    json_of(&install(&fixture, "example", &[]));
+    json_of(&fixture.run(&["--json", "uninstall", "example", "--yes"]));
+    let target = id_of(&history(&fixture)[0]);
+    json_of(&install(&fixture, "other", &[]));
+    fs::remove_dir_all(fixture.game.join("addons")).expect("remove by hand");
+
+    for mode in ["--dry-run", "--yes"] {
+        let args = ["--json", "undo", &target, mode];
+        refused(&fixture, &args, "PLAN_BLOCKED", "CASE_COLLISION");
+    }
+}
+
+#[test]
+fn undo_takes_a_shared_file_back_only_from_intact_bytes() {
+    let fixture = fixture();
+    publish(&fixture, "below", "shared.plugin", &[]);
+    publish(&fixture, "above", "shared.plugin", &[]);
+    json_of(&install(&fixture, "below", &[]));
+    json_of(&install(&fixture, "above", &[]));
+    let shared = fixture.game.join("addons/shared.plugin");
+    let written = || fs::read_to_string(&shared).expect("shared file");
+    assert_eq!(written(), "above");
+    json_of(&fixture.run(&["--json", "uninstall", "above", "--yes"]));
+    assert_eq!(written(), "below");
+    let target = id_of(&history(&fixture)[0]);
+
+    for mode in ["--dry-run", "--yes"] {
+        let args = ["--json", "undo", &target, mode];
+        fs::write(&shared, "edited").expect("edit");
+        refused(&fixture, &args, "CONFLICT", "owned file changed");
+        assert_eq!(written(), "edited");
+        fs::remove_file(&shared).expect("remove by hand");
+        refused(&fixture, &args, "CONFLICT", "owned file is missing");
+        assert!(!shared.exists());
+    }
+    fs::write(&shared, "below").expect("the recorded bytes");
+    json_of(&fixture.run(&["--json", "undo", &target, "--dry-run"]));
+    assert_eq!(written(), "below");
+    json_of(&fixture.run(&["--json", "undo", &target, "--yes"]));
+    assert_eq!(written(), "above");
+    json_of(&fixture.run(&["--json", "uninstall", "above", "--yes"]));
+    assert_eq!(written(), "below");
+}
+
+#[test]
+fn undo_names_the_shared_file_that_a_removed_mod_did_not_win() {
+    let fixture = fixture();
+    publish(&fixture, "below", "shared.plugin", &[]);
+    publish(&fixture, "above", "shared.plugin", &[]);
+    json_of(&install(&fixture, "below", &[]));
+    json_of(&install(&fixture, "above", &[]));
+    json_of(&fixture.run(&["--json", "uninstall", "below", "--yes"]));
+    let target = id_of(&history(&fixture)[0]);
+
+    for mode in ["--dry-run", "--yes"] {
+        let args = ["--json", "undo", &target, mode];
+        refused(
+            &fixture,
+            &args,
+            "UNDO_FAILED",
+            "had priority for addons/shared.plugin",
+        );
+    }
+    let shared = fixture.game.join("addons/shared.plugin");
+    assert_eq!(fs::read_to_string(shared).expect("shared file"), "above");
+
+    json_of(&fixture.run(&["--json", "uninstall", "above", "--yes"]));
+    for mode in ["--dry-run", "--yes"] {
+        let args = ["--json", "undo", &target, mode];
+        let reason = "does not hold addons/shared.plugin, because another mod";
+        refused(&fixture, &args, "UNDO_FAILED", reason);
+    }
+}
+
+#[test]
+fn a_blocked_update_names_its_blocker() {
+    let fixture = fixture();
+    publish(&fixture, "example", "own.plugin", &[]);
+    json_of(&install(&fixture, "example", &[]));
+    let (path, hash) = archive(
+        &fixture,
+        "example-2",
+        &[("own.plugin", "2"), ("new.plugin", "2")],
+    );
+    let url = "https://example.invalid/example-2.zip";
+    manifest_extra(&fixture, "example", "2.0", &hash, https(url), json!({}));
+    cache(&fixture, "example", "2.0", url, &path);
+    let user = fixture.game.join("addons/new.plugin");
+    fs::write(&user, "user").expect("user file");
+
+    let args = ["--json", "update", "example", "--yes"];
+    refused(&fixture, &args, "PLAN_BLOCKED", "EXISTING_FILE");
+    assert_eq!(fs::read_to_string(&user).expect("user file"), "user");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
 fn enable_and_switch_refuse_a_second_spelling_of_a_user_folder() {
     let fixture = fixture();
     publish(&fixture, "example", "Foo/a.plugin", &[]);
