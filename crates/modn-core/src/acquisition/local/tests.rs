@@ -1,11 +1,13 @@
-use super::LocalLabel;
+use super::{LocalLabel, Reported};
 use crate::acquisition::{ArchiveCache, ArchiveDigest};
 use crate::error::{code_of, ErrorCode};
-use crate::progress::{CancellationToken, OperationControl};
+use crate::progress::{CancellationToken, OperationControl, ProgressEvent};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tempfile::{tempdir, TempDir};
 
 const BYTES: &[u8] = b"local archive bytes";
@@ -13,6 +15,7 @@ const LABEL: LocalLabel<'static> = LocalLabel {
     game_id: "test-game",
     mod_id: "My Mod",
     version: None,
+    package: None,
 };
 
 struct World {
@@ -126,6 +129,7 @@ fn a_long_name_stays_short_enough_for_windows() {
         game_id: &long,
         mod_id: &long,
         version: Some(&long),
+        package: None,
     };
     world
         .cache
@@ -139,7 +143,58 @@ fn a_long_name_stays_short_enough_for_windows() {
     let names = files(&world.cache);
     assert_eq!(names.len(), 1);
     assert!(names[0].len() < 210, "{}", names[0].len());
-    assert!(world.cache.entries(None).expect("entries")[0].local);
+    let found = world.cache.entries(Some(&long)).expect("entries");
+    assert_eq!(found.len(), 1);
+    assert!(found[0].local);
+}
+
+#[test]
+fn a_copy_keeps_the_extension_of_any_file_name() {
+    for (name, extension) in [
+        ("Mod #2.zip", ".zip"),
+        ("v1.2 #3.ZIP", ".ZIP"),
+        ("a#b.7z", ".7z"),
+    ] {
+        let world = world();
+        let archive = world.archive.with_file_name(name);
+        fs::write(&archive, BYTES).expect("archive");
+        keep(&world, &archive).expect("keep");
+        assert_eq!(files(&world.cache), [entry(extension)], "{name}");
+    }
+}
+
+#[test]
+fn a_download_with_the_same_bytes_does_not_replace_the_copy() {
+    let world = world();
+    fs::create_dir_all(world.cache.root()).expect("cache");
+    let download = format!("test-game#mod#1.0#nexus-v2-1-2-blake3-{}.zip", pin(BYTES));
+    fs::write(world.cache.root().join(&download), BYTES).expect("download");
+    keep(&world, &world.archive).expect("keep");
+    keep(&world, &world.archive).expect("keep again");
+    assert_eq!(files(&world.cache), [entry(".zip"), download]);
+}
+
+#[test]
+fn a_slow_copy_reports_that_it_still_runs() {
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&events);
+    let control = OperationControl::new(CancellationToken::new(), move |event| {
+        seen.lock().expect("events").push(event.clone());
+    });
+    let mut reader = Reported {
+        inner: BYTES,
+        control: &control,
+        package: Some("main/test-game/mod"),
+        interval: Duration::ZERO,
+        last: Instant::now(),
+    };
+    io::copy(&mut reader, &mut io::sink()).expect("copy");
+    let events = events.lock().expect("events");
+    let expected = ProgressEvent::Extract {
+        package: Some("main/test-game/mod".to_owned()),
+    };
+    assert!(!events.is_empty());
+    assert!(events.iter().all(|event| *event == expected));
 }
 
 struct FullDisk(u8);
@@ -198,8 +253,11 @@ fn only_a_needed_copy_of_the_named_mod_is_listed() {
     keep(&world, &world.archive).expect("keep");
     let used = BTreeSet::from([pin(BYTES)]);
     let listed = |mod_id, used: &BTreeSet<String>| {
-        let entries = world.cache.needed_local_entries(mod_id, used);
-        entries.expect("entries").len()
+        let entries = world.cache.entries(mod_id).expect("entries");
+        entries
+            .iter()
+            .filter(|entry| entry.is_needed_copy(used))
+            .count()
     };
     assert_eq!(listed(None, &used), 1);
     assert_eq!(listed(Some("My Mod"), &used), 1);
