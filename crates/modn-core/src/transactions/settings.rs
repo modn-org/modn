@@ -24,7 +24,7 @@ fn has_folder_table(connection: &Connection) -> rusqlite::Result<bool> {
     )
 }
 
-fn recorded_folders(connection: &Connection, game: &str) -> Result<Vec<String>> {
+pub(super) fn recorded_folders(connection: &Connection, game: &str) -> Result<Vec<String>> {
     if !has_folder_table(connection)? {
         return Ok(Vec::new());
     }
