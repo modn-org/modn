@@ -186,7 +186,6 @@ pub(super) fn local_mod_id(mod_id: &str) -> String {
     name
 }
 
-/// `None` when `path` is not a regular file, or another process removed it.
 fn open_regular(path: &Path) -> io::Result<Option<File>> {
     let opened = fs::symlink_metadata(path)
         .and_then(|metadata| metadata.is_file().then(|| File::open(path)).transpose());
