@@ -26,7 +26,7 @@
   background: var(--modn-color-surface-raised);
 }
 
-.modn-library__sidebar .modn-tabs:not([hidden]) {
+.modn-library__sidebar .modn-tabs {
   display: grid;
   background: var(--modn-color-surface);
   grid-template-columns: repeat(2, minmax(0, 1fr));

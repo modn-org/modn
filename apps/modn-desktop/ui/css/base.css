@@ -124,6 +124,10 @@ a {
   gap: var(--modn-space-s);
 }
 
+.modn-actions:empty {
+  display: none;
+}
+
 .modn-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(calc(var(--modn-space-4xl) * 6), 1fr));

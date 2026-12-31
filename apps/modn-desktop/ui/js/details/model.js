@@ -1,7 +1,9 @@
-const SOURCE_LABELS = {
-  'github-release': 'GitHub release',
-  manual: 'local archive',
-  url: 'direct download',
+const SOURCES = {
+  'github-release': { label: 'GitHub release', detail: (source) => source.repository },
+  git: { label: 'Git repository', detail: (source) => source.repository },
+  https: { label: 'direct download', detail: (source) => hostOf(source.url) },
+  nexus: { label: 'Nexus Mods', detail: () => '' },
+  manual: { label: 'local archive', detail: () => '' },
 };
 
 const KIND_LABELS = {
@@ -15,50 +17,67 @@ function text(value) {
   return typeof value === 'string' ? value : '';
 }
 
-function sourceLabel(source) {
-  if (!source || typeof source !== 'object' || typeof source.kind !== 'string') {
-    return '';
-  }
-  return SOURCE_LABELS[source.kind] || source.kind.replace(/[-_]+/g, ' ');
+function list(value) {
+  return Array.isArray(value) ? value.filter((item) => item && typeof item === 'object') : [];
+}
+
+function hostOf(url) {
+  return URL.canParse(url) ? new URL(url).host : '';
 }
 
 /**
  * Finds the owned package whose catalog or stored id is the requested mod.
+ * A package from a bucket comes before an own archive with the same id.
  * @param {Object[]} packages
  * @param {string} modId
  * @returns {Object|null}
  */
 export function installedOf(packages, modId) {
-  if (!Array.isArray(packages)) {
-    return null;
-  }
-  const found = packages.find((pkg) => {
-    if (!pkg || typeof pkg !== 'object') {
-      return false;
-    }
-    const catalog = pkg.catalog && typeof pkg.catalog === 'object' ? pkg.catalog.mod_id : null;
-    return (text(catalog) || text(pkg.mod_id)) === modId;
-  });
-  return found || null;
+  const owned = list(packages);
+  return (
+    owned.find((pkg) => pkg.catalog?.mod_id === modId) ||
+    owned.find((pkg) => !pkg.catalog && (pkg.mod_id || pkg.id) === modId) ||
+    null
+  );
+}
+
+function commitOf(entry, repository) {
+  const sources = list(entry.sources).filter(({ kind }) => kind === 'git');
+  const listed = sources.find((source) => source.repository === repository);
+  return (listed || (entry.sources?.[0]?.kind === 'git' ? sources[0] : undefined))?.commit;
 }
 
 /**
+ * Whether the installed package is the catalog release. As in `modn update`,
+ * the archive hash or the commit decides, not the version label.
+ */
+function isRelease(installed, entry) {
+  const { source } = installed;
+  return source?.kind === 'git'
+    ? source.commit === commitOf(entry, source.repository)
+    : installed.archive_blake3 === entry.blake3;
+}
+
+/**
+ * Joins the catalog release and the installed package of one mod. Two buckets
+ * can have a mod with this id, so an installed mod uses the release of its own
+ * bucket, and only that release can update it.
  * @param {string} modId
  * @param {Object[]} entries
  * @param {Object[]} packages
- * @returns {{entry: Object|null, installed: Object|null, hasUpdate: boolean}}
+ * @returns {{name: string, entry: Object|null, installed: Object|null, hasUpdate: boolean}}
  */
 export function modelOf(modId, entries, packages) {
-  const entry = Array.isArray(entries)
-    ? entries.find((item) => item && typeof item === 'object' && item.id === modId) || null
-    : null;
   const installed = installedOf(packages, modId);
-  const entryVersion = entry ? text(entry.version) : '';
-  const installedVersion = installed ? text(installed.version) : '';
+  const origin = installed?.catalog;
+  const entry =
+    list(entries).find((item) => item.id === modId && (!origin || item.bucket === origin.bucket)) ||
+    null;
   return {
+    name: text(entry?.name) || modId,
     entry,
     installed,
-    hasUpdate: Boolean(entryVersion && installedVersion && entryVersion !== installedVersion),
+    hasUpdate: Boolean(origin && entry) && !isRelease(installed, entry),
   };
 }
 
@@ -78,7 +97,22 @@ export function versionOf(model) {
  * @returns {string}
  */
 export function bucketOf(model) {
-  return model.entry ? text(model.entry.bucket) : '';
+  return text(model.entry?.bucket) || text(model.installed?.catalog?.bucket);
+}
+
+/**
+ * Where the archive of the mod comes from.
+ * @param {{entry: Object|null, installed: Object|null}} model
+ * @returns {string}
+ */
+export function sourceOf({ entry, installed }) {
+  const source = entry ? list(entry.sources)[0] : installed?.source;
+  const kind = SOURCES[source?.kind];
+  if (!kind) {
+    return '';
+  }
+  const label = kind.label[0].toUpperCase() + kind.label.slice(1);
+  return [label, text(kind.detail(source))].filter(Boolean).join(' · ');
 }
 
 /**
@@ -96,7 +130,7 @@ export function describeMod(entry) {
   }
   const bucket = text(entry.bucket);
   const placement = bucket ? `from the ${bucket} bucket` : 'from the bucket catalog';
-  const source = sourceLabel(entry.source);
+  const source = SOURCES[list(entry.sources)[0]?.kind]?.label;
   return source
     ? `Available ${placement} via ${source}.`
     : `Available ${placement}.`;
@@ -111,8 +145,13 @@ export function stateLabel(model) {
     return 'Not installed';
   }
   const version = text(model.installed.version);
-  const base = version ? `Installed ${version}` : 'Installed';
-  return model.hasUpdate ? `${base} · Update available` : base;
+  return [
+    version ? `Installed ${version}` : 'Installed',
+    model.installed.pinned === true ? 'Pinned' : '',
+    model.hasUpdate ? `Update to ${text(model.entry.version)} available` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 }
 
 /**

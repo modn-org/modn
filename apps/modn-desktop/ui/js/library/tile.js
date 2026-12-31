@@ -241,16 +241,19 @@ export function createTile(
  * @param {{
  *   host: HTMLElement,
  *   runUndo: (args: Object) => Promise<unknown>,
- *   onSettled: () => void|Promise<void>,
- * }} options
+ *   onSettled?: () => void|Promise<void>,
+ *   follow?: (close: () => void) => {onSettled: Function, onStateChange: Function},
+ * }} options `follow` gives fresh hooks to each launched Undo; `close` ends
+ *   that Undo and its approval ask
  * @returns {(operationId: string) => void}
  */
-export function createUndoLauncher({ host, runUndo, onSettled }) {
+export function createUndoLauncher({ host, runUndo, onSettled, follow = () => ({ onSettled }) }) {
   const launch = (operationId) => {
     if (!operationId) {
       return;
     }
     const row = element('div');
+    const followed = follow(() => runner.destroy());
     const runner = createOperationButton({
       label: 'Undo',
       action: 'Undo',
@@ -260,9 +263,10 @@ export function createUndoLauncher({ host, runUndo, onSettled }) {
       ask: true,
       runUndo,
       launchUndo: launch,
+      onStateChange: followed.onStateChange,
       onSettled: async () => {
         try {
-          await onSettled();
+          await followed.onSettled();
         } finally {
           row.remove();
         }

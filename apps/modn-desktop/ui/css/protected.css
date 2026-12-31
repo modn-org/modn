@@ -184,4 +184,8 @@
 .modn-approval__button--quiet:hover {
   background-color: light-dark(#ffffff, #0f1614);
 }
+
+[hidden] {
+  display: none;
+}
 }

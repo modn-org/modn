@@ -1,7 +1,5 @@
+import { createMenu } from '../menu.js';
 import { gameLabel } from './data.js';
-import { button, element } from './dom.js';
-
-const MENU_ID = 'modn-home-add-menu';
 
 /**
  * Builds the Add menu and wires the Add button to it.
@@ -12,95 +10,18 @@ const MENU_ID = 'modn-home-add-menu';
  * @returns {{close: () => void}}
  */
 export function createAddMenu({ anchor, container, listGameIds, onPick }) {
-  const menu = element('div', 'modn-menu');
-  menu.id = MENU_ID;
-  menu.dataset.testid = 'home-add-menu';
-  menu.setAttribute('role', 'menu');
-  menu.setAttribute('aria-label', 'Supported games');
-  menu.hidden = true;
-  container.append(menu);
-
-  anchor.setAttribute('aria-haspopup', 'menu');
-  anchor.setAttribute('aria-expanded', 'false');
-  anchor.setAttribute('aria-controls', MENU_ID);
-
-  const close = () => {
-    if (menu.hidden) {
-      return;
-    }
-    menu.hidden = true;
-    anchor.setAttribute('aria-expanded', 'false');
-    document.removeEventListener('pointerdown', onPointerDown, true);
-    document.removeEventListener('keydown', onEscape, true);
-  };
-
-  function onPointerDown(event) {
-    const target = event.target;
-    if (!(target instanceof Node)) {
-      return;
-    }
-    if (menu.contains(target) || anchor.contains(target)) {
-      return;
-    }
-    close();
-  }
-
-  function onEscape(event) {
-    if (event.key !== 'Escape') {
-      return;
-    }
-    close();
-    anchor.focus();
-  }
-
-  const open = () => {
-    menu.replaceChildren();
-    for (const gameId of listGameIds()) {
-      const name = gameLabel(gameId);
-      const item = button(name, `home-add-${gameId}`, `Add ${name} from this PC`, 'modn-menu__item');
-      item.setAttribute('role', 'menuitem');
-      item.addEventListener('click', () => {
-        close();
-        onPick(gameId);
-      });
-      menu.append(item);
-    }
-    menu.hidden = false;
-    anchor.setAttribute('aria-expanded', 'true');
-    document.addEventListener('pointerdown', onPointerDown, true);
-    document.addEventListener('keydown', onEscape, true);
-    const first = menu.querySelector('button');
-    if (first) {
-      first.focus();
-    }
-  };
-
-  anchor.addEventListener('click', () => {
-    if (menu.hidden) {
-      open();
-      return;
-    }
-    close();
+  return createMenu({
+    anchor,
+    container,
+    id: 'modn-home-add-menu',
+    label: 'Supported games',
+    testId: 'home-add-menu',
+    listItems: () =>
+      listGameIds().map((gameId) => ({
+        label: gameLabel(gameId),
+        testId: `home-add-${gameId}`,
+        ariaLabel: `Add ${gameLabel(gameId)} from this PC`,
+        onPick: () => onPick(gameId),
+      })),
   });
-
-  menu.addEventListener('keydown', (event) => {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
-      return;
-    }
-    const items = [...menu.querySelectorAll('button')];
-    if (items.length === 0) {
-      return;
-    }
-    event.preventDefault();
-    const index = items.indexOf(document.activeElement);
-    const next =
-      index < 0
-        ? event.key === 'ArrowDown'
-          ? 0
-          : items.length - 1
-        : (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
-    items[next].focus();
-  });
-
-  return { close };
 }

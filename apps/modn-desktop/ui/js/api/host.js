@@ -35,6 +35,15 @@ export async function openLogFolder() {
 }
 
 /**
+ * Opens an HTTPS address in the default browser.
+ * @param {{url: string}} args
+ * @returns {Promise<void>}
+ */
+export async function openLink({ url }) {
+  return invoke('host', { request: { op: 'open_link', url } });
+}
+
+/**
  * Stores the app appearance and updates the native window theme.
  * @param {'system'|'light'|'dark'} mode
  * @returns {Promise<{appearance: string}>}

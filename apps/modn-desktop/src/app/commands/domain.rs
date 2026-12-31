@@ -62,6 +62,7 @@ pub(crate) enum CliQuery {
     #[serde(rename_all = "camelCase")]
     LoadMedia {
         game_id: String,
+        bucket: String,
         mod_id: String,
     },
     #[serde(rename_all = "camelCase")]
@@ -251,6 +252,9 @@ pub(crate) enum HostOp {
     },
     CopyDiagnostics {},
     OpenLogFolder {},
+    OpenLink {
+        url: String,
+    },
     SetAppearance {
         mode: String,
     },

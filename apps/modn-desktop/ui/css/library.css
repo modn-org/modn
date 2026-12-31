@@ -3,7 +3,6 @@
   gap: var(--modn-space-l);
 }
 
-.modn-library [hidden],
 .modn-library > div:empty {
   display: none;
 }
@@ -393,10 +392,6 @@
   border-radius: var(--modn-radius-m);
   background: var(--modn-color-surface);
   box-shadow: 0 var(--modn-space-xs) var(--modn-space-l) var(--modn-color-border);
-}
-
-.modn-recent__menu[hidden] {
-  display: none;
 }
 
 .modn-recent__entry {

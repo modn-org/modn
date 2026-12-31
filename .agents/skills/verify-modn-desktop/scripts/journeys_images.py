@@ -103,7 +103,13 @@ def journey_images(runner):
     session.wait_for(lambda s: _colored(s) > TILE_PIXELS, "the image in the Alpha Kit tile")
     runner.check(_was_used(cached), "The CLI did not read the cached image")
     _assert_clean_ui(runner, session, "images-1-on")
+    session.click(name="Open details for Alpha Kit", control_type="HyperlinkControl")
+    session.wait_control(name="Alpha Kit image", control_type="ImageControl")
+    runner.check(not session.exists(name="Show images"), "The mod page asks for a shown image")
+    _assert_clean_ui(runner, session, "images-1-mod-page")
 
+    session.click(name=f"Back to the {GAME_ID} library", control_type="HyperlinkControl")
+    session.wait_control(name="Back to games", control_type="HyperlinkControl")
     _back_home(session)
     runner.check(
         "sees your IP address" in session.text(), "The setting does not name the IP address"

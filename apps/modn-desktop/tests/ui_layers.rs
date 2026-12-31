@@ -140,6 +140,17 @@ pub(crate) fn rules(body: &str) -> Vec<Rule> {
     }
 }
 
+fn hides_hidden_elements(rule: &Rule) -> bool {
+    rule.selector == "[hidden]" && rule.declarations == [("display".to_owned(), "none".to_owned())]
+}
+
+fn one_class(selector: &str) -> bool {
+    selector.strip_prefix('.').is_some_and(|name| {
+        name.chars()
+            .all(|character| character.is_ascii_alphanumeric() || "-_".contains(character))
+    })
+}
+
 fn protected_hook(selector: &str) -> bool {
     selector.contains(".modn-review")
         || selector.contains(".modn-approval")
@@ -309,6 +320,34 @@ fn the_protected_stylesheet_is_one_protected_layer() {
 }
 
 #[test]
+fn no_theme_or_app_rule_can_show_a_hidden_element() {
+    let cleaned = strip_comments(&stylesheet("protected.css"));
+    let mut protected = rules(layer_body(&cleaned, "protected"));
+    let last = protected.pop().expect("protected.css holds rules");
+    assert!(
+        hides_hidden_elements(&last),
+        "the last rule of protected.css must hide every element with the hidden attribute"
+    );
+    for rule in protected {
+        let shows = rule.declarations.iter().any(|(name, _)| name == "display");
+        assert!(
+            !shows || one_class(&rule.selector),
+            "{} would win over the rule that hides an element",
+            rule.selector
+        );
+    }
+    for (name, text) in css_files() {
+        let words = strip_comments(&text)
+            .to_lowercase()
+            .replace(char::is_whitespace, "");
+        assert!(
+            !words.contains("!important"),
+            "{name} must not use !important, which wins over the protected layer"
+        );
+    }
+}
+
+#[test]
 fn the_protected_layer_uses_literal_safety_values_only() {
     let css = stylesheet("protected.css");
     assert!(
@@ -319,7 +358,7 @@ fn the_protected_layer_uses_literal_safety_values_only() {
     let body = layer_body(&cleaned, "protected");
     for rule in rules(body) {
         assert!(
-            protected_hook(&rule.selector),
+            protected_hook(&rule.selector) || hides_hidden_elements(&rule),
             "protected.css styles {} outside a protected hook",
             rule.selector
         );
@@ -402,12 +441,12 @@ fn protected_stylesheet_covers_every_moved_hook() {
 }
 
 #[test]
-fn hidden_parts_of_the_library_stay_hidden_at_any_depth() {
+fn an_empty_library_region_takes_no_space() {
     let css = read("ui/css/library.css").replace("\r\n", "\n");
-    let rule = ".modn-library [hidden],\n.modn-library > div:empty {\n  display: none;\n}";
+    let rule = ".modn-library > div:empty {\n  display: none;\n}";
     assert!(
         css.contains(rule),
-        "a display rule must not show a hidden part"
+        "an empty region must not add a gap to the page"
     );
 }
 
