@@ -13,9 +13,11 @@ import json
 import os
 import shutil
 import signal
+import site
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 import traceback
 import urllib.error
@@ -193,13 +195,13 @@ def wait_file(path):
 
 def environment(fixture):
     env = fixture.environment()
-    # GTK would open the window on the desktop of the user, not in Xvfb.
-    env.pop("WAYLAND_DISPLAY", None)
-    env.pop("MODN_NEXUS_API_KEY", None)
-    env["GDK_BACKEND"] = "x11"
-    home = fixture.root / "home"
+    env.update(home_environment(fixture.root / "home"))
+    return env
+
+
+def home_environment(home):
     home.mkdir()
-    env["HOME"] = str(home)
+    env = {"HOME": str(home)}
     for name, folder in (
         ("XDG_CONFIG_HOME", ".config"),
         ("XDG_DATA_HOME", ".local/share"),
@@ -266,7 +268,7 @@ def check_link_handler(app, arguments, env, results):
     require(changed.returncode == 0, f"The registration failed: {changed.stderr}")
     require(handler() == HANDLER, f"The handler is {handler()!r}")
     entry = (entries / HANDLER).read_text(encoding="utf-8")
-    require(f"Exec={app} " in entry, f"The desktop entry starts another program: {entry}")
+    require(f"Exec={app} " in entry or f'Exec="{app}" ' in entry, f"The desktop entry starts another program: {entry}")
     checked = run(["desktop-file-validate", entries / HANDLER], env=env)
     require(checked.returncode == 0, f"The desktop entry is not valid: {checked.stdout}")
 
@@ -302,6 +304,20 @@ def verify(app, cli, fixture):
     return results
 
 
+def run_on_private_bus():
+    """A running Modn on the bus of the user would take over the test app."""
+    env = {**os.environ, PRIVATE_BUS: "1", "GDK_BACKEND": "x11"}
+    # GTK would open the window on the desktop of the user, not in Xvfb.
+    env.pop("WAYLAND_DISPLAY", None)
+    env.pop("MODN_NEXUS_API_KEY", None)
+    with tempfile.TemporaryDirectory(prefix="modn-desktop-bus-") as folder:
+        # The bus starts services, and they must not use the files of the user.
+        env.update(home_environment(Path(folder) / "home"))
+        env["PYTHONUSERBASE"] = site.getuserbase()
+        command = ["dbus-run-session", "--", sys.executable, *sys.argv]
+        return subprocess.run(command, env=env, check=False).returncode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True)
@@ -310,12 +326,7 @@ def main():
     for tool in ("WebKitWebDriver", "dbus-run-session", "xdg-mime", "desktop-file-validate"):
         require(shutil.which(tool), f"{tool} is not on PATH")
     if PRIVATE_BUS not in os.environ:
-        # A running Modn on the bus of the user would take over the test app.
-        os.execvpe(
-            "dbus-run-session",
-            ["dbus-run-session", "--", sys.executable, *sys.argv],
-            {**os.environ, PRIVATE_BUS: "1"},
-        )
+        return run_on_private_bus()
 
     fixture = Fixture()
     try:

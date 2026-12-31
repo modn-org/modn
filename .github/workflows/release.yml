@@ -236,7 +236,7 @@ jobs:
           (cd dist && sha256sum --check modn-linux-x64.tar.gz.sha256)
           mkdir "$RUNNER_TEMP/portable"
           tar -xzf dist/modn-linux-x64.tar.gz -C "$RUNNER_TEMP/portable"
-          python3 -m pip install --quiet blake3==1.0.12
+          python3 -m pip install --quiet blake3==1.0.9
           xvfb-run -a python3 .agents/skills/verify-modn-desktop/scripts/linux_window.py \
             --app "$RUNNER_TEMP/portable/modn/modn-desktop" --cli "$RUNNER_TEMP/portable/modn/modn"
       - name: Upload the evidence of the window check
