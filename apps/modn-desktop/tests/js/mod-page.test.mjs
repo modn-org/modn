@@ -259,7 +259,9 @@ test('Pin and Disable wait for the main action, so the action keeps its Cancel',
   assert.equal(calls.some(({ command }) => command === 'set_pin'), false);
 });
 
-const INSTALLED_ONCE = [{ id: 'op-1', kind: 'install', packages: [{ mod_id: 'alpha' }] }];
+const INSTALLED_ONCE = [
+  { id: 'op-1', kind: 'install', installation: 'C:/game', packages: [{ mod_id: 'alpha' }] },
+];
 
 async function undoOf(root) {
   findByTestId(root, 'tab-history').click();

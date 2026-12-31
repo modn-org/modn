@@ -10,6 +10,7 @@ mod undo;
 use serde_json::json;
 use std::fs;
 use std::io::Write;
+use std::path::Path;
 use std::process::Stdio;
 use support::{error, Fixture};
 use undo::{
@@ -45,6 +46,75 @@ fn undo_install_removes_the_package_and_records_the_target() {
     assert_eq!(record["packages"][0]["mod_id"], "example");
     assert!(record["packages"][0]["files"][0]["digest_before"].is_string());
     assert!(record["packages"][0]["files"][0]["digest_after"].is_null());
+}
+
+#[test]
+fn undo_by_id_selects_the_game_of_the_operation() {
+    let fixture = Fixture::new();
+    let (archive, digest) = fixture.archive();
+    fixture.bucket("deps", "test-game", "example", &digest, &[]);
+    fixture.register();
+    fixture.register_native();
+    let addon = fixture.game.join("addons/example.plugin");
+    let installed = fixture.run_paths(
+        &[
+            "--json",
+            "--game",
+            "test-game",
+            "install",
+            "example",
+            "--yes",
+            "--file",
+        ],
+        &[&archive],
+    );
+    assert!(installed.status.success(), "{}", error(&installed));
+    let target = id_of(&history(&fixture)[0]);
+
+    let plain = fixture.run(&["--json", "undo", "--yes"]);
+    assert_eq!(error_code(&plain), "GAME_NOT_SELECTED");
+    let other = fixture.run(&[
+        "--json",
+        "--game",
+        "native-injector-game",
+        "undo",
+        &target,
+        "--yes",
+    ]);
+    assert_eq!(error_code(&other), "UNDO_NOT_FOUND");
+    assert!(addon.is_file());
+
+    let undone = fixture.run(&["--json", "undo", &target, "--yes"]);
+    assert!(undone.status.success(), "{}", error(&undone));
+    assert!(!addon.exists());
+}
+
+#[test]
+fn undo_by_id_changes_only_the_installation_of_the_operation() {
+    let mut fixture = Fixture::new();
+    let (archive, digest) = fixture.archive();
+    fixture.bucket("deps", "test-game", "example", &digest, &[]);
+    let first = fixture.game.clone();
+    let second = first.with_file_name("second-game");
+    fs::create_dir_all(second.join("bin")).expect("second game");
+    fs::write(second.join("bin/TestGame.exe"), b"game-exe").expect("marker");
+    let mut targets = Vec::new();
+    for game in [&first, &second] {
+        fixture.game.clone_from(game);
+        fixture.register();
+        let installed = fixture.run_paths(
+            &["install", "example", "--yes", "--file"],
+            &[&archive, Path::new("--path"), game],
+        );
+        assert!(installed.status.success(), "{}", error(&installed));
+        targets.push(id_of(&history(&fixture)[0]));
+    }
+
+    let undone = fixture.run(&["--json", "undo", &targets[0], "--yes"]);
+
+    assert!(undone.status.success(), "{}", error(&undone));
+    assert!(!first.join("addons/example.plugin").exists());
+    assert!(second.join("addons/example.plugin").is_file());
 }
 
 #[test]

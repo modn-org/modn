@@ -1,8 +1,9 @@
 """Drive the real Modn Desktop window on Linux through WebKitWebDriver.
 
 One run installs a catalog mod, undoes it, starts the game, checks the content
-security policy and changes the handler of `nxm://` links. It uses only a fresh
-fixture folder: `HOME` and the XDG folders point into it.
+security policy, manages a Proton game from the app and the CLI, and changes
+the handler of `nxm://` links. It uses only a fresh fixture folder: `HOME` and
+the XDG folders point into it.
 
     xvfb-run -a python3 linux_window.py --app A --cli C
 """
@@ -24,8 +25,9 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+import linux_proton
 from catalog_fixture import add_catalog_release
-from fixtures import Fixture, require, run, snapshot, write
+from fixtures import Fixture, require, run, snapshot, wait_until, write
 
 GAME = "tools-game"
 MOD = "linux-kit"
@@ -186,13 +188,6 @@ class Window:
             self.log.close()
 
 
-def wait_file(path):
-    deadline = time.monotonic() + TIMEOUT
-    while not path.is_file():
-        require(time.monotonic() < deadline, f"{path} did not appear")
-        time.sleep(0.05)
-
-
 def environment(fixture):
     env = fixture.environment()
     env.update(home_environment(fixture.root / "home"))
@@ -241,7 +236,7 @@ def check_lifecycle(window, fixture, game, results):
     results.append("undo")
 
     window.activate('[data-testid="library-play"]')
-    wait_file(fixture.root / "played")
+    wait_until((fixture.root / "played").is_file, lambda: "The game did not start")
     results.append("play")
 
 
@@ -287,6 +282,7 @@ def verify(app, cli, fixture):
     add_catalog_release(
         fixture, GAME, MOD, "1.0.0", {"kit/init.lua": "return 1"}, name=MOD_NAME
     )
+    proton = linux_proton.ProtonGame(fixture, env)
     fixture.register(cli, GAME, game, env=env)
     arguments = ["--state-dir", fixture.state, "--data-dir", fixture.data]
     if cli.parent != app.parent:
@@ -295,11 +291,13 @@ def verify(app, cli, fixture):
     try:
         check_lifecycle(window, fixture, game, results)
         check_policy(window, results)
+        linux_proton.check_app(window, proton, results)
     except BaseException:
         window.picture("failure")
         raise
     finally:
         window.close()
+    linux_proton.check_cli(cli, fixture.state, env, proton, results)
     check_link_handler(app, arguments, env, results)
     return results
 

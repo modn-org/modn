@@ -1,4 +1,4 @@
-use anyhow::{bail, Result};
+use anyhow::{bail, Context, Result};
 use modn_core::detection::detect_installations;
 use modn_core::discovery::{validate_installation_for, Candidate};
 use modn_core::error::{coded, ErrorCode};
@@ -39,7 +39,9 @@ pub(crate) fn selected_installation(
 ) -> Result<(String, PathBuf)> {
     let selected = requested;
     if let Some(path) = path {
-        let canonical = path.canonicalize()?;
+        let canonical = path
+            .canonicalize()
+            .with_context(|| format!("cannot access game directory {}", path.display()))?;
         let registered = store.map(Store::list).transpose()?.unwrap_or_default();
         let ids: Vec<_> = registered
             .iter()
