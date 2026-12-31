@@ -1,12 +1,15 @@
-"""Generate and audit ``apps/modn-desktop/THIRD_PARTY_NOTICES.md``.
+"""Generate and audit the third-party notices of Modn Desktop.
 
-Computes the non-dev transitive dependency closure of ``modn-desktop`` on
-``x86_64-pc-windows-msvc`` from ``Cargo.lock``, validates every crate's SPDX
-license expression against the approved allowlist, verifies any crate
-``NOTICE*`` files on disk, and writes or checks the notices document.
+Writes ``apps/modn-desktop/THIRD_PARTY_NOTICES.md`` for Windows and
+``apps/modn-desktop/THIRD_PARTY_NOTICES.linux.md`` for Linux. For each target,
+computes the non-dev transitive dependency closure of ``modn-desktop`` from
+``Cargo.lock``, validates every crate's SPDX license expression against the
+approved allowlist, verifies any crate ``NOTICE*`` files on disk, and writes or
+checks the notices document.
 """
 
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 import argparse
 import json
@@ -16,9 +19,46 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
-NOTICES_PATH = ROOT / "apps" / "modn-desktop" / "THIRD_PARTY_NOTICES.md"
 LICENSES_DIR = Path(__file__).resolve().parent / "licenses"
-TARGET_TRIPLE = "x86_64-pc-windows-msvc"
+
+
+@dataclass(frozen=True)
+class Target:
+    system: str
+    triple: str
+    binary: str
+    file_name: str
+    webview: tuple[str, ...]
+    exceptions: tuple[str, ...] = ()
+
+    @property
+    def path(self) -> Path:
+        return ROOT / "apps" / "modn-desktop" / self.file_name
+
+
+TARGETS = (
+    Target(
+        "Windows",
+        "x86_64-pc-windows-msvc",
+        "modn-desktop.exe",
+        "THIRD_PARTY_NOTICES.md",
+        (
+            "- **Note on WebView2:** `modn-desktop.exe` links `webview2-com` / `webview2-com-sys`",
+            "  (MIT) and loads the Microsoft Edge WebView2 Runtime installed on Windows.",
+        ),
+    ),
+    Target(
+        "Linux",
+        "x86_64-unknown-linux-gnu",
+        "modn-desktop",
+        "THIRD_PARTY_NOTICES.linux.md",
+        (
+            "- **Note on WebKitGTK:** `modn-desktop` loads the GTK 3 and WebKitGTK libraries",
+            "  installed on the system. The release files do not contain these libraries.",
+        ),
+        exceptions=("LLVM-exception",),
+    ),
+)
 
 APPROVED_TOKENS = frozenset({
     "0BSD",
@@ -49,7 +89,6 @@ LICENSE_FILES = [
     "ISC",
     "Unlicense",
 ]
-SHIPPED_LICENSE_TOKENS = frozenset(LICENSE_FILES)
 
 EXPECTED_NOTICES: dict[str, str] = {}
 TOKEN_PATTERN = re.compile(r"\(|\)|\bAND\b|\bOR\b|/|[^()/\s]+")
@@ -74,7 +113,8 @@ def tokenize_spdx(expr: str) -> list[str]:
     return tokens
 
 
-def validate_spdx(expr: str, crate_name: str) -> None:
+def validate_spdx(expr: str, crate_name: str, target: Target) -> None:
+    shipped = {*LICENSE_FILES, *(f"Apache-2.0 WITH {name}" for name in target.exceptions)}
     if not expr or expr.strip().upper() == "UNKNOWN":
         raise SystemExit(f"Crate {crate_name} has missing or UNKNOWN license: {expr!r}")
     tokens = tokenize_spdx(expr)
@@ -115,7 +155,7 @@ def validate_spdx(expr: str, crate_name: str) -> None:
             raise SystemExit(
                 f"Crate {crate_name} uses unapproved license token {tok!r} in {expr!r}"
             )
-        return tok in SHIPPED_LICENSE_TOKENS
+        return tok in shipped
 
     has_shipped_text = parse_or()
     if pos != len(tokens):
@@ -126,7 +166,7 @@ def validate_spdx(expr: str, crate_name: str) -> None:
         )
 
 
-def collect_windows_crates() -> tuple[str, list[dict]]:
+def collect_crates(target: Target) -> tuple[str, list[dict]]:
     raw = subprocess.check_output(
         [
             "cargo",
@@ -135,7 +175,7 @@ def collect_windows_crates() -> tuple[str, list[dict]]:
             "1",
             "--locked",
             "--filter-platform",
-            TARGET_TRIPLE,
+            target.triple,
         ],
         cwd=ROOT,
         text=True,
@@ -176,13 +216,13 @@ def check_notice_files(crates: list[dict]) -> None:
                     raise SystemExit(f"Unexpected crate NOTICE file found on disk: {key}")
 
 
-def render_notices(app_version: str, crates: list[dict]) -> str:
+def render_notices(target: Target, app_version: str, crates: list[dict]) -> str:
     for pkg in crates:
         if pkg.get("license_file") and not pkg.get("license"):
             raise SystemExit(
                 f"Crate {pkg['name']} {pkg['version']} uses custom license_file without SPDX license"
             )
-        validate_spdx(pkg.get("license") or "", f"{pkg['name']} {pkg['version']}")
+        validate_spdx(pkg.get("license") or "", f"{pkg['name']} {pkg['version']}", target)
     check_notice_files(crates)
 
     counts = Counter(pkg["license"] for pkg in crates)
@@ -192,14 +232,13 @@ def render_notices(app_version: str, crates: list[dict]) -> str:
         "# Third-party notices",
         "",
         f"Audited binary dependency notices for Modn Desktop (`modn-desktop` v{app_version},",
-        f"target `{TARGET_TRIPLE}`, generated from `Cargo.lock` by",
+        f"target `{target.triple}`, generated from `Cargo.lock` by",
         "`.github/scripts/generate_desktop_notices.py`).",
         "",
-        f"- **Audited Windows non-dev crate count:** {len(crates)}",
+        f"- **Audited {target.system} non-dev crate count:** {len(crates)}",
         "- **Scope:** Every direct, transitive, and build-time Rust crate linked or",
-        "  executed when building `modn-desktop.exe` for Windows (`x86_64-pc-windows-msvc`).",
-        "- **Note on WebView2:** `modn-desktop.exe` links `webview2-com` / `webview2-com-sys`",
-        "  (MIT) and loads the Microsoft Edge WebView2 Runtime installed on Windows.",
+        f"  executed when building `{target.binary}` for {target.system} (`{target.triple}`).",
+        *target.webview,
         "",
         "## License-family summary",
         "",
@@ -226,7 +265,7 @@ def render_notices(app_version: str, crates: list[dict]) -> str:
 
     lines.extend([
         "",
-        f"## All audited Windows dependencies ({len(crates)} crates)",
+        f"## All audited {target.system} dependencies ({len(crates)} crates)",
         "",
         "| Crate | Version | License | Source |",
         "| --- | --- | --- | --- |",
@@ -236,7 +275,7 @@ def render_notices(app_version: str, crates: list[dict]) -> str:
         lines.append(f"| `{pkg['name']}` | `{pkg['version']}` | `{pkg['license']}` | {source} |")
 
     lines.extend(["", "## License texts"])
-    for name in LICENSE_FILES:
+    for name in (*LICENSE_FILES, *target.exceptions):
         text = (LICENSES_DIR / f"{name}.txt").read_text(encoding="utf-8").strip()
         lines.extend(["", f"### {name}", "", "```text", text, "```"])
 
@@ -247,30 +286,36 @@ def render_notices(app_version: str, crates: list[dict]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--write", action="store_true", help="write THIRD_PARTY_NOTICES.md")
-    mode.add_argument("--check", action="store_true", help="verify THIRD_PARTY_NOTICES.md is current")
+    mode.add_argument("--write", action="store_true", help="write the notices of each target")
+    mode.add_argument("--check", action="store_true", help="verify the notices of each target")
     args = parser.parse_args()
+    return max(process(target, args.write) for target in TARGETS)
 
-    app_version, crates = collect_windows_crates()
-    rendered = render_notices(app_version, crates)
 
-    if args.write:
-        with NOTICES_PATH.open("w", encoding="utf-8", newline="\n") as handle:
+def process(target: Target, write: bool) -> int:
+    app_version, crates = collect_crates(target)
+    rendered = render_notices(target, app_version, crates)
+
+    if write:
+        with target.path.open("w", encoding="utf-8", newline="\n") as handle:
             handle.write(rendered)
-        print(f"Wrote {NOTICES_PATH} ({len(crates)} audited Windows crates).")
+        print(f"Wrote {target.path} ({len(crates)} audited {target.system} crates).")
         return 0
 
-    if not NOTICES_PATH.is_file():
-        print(f"Missing {NOTICES_PATH}; run generate_desktop_notices.py --write", file=sys.stderr)
+    if not target.path.is_file():
+        print(f"Missing {target.path}; run generate_desktop_notices.py --write", file=sys.stderr)
         return 1
-    existing = NOTICES_PATH.read_text(encoding="utf-8").replace("\r\n", "\n")
+    existing = target.path.read_text(encoding="utf-8").replace("\r\n", "\n")
     if existing != rendered:
         print(
-            f"{NOTICES_PATH} is out of date; run python .github/scripts/generate_desktop_notices.py --write",
+            f"{target.path} is out of date; run python .github/scripts/generate_desktop_notices.py --write",
             file=sys.stderr,
         )
         return 1
-    print(f"Audited {len(crates)} Windows crates for modn-desktop {app_version}; notices are up to date.")
+    print(
+        f"Audited {len(crates)} {target.system} crates for modn-desktop {app_version}; "
+        "notices are up to date."
+    )
     return 0
 
 
