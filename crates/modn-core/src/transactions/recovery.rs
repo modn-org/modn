@@ -219,7 +219,9 @@ impl Store {
     /// an unverified file or a directory that Modn did not create.
     pub fn recover(&mut self) -> Result<usize> {
         let _guard = lock_store(self)?;
-        let recovered = self.recover_locked()? + self.recover_stacks_locked()?;
+        let transactions = self.recover_locked()?;
+        self.release_before_stacks()?;
+        let recovered = transactions + self.recover_stacks_locked()?;
         self.prune_all_created()?;
         Ok(recovered)
     }

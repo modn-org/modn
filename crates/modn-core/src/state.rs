@@ -175,7 +175,7 @@ impl Store {
         let mut store = Self::with(connection, state_root);
         if !store.changed_settings()?.is_empty() {
             store.connection = migrate::copy_to_memory(&store.connection)?;
-            store.release_changed_settings()?;
+            store.forget_settings(&store.changed_settings()?)?;
             store.connection.pragma_update(None, "query_only", true)?;
         }
         Ok(store)
@@ -248,10 +248,12 @@ impl Store {
         if managed || pending {
             bail!("cannot unregister game with managed packages or pending transactions; uninstall or recover first");
         }
-        tx.execute(
-            "DELETE FROM created_directories WHERE game_path=?1",
-            [path_text],
-        )?;
+        for table in ["created_directories", "settings_folders"] {
+            tx.execute(
+                &format!("DELETE FROM {table} WHERE game_path=?1"),
+                [path_text],
+            )?;
+        }
         if tx.execute(
             "DELETE FROM game_installations WHERE game_id=?1 AND path=?2",
             params![entry.game_id, path_text],

@@ -75,6 +75,7 @@
  * @property {PlanOperation[]} operations
  * @property {PlanBlocker[]} blockers
  * @property {string[]} skipped_generated_files
+ * @property {string[]} [kept_settings] settings files that stay as the player left them
  * @property {string} review_identity
  * @property {Approval} [approval]
  *

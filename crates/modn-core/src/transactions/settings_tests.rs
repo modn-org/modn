@@ -1,6 +1,6 @@
 use super::catalog_tests::{plan, reference, Fixture};
 use super::install::Fault;
-use super::settings::{in_folders, recorded_folders};
+use super::settings::{in_folders, meets_folders, recorded_folders};
 use super::withdrawal::{RemovalCommit, WithdrawalKind};
 use super::{CatalogRelease, ManagedPackage, NativeInjectorPolicy};
 use crate::planning::InstallPlan;
@@ -8,6 +8,7 @@ use crate::state::Store;
 use std::fs::{self, File};
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use zip::write::SimpleFileOptions;
 
 const SETTINGS: &str = "addons/config/base.cfg";
@@ -47,10 +48,15 @@ fn release(name: &str) -> CatalogRelease {
 
 impl World {
     fn new() -> Self {
+        Self::with_folders(&["addons/config"])
+    }
+
+    fn with_folders(folders: &[&str]) -> Self {
         let mut fixture = Fixture::new();
         let game = fixture.game.clone();
         let archive = release_archive(&game, "old");
-        let plan = settings_plan(&game, &archive, false);
+        let mut plan = settings_plan(&game, &archive, false);
+        plan.settings_folders = folders.iter().map(ToString::to_string).collect();
         let allow = NativeInjectorPolicy::Refuse;
         let base = fixture
             .store
@@ -169,9 +175,65 @@ fn only_a_changed_settings_file_leaves_the_records() {
 }
 
 #[test]
+fn a_folder_that_the_module_names_later_counts_from_the_next_update() {
+    let mut world = World::with_folders(&[]);
+    world.edit();
+    world.update(true, None).expect("update");
+    assert_eq!(world.read(SETTINGS), EDIT);
+    assert_eq!(world.read("addons/base.plugin"), "new");
+}
+
+#[test]
+fn a_recovery_of_a_stopped_install_leaves_an_edit() {
+    let mut world = World::new();
+    let game = world.fixture.game.clone();
+    let store = &mut world.fixture.store;
+    let stack = store.begin_stack(&game).expect("stack");
+    store
+        .connection
+        .execute(
+            "INSERT INTO pending_stack_packages(stack_id,ord,package_id) VALUES (?1,0,?2)",
+            [&stack, &world.base.id],
+        )
+        .expect("member");
+    world.edit();
+    assert_eq!(world.fixture.store.recover().expect("recover"), 1);
+    assert_eq!(world.read(SETTINGS), EDIT);
+    assert!(!game.join("addons/base.plugin").exists());
+    assert_eq!(world.fixture.count("managed_packages"), 0);
+}
+
+#[test]
+fn a_file_that_the_game_writes_right_now_stays_with_its_mod() {
+    let world = World::new();
+    let path = world.fixture.game.join(SETTINGS);
+    fs::write(&path, "").expect("the game starts to write");
+    let game = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(50));
+        fs::write(path, "old").expect("the game writes the same text");
+    });
+    let store = &world.fixture.store;
+    store.release_changed_settings().expect("release");
+    game.join().expect("game");
+    assert_eq!(world.fixture.count("managed_files"), 3);
+}
+
+#[test]
+fn a_start_of_the_game_needs_no_write() {
+    let world = World::new();
+    let state = world.fixture.store.state_root.join("state.sqlite");
+    let store = Store::open_readonly(&state).expect("read-only");
+    world.edit();
+    super::lock_transactions(&store).expect("lock");
+}
+
+#[test]
 fn a_settings_folder_covers_only_the_files_below_it() {
     let folders = ["BepInEx/config".to_owned()];
     assert!(in_folders(&folders, "bepinex/Config/sub/a.cfg"));
+    assert!(meets_folders(&folders, "bepinex"));
+    assert!(meets_folders(&folders, "BepInEx/config/sub"));
+    assert!(!meets_folders(&folders, "BepInEx/configs"));
     for other in [
         "BepInEx/config.cfg",
         "BepInEx/configs/a.cfg",

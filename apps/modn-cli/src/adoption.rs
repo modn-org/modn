@@ -29,6 +29,7 @@ pub(super) fn run(
     let plan = preview(
         &PlanRequest::new(roots, &selected.game_id, &selected.root, &archive)
             .with_mode(PreviewMode::Adoption)
+            .with_store(selected.store.as_ref())
             .with_appdata(appdata.as_deref()),
     )?;
     if args.dry_run {

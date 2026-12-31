@@ -200,6 +200,7 @@ pub(super) fn restores(
                 let appdata = content_root_appdata(roots, &target.game_id, &target.installation)?;
                 preview(
                     &PlanRequest::new(roots, &target.game_id, &target.installation, &archive)
+                        .with_settings_store(Some(store))
                         .with_appdata(appdata.as_deref())
                         .with_approved(&approved),
                 )?

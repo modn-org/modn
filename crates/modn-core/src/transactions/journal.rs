@@ -244,10 +244,15 @@ pub(super) fn lock_file(store: &Store) -> Result<File> {
         .open(store.state_root.join(".transactions.lock"))?)
 }
 
-pub(crate) fn lock_store(store: &Store) -> Result<File> {
+pub(crate) fn lock_transactions(store: &Store) -> Result<File> {
     let lock = lock_file(store)?;
     lock.lock_exclusive()
         .context("cannot acquire exclusive transaction lock")?;
+    Ok(lock)
+}
+
+pub(crate) fn lock_store(store: &Store) -> Result<File> {
+    let lock = lock_transactions(store)?;
     store.release_changed_settings()?;
     Ok(lock)
 }

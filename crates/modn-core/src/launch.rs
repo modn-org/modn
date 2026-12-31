@@ -127,7 +127,9 @@ pub fn launch_with_lock<F>(
 where
     F: FnOnce(&LaunchPlan) -> Result<()>,
 {
-    let _lock = store.map(crate::transactions::lock_store).transpose()?;
+    let _lock = store
+        .map(crate::transactions::lock_transactions)
+        .transpose()?;
     let plan = plan_launch(roots, store, game_id, installation, detected)?;
     launcher(&plan)?;
     Ok(plan)

@@ -7,6 +7,17 @@ use fs2::FileExt;
 use rusqlite::{params, Connection};
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::Duration;
+
+const SETTLE: Duration = Duration::from_millis(250);
+
+pub(crate) fn meets_folders(folders: &[String], directory: &str) -> bool {
+    let directory = format!("{}/", super::ownership_key(directory));
+    folders.iter().any(|folder| {
+        let folder = format!("{}/", super::ownership_key(folder));
+        folder.starts_with(&directory) || directory.starts_with(&folder)
+    })
+}
 
 pub(crate) fn in_folders(folders: &[String], destination: &str) -> bool {
     let key = super::ownership_key(destination);
@@ -100,6 +111,10 @@ impl Store {
         if !has_folder_table(&self.connection)? || self.has_unfinished()? {
             return Ok(Vec::new());
         }
+        self.changed_files()
+    }
+
+    fn changed_files(&self) -> Result<Vec<(String, String)>> {
         let mut query = self
             .connection
             .prepare("SELECT DISTINCT game_path FROM settings_folders")?;
@@ -150,12 +165,26 @@ impl Store {
     }
 
     pub(crate) fn release_changed_settings(&self) -> Result<()> {
-        let changed = self.changed_settings()?;
+        self.release(self.changed_settings()?)
+    }
+
+    pub(super) fn release_before_stacks(&self) -> Result<()> {
+        self.release(self.changed_files()?)
+    }
+
+    fn release(&self, changed: Vec<(String, String)>) -> Result<()> {
         if changed.is_empty() {
             return Ok(());
         }
+        std::thread::sleep(SETTLE);
+        let mut settled = self.changed_files()?;
+        settled.retain(|file| changed.contains(file));
+        self.forget_settings(&settled)
+    }
+
+    pub(crate) fn forget_settings(&self, files: &[(String, String)]) -> Result<()> {
         let tx = self.connection.unchecked_transaction()?;
-        for (game, key) in changed {
+        for (game, key) in files {
             for table in ["managed_files", "file_claims"] {
                 tx.execute(
                     &format!("DELETE FROM {table} WHERE game_path=?1 AND root=?2 AND path_key=?3"),

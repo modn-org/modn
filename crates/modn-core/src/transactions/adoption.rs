@@ -106,6 +106,7 @@ impl Store {
         let proposal = preview(
             &PlanRequest::new(roots, game_id, &game, archive)
                 .with_mode(PreviewMode::Adoption)
+                .with_store(Some(self))
                 .with_appdata(appdata),
         )?;
         let content = match (&proposal.content_base, &proposal.content_root) {
