@@ -1,6 +1,7 @@
 use crate::buckets::BucketStore;
 use crate::error::{code_of, ErrorCode};
 use crate::manager_roots::ManagerRoots;
+use crate::progress::{CancellationToken, OperationControl, ProgressEvent};
 use minisign::KeyPair;
 use std::collections::BTreeSet;
 use std::fs;
@@ -48,6 +49,14 @@ fn pack(tree: &Path, zip: &Path) {
 }
 
 fn update(store: &BucketStore, tree: &Path) -> anyhow::Result<()> {
+    update_with_control(store, tree, &OperationControl::default())
+}
+
+fn update_with_control(
+    store: &BucketStore,
+    tree: &Path,
+    control: &OperationControl,
+) -> anyhow::Result<()> {
     let zip = tree.with_extension("zip");
     pack(tree, &zip);
     let key = KeyPair::generate_unencrypted_keypair().expect("fixture key");
@@ -63,9 +72,10 @@ fn update(store: &BucketStore, tree: &Path) -> anyhow::Result<()> {
     .expect("fixture signature")
     .into_string();
     store
-        .update_main(
+        .update_main_with_control(
             &public,
-            || -> anyhow::Result<fs::File> { Ok(fs::File::open(&zip)?) },
+            control,
+            || -> anyhow::Result<(fs::File, Option<u64>)> { Ok((fs::File::open(&zip)?, None)) },
             || -> anyhow::Result<io::Cursor<Vec<u8>>> {
                 Ok(io::Cursor::new(signature.clone().into_bytes()))
             },
@@ -82,6 +92,32 @@ fn recorded(store: &BucketStore) -> Option<u64> {
 
 fn installed_sequence(roots: &ManagerRoots) -> String {
     fs::read_to_string(roots.official_main().join("sequence.json")).expect("installed sequence")
+}
+
+#[test]
+fn a_cancel_during_the_download_keeps_the_previous_copy() {
+    let state = tempfile::tempdir().expect("state");
+    let fixtures = tempfile::tempdir().expect("fixtures");
+    let roots = ManagerRoots::new(state.path(), None);
+    let store = BucketStore::new(&roots);
+    update(&store, &tree(fixtures.path(), 2)).expect("first update");
+
+    let token = CancellationToken::new();
+    let user = token.clone();
+    let control = OperationControl::new(token, move |event| {
+        if matches!(event, ProgressEvent::Download { .. }) {
+            user.cancel();
+        }
+    });
+    let error =
+        update_with_control(&store, &tree(fixtures.path(), 3), &control).expect_err("cancelled");
+
+    assert_eq!(code_of(&error), Some(ErrorCode::Cancelled), "{error:#}");
+    assert_eq!(recorded(&store), Some(2));
+    assert_eq!(
+        installed_sequence(&roots),
+        r#"{"schema_version":1,"sequence":2}"#
+    );
 }
 
 #[test]

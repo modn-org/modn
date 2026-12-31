@@ -23,4 +23,6 @@ pub(crate) mod app {
     pub(crate) mod setting_file;
     pub(crate) mod state;
     pub(crate) mod theme_diagnostics;
+    pub(crate) mod update_settings;
+    pub(crate) mod work_gate;
 }

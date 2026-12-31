@@ -193,6 +193,10 @@ pub(crate) enum CliQuery {
         batch_id: String,
     },
     Diagnostics {},
+    BucketStatus {},
+    CacheStatus {},
+    NexusAuthStatus {},
+    NexusAuthClear {},
 }
 
 #[derive(Debug, Deserialize)]
@@ -274,6 +278,11 @@ pub(crate) enum CliWrite {
     AdoptCatalog {
         installation: Installation,
         mod_id: String,
+    },
+    UpdateMainBucket {},
+    NexusAuthLogin {},
+    InstallUpdate {
+        version: String,
     },
 }
 
@@ -371,4 +380,12 @@ pub(crate) enum HostOp {
     CancelRun {
         run_id: String,
     },
+    PruneCache {},
+    UpdateSettings {},
+    #[serde(rename_all = "camelCase")]
+    SetUpdateSettings {
+        channel: String,
+        check_on_startup: bool,
+    },
+    CheckForUpdate {},
 }

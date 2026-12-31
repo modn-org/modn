@@ -1,10 +1,11 @@
 use super::domain::{CliQuery, CliWrite, HostOp, Installation, NxmOp, ThemeOp};
 use super::{
     adoption, appearance, args, call_cli, fomod, games, library, link, nxm, online, operations,
-    profiles, themes, write_cli,
+    profiles, settings, themes, write_cli,
 };
 use crate::app::error::CommandError;
 use crate::app::state::AppState;
+use crate::app::updater;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -13,6 +14,7 @@ pub(crate) async fn cli_query(
     state: tauri::State<'_, AppState>,
     request: CliQuery,
 ) -> Result<Value, CommandError> {
+    let _work = state.gate.enter()?;
     match request {
         CliQuery::ListGames {} => games::list_games(&state).await,
         CliQuery::ListInstallations { game_id } => games::list_installations(&state, game_id).await,
@@ -182,6 +184,10 @@ pub(crate) async fn cli_query(
             batch_id,
         } => online::load_images(&state, &game_id, &urls, &batch_id).await,
         CliQuery::Diagnostics {} => Ok(Value::String(library::diagnostics(&state).await?)),
+        CliQuery::BucketStatus {} => settings::bucket_status(&state).await,
+        CliQuery::CacheStatus {} => settings::cache_status(&state).await,
+        CliQuery::NexusAuthStatus {} => settings::nexus_auth_status(&state).await,
+        CliQuery::NexusAuthClear {} => settings::nexus_auth_clear(&state).await,
     }
 }
 
@@ -192,6 +198,7 @@ pub(crate) async fn cli_write(
     run_id: String,
     request: CliWrite,
 ) -> Result<Value, CommandError> {
+    let _work = state.gate.enter()?;
     let run = state.runs.start(&run_id)?;
     match request {
         CliWrite::InstallArchive {
@@ -356,6 +363,11 @@ pub(crate) async fn cli_write(
             )
             .await
         }
+        CliWrite::UpdateMainBucket {} => settings::update_main_bucket(&app, &state, run).await,
+        CliWrite::NexusAuthLogin {} => settings::nexus_auth_login(&app, &state, run).await,
+        CliWrite::InstallUpdate { version } => {
+            updater::install_update(&app, &state, run, &version).await
+        }
     }
 }
 
@@ -365,6 +377,7 @@ pub(crate) async fn theme(
     state: tauri::State<'_, AppState>,
     request: ThemeOp,
 ) -> Result<Value, CommandError> {
+    let _work = state.gate.enter()?;
     match request {
         ThemeOp::List { game } => themes::list_themes(&state, game).await,
         ThemeOp::Resolve { game } => themes::resolve_theme(&state, game).await,
@@ -383,6 +396,7 @@ pub(crate) async fn nxm(
     state: tauri::State<'_, AppState>,
     request: NxmOp,
 ) -> Result<Value, CommandError> {
+    let _work = state.gate.enter()?;
     match request {
         NxmOp::TakeLinks {} => Ok(json!(nxm::take_nxm_links(&state))),
         NxmOp::Resolve { handle } => nxm::resolve_nxm(&state, handle).await,
@@ -405,6 +419,7 @@ pub(crate) async fn host(
     state: tauri::State<'_, AppState>,
     request: HostOp,
 ) -> Result<Value, CommandError> {
+    let _work = state.gate.enter()?;
     match request {
         HostOp::PickArchive {} => Ok(json!(library::pick_archive(&app).await?)),
         HostOp::PickPack {} => Ok(json!(library::pick_pack(&app).await?)),
@@ -457,5 +472,20 @@ pub(crate) async fn host(
             state.runs.cancel(&run_id);
             Ok(Value::Null)
         }
+        HostOp::PruneCache {} => settings::prune_cache(&app, &state).await,
+        HostOp::UpdateSettings {} => Ok(settings::update_settings(
+            &state,
+            &app.package_info().version.to_string(),
+        )),
+        HostOp::SetUpdateSettings {
+            channel,
+            check_on_startup,
+        } => settings::set_update_settings(
+            &state,
+            channel,
+            check_on_startup,
+            &app.package_info().version.to_string(),
+        ),
+        HostOp::CheckForUpdate {} => updater::check_for_update(&app, &state).await,
     }
 }

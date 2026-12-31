@@ -188,3 +188,17 @@ export {
   setProfileOrder,
   switchProfile,
 } from './api/profiles.js';
+
+export {
+  bucketStatus,
+  cacheStatus,
+  checkForUpdate,
+  installUpdate,
+  nexusAuthClear,
+  nexusAuthLogin,
+  nexusAuthStatus,
+  pruneCache,
+  setUpdateSettings,
+  updateMainBucket,
+  updateSettings,
+} from './api/settings.js';
