@@ -290,6 +290,20 @@ fn the_nxm_handler_flags_take_no_value() {
     }
 }
 
+#[test]
+fn empty_and_relative_folders_do_not_select_the_data_home() {
+    let home = std::env::temp_dir();
+    for bad in ["", "relative"] {
+        let found = config::data_home_in(|name| match name {
+            "HOME" => Some(home.clone().into()),
+            _ => Some(bad.into()),
+        });
+        let expected = cfg!(not(windows)).then(|| home.join(".local/state"));
+        assert_eq!(found, expected);
+        assert_eq!(config::data_home_in(|_| Some(bad.into())), None);
+    }
+}
+
 fn scratch_dir(label: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "modn-desktop-{label}-{}-{}",

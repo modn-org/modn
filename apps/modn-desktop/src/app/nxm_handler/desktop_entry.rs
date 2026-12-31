@@ -1,5 +1,5 @@
 use super::{Action, Outcome, Status};
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, bail};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -7,7 +7,6 @@ use std::path::{Path, PathBuf};
 const ENTRY: &str = "org.modn.desktop.nxm.desktop";
 const SECTION: &str = "[Default Applications]";
 const SCHEME: &str = "x-scheme-handler/nxm";
-const PREVIOUS: &str = "X-Modn-Previous";
 
 pub(crate) struct Handler {
     entry: PathBuf,
@@ -38,12 +37,11 @@ impl Handler {
     }
 
     pub(crate) fn status(&self) -> Status {
-        let current = text_of(&self.defaults).ok().flatten();
-        match current.as_deref().and_then(default_in) {
-            None => Status::Unset,
-            Some(value) if is_ours(value) && self.entry.is_file() => Status::Modn,
-            Some(_) => Status::OtherProgram,
+        let text = text_of(&self.defaults).ok().flatten().unwrap_or_default();
+        if !self.entry.is_file() && handlers_in(&text).any(is_ours) {
+            return Status::OtherProgram;
         }
+        owner_in(&text)
     }
 
     pub(crate) fn apply(&self, action: Action, command: &str) -> Result<Outcome> {
@@ -54,40 +52,34 @@ impl Handler {
     }
 
     fn register(&self, command: &str) -> Result<Outcome> {
-        let defaults = text_of(&self.defaults)?.unwrap_or_default();
+        let defaults = text_of(&self.defaults)?;
         let stored = text_of(&self.entry)?;
-        let current = default_in(&defaults);
-        let ours = current.is_some_and(is_ours);
-        let previous = if ours {
-            stored
-                .as_deref()
-                .and_then(|entry| value_in(entry, PREVIOUS))
-        } else {
-            current
-        };
-        let entry = entry_text(command, previous);
-        if ours && stored.as_deref() == Some(&entry) {
+        let entry = entry_text(command);
+        let owner = owner_in(defaults.as_deref().unwrap_or_default());
+        if owner == Status::Modn && stored.as_ref() == Some(&entry) {
             return Ok(Outcome::AlreadyRegistered);
         }
-        replace(&self.entry, &entry)?;
-        if !ours {
-            replace(&self.defaults, &with_default(&defaults, Some(ENTRY)))?;
+        replace(&self.entry, stored.as_deref(), &entry)?;
+        if owner != Status::Modn {
+            let text = with_modn(defaults.as_deref().unwrap_or_default());
+            replace(&self.defaults, defaults.as_deref(), &text)?;
         }
         Ok(Outcome::Registered)
     }
 
     fn unregister(&self) -> Result<Outcome> {
-        let Some(entry) = text_of(&self.entry)? else {
+        if text_of(&self.entry)?.is_none() {
             return Ok(Outcome::NotRegistered);
-        };
-        let defaults = text_of(&self.defaults)?.unwrap_or_default();
-        let ours = default_in(&defaults).is_some_and(is_ours);
-        if ours {
-            let previous = value_in(&entry, PREVIOUS);
-            replace(&self.defaults, &with_default(&defaults, previous))?;
+        }
+        let defaults = text_of(&self.defaults)?;
+        let text = defaults.as_deref().unwrap_or_default();
+        let owner = owner_in(text);
+        let without = without_modn(text);
+        if without != text {
+            replace(&self.defaults, defaults.as_deref(), &without)?;
         }
         fs::remove_file(&self.entry)?;
-        Ok(if ours {
+        Ok(if owner == Status::Modn {
             Outcome::Unregistered
         } else {
             Outcome::LeftOtherHandler
@@ -95,55 +87,94 @@ impl Handler {
     }
 }
 
-fn entry_text(command: &str, previous: Option<&str>) -> String {
-    let previous = previous.map_or_else(String::new, |value| format!("{PREVIOUS}={value}\n"));
+fn entry_text(command: &str) -> String {
     format!(
         "[Desktop Entry]\nType=Application\nName=Modn\nComment=Opens nxm:// links from Nexus Mods\n\
-         Exec={command}\nNoDisplay=true\nMimeType={SCHEME};\n{previous}"
+         Exec={command}\nNoDisplay=true\nMimeType={SCHEME};\n"
     )
 }
 
-fn is_ours(value: &str) -> bool {
-    value.split(';').next() == Some(ENTRY)
+fn is_ours(programs: &str) -> bool {
+    programs.split(';').next().map(str::trim) == Some(ENTRY)
 }
 
-fn value_in<'a>(text: &'a str, key: &str) -> Option<&'a str> {
-    text.lines().find_map(|line| value_of(line, key))
+fn owner_in(text: &str) -> Status {
+    let mut handlers = handlers_in(text).peekable();
+    if handlers.peek().is_none() {
+        Status::Unset
+    } else if handlers.all(is_ours) {
+        Status::Modn
+    } else {
+        Status::OtherProgram
+    }
 }
 
-fn value_of<'a>(line: &'a str, key: &str) -> Option<&'a str> {
-    let (name, value) = line.split_once('=')?;
-    let value = value.trim();
-    (name.trim() == key && !value.is_empty()).then_some(value)
+fn handlers_in(text: &str) -> impl Iterator<Item = &str> {
+    default_lines(text).filter_map(|(inside, line)| programs_in(line).filter(|_| inside))
 }
 
-fn default_in(text: &str) -> Option<&str> {
-    text.lines()
-        .skip_while(|line| line.trim() != SECTION)
-        .skip(1)
-        .take_while(|line| !line.trim_start().starts_with('['))
-        .find_map(|line| value_of(line, SCHEME))
-}
-
-fn with_default(text: &str, value: Option<&str>) -> String {
-    let mut lines = Vec::new();
-    let mut added = value.map(|value| format!("{SCHEME}={value}"));
+fn default_lines(text: &str) -> impl Iterator<Item = (bool, &str)> {
     let mut inside = false;
-    for line in text.lines() {
+    text.split_inclusive('\n').map(move |line| {
         if line.trim_start().starts_with('[') {
             inside = line.trim() == SECTION;
-            lines.push(line.to_owned());
-            if inside {
-                lines.extend(added.take());
+        }
+        (inside, line)
+    })
+}
+
+fn programs_in(line: &str) -> Option<&str> {
+    let (name, programs) = line.split_once('=')?;
+    let programs = programs.trim();
+    (name.trim() == SCHEME && !programs.is_empty()).then_some(programs)
+}
+
+fn with_modn(text: &str) -> String {
+    let text = without_modn(text);
+    let end = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let other = handlers_in(&text).next().is_some();
+    let mut added = false;
+    let mut result = String::new();
+    for (inside, line) in default_lines(&text) {
+        if inside && let Some(programs) = programs_in(line) {
+            result += &line.replacen(programs, &format!("{ENTRY};{programs}"), 1);
+            continue;
+        }
+        result += line;
+        if inside && !other && !added {
+            added = true;
+            if !line.ends_with('\n') {
+                result += end;
             }
-        } else if !inside || value_of(line, SCHEME).is_none() {
-            lines.push(line.to_owned());
+            result += &format!("{SCHEME}={ENTRY}{end}");
         }
     }
-    if let Some(added) = added {
-        lines.extend([SECTION.to_owned(), added]);
+    if !other && !added {
+        if !result.is_empty() && !result.ends_with('\n') {
+            result += end;
+        }
+        result += &format!("{SECTION}{end}{SCHEME}={ENTRY}{end}");
     }
-    lines.iter().map(|line| format!("{line}\n")).collect()
+    result
+}
+
+fn without_modn(text: &str) -> String {
+    let mut result = String::new();
+    for (inside, line) in default_lines(text) {
+        let programs = programs_in(line).filter(|_| inside);
+        let Some(programs) = programs.filter(|programs| programs.contains(ENTRY)) else {
+            result += line;
+            continue;
+        };
+        let others: Vec<&str> = programs
+            .split(';')
+            .filter(|program| program.trim() != ENTRY)
+            .collect();
+        if others.iter().any(|program| !program.trim().is_empty()) {
+            result += &line.replacen(programs, &others.join(";"), 1);
+        }
+    }
+    result
 }
 
 fn text_of(path: &Path) -> Result<Option<String>> {
@@ -154,17 +185,31 @@ fn text_of(path: &Path) -> Result<Option<String>> {
     }
 }
 
-fn replace(path: &Path, text: &str) -> Result<()> {
-    let target = fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
-    let write = || {
+fn replace(path: &Path, before: Option<&str>, text: &str) -> Result<()> {
+    let target = match fs::canonicalize(path) {
+        Ok(target) => target,
+        Err(_) if fs::symlink_metadata(path).is_ok() => {
+            bail!("{} is a link to a missing file", path.display())
+        }
+        Err(_) => path.to_owned(),
+    };
+    let new = target.with_extension("modn-new");
+    let prepare = || {
         if let Some(folder) = target.parent() {
             fs::create_dir_all(folder)?;
         }
-        let new = target.with_extension("modn-new");
         fs::write(&new, text)?;
-        fs::rename(new, &target)
+        match fs::metadata(&target) {
+            Ok(old) => fs::set_permissions(&new, old.permissions()),
+            Err(_) => Ok(()),
+        }
     };
-    write().with_context(|| format!("cannot write {}", target.display()))
+    prepare().with_context(|| format!("cannot write {}", new.display()))?;
+    if text_of(&target)?.as_deref() != before {
+        fs::remove_file(&new)?;
+        bail!("another program changed {}", target.display());
+    }
+    fs::rename(&new, &target).with_context(|| format!("cannot write {}", target.display()))
 }
 
 #[cfg(test)]

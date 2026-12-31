@@ -7,6 +7,7 @@ use super::update_settings::UpdateChannel;
 use super::work_gate::{ClosedGate, WorkGate};
 use crate::backend::{CancelToken, ProgressEvent};
 use serde_json::{Value, json};
+use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -95,7 +96,7 @@ fn build_updater(
 ) -> tauri_plugin_updater::Result<Updater> {
     let url = tauri::Url::parse(channel.endpoint())?;
     let builder = app.updater_builder().pubkey(pubkey).endpoints(vec![url])?;
-    if restart_keeps_arguments(&std::env::args().skip(1).collect::<Vec<_>>()) {
+    if restart_keeps_arguments(std::env::args_os().skip(1)) {
         builder.build()
     } else {
         builder
@@ -105,8 +106,9 @@ fn build_updater(
     }
 }
 
-fn restart_keeps_arguments(launch: &[String]) -> bool {
-    nxm_links::link_in(launch).is_none()
+fn restart_keeps_arguments(launch: impl Iterator<Item = OsString>) -> bool {
+    let launch: Vec<String> = launch.filter_map(|arg| arg.into_string().ok()).collect();
+    nxm_links::link_in(&launch).is_none()
 }
 
 async fn newest(

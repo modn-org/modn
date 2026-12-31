@@ -4,24 +4,41 @@ use std::io;
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 
-// The CLI finds Steam and its own folders with HOME, and it starts a game or a
-// browser in the session of the user.
-#[cfg(target_os = "linux")]
-const SESSION: [&str; 13] = [
+// xdg-open selects the program of the desktop with these, and on KDE it reports
+// success without a KDE_SESSION_VERSION although it opens nothing.
+#[cfg(any(target_os = "linux", test))]
+const SESSION: [&str; 20] = [
     "HOME",
     "LANG",
+    "LC_ALL",
     "TMPDIR",
+    "BROWSER",
     "DISPLAY",
     "XAUTHORITY",
     "WAYLAND_DISPLAY",
     "DBUS_SESSION_BUS_ADDRESS",
+    "DESKTOP_SESSION",
+    "KDE_FULL_SESSION",
+    "KDE_SESSION_VERSION",
+    "XDG_CONFIG_DIRS",
     "XDG_CONFIG_HOME",
     "XDG_CURRENT_DESKTOP",
     "XDG_DATA_DIRS",
     "XDG_DATA_HOME",
     "XDG_RUNTIME_DIR",
+    "XDG_SESSION_TYPE",
     "XDG_STATE_HOME",
 ];
+
+#[cfg(any(target_os = "linux", test))]
+fn session(
+    read: impl Fn(&str) -> Option<OsString>,
+) -> impl Iterator<Item = (&'static str, OsString)> {
+    SESSION.into_iter().filter_map(move |name| {
+        let value = read(name).filter(|value| !value.is_empty())?;
+        Some((name, value))
+    })
+}
 
 pub(crate) fn spawn(backend: &Backend, args: &[OsString], stdin: Stdio) -> io::Result<Child> {
     let mut command = Command::new(&backend.binary);
@@ -68,11 +85,7 @@ pub(crate) fn spawn(backend: &Backend, args: &[OsString], stdin: Stdio) -> io::R
         }
     }
     #[cfg(target_os = "linux")]
-    for name in SESSION {
-        if let Some(value) = std::env::var_os(name) {
-            command.env(name, value);
-        }
-    }
+    command.envs(session(|name| std::env::var_os(name)));
     if let Some(raw_path) = std::env::var_os("PATH")
         && let Some(sanitized) = sanitize_path(&raw_path)
     {
@@ -119,6 +132,30 @@ fn sanitize_path(raw: &OsStr) -> Option<OsString> {
         return None;
     }
     std::env::join_paths(entries).ok()
+}
+
+#[cfg(test)]
+mod session_tests {
+    use super::session;
+
+    #[test]
+    fn the_child_gets_the_desktop_session_without_empty_values() {
+        let given: Vec<_> = session(|name| match name {
+            "XDG_CURRENT_DESKTOP" => Some("KDE".into()),
+            "KDE_SESSION_VERSION" => Some("6".into()),
+            "XDG_STATE_HOME" => Some("".into()),
+            _ => None,
+        })
+        .collect();
+        assert_eq!(
+            given,
+            [
+                ("KDE_SESSION_VERSION", "6".into()),
+                ("XDG_CURRENT_DESKTOP", "KDE".into()),
+            ]
+        );
+        assert!(session(|_| Some("secret".into())).all(|(name, _)| !name.contains("KEY")));
+    }
 }
 
 #[cfg(all(test, windows))]

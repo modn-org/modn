@@ -48,7 +48,7 @@ pub(crate) fn run() {
     let update_settings = update_settings::UpdateSettings::load(profile);
     let state = AppState::new(backend, default_theme, appearance, auto_images)
         .with_update_settings(update_settings);
-    let launch: Vec<String> = std::env::args().skip(1).collect();
+    let launch: Vec<&str> = launch_args.iter().filter_map(|arg| arg.to_str()).collect();
     if let Some(link) = nxm_links::link_in(&launch) {
         state.nxm.receive(link);
     }

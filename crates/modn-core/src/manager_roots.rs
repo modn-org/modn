@@ -1,4 +1,5 @@
 use anyhow::{Context, Result};
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Every manager-owned location, resolved once from the data directory and
@@ -156,20 +157,43 @@ impl ManagerRoots {
 }
 
 fn default_data_directory() -> Result<PathBuf> {
-    if let Some(path) = std::env::var_os("LOCALAPPDATA") {
-        return Ok(PathBuf::from(path).join("modn"));
-    }
-    if let Some(path) = std::env::var_os("XDG_STATE_HOME") {
-        return Ok(PathBuf::from(path).join("modn"));
-    }
-    let home = std::env::var_os("HOME").context("no HOME or app state directory available")?;
-    Ok(PathBuf::from(home).join(".local/state/modn"))
+    data_directory_in(|name| std::env::var_os(name))
+}
+
+fn data_directory_in(read: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf> {
+    let folder = |name| {
+        read(name)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    folder("LOCALAPPDATA")
+        .or_else(|| folder("XDG_STATE_HOME"))
+        .or_else(|| Some(folder("HOME")?.join(".local/state")))
+        .map(|base| base.join("modn"))
+        .context("no HOME or app state directory available")
 }
 
 #[cfg(test)]
 mod tests {
-    use super::ManagerRoots;
+    use super::{data_directory_in, ManagerRoots};
     use std::path::{Path, PathBuf};
+
+    #[test]
+    fn empty_and_relative_folders_do_not_select_the_data_directory() {
+        let base = std::env::temp_dir();
+        let home = base.join("home");
+        for bad in ["", "relative"] {
+            let found = data_directory_in(|name| match name {
+                "HOME" => Some(home.clone().into()),
+                _ => Some(bad.into()),
+            });
+            let expected = home.join(".local/state").join("modn");
+            assert_eq!(found.expect("home"), expected);
+            assert!(data_directory_in(|_| Some(bad.into())).is_err());
+        }
+        let state = data_directory_in(|name| (name != "LOCALAPPDATA").then(|| base.clone().into()));
+        assert_eq!(state.expect("state"), base.join("modn"));
+    }
 
     #[test]
     fn table_resolves_default_and_state_dir_profiles() {

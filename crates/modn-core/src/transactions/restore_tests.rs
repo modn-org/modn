@@ -94,7 +94,6 @@ impl Fixture {
 
     fn seed_cache(&self, name: &str, archive: &Path) {
         let cache = self.cache_root();
-        fs::remove_file(self.index_path()).expect("index of the kept copy");
         for entry in fs::read_dir(&cache).expect("cache") {
             let path = entry.expect("entry").path();
             if path.to_string_lossy().contains("#local-v1-") {

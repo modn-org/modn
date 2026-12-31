@@ -178,10 +178,9 @@ fn a_running_program_beside_the_app_blocks_the_installer() {
 
 #[test]
 fn a_restart_does_not_open_the_same_nexus_link_again() {
-    assert!(restart_keeps_arguments(&["--dev".to_owned()]));
-    assert!(!restart_keeps_arguments(&[
-        "nxm://cyberpunk2077/mods/1/files/2".to_owned()
-    ]));
+    let keeps = |arg: &str| restart_keeps_arguments([arg.into()].into_iter());
+    assert!(keeps("--dev"));
+    assert!(!keeps("nxm://cyberpunk2077/mods/1/files/2"));
 }
 
 fn temp_directory(name: &str) -> PathBuf {

@@ -1,5 +1,5 @@
 use super::commit::{CommitError, CommitSpec, Destination, DigestRule, IndexUpdate};
-use super::digest::file_has_blake3;
+use super::digest::reader_blake3;
 use super::entry_name::{component, named_digest, parse_entry_name, LOCAL_PREFIX};
 use super::{ArchiveCache, ArchiveDigest, CacheEntry};
 use crate::error::{coded, ErrorCode};
@@ -27,6 +27,18 @@ struct Reported<'a, R> {
     package: Option<&'a str>,
     interval: Duration,
     last: Instant,
+}
+
+impl<'a, R> Reported<'a, R> {
+    fn new(inner: R, control: &'a OperationControl, label: &'a LocalLabel<'_>) -> Self {
+        Self {
+            inner,
+            control,
+            package: label.package.as_deref(),
+            interval: REPORT_EVERY,
+            last: Instant::now(),
+        }
+    }
 }
 
 impl<R: Read> Read for Reported<'_, R> {
@@ -71,7 +83,7 @@ impl ArchiveCache {
         }
         let body =
             File::open(archive).with_context(|| format!("cannot read {}", archive.display()))?;
-        self.has_local(&digest)
+        self.has_local(&digest, label, control)
             .and_then(|kept| {
                 if kept {
                     return Ok(());
@@ -87,11 +99,20 @@ impl ArchiveCache {
             })
     }
 
-    fn has_local(&self, digest: &ArchiveDigest) -> Result<bool> {
+    fn has_local(
+        &self,
+        digest: &ArchiveDigest,
+        label: &LocalLabel<'_>,
+        control: &OperationControl,
+    ) -> Result<bool> {
         for entry in self.entries(None)? {
-            if entry.local_digest().as_deref() == Some(digest.as_str())
-                && file_has_blake3(&entry.path, digest.as_str())?
-            {
+            if entry.local_digest().as_deref() != Some(digest.as_str()) {
+                continue;
+            }
+            let Some(copy) = open_regular(&entry.path)? else {
+                continue;
+            };
+            if reader_blake3(Reported::new(copy, control, label))? == digest.as_str() {
                 return Ok(true);
             }
         }
@@ -124,15 +145,9 @@ impl ArchiveCache {
             destination: Destination::Named(name),
             limit: u64::MAX - 1,
             digest: DigestRule::Expected(digest),
-            index: IndexUpdate::RecordPin,
+            index: IndexUpdate::None,
         };
-        let body = Reported {
-            inner: body,
-            control,
-            package: label.package.as_deref(),
-            interval: REPORT_EVERY,
-            last: Instant::now(),
-        };
+        let body = Reported::new(body, control, label);
         match self.commit_stream(spec, body) {
             Ok(_) => Ok(()),
             Err(
@@ -169,6 +184,16 @@ pub(super) fn local_mod_id(mod_id: &str) -> String {
     let mut name = component(mod_id);
     name.truncate(LONGEST_MOD_ID);
     name
+}
+
+/// `None` when `path` is not a regular file, or another process removed it.
+fn open_regular(path: &Path) -> io::Result<Option<File>> {
+    let opened = fs::symlink_metadata(path)
+        .and_then(|metadata| metadata.is_file().then(|| File::open(path)).transpose());
+    match opened {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        opened => opened,
+    }
 }
 
 fn entry_name(archive: &Path, digest: &ArchiveDigest, label: &LocalLabel<'_>) -> String {
