@@ -95,7 +95,9 @@ fn a_mod_that_a_needed_new_mod_blocks_stops_the_whole_install() {
     let world = world_that_shares(&["Loader", "Shared"], &["Boats", "Shared.dll/Part"]);
     let review = review(&world, "install");
     assert_eq!(review["reviewable"], false, "{review}");
-    let blockers = &review["packages"][1]["plan"]["blockers"];
+    let plan = &review["packages"][1]["plan"];
+    let blockers = &plan["blockers"];
+    assert_eq!(plan["status"], "blocked");
     assert_eq!(blockers[0]["code"], "NEEDED_MOD_CONFLICT", "{blockers}");
     assert_eq!(review["packages"][0]["plan"]["blockers"], json!([]));
     world.refused(
@@ -152,6 +154,7 @@ fn an_update_does_not_name_a_file_that_its_mod_had_before() {
     publish_news(&world, &["Loader", "Shared"], &["Boats", "Shared"]);
     let review = review(&world, "update");
     assert!(replaced(&review, 0).is_empty(), "{review}");
+    assert!(replaced(&review, 1).is_empty(), "{review}");
     write(&world, "update", &review);
     assert_eq!(owner_text(&world, "Shared"), "Boats 1.3.0");
 }
@@ -166,6 +169,32 @@ fn an_update_lets_a_file_move_to_another_mod() {
     assert!(replaced(&review, 1).is_empty());
     write(&world, "update", &review);
     assert_eq!(owner_text(&world, "Extra"), "Boats 1.3.0");
+}
+
+#[test]
+fn a_module_sees_the_new_files_of_an_updated_mod() {
+    let world = world_that_shares(&["Loader", "Extra"], &["Boats"]);
+    answer_of(&world.install(&["Team/Boats", "--yes"]));
+    let main = world.fixture.modules.join("test-game/main.lua");
+    let policy = fs::read_to_string(&main).expect("policy");
+    let start = "local blockers = {}";
+    assert!(policy.contains(start));
+    let check = format!(
+        "{start}
+        for _, file in ipairs(files) do
+            if string.find(file.source, \"Boats\") then
+                if not metadata(\"addons/Loader.dll\") or metadata(\"addons/Extra.dll\") then
+                    table.insert(blockers, {{ code = \"WRONG_VIEW\", message = \"wrong view\" }})
+                end
+            end
+        end"
+    );
+    fs::write(&main, policy.replace(start, &check)).expect("policy");
+    publish_news(&world, &["Loader"], &["Boats"]);
+    let review = review(&world, "update");
+    assert_eq!(review["reviewable"], true, "{review}");
+    write(&world, "update", &review);
+    assert_eq!(owner_text(&world, "Boats"), "Boats 1.3.0");
 }
 
 #[test]
