@@ -109,12 +109,28 @@ pub(super) fn catalog(game_id: &str, query: Option<&str>) -> Vec<OsString> {
     args
 }
 
-pub(super) fn media(game_id: &str, mod_id: &str) -> Result<Vec<OsString>, CommandError> {
+pub(super) fn media(game_id: &str, item: &CatalogMod) -> Result<Vec<OsString>, CommandError> {
+    let game_id = checked_id(game_id)?;
+    let (bucket, mod_id) = (checked_id(&item.bucket)?, checked_id(&item.mod_id)?);
+    Ok(vec![
+        "--game".into(),
+        game_id.into(),
+        "media".into(),
+        format!("{bucket}/{game_id}/{mod_id}").into(),
+    ])
+}
+
+pub(super) fn collection_image(
+    game_id: &str,
+    bucket: &str,
+    collection: &str,
+) -> Result<Vec<OsString>, CommandError> {
     Ok(vec![
         "--game".into(),
         checked_id(game_id)?.into(),
         "media".into(),
-        checked_id(mod_id)?.into(),
+        "--collection".into(),
+        collection_reference(game_id, bucket, collection)?.into(),
     ])
 }
 
@@ -326,6 +342,12 @@ pub(super) fn diagnostics() -> Vec<OsString> {
     vec!["doctor".into()]
 }
 
+pub(super) fn doctor(game: &Game) -> Vec<OsString> {
+    let mut args = selected(game);
+    args.push("doctor".into());
+    with_path(args, &game.path)
+}
+
 pub(super) fn valid_id(value: &str) -> bool {
     value.len() <= 64
         && value.split('-').all(|part| {
@@ -406,10 +428,19 @@ pub(super) fn theme_register(directory: &Path) -> Vec<OsString> {
     ]
 }
 
+#[path = "args/browse.rs"]
+pub(super) mod browse;
 #[path = "args/install.rs"]
 mod install;
 pub(super) use install::*;
+#[path = "args/online.rs"]
+pub(super) mod online;
+#[path = "args/profile.rs"]
+pub(super) mod profile;
 
+#[cfg(test)]
+#[path = "args/browse_tests.rs"]
+mod browse_tests;
 #[cfg(test)]
 #[path = "args/collection_tests.rs"]
 mod collection_tests;
@@ -419,6 +450,12 @@ mod install_tests;
 #[cfg(test)]
 #[path = "args/media_tests.rs"]
 mod media_tests;
+#[cfg(test)]
+#[path = "args/online_tests.rs"]
+mod online_tests;
+#[cfg(test)]
+#[path = "args/profile_tests.rs"]
+mod profile_tests;
 #[cfg(test)]
 #[path = "args/tests.rs"]
 mod tests;

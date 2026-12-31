@@ -9,6 +9,8 @@ use super::auto_images::AutoImages;
 use super::error::CommandError;
 use super::media::MediaFiles;
 use super::nxm_links::NxmLinks;
+use super::update_settings::{UpdatePreferences, UpdateSettings};
+use super::work_gate::WorkGate;
 
 pub(crate) struct AppState {
     backend: Option<Backend>,
@@ -16,8 +18,10 @@ pub(crate) struct AppState {
     default_theme: bool,
     appearance: Mutex<Appearance>,
     auto_images: Mutex<AutoImages>,
+    update_settings: Mutex<UpdateSettings>,
     themes: Mutex<ThemeAssets>,
     theme_ticket: AtomicU64,
+    pub(crate) gate: Arc<WorkGate>,
     pub(crate) busy: Arc<Busy>,
     pub(crate) runs: Arc<Runs>,
     pub(crate) thumbnail_runs: Arc<Runs>,
@@ -38,8 +42,10 @@ impl AppState {
             default_theme,
             appearance: Mutex::new(appearance),
             auto_images: Mutex::new(auto_images),
+            update_settings: Mutex::new(UpdateSettings::load(None)),
             themes: Mutex::new(ThemeAssets::default()),
             theme_ticket: AtomicU64::new(0),
+            gate: Arc::default(),
             busy: Arc::new(Busy::default()),
             runs: Arc::new(Runs::default()),
             thumbnail_runs: Arc::new(Runs::default()),
@@ -97,6 +103,29 @@ impl AppState {
             .lock()
             .map_err(|_| CommandError::new("IO_ERROR"))?
             .set(enabled)
+            .map_err(|_| CommandError::new("IO_ERROR"))
+    }
+
+    pub(crate) fn with_update_settings(mut self, settings: UpdateSettings) -> Self {
+        self.update_settings = Mutex::new(settings);
+        self
+    }
+
+    pub(crate) fn update_settings(&self) -> UpdatePreferences {
+        self.update_settings
+            .lock()
+            .map(|settings| settings.preferences())
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn set_update_settings(
+        &self,
+        preferences: UpdatePreferences,
+    ) -> Result<(), CommandError> {
+        self.update_settings
+            .lock()
+            .map_err(|_| CommandError::new("IO_ERROR"))?
+            .set(preferences)
             .map_err(|_| CommandError::new("IO_ERROR"))
     }
 
@@ -418,11 +447,11 @@ mod tests {
     #[test]
     fn the_appearance_mode_starts_from_the_saved_value_and_changes() {
         let state = new_state();
-        assert_eq!(state.appearance(), AppearanceMode::System);
-        state
-            .set_appearance(AppearanceMode::Dark)
-            .expect("save the appearance");
         assert_eq!(state.appearance(), AppearanceMode::Dark);
+        state
+            .set_appearance(AppearanceMode::Light)
+            .expect("save the appearance");
+        assert_eq!(state.appearance(), AppearanceMode::Light);
     }
 
     #[test]

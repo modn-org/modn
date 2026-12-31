@@ -88,7 +88,8 @@ pub struct InstalledPackage {
 pub struct PlannedDependent {
     /// Managed package ID of the dependent.
     pub package_id: String,
-    /// Catalog identity of the dependent, or empty for a standalone package.
+    /// Catalog identity of the dependent, its name on an online provider, or
+    /// empty for a standalone package.
     pub package: String,
     /// Whether the dependent is pinned.
     pub pinned: bool,

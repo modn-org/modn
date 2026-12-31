@@ -75,6 +75,7 @@
  * @property {PlanOperation[]} operations
  * @property {PlanBlocker[]} blockers
  * @property {string[]} skipped_generated_files
+ * @property {string[]} [kept_settings] settings files that stay as the player left them
  * @property {string} review_identity
  * @property {Approval} [approval]
  *
@@ -101,6 +102,7 @@ export {
 
 export {
   adoptCatalog,
+  browse,
   catalog,
   fomodInstaller,
   history,
@@ -126,6 +128,7 @@ export {
   featuredCollection,
   installCollection,
   listCollections,
+  loadCollectionImage,
 } from './api/collections.js';
 
 export {
@@ -134,12 +137,25 @@ export {
   cancelThumbnails,
   copyDiagnostics,
   diagnostics,
+  openLink,
   openLogFolder,
   pickArchive,
   pickPack,
   setAppearance,
   setAutoImages,
 } from './api/host.js';
+
+export { checkHealth } from './api/health.js';
+
+export {
+  loadOnlineImages,
+  changeOnline,
+  onlineCategories,
+  onlineMod,
+  onlineSource,
+  reviewOnline,
+  searchOnline,
+} from './api/online.js';
 
 export {
   importTheme,
@@ -160,3 +176,32 @@ export {
   setNxmHandler,
   takeNxmLinks,
 } from './api/nxm.js';
+
+export {
+  applyProfile,
+  createProfile,
+  deleteProfile,
+  disableMod,
+  enableMod,
+  listConflicts,
+  listProfiles,
+  planProfileOrder,
+  planProfileSwitch,
+  repairMod,
+  setProfileOrder,
+  switchProfile,
+} from './api/profiles.js';
+
+export {
+  bucketStatus,
+  cacheStatus,
+  checkForUpdate,
+  installUpdate,
+  nexusAuthClear,
+  nexusAuthLogin,
+  nexusAuthStatus,
+  pruneCache,
+  setUpdateSettings,
+  updateMainBucket,
+  updateSettings,
+} from './api/settings.js';

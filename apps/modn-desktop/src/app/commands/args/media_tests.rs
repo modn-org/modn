@@ -2,17 +2,40 @@ use super::tests::strings;
 use super::*;
 
 #[test]
-fn media_names_the_game_and_the_mod_and_refuses_other_text() {
+fn media_names_the_bucket_and_the_mod_and_refuses_other_text() {
     assert_eq!(
-        strings(media("balatro", "lovely").expect("valid ids")),
-        ["--game", "balatro", "media", "lovely"]
+        strings(media("balatro", &listed("community", "lovely")).expect("valid ids")),
+        ["--game", "balatro", "media", "community/balatro/lovely"]
     );
-    for (game, mod_id) in [
-        ("balatro", "--index"),
-        ("Balatro", "lovely"),
-        ("balatro", "../x"),
+    for (game, bucket, mod_id) in [
+        ("balatro", "main", "--index"),
+        ("Balatro", "main", "lovely"),
+        ("balatro", "main", "../x"),
+        ("balatro", "--index", "lovely"),
     ] {
-        assert!(media(game, mod_id).is_err(), "{game} {mod_id}");
+        let refused = media(game, &listed(bucket, mod_id));
+        assert!(refused.is_err(), "{game} {bucket} {mod_id}");
+    }
+}
+
+#[test]
+fn a_collection_image_names_its_bucket_and_refuses_other_text() {
+    assert_eq!(
+        strings(collection_image("balatro", "main", "essentials").expect("valid ids")),
+        [
+            "--game",
+            "balatro",
+            "media",
+            "--collection",
+            "main/balatro/essentials"
+        ]
+    );
+    for (game, bucket, collection) in [
+        ("--json", "main", "essentials"),
+        ("balatro", "a/b", "essentials"),
+        ("balatro", "main", "--index"),
+    ] {
+        assert!(collection_image(game, bucket, collection).is_err());
     }
 }
 

@@ -1,5 +1,6 @@
 use crate::acquisition::index::{index_path, ArchiveIndex, ArchivePin};
 use crate::acquisition::{ArchiveCache, ArchiveDigest, CacheKey, CacheUse};
+use std::collections::BTreeSet;
 use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
@@ -351,4 +352,29 @@ fn scan_lookups_skip_retired_and_non_file_entries() {
         None
     );
     assert_eq!(fs::read(&retired).unwrap(), bytes);
+}
+
+#[test]
+fn listed_names_the_digests_that_have_an_entry() {
+    let directory = tempdir().unwrap();
+    let cache = ArchiveCache::new(directory.path().join("cache"));
+    let wanted = |bytes: &[&[u8]]| {
+        bytes
+            .iter()
+            .map(|bytes| pin(bytes))
+            .collect::<BTreeSet<_>>()
+    };
+    assert_eq!(cache.listed(&wanted(&[BYTES])).unwrap(), wanted(&[]));
+
+    let (_, indexed) = first_entry(&cache, BYTES);
+    let unindexed: &[u8] = b"an entry that the index does not name";
+    fs::write(cache.root().join("aaa-game#other#1#0000000.zip"), unindexed).unwrap();
+    let all = wanted(&[BYTES, unindexed, b"absent"]);
+    assert_eq!(cache.listed(&all).unwrap(), wanted(&[BYTES, unindexed]));
+    for one in [BYTES, unindexed] {
+        assert_eq!(cache.listed(&wanted(&[one])).unwrap(), wanted(&[one]));
+    }
+
+    fs::remove_file(indexed).unwrap();
+    assert_eq!(cache.listed(&all).unwrap(), wanted(&[unindexed]));
 }

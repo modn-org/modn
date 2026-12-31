@@ -63,6 +63,8 @@ impl Fixture {
                 .collect(),
             blockers: Vec::new(),
             skipped_generated_files: Vec::new(),
+            kept_settings: Vec::new(),
+            settings_folders: Vec::new(),
             content_base: None,
             content_root: None,
             overrides: Vec::new(),
@@ -320,6 +322,7 @@ fn restore_uninstall_without_cached_archive_is_refused() {
     fixture.install(&first).expect("first");
     let second = fixture.install(&second).expect("second");
     let game = fixture.game.clone();
+    fs::remove_dir_all(fixture.store.state_root.join("cache")).expect("remove cache");
 
     let error = fixture
         .store

@@ -89,7 +89,7 @@ pub(super) fn validate_plan(
     if validate_transaction_root(&proposal.game_installation)? != roots.game {
         bail!("installation proposal targets a different game root");
     }
-    if proposal.operations.is_empty() {
+    if proposal.operations.is_empty() && proposal.kept_settings.is_empty() {
         bail!("installation proposal contains no file operations");
     }
 

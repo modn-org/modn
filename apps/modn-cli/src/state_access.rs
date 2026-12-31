@@ -152,6 +152,11 @@ impl ManagerState {
         Store::open(&self.path)
     }
 
+    pub(super) fn open_for_recovery(self, target: &ProtectedTarget) -> Result<Store> {
+        self.validate(target)?;
+        Store::open_for_recovery(&self.path)
+    }
+
     pub(super) fn open_preview(self, target: &ProtectedTarget) -> Result<Store> {
         self.validate(target)?;
         self.existing

@@ -36,6 +36,7 @@ fn sign_in(endpoint: &str, timeout: Duration) -> (Result<NexusApiKey>, Vec<Strin
     let result = SignIn {
         endpoint,
         application: "modn",
+        heartbeat: HEARTBEAT,
         timeout,
     }
     .run(&mut |url: &str| opened.push(url.to_owned()));
@@ -124,6 +125,39 @@ fn an_unapproved_request_reports_nexus_sso_timeout() {
 }
 
 #[test]
+fn a_sign_in_that_waits_for_approval_keeps_reporting() {
+    use modn_core::progress::{CancellationToken, OperationControl, ProgressEvent};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+
+    let (url, service) = service(vec![Box::new(|_, socket| {
+        send(socket, token("connection-1"));
+        thread::sleep(Duration::from_millis(1500));
+        send(
+            socket,
+            json!({"success": true, "data": {"api_key": KEY}, "error": null}),
+        );
+        socket.read().ok();
+    })]);
+    let reports = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&reports);
+    let control = OperationControl::new(CancellationToken::new(), move |event| {
+        assert_eq!(event, &ProgressEvent::Resolve);
+        counter.fetch_add(1, Ordering::SeqCst);
+    });
+    SignIn {
+        endpoint: &url,
+        application: "modn",
+        heartbeat: Duration::from_millis(300),
+        timeout: Duration::from_secs(10),
+    }
+    .run_with_control(&mut |_| {}, &control)
+    .expect("key");
+    service.join().expect("service");
+    assert!(reports.load(Ordering::SeqCst) >= 3, "{reports:?}");
+}
+
+#[test]
 fn an_unreachable_service_reports_nexus_sso_unavailable() {
     let port = TcpListener::bind("127.0.0.1:0")
         .expect("free port")
@@ -159,6 +193,7 @@ fn an_invalid_application_slug_is_refused_before_any_connection() {
     let error = SignIn {
         endpoint: "ws://127.0.0.1:9",
         application: "Bad Slug",
+        heartbeat: HEARTBEAT,
         timeout: Duration::from_secs(1),
     }
     .run(&mut |_| panic!("no page"))

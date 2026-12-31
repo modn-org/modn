@@ -190,6 +190,9 @@ fn report_text(
     for operation in &preview.preview.plan.operations {
         let _ = writeln!(out, "{} => {}", operation.source, operation.destination);
     }
+    for path in &preview.preview.plan.kept_settings {
+        let _ = writeln!(out, "keeps your {path}");
+    }
     for issue in &preview.preview.plan.blockers {
         let _ = writeln!(out, "BLOCKER {}: {}", issue.code, issue.message);
     }

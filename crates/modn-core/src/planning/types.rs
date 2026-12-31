@@ -77,6 +77,12 @@ pub struct InstallPlan {
     /// Validated content root, when the module declares one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub content_root: Option<PathBuf>,
+    /// Settings files that stay as they are on the disk, because they belong to the player.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub kept_settings: Vec<String>,
+    /// Game folders whose files the player or the game may change.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub settings_folders: Vec<String>,
     /// Managed destinations this plan replaces, one per shared file.
     pub overrides: Vec<crate::transactions::claim::PlanOverride>,
 }
@@ -126,6 +132,7 @@ pub struct PlanRequest<'a> {
     pub(crate) archive: &'a Path,
     pub(crate) mode: PreviewMode<'a>,
     pub(crate) store: Option<&'a Store>,
+    pub(crate) settings_store: Option<&'a Store>,
     pub(crate) appdata: Option<&'a Path>,
     pub(crate) approved: &'a [String],
 }
@@ -146,6 +153,7 @@ impl<'a> PlanRequest<'a> {
             archive,
             mode: PreviewMode::Install,
             store: None,
+            settings_store: None,
             appdata: None,
             approved: &[],
         }
@@ -164,6 +172,16 @@ impl<'a> PlanRequest<'a> {
     #[must_use]
     pub fn with_store(mut self, store: Option<&'a Store>) -> Self {
         self.store = store;
+        self
+    }
+
+    /// Name a store that tells only which settings files Modn manages.
+    ///
+    /// Use it for a preview without [`Self::with_store`]. A settings file on
+    /// the disk that no store knows counts as the file of the player.
+    #[must_use]
+    pub fn with_settings_store(mut self, store: Option<&'a Store>) -> Self {
+        self.settings_store = store;
         self
     }
 
@@ -190,6 +208,7 @@ pub struct ResolveRequest<'a> {
     pub(crate) inspection: &'a Inspection,
     pub(crate) game: &'a Path,
     pub(crate) store: Option<&'a Store>,
+    pub(crate) settings_store: Option<&'a Store>,
     pub(crate) appdata: Option<&'a Path>,
     pub(crate) approved: &'a [String],
     pub(crate) replaced: &'a [String],
@@ -212,6 +231,7 @@ impl<'a> ResolveRequest<'a> {
             inspection,
             game,
             store: None,
+            settings_store: None,
             appdata: None,
             approved: &[],
             replaced: &[],

@@ -140,6 +140,41 @@ fn priority_and_apply_dry_run_write_nothing() {
 }
 
 #[test]
+fn an_order_previews_asks_and_then_moves_every_mod_at_once() {
+    let fixture = ToggleFixture::new();
+    let [first, second, third] =
+        ["first", "second", "third"].map(|name| package_id(&fixture.install(name)));
+    let tree = fixture.tree();
+    let list = fixture.profile_list();
+    let order = ["profile", "order", &first, &third, &second];
+
+    let plan = fixture.json(&[&order[..], &["--dry-run"]].concat());
+    assert_eq!(plan["dry_run"], true);
+    assert_eq!(plan["active"], true);
+    assert_eq!(plan["changes"][0]["path"], SHARED);
+    assert_eq!(plan["changes"][0]["from"], third);
+    assert_eq!(plan["changes"][0]["to"], first);
+
+    let (code, _) = fixture.error(&order);
+    assert_eq!(code, "APPROVAL_REQUIRED");
+    let (code, message) = fixture.error(&["profile", "order", &first, &second, "--yes"]);
+    assert_eq!(code, "INVALID_ARGUMENTS");
+    assert!(message.contains("each of the 3 package(s)"), "{message}");
+    assert_eq!(fixture.tree(), tree);
+    assert_eq!(fixture.profile_list(), list);
+
+    let report = fixture.json(&[&order[..], &["--yes"]].concat());
+    assert_eq!(report["dry_run"], false);
+    assert_eq!(report["changes"], plan["changes"]);
+    assert_eq!(fixture.shared_bytes(), FIRST);
+    let ranks = ranks(&fixture.profile_list());
+    assert_eq!(ranks, [(first, 1), (third, 2), (second, 3)]);
+
+    let again = fixture.json(&["profile", "order", &ranks[0].0, &ranks[2].0, &ranks[1].0]);
+    assert_eq!(again["changes"].as_array().expect("changes").len(), 0);
+}
+
+#[test]
 fn priority_apply_without_yes_is_refused() {
     let fixture = ToggleFixture::new();
     let first = package_id(&fixture.install("first"));

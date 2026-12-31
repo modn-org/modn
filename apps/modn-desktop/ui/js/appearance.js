@@ -1,4 +1,5 @@
 const MODES = ['system', 'light', 'dark'];
+const listeners = new Set();
 
 function host() {
   return typeof window === 'undefined' ? null : window;
@@ -11,7 +12,7 @@ function systemTheme() {
 
 export function appearanceMode() {
   const mode = host()?.__MODN_APPEARANCE__;
-  return MODES.includes(mode) ? mode : 'system';
+  return MODES.includes(mode) ? mode : 'dark';
 }
 
 export function resolvedTheme(mode) {
@@ -22,7 +23,7 @@ export function resolvedTheme(mode) {
 }
 
 export function applyAppearance(mode) {
-  const next = MODES.includes(mode) ? mode : 'system';
+  const next = MODES.includes(mode) ? mode : 'dark';
   const theme = resolvedTheme(next);
   const win = host();
   if (win) {
@@ -32,6 +33,14 @@ export function applyAppearance(mode) {
   if (typeof document !== 'undefined' && document.documentElement) {
     document.documentElement.dataset.theme = theme;
   }
+  for (const listener of [...listeners]) {
+    listener(next);
+  }
+}
+
+export function onAppearanceChange(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 export function watchSystemTheme(onChange) {

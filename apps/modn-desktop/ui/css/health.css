@@ -1,0 +1,44 @@
+@layer app {
+.modn-health {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-m);
+}
+
+.modn-health__button[data-state="problem"] {
+  border-color: var(--modn-color-danger);
+  color: var(--modn-color-danger);
+}
+
+.modn-health__title,
+.modn-health__heading {
+  font-size: var(--modn-font-size-heading-s);
+  line-height: var(--modn-font-line-heading-s);
+}
+
+.modn-health__results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-s);
+}
+
+.modn-health__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-s);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.modn-health__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--modn-space-2xs);
+  overflow-wrap: anywhere;
+}
+
+.modn-health__mod {
+  font-weight: 600;
+}
+}

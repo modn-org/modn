@@ -46,7 +46,7 @@ pub struct ProfileIssue {
     /// What is wrong.
     pub kind: IssueKind,
     /// Root-relative path, prefixed with its root label when that is not
-    /// `game`.
+    /// `game`. Empty when the issue is not about a file.
     pub path: String,
     /// Package the issue is about.
     pub package: String,
@@ -68,6 +68,8 @@ pub enum IssueKind {
     ShadowedClaimUnrecoverable,
     /// A package that a profile switch would write has no verified archive.
     OtherProfileArchiveMissing,
+    /// An enabled package needs a package that the active profile does not use.
+    RequiredPackageOff,
 }
 
 impl IssueKind {
@@ -78,6 +80,7 @@ impl IssueKind {
             Self::WinnerMismatch => "winner_mismatch",
             Self::ShadowedClaimUnrecoverable => "shadowed_claim_unrecoverable",
             Self::OtherProfileArchiveMissing => "other_profile_archive_missing",
+            Self::RequiredPackageOff => "required_package_off",
         }
     }
 
@@ -89,6 +92,7 @@ impl IssueKind {
             Self::ShadowedClaimUnrecoverable | Self::OtherProfileArchiveMissing => {
                 "modn cache show"
             }
+            Self::RequiredPackageOff => "modn profile enable <package> --yes",
         }
     }
 }
@@ -141,6 +145,7 @@ pub fn health(store: &Store, game: &Path) -> Result<Option<ProfileHealth>> {
         }
     }
     issues.extend(other_profile_issues(store, &game_text, &mut members)?);
+    issues.extend(required_package_issues(store, &profile_id)?);
     issues.sort();
     Ok(Some(ProfileHealth {
         name,
@@ -267,6 +272,35 @@ fn other_profile_issues(
             }
         }
     }
+    Ok(issues)
+}
+
+fn required_package_issues(store: &Store, profile_id: &str) -> Result<Vec<ProfileIssue>> {
+    if !store.has_table("package_dependencies")? {
+        return Ok(Vec::new());
+    }
+    let mut statement = store.connection.prepare(
+        "SELECT dependency.dependency_id, dependency.package_id
+         FROM package_dependencies dependency
+         JOIN profile_packages member ON member.package_id = dependency.package_id
+              AND member.profile_id = ?1 AND member.enabled = 1
+         WHERE NOT EXISTS (
+             SELECT 1 FROM profile_packages required
+             WHERE required.profile_id = ?1 AND required.enabled = 1
+               AND required.package_id = dependency.dependency_id)",
+    )?;
+    let issues = statement
+        .query_map([profile_id], |row| {
+            let needed_by: String = row.get(1)?;
+            Ok(ProfileIssue {
+                kind: IssueKind::RequiredPackageOff,
+                path: String::new(),
+                package: row.get(0)?,
+                detail: format!("package {needed_by} needs this package"),
+                advice: IssueKind::RequiredPackageOff.advice().into(),
+            })
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(issues)
 }
 

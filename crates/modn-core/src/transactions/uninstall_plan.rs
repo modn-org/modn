@@ -141,8 +141,14 @@ impl Store {
             packages
                 .iter()
                 .find(|p| p.id == id)
-                .and_then(|p| p.catalog.as_ref())
-                .map_or_else(|| id.to_owned(), |c| format!("{id} ({c})"))
+                .and_then(|p| {
+                    let provided = || p.provider.as_ref().map(|origin| origin.package.clone());
+                    p.catalog
+                        .as_ref()
+                        .map(ToString::to_string)
+                        .or_else(provided)
+                })
+                .map_or_else(|| id.to_owned(), |name| format!("{id} ({name})"))
         };
 
         let mut removal = BTreeSet::from([target.clone()]);
@@ -287,7 +293,10 @@ fn resolve(packages: &[ManagedPackage], selector: &str) -> Result<String> {
     }
     let matches: Vec<&ManagedPackage> = packages
         .iter()
-        .filter(|p| p.catalog.as_ref().is_some_and(|c| names(c, selector)))
+        .filter(|p| {
+            p.catalog.as_ref().is_some_and(|c| names(c, selector))
+                || p.provider.as_ref().is_some_and(|o| o.package == selector)
+        })
         .collect();
     match matches.as_slice() {
         [] => Err(coded(

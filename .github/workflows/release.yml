@@ -9,15 +9,20 @@ on:
       - .github/scripts/release-smoke.ps1
       - .github/scripts/desktop-release-smoke.ps1
       - .github/scripts/install-smoke.ps1
+      - .github/scripts/package-linux.sh
       - .github/scripts/generate_desktop_notices.py
       - .github/scripts/licenses/**
+      - .agents/skills/verify-modn-desktop/scripts/linux_window.py
+      - .agents/skills/verify-modn-desktop/scripts/fixtures.py
+      - .agents/skills/verify-modn-desktop/scripts/catalog_fixture.py
       - install.ps1
       - buckets/main
       - apps/modn-desktop/tauri.conf.json
       - apps/modn-desktop/tauri.bundle.conf.json
       - apps/modn-desktop/installer/**
       - apps/modn-desktop/icons/**
-      - apps/modn-desktop/THIRD_PARTY_NOTICES.md
+      - apps/modn-desktop/THIRD_PARTY_NOTICES*.md
+      - apps/modn-desktop/tauri.linux.conf.json
 
 permissions:
   contents: read
@@ -207,8 +212,44 @@ jobs:
             -MainBucket ./smoke/main-bucket.zip `
             -RunInstallerSmoke
 
+  linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the libraries of the desktop app and the tools of the window check
+        run: >-
+          sudo apt-get update && sudo apt-get install --yes --no-install-recommends
+          libwebkit2gtk-4.1-dev libdbus-1-dev
+          webkit2gtk-driver xvfb dbus xdg-utils desktop-file-utils
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and package the Linux files
+        run: bash .github/scripts/package-linux.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modn-linux-x64
+          path: dist/
+          if-no-files-found: error
+      - name: Verify the packaged app in a real window
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: |
+          (cd dist && sha256sum --check modn-linux-x64.tar.gz.sha256)
+          mkdir "$RUNNER_TEMP/portable"
+          tar -xzf dist/modn-linux-x64.tar.gz -C "$RUNNER_TEMP/portable"
+          python3 -m pip install --quiet blake3==1.0.12
+          xvfb-run -a python3 .agents/skills/verify-modn-desktop/scripts/linux_window.py \
+            --app "$RUNNER_TEMP/portable/modn/modn-desktop" --cli "$RUNNER_TEMP/portable/modn/modn"
+      - name: Upload the evidence of the window check
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-window-linux-release
+          path: ${{ runner.temp }}/modn-desktop-evidence-*
+          retention-days: 7
+          if-no-files-found: ignore
+
   release:
-    needs: smoke
+    needs: [smoke, linux]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
@@ -217,6 +258,10 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: modn-windows-x64
+          path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: modn-linux-x64
           path: dist
       - name: Publish the GitHub release
         env:
@@ -231,6 +276,7 @@ jobs:
             dist/modn-windows-x64.zip dist/modn-windows-x64.zip.sha256
             dist/Modn_*_x64-setup.exe dist/Modn_*_x64-setup.exe.sha256
             dist/install.ps1
+            dist/modn-linux-x64.tar.gz dist/modn-linux-x64.tar.gz.sha256
           )
           gh release create "$GITHUB_REF_NAME" "${assets[@]}" \
             --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes \

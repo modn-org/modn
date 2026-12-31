@@ -6,6 +6,7 @@ mod execute;
 mod gate_tests;
 mod plan;
 mod recover;
+mod repair;
 mod toggle;
 mod types;
 
@@ -20,4 +21,6 @@ pub(in crate::transactions) use plan::require_current;
 pub(in crate::transactions) use recover::recover_materialization;
 #[cfg(test)]
 pub(in crate::transactions) use types::WriteBack;
-pub use types::{PriorityReport, ProfileApply, ProfileToggle, ToggleAction, ToggleChange};
+pub use types::{
+    PackageRepair, PriorityReport, ProfileApply, ProfileToggle, ToggleAction, ToggleChange,
+};

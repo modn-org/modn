@@ -363,3 +363,53 @@ fn catalog_update_under_content_root_replaces_files_and_rolls_back_a_fault() {
     assert_content_ownership(&fixture.database(), &fixture.content_root());
     assert_eq!(owned_files(&fixture.database()), 2);
 }
+
+#[test]
+fn a_dependency_below_the_content_root_is_ready_only_while_its_file_is_intact() {
+    let mut fixture = Fixture::new();
+    fixture.register();
+    fixture.bucket();
+    let (base, base_hash) = fixture.archive("base", &[("base.lua", b"base")]);
+    let (top, top_hash) = fixture.archive("top", &[("top.lua", b"top")]);
+    fixture.package("base", &base_hash, &[]);
+    fixture.package("top", &top_hash, &["base"]);
+    let base = base.to_str().expect("base archive");
+    let top = top.to_str().expect("top archive");
+    let install_top = ["install", "top", "--file", top, "--yes"];
+
+    let stack = fixture.json(&[
+        "--json", "install", "top", "--file", top, "--file", base, "--yes",
+    ]);
+    assert_eq!(stack["stack"].as_array().map(Vec::len), Some(2), "{stack}");
+    let top_id = stack["stack"][1]["installed"]["id"]
+        .as_str()
+        .expect("top package");
+    fixture.ok(&["uninstall", top_id, "--yes"]);
+
+    let base_file = fixture.content("Pkg/base.lua");
+    let refuses = |case: &str| {
+        let refused = fixture.run(&install_top);
+        assert!(!refused.status.success(), "{case}");
+        assert!(
+            error(&refused).contains("dependency not installed or intact"),
+            "{case}: {}",
+            error(&refused)
+        );
+        assert!(!fixture.content("Pkg/top.lua").exists(), "{case}");
+    };
+    fs::write(&base_file, b"edit").expect("edit the dependency");
+    refuses("a changed file");
+    fs::remove_file(&base_file).expect("remove the dependency");
+    refuses("a missing file");
+    fs::write(&base_file, b"base").expect("restore the dependency");
+    let away = fixture.content_root().with_extension("away");
+    fs::rename(fixture.content_root(), &away).expect("move the content folder away");
+    refuses("a missing content folder");
+    if fixture.content_root().exists() {
+        fs::remove_dir_all(fixture.content_root()).expect("remove the new content folder");
+    }
+    fs::rename(&away, fixture.content_root()).expect("restore the content folder");
+
+    fixture.ok(&install_top);
+    assert!(fixture.content("Pkg/top.lua").is_file());
+}

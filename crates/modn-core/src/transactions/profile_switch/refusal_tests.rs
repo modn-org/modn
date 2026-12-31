@@ -100,6 +100,23 @@ fn profile_switch_missing_archives_lists_every_package() {
 }
 
 #[test]
+fn profile_switch_names_each_package_that_loses_a_file_without_an_archive() {
+    let mut fixture = Fixture::new();
+    fixture.profile("target", false);
+    fixture.install("covered", "default", 1, &[(SHARED, b"covered")]);
+    fixture.member("target", "covered", 0, true);
+    fixture.install("gone", "default", 2, &[("addons/gone.plugin", b"gone")]);
+    fixture.package("shadowed", "default", 0, true, &[(SHARED, b"shadowed")]);
+    fixture.remove_cache();
+    fixture.package("cover", "target", 1, true, &[(SHARED, b"cover")]);
+
+    let plan = fixture.plan("target").expect("plan");
+
+    assert_eq!(plan.leaving, ["gone", "shadowed"]);
+    assert_eq!(plan.unrestorable, ["covered", "gone"]);
+}
+
+#[test]
 fn profile_switch_archive_entry_mismatch_refuses() {
     let mut fixture = Fixture::new();
     fixture.profile("target", false);

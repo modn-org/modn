@@ -33,7 +33,20 @@ def load(path):
         out = os.path.join(scratch, "document.json")
         subprocess.run([cli, "convert", path, out], check=True, capture_output=True)
         with open(out, encoding="utf-8") as source:
-            return json.load(source)
+            document = json.load(source)
+    listed = document["nodes"]
+    nodes = {node["id"]: node for node in (listed if isinstance(listed, list) else listed.values())}
+    document["nodes"] = [whole_node(node, nodes) for node in nodes.values()]
+    return document
+
+
+def whole_node(node, nodes):
+    """Add the fields that an instance layer shares with its source layer."""
+    if not node.get("mirror"):
+        return node
+    shared = dict(whole_node(nodes[node["source"]], nodes))
+    shared.pop("overrides", None)
+    return {**shared, **node, **(node.get("kind") or {})}
 
 
 def raw_paints(node, kind, bound, styles):
@@ -90,8 +103,7 @@ def main():
     options = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     document = load(options.file)
-    listed = document["nodes"]
-    nodes = {node["id"]: node for node in (listed if isinstance(listed, list) else listed.values())}
+    nodes = {node["id"]: node for node in document["nodes"]}
     pages = {node["name"] for node in nodes.values() if node["type"] == "page"}
     if options.page is not None and options.page not in pages:
         sys.exit(f"no page {options.page!r}; pages: {', '.join(sorted(pages))}")

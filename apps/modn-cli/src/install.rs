@@ -237,6 +237,9 @@ fn print_dry_run(document: &PlanDocument, choices: Option<&[Choice]>, json: bool
     for file in &report.operations {
         println!("{} => {}", file.source, file.destination);
     }
+    for path in &report.kept_settings {
+        println!("keeps your {path}");
+    }
     for issue in &report.blockers {
         println!("BLOCKER {}: {}", issue.code, issue.message);
     }

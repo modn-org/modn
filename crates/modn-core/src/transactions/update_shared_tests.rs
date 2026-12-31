@@ -111,7 +111,7 @@ fn dropped_path_without_the_claimants_archive_changes_nothing() {
     let mut world = World::new();
     world.install("below", &[("shared", "below")]);
     let top = world.install("top", &[("shared", "top"), ("own", "v1")]);
-    fs::remove_file(world.cached("below")).expect("remove archive");
+    fs::remove_dir_all(world.fixture.store.state_root.join("cache")).expect("remove cache");
     let before = world.snapshot();
 
     let error = world
@@ -125,6 +125,25 @@ fn dropped_path_without_the_claimants_archive_changes_nothing() {
     );
     assert_eq!(world.snapshot(), before);
     assert!(world.fixture.store.pending().expect("pending").is_empty());
+}
+
+#[test]
+fn an_update_that_cannot_keep_its_archive_moves_no_file() {
+    let mut world = World::new();
+    let top = world.install("top", &[("own", "v1")]);
+    let archive = world.archive("next", &[("own", "v2")]);
+    let cache = world.fixture.store.state_root.join("cache");
+    fs::remove_dir_all(&cache).expect("remove cache");
+    fs::write(&cache, b"a file blocks the folder").expect("block");
+    let before = world.snapshot();
+
+    let error = world
+        .update_from(&top, "top", &archive, None)
+        .expect_err("no copy");
+
+    let message = format!("{error:#}");
+    assert!(message.starts_with("cannot keep a copy of"), "{message}");
+    assert_eq!(world.snapshot(), before);
 }
 
 #[test]

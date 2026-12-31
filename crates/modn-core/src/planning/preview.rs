@@ -36,6 +36,10 @@ pub fn preview(request: &PlanRequest<'_>) -> anyhow::Result<InstallPlan> {
             .with_appdata(request.appdata)
             .with_approved(approved)
             .with_replaced(replaced, replaced_package);
+    let resolve_request = ResolveRequest {
+        settings_store: request.settings_store.or(request.store),
+        ..resolve_request
+    };
     let mut proposal = resolve(&resolve_request)?;
     block_uninstallable(&mut proposal, inspection.format.is_installable());
     if matches!(request.mode, PreviewMode::Adoption) {

@@ -19,6 +19,7 @@ pub(crate) use directory::case_key as directory_candidate_key;
 pub(crate) use directory::ownership_key;
 mod cleanup;
 mod commit;
+mod direct_origin;
 mod directory_ledger;
 #[cfg(test)]
 mod generic_tests;
@@ -32,9 +33,12 @@ mod install;
 pub(crate) mod journal;
 #[cfg(test)]
 mod journal_state_tests;
+mod kept_archive;
 #[cfg(test)]
 mod lifecycle_tests;
 mod native_injector;
+#[cfg(test)]
+mod needed_archive_tests;
 mod new_paths;
 pub(crate) mod nexus;
 #[cfg(test)]
@@ -44,11 +48,18 @@ mod override_recovery;
 mod override_recovery_tests;
 #[cfg(test)]
 mod override_tests;
+mod planned;
 #[cfg(test)]
 mod profile_apply_crash_tests;
 #[cfg(test)]
 mod profile_apply_tests;
+#[cfg(test)]
+mod profile_join_tests;
 mod profile_materialize;
+#[cfg(test)]
+mod profile_order_tests;
+#[cfg(test)]
+mod profile_repair_tests;
 mod profile_switch;
 #[cfg(test)]
 mod profile_toggle_crash_tests;
@@ -56,6 +67,14 @@ mod profile_toggle_crash_tests;
 mod profile_toggle_tests;
 #[cfg(test)]
 mod progress_tests;
+pub(crate) mod provider;
+mod provider_install;
+mod provider_stack;
+#[cfg(test)]
+mod provider_tests;
+mod provider_update;
+#[cfg(test)]
+mod provider_update_tests;
 mod recovery;
 mod restore;
 #[cfg(test)]
@@ -67,10 +86,14 @@ mod restore_sevenz_tests;
 mod restore_tests;
 #[cfg(test)]
 mod roots_tests;
+mod settings;
 mod stack;
 mod staging;
 mod standing;
+pub(crate) use settings::{in_folders, meets_folders};
 pub(crate) use standing::{path_key, Standing};
+#[cfg(test)]
+mod settings_tests;
 #[cfg(test)]
 mod tests;
 mod undo_digests;
@@ -102,7 +125,9 @@ pub use catalog::{
     RecordedDependency, ReleaseDeclarations,
 };
 pub use cleanup::CleanupApproval;
-pub(crate) use journal::lock_store;
+pub(crate) use direct_origin::DirectOrigin;
+use direct_origin::OriginRecord;
+pub(crate) use journal::{lock_store, lock_transactions};
 pub use journal::{ManagedPackage, OwnedFile};
 pub use native_injector::{
     NativeInjectorNotAllowed, NativeInjectorPolicy, NATIVE_INJECTOR_FLAG,
@@ -111,12 +136,15 @@ pub use native_injector::{
 pub use nexus::NexusProvenance;
 pub(crate) use profile_materialize::{member_order, write_ranks};
 pub use profile_materialize::{
-    PriorityReport, ProfileApply, ProfileToggle, ToggleAction, ToggleChange,
+    PackageRepair, PriorityReport, ProfileApply, ProfileToggle, ToggleAction, ToggleChange,
 };
 pub use profile_switch::{
     plan_profile_switch, profile_switch, PathAction, PlannedPath, ProfileSwitchOptions,
     ProfileSwitchOutcome, ProfileSwitchPlan, UnchangedPath,
 };
+pub use provider::ProviderProvenance;
+pub use provider_install::{ProviderInstall, ProviderNeed, ProviderNeedState};
+pub use provider_stack::ProviderMember;
 pub use stack::StackMember;
 pub use uninstall_plan::{PlannedRemoval, PlannedRestore, UninstallScope};
 pub use update_changes::UpdateChanges;

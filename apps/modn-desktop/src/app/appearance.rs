@@ -1,23 +1,21 @@
+use super::platform::system_is_dark;
 use super::setting_file;
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
 use tauri::Theme;
 use tauri::window::Color;
-use windows_registry::CURRENT_USER;
 
 const APPEARANCE_FILE: &str = "appearance.json";
-const PERSONALIZE_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
-const DARK_MODE_VALUE: &str = "AppsUseLightTheme";
 const LIGHT_SURFACE: Color = Color(255, 255, 255, 255);
-const DARK_SURFACE: Color = Color(18, 24, 22, 255);
+const DARK_SURFACE: Color = Color(15, 22, 20, 255);
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum AppearanceMode {
-    #[default]
     System,
     Light,
+    #[default]
     Dark,
 }
 
@@ -70,15 +68,6 @@ impl AppearanceMode {
 
 fn surface_for(dark: bool) -> Color {
     if dark { DARK_SURFACE } else { LIGHT_SURFACE }
-}
-
-// Windows stores 0 in AppsUseLightTheme when the app theme is dark.
-fn system_is_dark() -> bool {
-    CURRENT_USER
-        .open(PERSONALIZE_KEY)
-        .ok()
-        .and_then(|key| key.get_u32(DARK_MODE_VALUE).ok())
-        .is_some_and(|value| value == 0)
 }
 
 #[derive(Debug)]
@@ -167,13 +156,13 @@ mod tests {
     }
 
     #[test]
-    fn the_default_is_system() {
+    fn a_new_profile_is_dark() {
         let profile = Profile::new("default");
         assert_eq!(
             Appearance::load(Some(profile.path())).mode(),
-            AppearanceMode::System
+            AppearanceMode::Dark
         );
-        assert_eq!(Appearance::load(None).mode(), AppearanceMode::System);
+        assert_eq!(Appearance::load(None).mode(), AppearanceMode::Dark);
     }
 
     #[test]
@@ -201,7 +190,7 @@ mod tests {
     }
 
     #[test]
-    fn malformed_storage_falls_back_to_system() {
+    fn malformed_storage_falls_back_to_dark() {
         let profile = Profile::new("malformed");
         fs::create_dir_all(profile.path()).expect("profile");
         fs::write(
@@ -209,6 +198,17 @@ mod tests {
             b"{\"appearance\":\"sepia\"}",
         )
         .expect("malformed file");
+        assert_eq!(
+            Appearance::load(Some(profile.path())).mode(),
+            AppearanceMode::Dark
+        );
+    }
+
+    #[test]
+    fn a_stored_system_choice_stays() {
+        let profile = Profile::new("stored-system");
+        let mut appearance = Appearance::load(Some(profile.path()));
+        appearance.set(AppearanceMode::System).expect("save system");
         assert_eq!(
             Appearance::load(Some(profile.path())).mode(),
             AppearanceMode::System
@@ -221,8 +221,8 @@ mod tests {
         fs::create_dir_all(profile.path()).expect("profile");
         fs::create_dir_all(profile.path().join("appearance.json")).expect("blocking folder");
         let mut appearance = Appearance::load(Some(profile.path()));
-        assert!(appearance.set(AppearanceMode::Dark).is_err());
-        assert_eq!(appearance.mode(), AppearanceMode::System);
+        assert!(appearance.set(AppearanceMode::Light).is_err());
+        assert_eq!(appearance.mode(), AppearanceMode::Dark);
     }
 
     #[test]
