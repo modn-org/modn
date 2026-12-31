@@ -1,5 +1,6 @@
 use super::catalog_tests::{module_source, plan_into, Fixture};
 use super::ManagedPackage;
+use crate::history::HistoryContext;
 use std::fs;
 use std::path::Path;
 
@@ -59,6 +60,29 @@ fn uninstall_removes_the_directories_its_install_created() {
     assert!(!fixture.game.join("mods").exists());
     assert!(fixture.game.join("bin/TestGame.exe").is_file());
     assert_eq!(fixture.count("created_directories"), 0);
+}
+
+#[test]
+fn the_undo_of_an_install_removes_its_directories_and_keeps_user_content() {
+    let mut fixture = Fixture::new();
+    for user_file in [None, Some("mods/user.txt")] {
+        let archive = fixture.archive("deep");
+        let context = HistoryContext::new("test-game", fixture.game.clone());
+        fixture.store.set_history_context(context);
+        fixture.install_into(&archive, "mods/nested/deep").unwrap();
+        if let Some(file) = user_file {
+            fs::write(fixture.game.join(file), b"user").unwrap();
+        }
+        let game = fixture.game.clone();
+        let target = fixture.store.history(None).unwrap().remove(0);
+        fixture.store.uninstall_for_undo(&game, &target).unwrap();
+        assert!(!fixture.game.join("mods/nested").exists());
+        assert_eq!(fixture.game.join("mods").exists(), user_file.is_some());
+    }
+    assert_eq!(
+        fs::read(fixture.game.join("mods/user.txt")).unwrap(),
+        b"user"
+    );
 }
 
 #[test]
