@@ -260,7 +260,7 @@ def check_link_handler(app, arguments, env, results):
     first = "[Default Applications]\nx-scheme-handler/nxm=other.desktop\ntext/html=web.desktop\n"
     write(defaults, first)
     entries = Path(env["XDG_DATA_HOME"]) / "applications"
-    write(entries / "other.desktop", "[Desktop Entry]\nType=Application\nName=Other\nExec=true %u\n")
+    write(entries / "other.desktop", "[Desktop Entry]\nType=Application\nName=Other\nExec=/usr/bin/true %u\n")
     require(handler() == "other.desktop", f"The first handler is {handler()!r}")
 
     changed = run([app, *arguments, "--register-nxm-handler", "--silent"], env=env)
