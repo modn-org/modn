@@ -1,4 +1,5 @@
 use super::digest::{file_blake3, file_has_blake3};
+use super::entry_name::named_digest;
 use super::index::{ArchiveIndex, ArchivePin};
 use super::{ArchiveCache, ArchiveDigest, CacheKey};
 use anyhow::{bail, Result};
@@ -32,18 +33,28 @@ impl ArchiveCache {
     /// back to scanning every non-retired cache entry. This only reads; it
     /// never writes, repairs or deletes the index or a cache entry.
     pub fn cached_by_digest(&self, digest: &ArchiveDigest) -> Result<Option<PathBuf>> {
+        match self.known_entry(digest)? {
+            Some(path) => Ok(Some(path)),
+            None => self.scan_for(digest.as_str()),
+        }
+    }
+
+    pub(super) fn known_entry(&self, digest: &ArchiveDigest) -> Result<Option<PathBuf>> {
         let Some(pin) = ArchivePin::blake3(digest.as_str()) else {
             return Ok(None);
         };
         let indexed = ArchiveIndex::read(&self.root)
-            .and_then(|index| index.file_name(&pin).map(str::to_owned));
-        if let Some(name) = indexed {
-            let path = self.root.join(name);
+            .and_then(|index| index.file_name(&pin).map(|name| self.root.join(name)));
+        let named = self.entries(None)?.into_iter().filter_map(|entry| {
+            let name = entry.path.file_name()?.to_str()?;
+            (!entry.retired && named_digest(name) == Some(digest.as_str())).then_some(entry.path)
+        });
+        for path in indexed.into_iter().chain(named) {
             if file_has_blake3(&path, digest.as_str())? {
                 return Ok(Some(path));
             }
         }
-        self.scan_for(digest.as_str())
+        Ok(None)
     }
 
     /// Return the verified cache entry named by `pin`, if one exists.
@@ -83,7 +94,7 @@ impl ArchiveCache {
                 break;
             }
             let name = entry.path.file_name().unwrap_or_default().to_string_lossy();
-            let digest = match index.digest_of(&name) {
+            let digest = match named_digest(&name).or_else(|| index.digest_of(&name)) {
                 Some(digest) => digest.to_owned(),
                 None => match file_blake3(&entry.path) {
                     Ok(digest) => digest,

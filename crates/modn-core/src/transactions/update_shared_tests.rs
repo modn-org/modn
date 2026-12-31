@@ -111,7 +111,7 @@ fn dropped_path_without_the_claimants_archive_changes_nothing() {
     let mut world = World::new();
     world.install("below", &[("shared", "below")]);
     let top = world.install("top", &[("shared", "top"), ("own", "v1")]);
-    fs::remove_file(world.cached("below")).expect("remove archive");
+    fs::remove_dir_all(world.fixture.store.state_root.join("cache")).expect("remove cache");
     let before = world.snapshot();
 
     let error = world

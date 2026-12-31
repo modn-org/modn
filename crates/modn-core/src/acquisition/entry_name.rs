@@ -1,3 +1,5 @@
+pub(super) const LOCAL_PREFIX: &str = "local-v1-blake3-";
+
 pub(super) fn component(value: &str) -> String {
     value
         .chars()
@@ -100,11 +102,19 @@ pub(super) fn parse_entry_name(name: &str) -> Option<[&str; 3]> {
                     .strip_suffix(".zip")
                     .is_some_and(|digest| hex(digest, 64))
         })
+    } else if let Some(archive) = rest.strip_prefix(LOCAL_PREFIX) {
+        archive
+            .split_at_checked(64)
+            .is_some_and(|(digest, ext)| hex(digest, 64) && length_and_extension(ext))
     } else {
         rest.split_at_checked(7)
             .is_some_and(|(url_hash, ext)| hex(url_hash, 7) && length_and_extension(ext))
     };
     valid_rest.then_some([game_id, mod_id, version])
+}
+
+pub(super) fn is_local(name: &str) -> bool {
+    entry_parts(name).is_some_and(|[.., rest]| rest.starts_with(LOCAL_PREFIX))
 }
 
 pub(super) fn named_digest(name: &str) -> Option<&str> {

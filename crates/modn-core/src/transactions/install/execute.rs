@@ -206,6 +206,7 @@ impl Store {
             if inspect(archive)?.blake3 != inspection.blake3 {
                 bail!("archive changed between inspection and extraction");
             }
+            self.keep_archive(archive, &inspection.blake3, release)?;
             Ok(files)
         })();
         let staged = staged.and_then(|files| {

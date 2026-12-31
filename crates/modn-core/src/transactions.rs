@@ -33,6 +33,7 @@ mod install;
 pub(crate) mod journal;
 #[cfg(test)]
 mod journal_state_tests;
+mod kept_archive;
 #[cfg(test)]
 mod lifecycle_tests;
 mod native_injector;

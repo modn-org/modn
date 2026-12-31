@@ -1,7 +1,7 @@
 use super::commit::{CommitError, CommitSpec, Destination, DigestRule, IndexUpdate};
 use super::digest::file_blake3;
 use super::entry_name::{
-    component, extension, named_digest, parse_entry_name, parse_retired_entry_name,
+    component, extension, is_local, named_digest, parse_entry_name, parse_retired_entry_name,
 };
 use super::index::ArchiveIndex;
 use super::{Acquired, ArchiveCache, CacheEntry, CacheKey, CacheUse, Origin, MAX_DOWNLOAD_BYTES};
@@ -83,6 +83,7 @@ impl ArchiveCache {
                 bytes: metadata.len(),
                 path: item.path(),
                 retired,
+                local: is_local(&name),
             });
         }
         entries.sort_by(|a, b| a.path.cmp(&b.path));

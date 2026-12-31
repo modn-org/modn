@@ -142,19 +142,21 @@ pub(super) fn restores(
                 package.mod_id
             )
         })?;
-        if matches!(source, PackageSource::Manual { .. }) {
-            return Err(coded(
-                ErrorCode::UndoSourceManual,
-                format!(
-                    "{} has a manual source; put its archive in place with `modn install --file` instead",
-                    package.mod_id
-                ),
-            ));
-        }
         let archive_blake3 = release
             .archive_blake3
             .as_deref()
             .with_context(|| format!("{} has no recorded archive digest", package.mod_id))?;
+        if matches!(source, PackageSource::Manual { .. })
+            && cache.cached_by_pin(archive_blake3)?.is_none()
+        {
+            return Err(coded(
+                ErrorCode::UndoSourceManual,
+                format!(
+                    "{} has a manual source and the cache holds no copy of its archive; put the archive in place with `modn install --file` instead",
+                    package.mod_id
+                ),
+            ));
+        }
         let version = release.version.as_deref().unwrap_or("0");
         let archive = download::acquire_recorded(
             &cache,

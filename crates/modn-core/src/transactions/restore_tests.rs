@@ -41,7 +41,7 @@ impl Fixture {
         }
     }
 
-    fn archive(&self, name: &str, bytes: &[u8]) -> PathBuf {
+    pub(super) fn archive(&self, name: &str, bytes: &[u8]) -> PathBuf {
         let path = self._dir.path().join(format!("{name}.zip"));
         let mut zip = zip::ZipWriter::new(File::create(&path).expect("zip"));
         zip.start_file(ENTRY, SimpleFileOptions::default())
@@ -51,7 +51,7 @@ impl Fixture {
         path
     }
 
-    fn plan(&self, archive: &Path, destination: &str) -> InstallPlan {
+    pub(super) fn plan(&self, archive: &Path, destination: &str) -> InstallPlan {
         let checked = inspect(archive).expect("inspect");
         InstallPlan {
             archive_blake3: checked.blake3,
@@ -94,11 +94,17 @@ impl Fixture {
 
     fn seed_cache(&self, name: &str, archive: &Path) {
         let cache = self.cache_root();
-        fs::create_dir_all(&cache).expect("cache");
+        fs::remove_file(self.index_path()).expect("index of the kept copy");
+        for entry in fs::read_dir(&cache).expect("cache") {
+            let path = entry.expect("entry").path();
+            if path.to_string_lossy().contains("#local-v1-") {
+                fs::remove_file(path).expect("kept copy");
+            }
+        }
         fs::copy(archive, self.cached_archive(name)).expect("cache entry");
     }
 
-    fn cache_root(&self) -> PathBuf {
+    pub(super) fn cache_root(&self) -> PathBuf {
         self.store.state_root.join("cache")
     }
 
