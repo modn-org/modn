@@ -15,7 +15,10 @@ function emptyTitle(filter, query) {
 }
 
 function emptyText(filter) {
-  if (filter === 'installed' || filter === 'available') {
+  if (filter === 'installed') {
+    return 'Install a mod from Browse, or install a local archive from Installed.';
+  }
+  if (filter === 'available') {
     return 'Switch the filter to see other mods in this installation.';
   }
   return 'The selected bucket lists no mods for this game.';

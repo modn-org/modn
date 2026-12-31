@@ -33,7 +33,6 @@ test('the card lists every bucket and installs a community collection in one cli
     { bucket: 'friends', id: 'extras', name: 'Extras', summary: 'Fun.', mods: ['c'], suggested: false },
   ]);
   await view.load();
-  assert.equal(view.element.hidden, false);
   assert.ok(findByTestId(view.element, 'collection-main-essentials'));
   const install = findByTestId(view.element, 'collection-install-friends-extras');
   assert.ok(install, 'a community collection has an Install button');
@@ -49,10 +48,11 @@ test('the card lists every bucket and installs a community collection in one cli
   assert.equal(settled(), 1);
 });
 
-test('the card stays hidden when the game has no collection or the list fails', async () => {
+test('the card tells a game without collections from a list that failed', async () => {
   const empty = card([]);
+  assert.match(empty.view.element.textContent, /Loading/);
   await empty.view.load();
-  assert.equal(empty.view.element.hidden, true);
+  assert.match(empty.view.element.textContent, /no collection for this game/);
 
   installDom();
   installWindow({
@@ -62,5 +62,6 @@ test('the card stays hidden when the game has no collection or the list fails', 
   });
   const failing = createCollectionsCard(CTX, { hooks: {}, launchUndo: null, onSettled: () => {} });
   await failing.load();
-  assert.equal(failing.element.hidden, true);
+  assert.match(failing.element.textContent, /did not load/);
+  assert.doesNotMatch(failing.element.textContent, /no collection/);
 });

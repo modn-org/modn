@@ -77,9 +77,9 @@ test('a route change aborts the previous view before the next one mounts', async
   assert.equal(library.aborted, false, 'the mounted view keeps its signal alive');
 });
 
-test('library clears its search timer and operation buttons when the view aborts', async () => {
+test('library destroys its operation buttons when the view aborts', async () => {
   installDom();
-  const { timers } = installWindow({
+  installWindow({
     invoke: async (command) => {
       if (command === 'list_installations') {
         return [{ game_id: 'demo', path: 'C:/game' }];
@@ -93,26 +93,20 @@ test('library clears its search timer and operation buttons when the view aborts
       return {};
     },
   });
-  const root = document.createElement('div');
-  const controller = new AbortController();
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  for (const [page, label] of [
+    ['browse', 'Install Alpha'],
+    ['installed', 'Install a local archive in demo'],
+  ]) {
+    const root = document.createElement('div');
+    const controller = new AbortController();
+    await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page }, controller.signal);
+    const buttonLabels = () =>
+      findAllByClass(root, 'modn-op__button').map((node) => node.getAttribute('aria-label'));
+    assert.ok(buttonLabels().includes(label), `${page} owns ${label}`);
 
-  assert.ok(findByTestId(root, 'library-search'), 'the search box is mounted');
-  const buttonLabels = () =>
-    findAllByClass(root, 'modn-op__button').map((node) => node.getAttribute('aria-label'));
-  assert.ok(buttonLabels().includes('Install Alpha'), 'the grid owns an Install button');
-
-  const search = findByTestId(root, 'library-search');
-  search.value = 'alp';
-  for (const listener of search.listeners.get('input') || []) {
-    listener();
+    controller.abort();
+    assert.ok(!buttonLabels().includes(label), `${label} is destroyed`);
   }
-  assert.equal(timers.size, 1, 'typing schedules one debounced refresh');
-
-  controller.abort();
-  assert.equal(timers.size, 0, 'the abort clears the pending refresh');
-  assert.equal(findByTestId(root, 'library-install-archive'), null, 'the archive button is gone');
-  assert.ok(!buttonLabels().includes('Install Alpha'), 'the tile operation is destroyed');
 });
 
 test('an aborted library stops watching its tiles for images', async () => {
@@ -143,7 +137,7 @@ test('an aborted library stops watching its tiles for images', async () => {
   });
   const root = document.createElement('div');
   const controller = new AbortController();
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'browse' }, controller.signal);
   await flush();
   assert.equal(observed.size, 1);
   controller.abort();
@@ -167,7 +161,7 @@ test('a failed archive pick returns the library install button to idle', async (
     },
   });
   const root = document.createElement('div');
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, new AbortController().signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'installed' }, new AbortController().signal);
   const install = findByTestId(root, 'library-install-archive');
   install.click();
   await flush();
@@ -197,7 +191,7 @@ test('aborting the library drops a pending pack choice before it imports', async
   });
   const root = document.createElement('div');
   const controller = new AbortController();
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'installed' }, controller.signal);
   findByTestId(root, 'library-import-pack').click();
   await flush();
   controller.abort();
@@ -240,7 +234,7 @@ test('an aborted library closes a pending suggestion approval and ignores Allow'
   });
   const root = document.createElement('div');
   const controller = new AbortController();
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'home' }, controller.signal);
   const install = findByTestId(root, 'suggestion-install');
   install.click();
   await flush();
@@ -289,7 +283,7 @@ test('a suggestion install keeps its completion toast and Undo', async () => {
     },
   });
   const root = document.createElement('div');
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, new AbortController().signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'home' }, new AbortController().signal);
   findByTestId(root, 'suggestion-install').click();
   await flush();
   const toast = findByTestId(document.body, 'toast');
@@ -329,7 +323,7 @@ test('an aborted library closes a pending collection approval and ignores Allow'
   });
   const root = document.createElement('div');
   const controller = new AbortController();
-  await renderLibrary(root, { gameId: 'demo', path: 'C:/game' }, controller.signal);
+  await renderLibrary(root, { gameId: 'demo', path: 'C:/game', page: 'collections' }, controller.signal);
   findByTestId(root, 'collection-install-friends-extras').click();
   await flush();
   const allow = findByTestId(document.body, 'ask-allow');

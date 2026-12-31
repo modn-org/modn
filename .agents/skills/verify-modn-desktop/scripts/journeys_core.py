@@ -12,7 +12,7 @@ from pathlib import Path
 
 import uia
 from fixtures import PLAY_SOURCE, Fixture, image_pids, signed_copy, snapshot, stop_pid
-from harness import BINARIES, App, cli, test_backend_state
+from harness import BINARIES, App, cli, open_page, test_backend_state
 from windows import watch_windows
 
 
@@ -51,6 +51,7 @@ def journey_progress(runner):
     session = app.session
     card = session.wait_cards("Open Fixture at")
     session.activate(card)
+    open_page(session, "Installed")
     session.click(prefix="Install a local archive in")
     dialog = uia.dialog_for(session)
     uia.set_file_dialog(dialog, archive, session)
@@ -74,6 +75,7 @@ def journey_cancel(runner):
     runner.cleanup.append(app.kill)
     session = app.session
     session.activate(session.wait_cards("Open Fixture at"))
+    open_page(session, "Installed")
     session.click(prefix="Install a local archive in")
     uia.set_file_dialog(uia.dialog_for(session), archive, session)
     session.wait_for(lambda s: s.find_all(prefix="Cancel"), "Cancel affordance", timeout=40)
@@ -98,6 +100,7 @@ def journey_finishing(runner):
     runner.cleanup.append(app.kill)
     session = app.session
     session.activate(session.wait_cards("Open Fixture at"))
+    open_page(session, "Installed")
     session.click(prefix="Install a local archive in")
     uia.set_file_dialog(uia.dialog_for(session), archive, session)
     session.wait_for(lambda s: s.find_all(prefix="Cancel"), "Cancel affordance", timeout=40)
@@ -144,6 +147,7 @@ def journey_blocked(runner):
     runner.cleanup.append(app.kill)
     session = app.session
     session.activate(session.wait_cards("Open Fixture at"))
+    open_page(session, "Installed")
     session.click(prefix="Install a local archive in")
     uia.set_file_dialog(uia.dialog_for(session), archive, session)
     session.wait_for(
@@ -428,6 +432,7 @@ def journey_play(runner):
             ),
             encoding="utf-8",
         )
+        open_page(session, "Browse")
         session.activate(session.wait_control(prefix="Open details for", control_type="HyperlinkControl"))
         session.wait_for(lambda s: s.find_all(name="Copy diagnostics"), "details view")
         runner.check(session.exists(name="Operation history"), "History section is missing")

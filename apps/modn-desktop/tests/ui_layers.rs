@@ -386,6 +386,16 @@ fn protected_stylesheet_covers_every_moved_hook() {
 }
 
 #[test]
+fn hidden_parts_of_the_library_stay_hidden_at_any_depth() {
+    let css = read("ui/css/library.css").replace("\r\n", "\n");
+    let rule = ".modn-library [hidden],\n.modn-library > div:empty {\n  display: none;\n}";
+    assert!(
+        css.contains(rule),
+        "a display rule must not show a hidden part"
+    );
+}
+
+#[test]
 fn layer_files_stay_within_the_size_limit() {
     for (name, text) in css_files() {
         let lines = text.lines().count();

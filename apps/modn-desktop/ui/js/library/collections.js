@@ -1,5 +1,6 @@
 import { installCollection, listCollections } from '../api.js';
 import { createOperationButton } from '../op-button.js';
+import { messageFor } from '../messages.js';
 import { element } from './dom.js';
 
 function row(collection, ctx, options) {
@@ -35,6 +36,7 @@ function row(collection, ctx, options) {
       }),
     onSettled: options.onSettled,
     onError: options.onError,
+    onBlocked: options.onBlocked,
   });
   item.append(text, install.element);
   return { item, install };
@@ -43,11 +45,11 @@ function row(collection, ctx, options) {
 /**
  * The collections of every bucket for the game, each with one-click install.
  * Unlike the first-install suggestion, this list includes community buckets;
- * Modn never suggests their collections. The card stays hidden when the game
- * has no collection.
+ * Modn never suggests their collections.
  * @param {{gameId: string, path: string}} ctx
  * @param {{hooks: Object, launchUndo: Function,
- *   onSettled: () => void|Promise<void>, onError?: (message: string) => void}} options
+ *   onSettled: () => void|Promise<void>, onError?: (message: string) => void,
+ *   onBlocked?: (reason: string, code: string) => void}} options
  * @returns {{element: HTMLElement, load: () => Promise<void>,
  *   destroy: () => void}}
  */
@@ -55,7 +57,7 @@ export function createCollectionsCard(ctx, options) {
   const card = element('section', 'modn-card modn-collections');
   card.dataset.testid = 'library-collections';
   card.setAttribute('aria-label', 'Collections');
-  card.hidden = true;
+  card.append(element('p', 'modn-muted', 'Loading collections…'));
   const buttons = [];
   let destroyed = false;
 
@@ -72,24 +74,33 @@ export function createCollectionsCard(ctx, options) {
 
   async function load() {
     let collections = [];
+    let failure = '';
     try {
       const answer = await listCollections({ gameId: ctx.gameId });
       collections = Array.isArray(answer) ? answer : [];
-    } catch {
-      collections = [];
+    } catch (error) {
+      failure = messageFor(error);
     }
     if (destroyed) {
       return;
     }
     clear();
+    if (failure) {
+      const text = `The collections did not load. ${failure}`;
+      card.replaceChildren(element('p', 'modn-status modn-status--error', text));
+      return;
+    }
     const list = element('ul', 'modn-collections__list');
     for (const collection of collections) {
       const entry = row(collection, ctx, options);
       buttons.push(entry.install);
       list.append(entry.item);
     }
-    card.replaceChildren(element('h2', undefined, 'Collections'), list);
-    card.hidden = collections.length === 0;
+    card.replaceChildren(
+      collections.length > 0
+        ? list
+        : element('p', 'modn-muted', 'The selected buckets offer no collection for this game.'),
+    );
   }
 
   return { element: card, load, destroy };

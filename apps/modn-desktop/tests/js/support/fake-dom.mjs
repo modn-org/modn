@@ -379,6 +379,12 @@ export function deferred() {
   return { promise, resolve, reject };
 }
 
+export function fire(node, type) {
+  for (const listener of [...(node.listeners.get(type) || [])]) {
+    listener({ type, target: node });
+  }
+}
+
 export async function flush(rounds = 20) {
   for (let index = 0; index < rounds; index += 1) {
     await Promise.resolve();

@@ -13,6 +13,7 @@ from contextlib import closing
 import uia
 from catalog_fixture import add_catalog_release
 from fixtures import Fixture, write
+from harness import open_page
 from lifecycle import (
     GAME_ID,
     _app,
@@ -91,9 +92,9 @@ def _interrupt(fx):
         )
 
 
-def _reopen(session):
+def _reopen(session, page="Browse"):
     _back_home(session)
-    _open_game(session, "Balatro")
+    _open_game(session, "Balatro", page)
 
 
 def _click_enabled(session, name, timeout=90):
@@ -189,6 +190,7 @@ def journey_workshop(runner):
     )
     _check_toolbar(runner, session)
 
+    open_page(session, "Collections")
     _click_enabled(session, "Install the collection Extras from community")
     _wait_toast(session, "Install done", "the community collection install")
     versions = _versions(fx, game)
@@ -199,6 +201,7 @@ def journey_workshop(runner):
     _assert_clean_ui(runner, session, "workshop-2-community-collection")
     wait_for_install_toast_to_expire(session, "the pin")
 
+    open_page(session, "Installed")
     alpha = MAIN_MODS["alpha-kit"]
     _click_enabled(session, f"Keep {alpha} at this version")
     _wait_toast(session, f"{alpha} pinned", "the pin")
@@ -208,7 +211,7 @@ def journey_workshop(runner):
     )
 
     _publish(fx, "2.0.0", community)
-    _reopen(session)
+    _reopen(session, "Installed")
     _click_enabled(session, "Update 2 mods")
     _wait_toast(session, "Updated 2 mods", "Update all")
     versions = _versions(fx, game)
