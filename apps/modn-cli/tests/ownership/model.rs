@@ -72,7 +72,33 @@ pub(crate) struct Case {
     pub(crate) second: Vec<String>,
 }
 
-pub(crate) fn case() -> impl Strategy<Value = Case> {
+pub(crate) fn case() -> BoxedStrategy<Case> {
+    if cfg!(target_os = "linux") {
+        prop_oneof![
+            3 => any_spelling().prop_map(one_spelling),
+            1 => any_spelling(),
+        ]
+        .boxed()
+    } else {
+        any_spelling().boxed()
+    }
+}
+
+fn one_spelling(mut case: Case) -> Case {
+    for path in case
+        .user_files
+        .iter_mut()
+        .chain(&mut case.first)
+        .chain(&mut case.second)
+    {
+        if SHARED.contains(&path.as_str()) {
+            *path = path.chars().flat_map(char::to_lowercase).collect();
+        }
+    }
+    case
+}
+
+fn any_spelling() -> impl Strategy<Value = Case> {
     (
         prop::collection::vec(prop::sample::select(SHARED).prop_map(String::from), 0..3),
         prop::collection::vec(destination(), 1..4),

@@ -113,7 +113,8 @@ impl StoreLibraries {
     }
 
     /// Library locations of this computer: the Windows registry, the Steam
-    /// folder and the Epic manifest folder. Empty on other platforms.
+    /// folder and the Epic manifest folder, or the native and Flatpak Steam
+    /// folders on Linux. Empty on other platforms.
     ///
     /// Test builds never read real libraries. They read the JSON file that
     /// `MODN_STORE_LIBRARIES` names, or use no libraries.
@@ -152,6 +153,10 @@ fn test_override() -> Option<StoreLibraries> {
 #[cfg(not(any(test, feature = "test-instruction-budget")))]
 fn test_override() -> Option<StoreLibraries> {
     None
+}
+
+pub(crate) fn steam_app_ids(steamapps: &Path, folder: &str) -> Vec<String> {
+    steam::app_ids(steamapps, folder)
 }
 
 fn read_bounded(path: &Path) -> Option<String> {
