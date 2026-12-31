@@ -67,19 +67,22 @@ The journeys below drive Windows UI Automation. On Linux,
 
 ```bash
 cargo build -p modn-desktop -p modn-cli --locked
-xvfb-run -a dbus-run-session -- python3 .agents/skills/verify-modn-desktop/scripts/linux_window.py --app target/debug/modn-desktop --cli target/debug/modn
+xvfb-run -a python3 .agents/skills/verify-modn-desktop/scripts/linux_window.py --app target/debug/modn-desktop --cli target/debug/modn
 ```
 
 It needs `WebKitWebDriver` (`webkitgtk-webdriver`, or `webkit2gtk-driver` on an
-older Ubuntu), `xdg-mime` (`xdg-utils`),
+older Ubuntu), `dbus-run-session`, `xdg-mime` (`xdg-utils`),
 `desktop-file-validate` (`desktop-file-utils`) and the Python package `blake3`.
+It starts itself again on a private session bus, so that a running Modn cannot
+take over the test app.
 In one fresh fixture it installs a catalog mod, undoes the install, starts the
-game with the Play button, checks which image addresses the content security
-policy blocks, and registers and removes the handler of `nxm://` links. `HOME`
-and the XDG folders point into the fixture. It prints `PASS` with the finished
-checks, or `FAIL` with the evidence folder, which has a picture of the window.
-CI runs it on each change, and the release workflow runs it on the packaged
-files.
+game with the Play button, checks that the content security policy blocks a
+foreign image, a foreign request and an inline script, and registers and removes
+the handler of `nxm://` links. `HOME` and the XDG folders point into the
+fixture. It prints `PASS` with the finished checks, or `FAIL` with the evidence
+folder. The folder has a picture when a check of the open window failed.
+CI runs it on each change of more than documents, and the release workflow runs
+it on the packaged files.
 
 ## Prerequisites
 

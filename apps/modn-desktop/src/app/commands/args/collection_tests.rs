@@ -100,16 +100,15 @@ fn pin_and_recover_arguments() {
 
 #[test]
 fn pack_import_arguments_need_an_absolute_pack_path() {
+    let pack = std::env::temp_dir().join("setup.json");
     assert_eq!(
-        strings(
-            pack_import(&game(), Path::new(r"C:\packs\setup.json"), false, &[]).expect("absolute")
-        ),
+        strings(pack_import(&game(), &pack, false, &[]).expect("absolute")),
         [
             "--game",
             "balatro",
             "pack",
             "import",
-            r"C:\packs\setup.json",
+            pack.to_str().expect("text"),
             "--yes",
             "--path",
             r"C:\games\balatro"

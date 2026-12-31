@@ -12,6 +12,9 @@ on:
       - .github/scripts/package-linux.sh
       - .github/scripts/generate_desktop_notices.py
       - .github/scripts/licenses/**
+      - .agents/skills/verify-modn-desktop/scripts/linux_window.py
+      - .agents/skills/verify-modn-desktop/scripts/fixtures.py
+      - .agents/skills/verify-modn-desktop/scripts/catalog_fixture.py
       - install.ps1
       - buckets/main
       - apps/modn-desktop/tauri.conf.json
@@ -221,6 +224,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: Build and package the Linux files
         run: bash .github/scripts/package-linux.sh dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modn-linux-x64
+          path: dist/
+          if-no-files-found: error
       - name: Verify the packaged app in a real window
         env:
           TMPDIR: ${{ runner.temp }}
@@ -228,8 +236,8 @@ jobs:
           (cd dist && sha256sum --check modn-linux-x64.tar.gz.sha256)
           mkdir "$RUNNER_TEMP/portable"
           tar -xzf dist/modn-linux-x64.tar.gz -C "$RUNNER_TEMP/portable"
-          python3 -m pip install --quiet blake3
-          xvfb-run -a dbus-run-session -- python3 .agents/skills/verify-modn-desktop/scripts/linux_window.py \
+          python3 -m pip install --quiet blake3==1.0.12
+          xvfb-run -a python3 .agents/skills/verify-modn-desktop/scripts/linux_window.py \
             --app "$RUNNER_TEMP/portable/modn/modn-desktop" --cli "$RUNNER_TEMP/portable/modn/modn"
       - name: Upload the evidence of the window check
         if: failure()
@@ -239,11 +247,6 @@ jobs:
           path: ${{ runner.temp }}/modn-desktop-evidence-*
           retention-days: 7
           if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: modn-linux-x64
-          path: dist/
-          if-no-files-found: error
 
   release:
     needs: [smoke, linux]

@@ -152,7 +152,7 @@ pub struct CacheEntry {
     pub retired: bool,
     /// True for the copy of an archive that the user installed from a file.
     ///
-    /// Modn cannot download such an archive again.
+    /// Modn may not be able to download such an archive again.
     pub local: bool,
 }
 

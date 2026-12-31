@@ -320,6 +320,13 @@ def main():
         check('switch approval required', client.call('switch_profile', switch)['error']['code'] == -32602)
         check('approved real switch', not client.call('switch_profile', dict(switch, approved=True))['result']['isError'])
         check('switch removed the package file', not installed.exists())
+        back = client.call('switch_profile', dict(target, profile='default', approved=True))['result']
+        check('switch back restores the mod from the kept archive', not back['isError'] and
+              installed.read_bytes() == b'fixture content')
+        check('second real switch', not client.call('switch_profile', dict(switch, approved=True))['result']['isError'])
+        removed = subprocess.run([str(options.backend), '--state-dir', str(state), '--json',
+            'cache', 'rm', '--all', '--yes'], env=environment, capture_output=True, timeout=15)
+        check('independent real cache removal exit 0', removed.returncode == 0)
         before = snapshot(root)
         back = client.call('switch_profile', dict(target, profile='default', approved=True))['result']
         check('switch back without a cached archive fails closed', back['isError'])

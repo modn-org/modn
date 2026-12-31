@@ -14,6 +14,9 @@ pub(crate) use desktop_entry::Handler;
 pub(crate) use registry::Handler;
 
 const LINK: &str = if cfg!(windows) { "\"%1\"" } else { "%u" };
+const RESERVED: &[char] = &[
+    ' ', '\t', '\'', '>', '<', '~', '|', '&', ';', '*', '?', '#', '(', ')',
+];
 const REFUSED: &[char] = if cfg!(windows) {
     &['"', '%']
 } else {
@@ -96,7 +99,12 @@ fn quote(path: &Path) -> Result<String> {
             "The nxm handler command cannot hold a path with a quote, a percent sign or another special character"
         );
     }
-    Ok(format!("\"{text}\""))
+    // The generic mode of xdg-open does not remove quotes from an Exec line.
+    if cfg!(windows) || text.contains(RESERVED) {
+        Ok(format!("\"{text}\""))
+    } else {
+        Ok(text.to_owned())
+    }
 }
 
 #[cfg(test)]
