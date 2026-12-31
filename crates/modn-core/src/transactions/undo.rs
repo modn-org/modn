@@ -8,6 +8,7 @@
 //! that restore and keeps the deploy policy out of this module.
 
 use super::catalog::CatalogInstall;
+use super::journal::Roots;
 use super::stack::{close_stack, StackKind};
 use super::{lock_store, ManagedPackage};
 use crate::error::{coded, ErrorCode};
@@ -158,6 +159,10 @@ impl Store {
         let game = self.transaction_root(game)?;
         let installed = self.installed(&game)?;
         let mut members = Vec::new();
+        let mut roots = Roots {
+            game: game.clone(),
+            content: None,
+        };
         for package in &target.packages {
             let id = package
                 .package_id_after
@@ -173,6 +178,8 @@ impl Store {
                     format!("managed package {id} is pinned; run `modn unpin {id}` first"),
                 ));
             }
+            let content = self.withdrawal_roots(&game, id)?.content;
+            roots.content = roots.content.or(content);
             members.push(id.to_owned());
         }
         let allowed: std::collections::BTreeSet<String> = members.iter().cloned().collect();
@@ -195,6 +202,7 @@ impl Store {
         }
         self.recover_locked()
             .context("undo committed; cleanup incomplete, run 'modn recover'")?;
+        let _stays_recorded = self.prune_created(&roots);
         Ok(members)
     }
 

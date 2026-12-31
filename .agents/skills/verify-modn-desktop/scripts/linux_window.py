@@ -232,6 +232,7 @@ def check_lifecycle(window, fixture, game, results):
     window.activate('[data-testid="toast-undo"]')
     window.wait_text("Undo done")
     require(snapshot(game) == before, "The undo left a change in the game folder")
+    require(not (game / "kit").exists(), "The undo left an empty folder")
     results.append("undo")
 
     window.activate('[data-testid="library-play"]')
